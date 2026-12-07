@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "flash_color": "#FFFFFF",
+  "background": "#282830",
+  "shake_px": 1,
+  "frame_ms": [
+    140,
+    130,
+    100,
+    90,
+    110,
+    100,
+    160,
+    320
+  ],
+  "sequence": [
+    "base",
+    "flash_60",
+    "base_silhouette",
+    "white",
+    "evo_silhouette",
+    "flash_60",
+    "evo",
+    "sparkle"
+  ],
+  "pairs": [
+    {
+      "from": "rumi",
+      "to": "rumion",
+      "stage": 2,
+      "gif": "rumi_to_rumion.gif",
+      "frames": "rumi_to_rumion_frames.png"
+    },
+    {
+      "from": "brasa",
+      "to": "brason",
+      "stage": 2,
+      "gif": "brasa_to_brason.gif",
+      "frames": "brasa_to_brason_frames.png"
+    },
+    {
+      "from": "marea",
+      "to": "mareon",
+      "stage": 2,
+      "gif": "marea_to_mareon.gif",
+      "frames": "marea_to_mareon_frames.png"
+    },
+    {
+      "from": "brota",
+      "to": "broton",
+      "stage": 2,
+      "gif": "brota_to_broton.gif",
+      "frames": "brota_to_broton_frames.png"
+    },
+    {
+      "from": "terra",
+      "to": "terraton",
+      "stage": 2,
+      "gif": "terra_to_terraton.gif",
+      "frames": "terra_to_terraton_frames.png"
+    },
+    {
+      "from": "brisa",
+      "to": "vendaval",
+      "stage": 2,
+      "gif": "brisa_to_vendaval.gif",
+      "frames": "brisa_to_vendaval_frames.png"
+    },
+    {
+      "from": "zumbi",
+      "to": "enjambre",
+      "stage": 2,
+      "gif": "zumbi_to_enjambre.gif",
+      "frames": "zumbi_to_enjambre_frames.png"
+    },
+    {
+      "from": "voltin",
+      "to": "voltazo",
+      "stage": 2,
+      "gif": "voltin_to_voltazo.gif",
+      "frames": "voltin_to_voltazo_frames.png"
+    },
+    {
+      "from": "brason",
+      "to": "brasario",
+      "stage": 3,
+      "gif": "brason_to_brasario.gif",
+      "frames": "brason_to_brasario_frames.png"
+    },
+    {
+      "from": "mareon",
+      "to": "mareasol",
+      "stage": 3,
+      "gif": "mareon_to_mareasol.gif",
+      "frames": "mareon_to_mareasol_frames.png"
+    },
+    {
+      "from": "broton",
+      "to": "arboreo",
+      "stage": 3,
+      "gif": "broton_to_arboreo.gif",
+      "frames": "broton_to_arboreo_frames.png"
+    },
+    {
+      "from": "voltazo",
+      "to": "voltan",
+      "stage": 3,
+      "gif": "voltazo_to_voltan.gif",
+      "frames": "voltazo_to_voltan_frames.png"
+    },
+    {
+      "from": "vendaval",
+      "to": "tempestad",
+      "stage": 3,
+      "gif": "vendaval_to_tempestad.gif",
+      "frames": "vendaval_to_tempestad_frames.png"
+    },
+    {
+      "from": "enjambre",
+      "to": "aguijon",
+      "stage": 3,
+      "gif": "enjambre_to_aguijon.gif",
+      "frames": "enjambre_to_aguijon_frames.png"
+    }
+  ]
+}

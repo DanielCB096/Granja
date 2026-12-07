@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "canvas": { "width": 32, "height": 32, "palette_max": 16, "transparent": "#FF00FF" },
+  "creatures": [
+    {
+      "id": "rumi",
+      "name_es": "Rumi",
+      "name_en": "Rumi",
+      "type": "normal",
+      "job": "none",
+      "sprite": "rumi.bmp",
+      "idle": "rumi_idle.bmp",
+      "colors": {
+        "base": "#A8A878",
+        "light": "#D0CDA0",
+        "dark": "#6E6E50",
+        "accent": "#F8F8F0",
+        "belly": "#F0ECD0",
+        "outline": "#4A4A30"
+      }
+    },
+    {
+      "id": "brasa",
+      "name_es": "Brasa",
+      "name_en": "Ember",
+      "type": "fire",
+      "job": "cook",
+      "sprite": "brasa.bmp",
+      "idle": "brasa_idle.bmp",
+      "colors": {
+        "base": "#F08030",
+        "light": "#FFBE5A",
+        "dark": "#B4461E",
+        "accent": "#FADC50",
+        "belly": "#F8E0B0",
+        "outline": "#7A3010"
+      }
+    },
+    {
+      "id": "marea",
+      "name_es": "Marea",
+      "name_en": "Tide",
+      "type": "water",
+      "job": "waterer",
+      "sprite": "marea.bmp",
+      "idle": "marea_idle.bmp",
+      "colors": {
+        "base": "#6890F0",
+        "light": "#A0C8FF",
+        "dark": "#3C5AB4",
+        "accent": "#98D8D8",
+        "belly": "#E8F4FF",
+        "outline": "#24406E"
+      }
+    },
+    {
+      "id": "brota",
+      "name_es": "Brota",
+      "name_en": "Sprout",
+      "type": "grass",
+      "job": "farmer",
+      "sprite": "brota.bmp",
+      "idle": "brota_idle.bmp",
+      "colors": {
+        "base": "#78C850",
+        "light": "#B0E88C",
+        "dark": "#4A9632",
+        "accent": "#F8D030",
+        "belly": "#E8F0C0",
+        "outline": "#2E5A20"
+      }
+    },
+    {
+      "id": "terra",
+      "name_es": "Terra",
+      "name_en": "Terra",
+      "type": "ground",
+      "job": "builder",
+      "sprite": "terra.bmp",
+      "idle": "terra_idle.bmp",
+      "colors": {
+        "base": "#B8A038",
+        "light": "#DCC86E",
+        "dark": "#786828",
+        "accent": "#A0522D",
+        "belly": "#E8D8A0",
+        "outline": "#4A3A18"
+      }
+    },
+    {
+      "id": "brisa",
+      "name_es": "Brisa",
+      "name_en": "Breeze",
+      "type": "flying",
+      "job": "none",
+      "sprite": "brisa.bmp",
+      "idle": "brisa_idle.bmp",
+      "colors": {
+        "base": "#98D8D8",
+        "light": "#D2F5F5",
+        "dark": "#5AA0AA",
+        "accent": "#F8D030",
+        "belly": "#F8FFFF",
+        "outline": "#2E5A60"
+      }
+    },
+    {
+      "id": "zumbi",
+      "name_es": "Zumbi",
+      "name_en": "Buzz",
+      "type": "bug",
+      "job": "farmer",
+      "sprite": "zumbi.bmp",
+      "idle": "zumbi_idle.bmp",
+      "colors": {
+        "base": "#D8E030",
+        "light": "#F5FA8C",
+        "dark": "#96A01E",
+        "accent": "#A07030",
+        "belly": "#F8F0C0",
+        "outline": "#4A5010"
+      }
+    },
+    {
+      "id": "voltin",
+      "name_es": "Voltín",
+      "name_en": "Voltin",
+      "type": "electric",
+      "job": "electrician",
+      "sprite": "../criatura_original/voltin.bmp",
+      "idle": "../criatura_original/voltin_idle.bmp",
+      "colors": {
+        "base": "#6ECDC3",
+        "light": "#AAEBE1",
+        "dark": "#46A09B",
+        "accent": "#3C6EC8",
+        "belly": "#FAF0C8",
+        "outline": "#284646"
+      }
+    }
+  ]
+}

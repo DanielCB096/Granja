@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "evolutions": [
+    {
+      "from": "rumi",
+      "to": "rumion",
+      "name_es": "Rumión",
+      "name_en": "Rumion",
+      "type": "normal",
+      "job": "none",
+      "stage": 2,
+      "condition": {
+        "kind": "days",
+        "value": 4
+      },
+      "sprite": "evoluciones/rumion.bmp",
+      "idle": "evoluciones/rumion_idle.bmp",
+      "inspiration": "Raticate: incisivos, bigotes y cola larga"
+    },
+    {
+      "from": "brasa",
+      "to": "brason",
+      "name_es": "Brasón",
+      "name_en": "Blaze",
+      "type": "fire",
+      "job": "cook",
+      "stage": 2,
+      "condition": {
+        "kind": "days",
+        "value": 5
+      },
+      "sprite": "evoluciones/brason.bmp",
+      "idle": "evoluciones/brason_idle.bmp",
+      "inspiration": "Charmeleon: cuerno y llama"
+    },
+    {
+      "from": "marea",
+      "to": "mareon",
+      "name_es": "Mareón",
+      "name_en": "Tideon",
+      "type": "water",
+      "job": "waterer",
+      "stage": 2,
+      "condition": {
+        "kind": "days",
+        "value": 5
+      },
+      "sprite": "evoluciones/mareon.bmp",
+      "idle": "evoluciones/mareon_idle.bmp",
+      "inspiration": "Wartortle: orejas/cola peludas y caparazon"
+    },
+    {
+      "from": "brota",
+      "to": "broton",
+      "name_es": "Brotón",
+      "name_en": "Bloom",
+      "type": "grass",
+      "job": "farmer",
+      "stage": 2,
+      "condition": {
+        "kind": "days",
+        "value": 6
+      },
+      "sprite": "evoluciones/broton.bmp",
+      "idle": "evoluciones/broton_idle.bmp",
+      "inspiration": "Ivysaur: bulbo/flor en el lomo"
+    },
+    {
+      "from": "terra",
+      "to": "terraton",
+      "name_es": "Terratón",
+      "name_en": "Boulder",
+      "type": "ground",
+      "job": "builder",
+      "stage": 2,
+      "condition": {
+        "kind": "days",
+        "value": 7
+      },
+      "sprite": "evoluciones/terraton.bmp",
+      "idle": "evoluciones/terraton_idle.bmp",
+      "inspiration": "Sandslash: puas dorsales y garras"
+    },
+    {
+      "from": "brisa",
+      "to": "vendaval",
+      "name_es": "Vendaval",
+      "name_en": "Gale",
+      "type": "flying",
+      "job": "none",
+      "stage": 2,
+      "condition": {
+        "kind": "days",
+        "value": 6
+      },
+      "sprite": "evoluciones/vendaval.bmp",
+      "idle": "evoluciones/vendaval_idle.bmp",
+      "inspiration": "Pidgeotto/Pidgeot: cresta y alas"
+    },
+    {
+      "from": "zumbi",
+      "to": "enjambre",
+      "name_es": "Enjambre",
+      "name_en": "Swarm",
+      "type": "bug",
+      "job": "farmer",
+      "stage": 2,
+      "condition": {
+        "kind": "days",
+        "value": 7
+      },
+      "sprite": "evoluciones/enjambre.bmp",
+      "idle": "evoluciones/enjambre_idle.bmp",
+      "inspiration": "Vespiquen/Beedrill: corona, aguilijon y alas"
+    },
+    {
+      "from": "voltin",
+      "to": "voltazo",
+      "name_es": "Voltazo",
+      "name_en": "Boltz",
+      "type": "electric",
+      "job": "electrician",
+      "stage": 2,
+      "condition": {
+        "kind": "days",
+        "value": 8
+      },
+      "sprite": "evoluciones/voltazo.bmp",
+      "idle": "evoluciones/voltazo_idle.bmp",
+      "inspiration": "Raichu: cola larga y rayo"
+    },
+    {
+      "from": "brason",
+      "to": "brasario",
+      "name_es": "Brasario",
+      "name_en": "Inferno",
+      "type": "fire",
+      "job": "cook",
+      "stage": 3,
+      "condition": {
+        "kind": "days",
+        "value": 11
+      },
+      "sprite": "evoluciones/brasario.bmp",
+      "idle": "evoluciones/brasario_idle.bmp",
+      "inspiration": "Charizard: alas, cuernos y llama"
+    },
+    {
+      "from": "mareon",
+      "to": "mareasol",
+      "name_es": "Mareasol",
+      "name_en": "Tsunami",
+      "type": "water",
+      "job": "waterer",
+      "stage": 3,
+      "condition": {
+        "kind": "days",
+        "value": 11
+      },
+      "sprite": "evoluciones/mareasol.bmp",
+      "idle": "evoluciones/mareasol_idle.bmp",
+      "inspiration": "Blastoise: canones de agua y caparazon"
+    },
+    {
+      "from": "broton",
+      "to": "arboreo",
+      "name_es": "Arbóreo",
+      "name_en": "Forest",
+      "type": "grass",
+      "job": "farmer",
+      "stage": 3,
+      "condition": {
+        "kind": "days",
+        "value": 12
+      },
+      "sprite": "evoluciones/arboreo.bmp",
+      "idle": "evoluciones/arboreo_idle.bmp",
+      "inspiration": "Venusaur: flor gigante y cuerpo ancho"
+    },
+    {
+      "from": "voltazo",
+      "to": "voltan",
+      "name_es": "Voltán",
+      "name_en": "Storm",
+      "type": "electric",
+      "job": "electrician",
+      "stage": 3,
+      "condition": {
+        "kind": "days",
+        "value": 12
+      },
+      "sprite": "evoluciones/voltan.bmp",
+      "idle": "evoluciones/voltan_idle.bmp",
+      "inspiration": "Raichu final original: cola/rayo y aura"
+    },
+    {
+      "from": "vendaval",
+      "to": "tempestad",
+      "name_es": "Tempestad",
+      "name_en": "Tempest",
+      "type": "flying",
+      "job": "none",
+      "stage": 3,
+      "condition": {
+        "kind": "days",
+        "value": 11
+      },
+      "sprite": "evoluciones/tempestad.bmp",
+      "idle": "evoluciones/tempestad_idle.bmp",
+      "inspiration": "Pidgeot: cresta larga, alas amplias y plumas de cola"
+    },
+    {
+      "from": "enjambre",
+      "to": "aguijon",
+      "name_es": "Aguijón",
+      "name_en": "Sting",
+      "type": "bug",
+      "job": "farmer",
+      "stage": 3,
+      "condition": {
+        "kind": "days",
+        "value": 12
+      },
+      "sprite": "evoluciones/aguijon.bmp",
+      "idle": "evoluciones/aguijon_idle.bmp",
+      "inspiration": "Beedrill: lanzas y aguijón grandes, alas dobles"
+    }
+  ]
+}

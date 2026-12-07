@@ -1,0 +1,401 @@
+{
+  "version": 1,
+  "languages": ["es", "en"],
+  "default_language": "es",
+  "npcs": [
+    {
+      "id": "granjero",
+      "name": { "es": "Granjero", "en": "Farmer" },
+      "sprite": "personajes/granjero.bmp",
+      "portrait": "personajes/retratos/granjero.bmp",
+      "role": "farmer",
+      "dialogues": [
+        {
+          "id": "primer_dia",
+          "priority": 10,
+          "conditions": [
+            { "type": "flag", "key": "primera_charla", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Granjero", "en": "Farmer" }, "text": { "es": "¡Hola! Soy el granjero.", "en": "Hi! I'm the farmer." } },
+            { "speaker": { "es": "Granjero", "en": "Farmer" }, "text": { "es": "Planta una semilla en la parcela y riégala cada día.", "en": "Plant a seed in the plot and water it every day." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "primera_charla", "value": true }
+          ]
+        },
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Granjero", "en": "Farmer" }, "text": { "es": "La tierra agradece el esfuerzo.", "en": "The soil rewards hard work." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "granjera",
+      "name": { "es": "Granjera", "en": "Farmer" },
+      "sprite": "personajes/granjera.bmp",
+      "portrait": "personajes/retratos/granjera.bmp",
+      "role": "farmer",
+      "dialogues": [
+        {
+          "id": "fresas",
+          "priority": 5,
+          "conditions": [
+            { "type": "has_item", "key": "semilla_fresa", "value": 1 }
+          ],
+          "lines": [
+            { "speaker": { "es": "Granjera", "en": "Farmer" }, "text": { "es": "Veo que llevas semillas de fresa.", "en": "I see you have strawberry seeds." } },
+            { "speaker": { "es": "Granjera", "en": "Farmer" }, "text": { "es": "Vuelven a dar fruto tras la cosecha.", "en": "They regrow after harvest." } }
+          ],
+          "actions": []
+        },
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Granjera", "en": "Farmer" }, "text": { "es": "Las fresas son mis favoritas.", "en": "Strawberries are my favorite." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "tendero",
+      "name": { "es": "Tendero", "en": "Shopkeeper" },
+      "sprite": "personajes/tendero.bmp",
+      "portrait": "personajes/retratos/tendero.bmp",
+      "role": "shop",
+      "dialogues": [
+        {
+          "id": "primera_visita",
+          "priority": 10,
+          "conditions": [
+            { "type": "flag", "key": "tienda_abierta", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Tendero", "en": "Shopkeeper" }, "text": { "es": "¡Bienvenido a la tienda!", "en": "Welcome to the shop!" } },
+            { "speaker": { "es": "Tendero", "en": "Shopkeeper" }, "text": { "es": "Toma estas semillas de lechuga de regalo.", "en": "Take these lettuce seeds as a gift." } }
+          ],
+          "actions": [
+            { "type": "give_item", "key": "semilla_lechuga", "value": 3 },
+            { "type": "set_flag", "key": "tienda_abierta", "value": true }
+          ]
+        },
+        {
+          "id": "tienda",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Tendero", "en": "Shopkeeper" }, "text": { "es": "¿Qué semillas te llevas hoy?", "en": "Which seeds are you taking today?" } }
+          ],
+          "actions": [
+            { "type": "open_shop", "key": "semillas" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "herrera",
+      "name": { "es": "Herrera", "en": "Blacksmith" },
+      "sprite": "personajes/herrera.bmp",
+      "portrait": "personajes/retratos/herrera.bmp",
+      "role": "blacksmith",
+      "dialogues": [
+        {
+          "id": "molino",
+          "priority": 5,
+          "conditions": [
+            { "type": "quest", "key": "molino", "value": "active" }
+          ],
+          "lines": [
+            { "speaker": { "es": "Herrera", "en": "Blacksmith" }, "text": { "es": "El molino necesita una pieza nueva.", "en": "The mill needs a new part." } },
+            { "speaker": { "es": "Herrera", "en": "Blacksmith" }, "text": { "es": "Habla con el alcalde.", "en": "Talk to the mayor." } }
+          ],
+          "actions": []
+        },
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Herrera", "en": "Blacksmith" }, "text": { "es": "Puedo mejorar tus herramientas.", "en": "I can upgrade your tools." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "alcalde",
+      "name": { "es": "Alcalde", "en": "Mayor" },
+      "sprite": "personajes/alcalde.bmp",
+      "portrait": "personajes/retratos/alcalde.bmp",
+      "role": "mayor",
+      "dialogues": [
+        {
+          "id": "mision_nueva",
+          "priority": 10,
+          "conditions": [
+            { "type": "quest", "key": "molino", "value": "none" }
+          ],
+          "lines": [
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "El molino está parado.", "en": "The mill is stopped." } },
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "Busca a Bulbasaur al sur del campo.", "en": "Find Bulbasaur south of the field." } }
+          ],
+          "actions": [
+            { "type": "start_quest", "key": "molino" }
+          ]
+        },
+        {
+          "id": "mision_activa",
+          "priority": 5,
+          "conditions": [
+            { "type": "quest", "key": "molino", "value": "active" }
+          ],
+          "lines": [
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "¿Ya encontraste a Bulbasaur?", "en": "Did you find Bulbasaur?" } }
+          ],
+          "actions": []
+        },
+        {
+          "id": "mision_hecha",
+          "priority": 20,
+          "conditions": [
+            { "type": "quest", "key": "molino", "value": "done" },
+            { "type": "flag", "key": "recompensa_molino", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "¡El molino vuelve a girar!", "en": "The mill turns again!" } },
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "Toma 50 monedas.", "en": "Take 50 coins." } }
+          ],
+          "actions": [
+            { "type": "give_coins", "value": 50 },
+            { "type": "set_flag", "key": "recompensa_molino", "value": true }
+          ]
+        },
+        {
+          "id": "despues",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "El pueblo prospera gracias a ti.", "en": "The town thrives thanks to you." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "anciana",
+      "name": { "es": "Anciana", "en": "Elder" },
+      "sprite": "personajes/anciana.bmp",
+      "portrait": "personajes/retratos/anciana.bmp",
+      "role": "elder",
+      "dialogues": [
+        {
+          "id": "dias",
+          "priority": 5,
+          "conditions": [
+            { "type": "day_min", "value": 3 }
+          ],
+          "lines": [
+            { "speaker": { "es": "Anciana", "en": "Elder" }, "text": { "es": "El pueblo cambia con los días.", "en": "The town changes with the days." } }
+          ],
+          "actions": []
+        },
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Anciana", "en": "Elder" }, "text": { "es": "En mis tiempos las berenjenas eran enormes.", "en": "In my day eggplants were huge." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "nina",
+      "name": { "es": "Niña", "en": "Girl" },
+      "sprite": "personajes/nina.bmp",
+      "portrait": "personajes/retratos/nina.bmp",
+      "role": "child",
+      "dialogues": [
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Niña", "en": "Girl" }, "text": { "es": "¡Tengo una fresa favorita!", "en": "I have a favorite strawberry!" } },
+            { "speaker": { "es": "Niña", "en": "Girl" }, "text": { "es": "Es roja y brillante.", "en": "It's red and shiny." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "nino",
+      "name": { "es": "Niño", "en": "Boy" },
+      "sprite": "personajes/nino.bmp",
+      "portrait": "personajes/retratos/nino.bmp",
+      "role": "child",
+      "dialogues": [
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Niño", "en": "Boy" }, "text": { "es": "¡El chile es súper picante!", "en": "Chili is super spicy!" } },
+            { "speaker": { "es": "Niño", "en": "Boy" }, "text": { "es": "¡No me creas!", "en": "Don't believe me!" } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "medica",
+      "name": { "es": "Médica", "en": "Doctor" },
+      "sprite": "personajes/medica.bmp",
+      "portrait": "personajes/retratos/medica.bmp",
+      "role": "doctor",
+      "dialogues": [
+        {
+          "id": "curar",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Médica", "en": "Doctor" }, "text": { "es": "¿Necesitas curarte?", "en": "Do you need healing?" } },
+            { "speaker": { "es": "Médica", "en": "Doctor" }, "text": { "es": "Un momento, ya está.", "en": "One moment, all done." } }
+          ],
+          "actions": [
+            { "type": "heal" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pescador",
+      "name": { "es": "Pescador", "en": "Fisher" },
+      "sprite": "personajes/pescador.bmp",
+      "portrait": "personajes/retratos/pescador.bmp",
+      "role": "fisher",
+      "dialogues": [
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Pescador", "en": "Fisher" }, "text": { "es": "El agua está tranquila hoy.", "en": "The water is calm today." } },
+            { "speaker": { "es": "Pescador", "en": "Fisher" }, "text": { "es": "Dicen que hay peces junto al molino.", "en": "They say there are fish near the mill." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "panadero",
+      "name": { "es": "Panadero", "en": "Baker" },
+      "sprite": "personajes/panadero.bmp",
+      "portrait": "personajes/retratos/panadero.bmp",
+      "role": "baker",
+      "dialogues": [
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Panadero", "en": "Baker" }, "text": { "es": "El pan recién hecho da energía.", "en": "Fresh bread gives you energy." } },
+            { "speaker": { "es": "Panadero", "en": "Baker" }, "text": { "es": "Vuelve por la mañana.", "en": "Come back in the morning." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "maestro",
+      "name": { "es": "Maestro", "en": "Teacher" },
+      "sprite": "personajes/maestro.bmp",
+      "portrait": "personajes/retratos/maestro.bmp",
+      "role": "teacher",
+      "dialogues": [
+        {
+          "id": "tutorial",
+          "priority": 10,
+          "conditions": [
+            { "type": "flag", "key": "tutorial_visto", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Maestro", "en": "Teacher" }, "text": { "es": "Recuerda: plantar, regar y esperar.", "en": "Remember: plant, water, wait." } },
+            { "speaker": { "es": "Maestro", "en": "Teacher" }, "text": { "es": "Cada cultivo tiene su tiempo.", "en": "Every crop has its time." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "tutorial_visto", "value": true }
+          ]
+        },
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Maestro", "en": "Teacher" }, "text": { "es": "El conocimiento también se cultiva.", "en": "Knowledge also grows." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "guardia",
+      "name": { "es": "Guardia", "en": "Guard" },
+      "sprite": "personajes/guardia.bmp",
+      "portrait": "personajes/retratos/guardia.bmp",
+      "role": "guard",
+      "dialogues": [
+        {
+          "id": "pista_molino",
+          "priority": 5,
+          "conditions": [
+            { "type": "quest", "key": "molino", "value": "active" }
+          ],
+          "lines": [
+            { "speaker": { "es": "Guardia", "en": "Guard" }, "text": { "es": "Vi a Bulbasaur al sur del campo.", "en": "I saw Bulbasaur south of the field." } }
+          ],
+          "actions": []
+        },
+        {
+          "id": "saludo",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Guardia", "en": "Guard" }, "text": { "es": "El camino al molino está al norte.", "en": "The path to the mill is north." } }
+          ],
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "posadera",
+      "name": { "es": "Posadera", "en": "Innkeeper" },
+      "sprite": "personajes/posadera.bmp",
+      "portrait": "personajes/retratos/posadera.bmp",
+      "role": "innkeeper",
+      "dialogues": [
+        {
+          "id": "descansar",
+          "priority": 0,
+          "conditions": [],
+          "lines": [
+            { "speaker": { "es": "Posadera", "en": "Innkeeper" }, "text": { "es": "¿Quieres descansar?", "en": "Do you want to rest?" } },
+            { "speaker": { "es": "Posadera", "en": "Innkeeper" }, "text": { "es": "Te despertarás con energía.", "en": "You'll wake up full of energy." } }
+          ],
+          "actions": [
+            { "type": "sleep" }
+          ]
+        }
+      ]
+    }
+  ]
+}

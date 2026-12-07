@@ -1,0 +1,576 @@
+{
+  "version": 1,
+  "generated": "2026-12-03",
+  "currency": "monedas",
+  "asset_base": ".",
+  "paths_relative_to": "este archivo (sprites-nuevos/)",
+  "notes": [
+    "Los tiempos growth.hours y stage_hours están en horas de juego.",
+    "stage_hours son tiempos acumulados para mostrar los frames 0..3 de sprite.",
+    "regrow_hours null = hay que replantar tras la cosecha.",
+    "Los precios son una propuesta inicial; se pueden ajustar sin tocar los assets.",
+    "Para farm-gba, copia los assets a graphics/ y antepón graphics/ a las rutas."
+  ],
+  "crops": [
+    {
+      "id": "lechuga",
+      "name": "Lechuga",
+      "tier": 1,
+      "category": "verdura",
+      "description": "Hojas tiernas y de crecimiento rápido.",
+      "seed": {
+        "id": "semilla_lechuga",
+        "name": "Semilla de lechuga",
+        "buy": 4,
+        "sell": 2,
+        "icon": "iconos/semilla/lechuga.bmp"
+      },
+      "product": {
+        "id": "lechuga",
+        "name": "Lechuga",
+        "sell": 10,
+        "icon": "iconos/producto/lechuga.bmp"
+      },
+      "growth": {
+        "hours": 12,
+        "stage_hours": [
+          0,
+          4,
+          8,
+          12
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 2,
+        "regrow_hours": null
+      },
+      "sprite": "cultivos/lechuga.bmp",
+      "stage_preview": "cultivos/etapas/lechuga_3.png"
+    },
+    {
+      "id": "zanahoria",
+      "name": "Zanahoria",
+      "tier": 1,
+      "category": "verdura",
+      "description": "Raíz dulce y crujiente.",
+      "seed": {
+        "id": "semilla_zanahoria",
+        "name": "Semilla de zanahoria",
+        "buy": 5,
+        "sell": 2,
+        "icon": "iconos/semilla/zanahoria.bmp"
+      },
+      "product": {
+        "id": "zanahoria",
+        "name": "Zanahoria",
+        "sell": 12,
+        "icon": "iconos/producto/zanahoria.bmp"
+      },
+      "growth": {
+        "hours": 16,
+        "stage_hours": [
+          0,
+          5,
+          11,
+          16
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 2,
+        "regrow_hours": null
+      },
+      "sprite": "cultivos/zanahoria.bmp",
+      "stage_preview": "cultivos/etapas/zanahoria_3.png"
+    },
+    {
+      "id": "patata",
+      "name": "Patata",
+      "tier": 1,
+      "category": "verdura",
+      "description": "Tubérculo resistente; da varias por planta.",
+      "seed": {
+        "id": "semilla_patata",
+        "name": "Semilla de patata",
+        "buy": 7,
+        "sell": 3,
+        "icon": "iconos/semilla/patata.bmp"
+      },
+      "product": {
+        "id": "patata",
+        "name": "Patata",
+        "sell": 14,
+        "icon": "iconos/producto/patata.bmp"
+      },
+      "growth": {
+        "hours": 20,
+        "stage_hours": [
+          0,
+          7,
+          13,
+          20
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 3,
+        "regrow_hours": null
+      },
+      "sprite": "cultivos/patata.bmp",
+      "stage_preview": "cultivos/etapas/patata_3.png"
+    },
+    {
+      "id": "cebolla",
+      "name": "Cebolla",
+      "tier": 1,
+      "category": "verdura",
+      "description": "Bulbo aromático de cultivo sencillo.",
+      "seed": {
+        "id": "semilla_cebolla",
+        "name": "Semilla de cebolla",
+        "buy": 8,
+        "sell": 4,
+        "icon": "iconos/semilla/cebolla.bmp"
+      },
+      "product": {
+        "id": "cebolla",
+        "name": "Cebolla",
+        "sell": 18,
+        "icon": "iconos/producto/cebolla.bmp"
+      },
+      "growth": {
+        "hours": 24,
+        "stage_hours": [
+          0,
+          8,
+          16,
+          24
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 2,
+        "regrow_hours": null
+      },
+      "sprite": "cultivos/cebolla.bmp",
+      "stage_preview": "cultivos/etapas/cebolla_3.png"
+    },
+    {
+      "id": "tomate",
+      "name": "Tomate",
+      "tier": 2,
+      "category": "verdura",
+      "description": "Jugoso y productivo; vuelve a dar tras la cosecha.",
+      "seed": {
+        "id": "semilla_tomate",
+        "name": "Semilla de tomate",
+        "buy": 10,
+        "sell": 5,
+        "icon": "iconos/semilla/tomate.bmp"
+      },
+      "product": {
+        "id": "tomate",
+        "name": "Tomate",
+        "sell": 22,
+        "icon": "iconos/producto/tomate.bmp"
+      },
+      "growth": {
+        "hours": 28,
+        "stage_hours": [
+          0,
+          9,
+          19,
+          28
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 3,
+        "regrow_hours": 18
+      },
+      "sprite": "cultivos/tomate.bmp",
+      "stage_preview": "cultivos/etapas/tomate_3.png"
+    },
+    {
+      "id": "maiz",
+      "name": "Maíz",
+      "tier": 2,
+      "category": "verdura",
+      "description": "Grano dorado de ciclo medio.",
+      "seed": {
+        "id": "semilla_maiz",
+        "name": "Semilla de maíz",
+        "buy": 11,
+        "sell": 5,
+        "icon": "iconos/semilla/maiz.bmp"
+      },
+      "product": {
+        "id": "maiz",
+        "name": "Maíz",
+        "sell": 24,
+        "icon": "iconos/producto/maiz.bmp"
+      },
+      "growth": {
+        "hours": 36,
+        "stage_hours": [
+          0,
+          12,
+          24,
+          36
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 3,
+        "regrow_hours": null
+      },
+      "sprite": "cultivos/maiz.bmp",
+      "stage_preview": "cultivos/etapas/maiz_3.png"
+    },
+    {
+      "id": "fresa",
+      "name": "Fresa",
+      "tier": 2,
+      "category": "fruta",
+      "description": "Dulce y delicada; regresa cada pocos días.",
+      "seed": {
+        "id": "semilla_fresa",
+        "name": "Semilla de fresa",
+        "buy": 12,
+        "sell": 6,
+        "icon": "iconos/semilla/fresa.bmp"
+      },
+      "product": {
+        "id": "fresa",
+        "name": "Fresa",
+        "sell": 26,
+        "icon": "iconos/producto/fresa.bmp"
+      },
+      "growth": {
+        "hours": 32,
+        "stage_hours": [
+          0,
+          11,
+          21,
+          32
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 3,
+        "regrow_hours": 20
+      },
+      "sprite": "cultivos/fresa.bmp",
+      "stage_preview": "cultivos/etapas/fresa_3.png"
+    },
+    {
+      "id": "calabacin",
+      "name": "Calabacín",
+      "tier": 2,
+      "category": "verdura",
+      "description": "Alargado y muy productivo.",
+      "seed": {
+        "id": "semilla_calabacin",
+        "name": "Semilla de calabacín",
+        "buy": 13,
+        "sell": 6,
+        "icon": "iconos/semilla/calabacin.bmp"
+      },
+      "product": {
+        "id": "calabacin",
+        "name": "Calabacín",
+        "sell": 28,
+        "icon": "iconos/producto/calabacin.bmp"
+      },
+      "growth": {
+        "hours": 30,
+        "stage_hours": [
+          0,
+          10,
+          20,
+          30
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 3,
+        "regrow_hours": 20
+      },
+      "sprite": "cultivos/calabacin.bmp",
+      "stage_preview": "cultivos/etapas/calabacin_3.png"
+    },
+    {
+      "id": "pimiento",
+      "name": "Pimiento",
+      "tier": 3,
+      "category": "verdura",
+      "description": "Crujiente y colorido.",
+      "seed": {
+        "id": "semilla_pimiento",
+        "name": "Semilla de pimiento",
+        "buy": 14,
+        "sell": 7,
+        "icon": "iconos/semilla/pimiento.bmp"
+      },
+      "product": {
+        "id": "pimiento",
+        "name": "Pimiento",
+        "sell": 30,
+        "icon": "iconos/producto/pimiento.bmp"
+      },
+      "growth": {
+        "hours": 36,
+        "stage_hours": [
+          0,
+          12,
+          24,
+          36
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 3,
+        "regrow_hours": 24
+      },
+      "sprite": "cultivos/pimiento.bmp",
+      "stage_preview": "cultivos/etapas/pimiento_3.png"
+    },
+    {
+      "id": "chile",
+      "name": "Chile",
+      "tier": 3,
+      "category": "verdura",
+      "description": "Picante; sigue produciendo tras cosechar.",
+      "seed": {
+        "id": "semilla_chile",
+        "name": "Semilla de chile",
+        "buy": 15,
+        "sell": 7,
+        "icon": "iconos/semilla/chile.bmp"
+      },
+      "product": {
+        "id": "chile",
+        "name": "Chile",
+        "sell": 32,
+        "icon": "iconos/producto/chile.bmp"
+      },
+      "growth": {
+        "hours": 38,
+        "stage_hours": [
+          0,
+          13,
+          25,
+          38
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 3,
+        "regrow_hours": 24
+      },
+      "sprite": "cultivos/chile.bmp",
+      "stage_preview": "cultivos/etapas/chile_3.png"
+    },
+    {
+      "id": "berenjena",
+      "name": "Berenjena",
+      "tier": 3,
+      "category": "verdura",
+      "description": "Fruto morado de ciclo largo.",
+      "seed": {
+        "id": "semilla_berenjena",
+        "name": "Semilla de berenjena",
+        "buy": 16,
+        "sell": 8,
+        "icon": "iconos/semilla/berenjena.bmp"
+      },
+      "product": {
+        "id": "berenjena",
+        "name": "Berenjena",
+        "sell": 36,
+        "icon": "iconos/producto/berenjena.bmp"
+      },
+      "growth": {
+        "hours": 40,
+        "stage_hours": [
+          0,
+          13,
+          27,
+          40
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 2,
+        "regrow_hours": 28
+      },
+      "sprite": "cultivos/berenjena.bmp",
+      "stage_preview": "cultivos/etapas/berenjena_3.png"
+    },
+    {
+      "id": "calabaza",
+      "name": "Calabaza",
+      "tier": 4,
+      "category": "verdura",
+      "description": "Grande y valiosa; dos frutos por planta.",
+      "seed": {
+        "id": "semilla_calabaza",
+        "name": "Semilla de calabaza",
+        "buy": 20,
+        "sell": 10,
+        "icon": "iconos/semilla/calabaza.bmp"
+      },
+      "product": {
+        "id": "calabaza",
+        "name": "Calabaza",
+        "sell": 45,
+        "icon": "iconos/producto/calabaza.bmp"
+      },
+      "growth": {
+        "hours": 48,
+        "stage_hours": [
+          0,
+          16,
+          32,
+          48
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 2,
+        "regrow_hours": null
+      },
+      "sprite": "cultivos/calabaza.bmp",
+      "stage_preview": "cultivos/etapas/calabaza_3.png"
+    },
+    {
+      "id": "sandia",
+      "name": "Sandía",
+      "tier": 4,
+      "category": "fruta",
+      "description": "Fruta grande de verano.",
+      "seed": {
+        "id": "semilla_sandia",
+        "name": "Semilla de sandía",
+        "buy": 25,
+        "sell": 12,
+        "icon": "iconos/semilla/sandia.bmp"
+      },
+      "product": {
+        "id": "sandia",
+        "name": "Sandía",
+        "sell": 55,
+        "icon": "iconos/producto/sandia.bmp"
+      },
+      "growth": {
+        "hours": 56,
+        "stage_hours": [
+          0,
+          19,
+          37,
+          56
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 2,
+        "regrow_hours": null
+      },
+      "sprite": "cultivos/sandia.bmp",
+      "stage_preview": "cultivos/etapas/sandia_3.png"
+    },
+    {
+      "id": "uva",
+      "name": "Uva",
+      "tier": 4,
+      "category": "fruta",
+      "description": "Racimo dulce; produce varias veces.",
+      "seed": {
+        "id": "semilla_uva",
+        "name": "Semilla de uva",
+        "buy": 24,
+        "sell": 12,
+        "icon": "iconos/semilla/uva.bmp"
+      },
+      "product": {
+        "id": "uva",
+        "name": "Uva",
+        "sell": 45,
+        "icon": "iconos/producto/uva.bmp"
+      },
+      "growth": {
+        "hours": 60,
+        "stage_hours": [
+          0,
+          20,
+          40,
+          60
+        ],
+        "stages": 4,
+        "stage_names": [
+          "brote",
+          "joven",
+          "maduro",
+          "cosecha"
+        ],
+        "yield": 3,
+        "regrow_hours": 30
+      },
+      "sprite": "cultivos/uva.bmp",
+      "stage_preview": "cultivos/etapas/uva_3.png"
+    }
+  ]
+}

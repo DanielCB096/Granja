@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "canvas": {
+    "width": 32,
+    "height": 32,
+    "palette_max": 16,
+    "transparent_index": 0,
+    "transparent": "#FF00FF"
+  },
+  "palette_roles": [
+    "base",
+    "light",
+    "dark",
+    "accent",
+    "belly",
+    "pattern",
+    "eye",
+    "outline"
+  ],
+  "rules": [
+    "Base = color dominante del tipo; light = luces/vientre; dark = sombra; accent = patrones y detalles.",
+    "Maximo 15 colores + magenta (indice 0).",
+    "Contorno de 1 px, mas oscuro que la base; sin antialiasing.",
+    "Cabeza grande (12-16 px), ojos 3x4 con brillo, patas en y28-31, cola a la derecha.",
+    "Maximo 2 patrones; no cubrir ojos, boca ni contorno.",
+    "La silueta debe leerse a 1x; el tipo se comunica con acento + motivo + oficio.",
+    "Variantes de cuerpo permitidas si se mantienen acento, motivo y oficio del tipo.",
+    "No copiar siluetas, paletas ni marcas de Pokemon existentes."
+  ],
+  "jobs": {
+    "none": "Sin oficio",
+    "electrician": "Electricista",
+    "farmer": "Granjero",
+    "waterer": "Regador",
+    "cook": "Cocinero",
+    "builder": "Constructor"
+  },
+  "types": [
+    {
+      "id": "normal",
+      "es": "Normal",
+      "en": "Normal",
+      "job": "none",
+      "motif": "bandas y puntos",
+      "placement": "lomo y mejillas",
+      "ears": "redondas",
+      "tail": "simple",
+      "example": "Rumi",
+      "colors": {
+        "base": "#A8A878",
+        "light": "#D0CDA0",
+        "dark": "#6E6E50",
+        "accent": "#F8F8F8",
+        "outline": "#2A2A32"
+      },
+      "prompt_hint": "Criatura original tipo Normal, cuerpo #A8A878, motivo bandas y puntos, cola simple, oficio none."
+    },
+    {
+      "id": "fire",
+      "es": "Fuego",
+      "en": "Fire",
+      "job": "cook",
+      "motif": "llama",
+      "placement": "cola y vientre",
+      "ears": "puntiagudas",
+      "tail": "llama",
+      "example": "Brasa",
+      "colors": {
+        "base": "#F08030",
+        "light": "#FFBE5A",
+        "dark": "#B4461E",
+        "accent": "#FADC50",
+        "outline": "#2A2A32"
+      },
+      "prompt_hint": "Criatura original tipo Fire, cuerpo #F08030, motivo llama, cola llama, oficio cook."
+    },
+    {
+      "id": "water",
+      "es": "Agua",
+      "en": "Water",
+      "job": "waterer",
+      "motif": "ola y gota",
+      "placement": "cola y aletas",
+      "ears": "aletas",
+      "tail": "aleta",
+      "example": "Marea",
+      "colors": {
+        "base": "#6890F0",
+        "light": "#A0C8FF",
+        "dark": "#3C5AB4",
+        "accent": "#98D8D8",
+        "outline": "#2A2A32"
+      },
+      "prompt_hint": "Criatura original tipo Water, cuerpo #6890F0, motivo ola y gota, cola aleta, oficio waterer."
+    },
+    {
+      "id": "electric",
+      "es": "Eléctrico",
+      "en": "Electric",
+      "job": "electrician",
+      "motif": "rayo y enchufe",
+      "placement": "mejillas y cola",
+      "ears": "cortas",
+      "tail": "enchufe",
+      "example": "Voltín",
+      "colors": {
+        "base": "#F8B010",
+        "light": "#FFE15A",
+        "dark": "#C87814",
+        "accent": "#3C6EC8",
+        "outline": "#2A2A32"
+      },
+      "prompt_hint": "Criatura original tipo Electric, cuerpo #F8B010, motivo rayo y enchufe, cola enchufe, oficio electrician."
+    },
+    {
+      "id": "grass",
+      "es": "Planta",
+      "en": "Grass",
+      "job": "farmer",
+      "motif": "hoja y bulbo",
+      "placement": "cabeza y lomo",
+      "ears": "hoja",
+      "tail": "hoja",
+      "example": "Brota",
+      "colors": {
+        "base": "#78C850",
+        "light": "#B0E88C",
+        "dark": "#4A9632",
+        "accent": "#F8D030",
+        "outline": "#2A2A32"
+      },
+      "prompt_hint": "Criatura original tipo Grass, cuerpo #78C850, motivo hoja y bulbo, cola hoja, oficio farmer."
+    },
+    {
+      "id": "ground",
+      "es": "Tierra",
+      "en": "Ground",
+      "job": "builder",
+      "motif": "grietas y placas",
+      "placement": "lomo y patas",
+      "ears": "romas",
+      "tail": "gruesa",
+      "example": "Terra",
+      "colors": {
+        "base": "#B8A038",
+        "light": "#DCC86E",
+        "dark": "#786828",
+        "accent": "#A0522D",
+        "outline": "#2A2A32"
+      },
+      "prompt_hint": "Criatura original tipo Ground, cuerpo #B8A038, motivo grietas y placas, cola gruesa, oficio builder."
+    },
+    {
+      "id": "flying",
+      "es": "Volador",
+      "en": "Flying",
+      "job": "none",
+      "motif": "pluma y viento",
+      "placement": "alas y cola",
+      "ears": "pluma",
+      "tail": "pluma",
+      "example": "Brisa",
+      "colors": {
+        "base": "#98D8D8",
+        "light": "#D2F5F5",
+        "dark": "#5AA0AA",
+        "accent": "#F8F8F8",
+        "outline": "#2A2A32"
+      },
+      "prompt_hint": "Criatura original tipo Flying, cuerpo #98D8D8, motivo pluma y viento, cola pluma, oficio none."
+    },
+    {
+      "id": "bug",
+      "es": "Bicho",
+      "en": "Bug",
+      "job": "farmer",
+      "motif": "segmentos y caparazón",
+      "placement": "lomo y antenas",
+      "ears": "antenas",
+      "tail": "segmentos",
+      "example": "Zumbi",
+      "colors": {
+        "base": "#D8E030",
+        "light": "#F5FA8C",
+        "dark": "#96A01E",
+        "accent": "#A07030",
+        "outline": "#2A2A32"
+      },
+      "prompt_hint": "Criatura original tipo Bug, cuerpo #D8E030, motivo segmentos y caparazón, cola segmentos, oficio farmer."
+    }
+  ]
+}
