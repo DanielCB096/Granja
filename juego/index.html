@@ -18,7 +18,7 @@
       </div>
       <div class="topbar-actions">
         <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="true">♪ Audio activado</button>
-        <button id="new-game" class="quiet-button" type="button">Nueva partida</button>
+        <button id="new-game" class="quiet-button" type="button">Partidas</button>
       </div>
     </header>
 
@@ -34,11 +34,12 @@
       <section class="play-column" aria-label="Partida">
         <div class="canvas-frame">
           <canvas id="game-canvas" width="768" height="448" tabindex="0"
-            aria-label="Aventura de granja 2D. Explora la granja, el pueblo, el prado y el Bosque de los Susurros con WASD o las flechas; interactúa con E."></canvas>
+            aria-label="Aventura de granja 2D. Explora la granja, el pueblo, el prado, el Bosque de los Susurros y el Mirador de las constelaciones con WASD o las flechas; interactúa con E."></canvas>
         </div>
         <div class="action-line">
           <p id="interaction-prompt" class="interaction-prompt" aria-live="polite">Cargando la granja…</p>
           <button id="action-button" class="action-button" type="button">Interactuar <kbd>E</kbd></button>
+          <button id="gift-open-button" class="quiet-button gift-open-button" type="button" hidden>Regalar <kbd>G</kbd></button>
         </div>
 
         <div class="touch-controls" aria-label="Controles táctiles">
@@ -59,6 +60,18 @@
             <p id="dialogue-friendship" class="dialogue-friendship" aria-live="polite"></p>
           </div>
           <button id="dialogue-next" class="action-button" type="button">Continuar <kbd>E</kbd></button>
+        </section>
+
+        <section id="gift-panel" class="overlay-panel gift-panel" hidden aria-label="Regalar un objeto a un vecino">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">MOCHILA</p>
+              <h2 id="gift-title">Elige un regalo</h2>
+            </div>
+            <button id="gift-close" class="quiet-button" type="button" aria-label="Cerrar regalos">Cerrar</button>
+          </div>
+          <p id="gift-summary" class="gift-summary" aria-live="polite"></p>
+          <div id="gift-list" class="gift-list" aria-label="Objetos que puedes regalar"></div>
         </section>
 
         <section id="shop-panel" class="overlay-panel shop-panel" hidden>
@@ -83,6 +96,11 @@
           <div class="upgrade-section">
             <h3>Ampliaciones del terreno</h3>
             <div id="farm-expansion-list" class="upgrade-list"></div>
+          </div>
+          <div class="upgrade-section">
+            <h3>Especialización agrícola</h3>
+            <p id="farm-specialization-summary" class="commercial-reputation" aria-live="polite"></p>
+            <div id="farm-specialization-list" class="upgrade-list"></div>
           </div>
           <div class="shop-footer">
             <p id="shop-message" aria-live="polite"></p>
@@ -149,6 +167,11 @@
           </div>
           <p id="almanac-summary" class="almanac-summary" aria-live="polite"></p>
           <div id="almanac-list" class="crop-list" aria-label="Cultivos del catálogo"></div>
+          <section class="birthday-section" aria-label="Cumpleaños de los vecinos">
+            <h3>Cumpleaños de los vecinos</h3>
+            <p id="birthday-summary" class="almanac-summary" aria-live="polite"></p>
+            <div id="birthday-list" class="birthday-list" aria-label="Calendario de cumpleaños"></div>
+          </section>
         </section>
 
         <section id="achievement-panel" class="overlay-panel achievement-panel" hidden aria-label="Logros de la granja">
@@ -186,6 +209,20 @@
           <p id="cooking-summary" class="cooking-summary" aria-live="polite"></p>
           <div id="cooking-list" class="recipe-list" aria-label="Recetas disponibles"></div>
           <p id="cooking-message" class="cooking-message" aria-live="polite"></p>
+        </section>
+
+        <section id="save-panel" class="overlay-panel save-panel" hidden aria-label="Gestión de partidas">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">PROGRESO DEL VALLE</p>
+              <h2>Partidas guardadas</h2>
+            </div>
+            <button id="save-close" class="quiet-button" type="button" aria-label="Cerrar partidas">Cerrar</button>
+          </div>
+          <p id="save-panel-summary" class="save-panel-summary"></p>
+          <div id="save-slot-list" class="save-slot-list" aria-label="Ranuras de guardado"></div>
+          <p id="save-message" class="save-message" aria-live="polite"></p>
+          <button id="save-create" class="action-button" type="button">Crear partida</button>
         </section>
 
         <p id="toast" class="toast" role="status" aria-live="polite"></p>
@@ -230,6 +267,7 @@
           <p class="panel-kicker">CONTROLES</p>
           <p><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> mover</p>
           <p><kbd>E</kbd> hablar, plantar, regar o cosechar</p>
+          <p><kbd>G</kbd> regalar un producto al vecino cercano</p>
           <p><kbd>E</kbd> consultar el tablón de encargos</p>
           <p>Acércate al monumento central de la granja y pulsa <kbd>E</kbd> para construirlo con monedas y materiales y obtener descuentos permanentes en semillas.</p>
           <p>En la orilla del Prado del Río, pulsa <kbd>E</kbd> para pescar; las especies cambian con la hora.</p>

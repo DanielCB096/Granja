@@ -20,6 +20,42 @@ function newState() {
     return state;
 }
 
+test('las ranuras migran el guardado antiguo y limitan las partidas a tres', () => {
+    const legacyState = { day: 8, coins: 120 };
+    const migrated = rules.migrateLegacySave(legacyState);
+
+    assert.equal(migrated.length, 1);
+    assert.equal(migrated[0].id, 'slot-1');
+    assert.deepEqual(migrated[0].state, legacyState);
+
+    const second = rules.createSaveSlot(migrated, { day: 1 });
+    const third = rules.createSaveSlot(second.slots, { day: 4 });
+    assert.equal(second.slot.id, 'slot-2');
+    assert.equal(third.slot.id, 'slot-3');
+    assert.equal(rules.createSaveSlot(third.slots, { day: 9 }), null);
+    assert.equal(migrated[0].state.day, 8);
+});
+
+test('actualizar o borrar una ranura conserva intactas las demás', () => {
+    const first = rules.createSaveSlot([], { day: 1, coins: 20 });
+    const second = rules.createSaveSlot(first.slots, { day: 3, coins: 80 });
+    const third = rules.createSaveSlot(second.slots, { day: 7, coins: 150 });
+    const updated = rules.updateSaveSlot(third.slots, 'slot-2', { day: 4, coins: 90 });
+
+    assert.deepEqual(updated.map((slot) => slot.state), [
+        { day: 1, coins: 20 },
+        { day: 4, coins: 90 },
+        { day: 7, coins: 150 }
+    ]);
+
+    const remaining = rules.deleteSaveSlot(updated, 'slot-2');
+    assert.deepEqual(remaining.map((slot) => slot.id), ['slot-1', 'slot-3']);
+    assert.deepEqual(remaining.map((slot) => slot.state), [
+        { day: 1, coins: 20 },
+        { day: 7, coins: 150 }
+    ]);
+});
+
 test('Brota reacciona al cultivo, la amistad y el río y se calla al alejarse', () => {
     const state = rules.createInitialState(catalog.crops);
     state.player = { x: 210, y: 199 };
@@ -286,6 +322,71 @@ test('el Bosque de los Susurros conecta con el prado y conserva su ubicación', 
     assert.equal(rules.travelToLocation(savedForest, 'village').code, 'unavailable');
     assert.equal(rules.travelToLocation(savedForest, 'meadow').ok, true);
     assert.equal(savedForest.location, 'meadow');
+});
+
+test('el Mirador de las constelaciones conecta con el prado y conserva su ubicación', () => {
+    const state = newState();
+    assert.deepEqual(rules.MAP_EXITS.meadow.find((exit) => exit.destination === 'lookout'), {
+        x: 748, y: 384, destination: 'lookout', label: 'Mirador'
+    });
+    assert.deepEqual(rules.MAP_EXITS.lookout.find((exit) => exit.destination === 'meadow'), {
+        x: 20, y: 352, destination: 'meadow', label: 'Prado'
+    });
+
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(rules.travelToLocation(state, 'meadow').ok, true);
+    assert.equal(rules.travelToLocation(state, 'lookout').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 48, y: 352 });
+    assert.equal(rules.normalizeState(state, catalog.crops, evolutions, dialogues).location, 'lookout');
+    assert.equal(rules.travelToLocation(state, 'meadow').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 720, y: 380 });
+});
+
+test('las constelaciones solo se observan en su horario y una vez cada una', () => {
+    const state = newState();
+    state.location = 'lookout';
+    state.player = { x: rules.CONSTELLATION_VIEWPOINT.x - 16, y: rules.CONSTELLATION_VIEWPOINT.y - 24 };
+    const [seed, river, fox] = rules.CONSTELLATION_DEFINITIONS;
+
+    state.hour = 18.99;
+    assert.equal(rules.observeConstellation(state, seed.id).code, 'not-visible');
+    state.hour = seed.fromHour;
+    assert.equal(rules.observeConstellation(state, river.id).code, 'not-visible');
+    assert.equal(rules.observeConstellation(state, seed.id).code, 'observed');
+    assert.equal(rules.observeConstellation(state, seed.id).code, 'already-observed');
+
+    state.hour = river.fromHour;
+    assert.equal(rules.observeConstellation(state, river.id).code, 'observed');
+    state.hour = fox.fromHour;
+    assert.equal(rules.observeConstellation(state, fox.id).code, 'observed');
+    assert.deepEqual(state.observedConstellations, [seed.id, river.id, fox.id]);
+});
+
+test('observar constelaciones requiere estar en el mirador y cerca del telescopio', () => {
+    const state = newState();
+    const constellation = rules.CONSTELLATION_DEFINITIONS[0];
+    state.hour = constellation.fromHour;
+    state.player = { x: rules.CONSTELLATION_VIEWPOINT.x - 16, y: rules.CONSTELLATION_VIEWPOINT.y - 24 };
+
+    assert.equal(rules.observeConstellation(state, constellation.id).code, 'wrong-location');
+    state.location = 'lookout';
+    state.player.x = 100;
+    assert.equal(rules.observeConstellation(state, constellation.id).code, 'too-far');
+    assert.equal(rules.observeConstellation(state, 'constelacion-inexistente').code, 'invalid-constellation');
+});
+
+test('el progreso de observación se normaliza, elimina duplicados y persiste', () => {
+    const state = newState();
+    const [first, second] = rules.CONSTELLATION_DEFINITIONS;
+    state.observedConstellations = [first.id, second.id, first.id, 'constelacion-inexistente'];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.observedConstellations, [first.id, second.id]);
+    assert.deepEqual(
+        rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).observedConstellations,
+        []
+    );
 });
 
 test('la guía del bosque tiene diálogo y el sendero de entrada no está bloqueado', () => {
@@ -1008,6 +1109,58 @@ test('el compañero evoluciona al cumplir los días definidos por el catálogo',
     assert.ok(events.some((event) => event.type === 'evolution' && event.species === 'broton'));
 });
 
+test('las 22 formas de criatura tienen afinidad con un clima admitido', () => {
+    const species = new Set(evolutions.flatMap((evolution) => [evolution.from, evolution.to]));
+
+    assert.equal(species.size, 22);
+    for (const speciesId of species) {
+        assert.ok(['rainy', 'sunny', 'night'].includes(rules.getCreatureWeatherAffinity(speciesId, evolutions)));
+    }
+});
+
+test('la afinidad de lluvia regala bayas solo cuando llueve y se conserva al guardar', () => {
+    const rainyState = newState();
+    rainyState.companion.species = 'marea';
+    rainyState.day = 2;
+    rainyState.hour = 23;
+
+    const rainyEvents = rules.advanceHours(rainyState, 1, cropsById, evolutions);
+
+    assert.equal(rainyState.weather, 'rainy');
+    assert.equal(rainyState.inventory.bayas_silvestres, 1);
+    assert.ok(rainyEvents.some((event) => event.type === 'creature-affinity' && event.affinity === 'rainy'));
+    const restored = rules.normalizeState(rainyState, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.companion.weatherAffinityLastDay, rainyState.day);
+    assert.equal(restored.inventory.bayas_silvestres, 1);
+
+    const sunnyState = newState();
+    sunnyState.companion.species = 'marea';
+    sunnyState.hour = 23;
+    const sunnyEvents = rules.advanceHours(sunnyState, 1, cropsById, evolutions);
+
+    assert.equal(sunnyState.weather, 'sunny');
+    assert.equal(sunnyState.inventory.bayas_silvestres, 0);
+    assert.ok(!sunnyEvents.some((event) => event.type === 'creature-affinity'));
+});
+
+test('las afinidades de sol y noche entregan un recurso una sola vez por día', () => {
+    const sunnyState = newState();
+    sunnyState.companion.species = 'brasa';
+    sunnyState.hour = 23;
+    rules.advanceHours(sunnyState, 1, cropsById, evolutions);
+    assert.equal(sunnyState.inventory.hierba_aromatica, 1);
+
+    const nightState = newState();
+    nightState.companion.species = 'rumi';
+    nightState.hour = 19;
+    const firstNightEvents = rules.advanceHours(nightState, 1, cropsById, evolutions);
+    const repeatedNightEvents = rules.advanceHours(nightState, 1, cropsById, evolutions);
+
+    assert.equal(nightState.inventory.seta_del_prado, 1);
+    assert.equal(firstNightEvents.filter((event) => event.type === 'creature-affinity').length, 1);
+    assert.equal(repeatedNightEvents.filter((event) => event.type === 'creature-affinity').length, 0);
+});
+
 test('Brota riega una parcela plantada al amanecer soleado cuando tiene esa tarea', () => {
     const state = newState();
     state.inventory.semilla_lechuga = 2;
@@ -1214,6 +1367,90 @@ test('la amistad no supera el máximo y los diálogos de ayuda pueden aumentarla
         { type: 'gain_friendship', key: 'herrera', value: 1 }
     ]);
     assert.equal(state.friendship.herrera, 1);
+});
+
+test('los 14 cumpleaños tienen fechas fijas en un calendario recurrente de 28 días', () => {
+    assert.deepEqual(
+        Object.keys(rules.NPC_BIRTHDAYS).sort(),
+        dialogues.npcs.map((npc) => npc.id).sort()
+    );
+    assert.equal(rules.getCalendarDay(1), 1);
+    assert.equal(rules.getCalendarDay(29), 1);
+    assert.equal(rules.getNpcBirthdayDay('granjera'), 3);
+    assert.equal(rules.isNpcBirthday('granjera', 31), true);
+    assert.equal(rules.isNpcBirthday('granjera', 30), false);
+    assert.equal(rules.getNpcBirthdayDay('guia_bosque'), null);
+});
+
+test('solo los productos de cultivo, pesca, recolección y cocina se pueden regalar', () => {
+    const gifts = rules.getGiftItems(catalog.crops);
+    const giftIds = gifts.map((item) => item.id);
+
+    assert.ok(catalog.crops.every((crop) => giftIds.includes(crop.product.id)));
+    assert.ok(rules.FISH_DEFINITIONS.every((fish) => giftIds.includes(fish.id)));
+    assert.ok(rules.WILD_RESOURCE_DEFINITIONS.every((resource) => giftIds.includes(resource.id)));
+    assert.ok(giftIds.includes('ensalada_campesina'));
+    assert.ok(!giftIds.includes('compost'));
+    assert.ok(!giftIds.includes('carta_granjero'));
+});
+
+test('regalar consume un producto, da un punto normal y no se repite el mismo día', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const productId = catalog.crops[0].product.id;
+    state.day = 2;
+    state.inventory[productId] = 2;
+
+    const firstGift = rules.giveGift(state, 'granjero', productId, catalog.crops);
+    assert.equal(firstGift.ok, true);
+    assert.equal(firstGift.friendship, 1);
+    assert.equal(firstGift.gained, 1);
+    assert.equal(firstGift.birthday, false);
+    assert.equal(state.inventory[productId], 1);
+
+    const repeatedGift = rules.giveGift(state, 'granjero', productId, catalog.crops);
+    assert.equal(repeatedGift.code, 'already-gifted');
+    assert.equal(state.inventory[productId], 1);
+    assert.equal(state.friendship.granjero, 1);
+});
+
+test('un regalo de cumpleaños duplica la amistad y respeta el máximo', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const productId = catalog.crops[0].product.id;
+    state.day = 3;
+    state.inventory[productId] = 1;
+
+    const birthdayGift = rules.giveGift(state, 'granjera', productId, catalog.crops);
+    assert.equal(birthdayGift.ok, true);
+    assert.equal(birthdayGift.birthday, true);
+    assert.equal(birthdayGift.gained, 2);
+    assert.equal(birthdayGift.friendship, 2);
+    assert.equal(state.inventory[productId], 0);
+
+    state.day = 31;
+    state.friendship.granjera = rules.MAX_FRIENDSHIP - 1;
+    state.inventory[productId] = 1;
+    const cappedGift = rules.giveGift(state, 'granjera', productId, catalog.crops);
+    assert.equal(cappedGift.gained, 1);
+    assert.equal(cappedGift.friendship, rules.MAX_FRIENDSHIP);
+});
+
+test('regalos inválidos o sin existencias no consumen productos y los días regalados persisten', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const productId = catalog.crops[0].product.id;
+    state.inventory[productId] = 1;
+
+    assert.equal(rules.giveGift(state, 'npc-inexistente', productId, catalog.crops).code, 'invalid-npc');
+    assert.equal(rules.giveGift(state, 'granjero', 'carta_granjero', catalog.crops).code, 'invalid-item');
+    assert.equal(rules.giveGift(state, 'granjero', productId, catalog.crops).ok, true);
+    assert.equal(rules.giveGift(state, 'granjera', productId, catalog.crops).code, 'no-item');
+
+    state.friendshipGiftedDay.granjero = state.day;
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.friendshipGiftedDay.granjero, state.day);
+    state.friendshipGiftedDay.granjero = state.day + 1;
+    state.friendshipGiftedDay.npc_inexistente = state.day;
+    const sanitized = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(sanitized.friendshipGiftedDay, {});
 });
 
 test('el correo se recoge en la posada, llega al vecino correcto y no duplica recompensas', () => {
@@ -1464,4 +1701,69 @@ test('el monumento se construye por etapas, descuenta semillas y conserva el pro
     assert.equal(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).farmMonumentStage, 0);
     assert.equal(rules.normalizeState({ ...state, farmMonumentStage: -1 }, catalog.crops, evolutions, dialogues).farmMonumentStage, 0);
     assert.equal(rules.normalizeState({ ...state, farmMonumentStage: 99 }, catalog.crops, evolutions, dialogues).farmMonumentStage, 3);
+});
+
+test('la especialización cuesta recursos, solo se elige una vez y persiste al cargar', () => {
+    const state = newState();
+    const specializations = rules.FARM_SPECIALIZATION_DEFINITIONS;
+    const horticulture = specializations.find((item) => item.id === 'horticultura');
+
+    assert.equal(state.farmSpecializationId, null);
+    assert.equal(rules.chooseFarmSpecialization(state, horticulture.id).code, 'not-enough-coins');
+
+    state.coins = horticulture.cost;
+    assert.equal(rules.chooseFarmSpecialization(state, horticulture.id).code, 'not-enough-materials');
+    assert.equal(state.coins, horticulture.cost);
+    assert.equal(state.farmSpecializationId, null);
+    for (const [itemId, quantity] of Object.entries(horticulture.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+    const chosen = rules.chooseFarmSpecialization(state, horticulture.id);
+    assert.equal(chosen.ok, true);
+    assert.equal(state.farmSpecializationId, horticulture.id);
+    assert.equal(state.coins, 0);
+    for (const [itemId] of Object.entries(horticulture.materials)) {
+        assert.equal(state.inventory[itemId], 0);
+    }
+
+    assert.equal(rules.chooseFarmSpecialization(state, 'agricultura_artesanal').code, 'already-specialized');
+    assert.equal(state.farmSpecializationId, horticulture.id);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.farmSpecializationId, horticulture.id);
+    assert.equal(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).farmSpecializationId, null);
+    assert.equal(rules.normalizeState({ ...state, farmSpecializationId: 'desconocida' }, catalog.crops, evolutions, dialogues)
+        .farmSpecializationId, null);
+});
+
+test('cada especialización aplica su bonificación a una actividad concreta', () => {
+    const horticulture = rules.createInitialState(catalog.crops);
+    const lettuce = cropsById.lechuga;
+    horticulture.farmSpecializationId = 'horticultura';
+    horticulture.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+    const harvest = rules.harvestPlot(horticulture, 0, cropsById);
+    assert.equal(harvest.quantity, lettuce.growth.yield + 1);
+    assert.equal(horticulture.inventory[lettuce.product.id], lettuce.growth.yield + 1);
+
+    const livestock = rules.createInitialState(catalog.crops);
+    livestock.day = 1;
+    livestock.hour = 7;
+    livestock.companion.species = 'broton';
+    livestock.companion.task = 'harvest';
+    livestock.farmSpecializationId = 'ganaderia_fantastica';
+    livestock.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+    livestock.plots[1] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+    const morningEvents = rules.advanceHours(livestock, 17, cropsById, evolutions);
+    assert.equal(morningEvents.filter((event) => event.type === 'companion-task' && event.action === 'harvested').length, 2);
+    assert.equal(livestock.inventory[lettuce.product.id], lettuce.growth.yield * 2);
+
+    const artisan = rules.createInitialState(catalog.crops);
+    const recipe = rules.COOKING_RECIPES[0];
+    artisan.location = 'house';
+    artisan.farmSpecializationId = 'agricultura_artesanal';
+    for (const [itemId, quantity] of Object.entries(recipe.ingredients)) {
+        artisan.inventory[itemId] = quantity;
+    }
+    const cooking = rules.cookRecipe(artisan, recipe.id);
+    assert.equal(cooking.quantity, 2);
+    assert.equal(artisan.inventory[recipe.product.id], 2);
 });

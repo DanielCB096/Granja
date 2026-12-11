@@ -14,8 +14,9 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
 ## Estado actual (2026-12-11)
 
-- **Suite en verde: 79/79.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js`.
-- **22 propuestas cerradas, 32 disponibles.** El juego arranca en el navegador sin errores de consola.
+- **Suite en verde: 95/95.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js`.
+- **28 propuestas cerradas y 26 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
+- Cerrado en esta ola: PF-026, PF-028, PF-036, PF-046, PF-052 y PF-016. PF-026 se cerró en revisión: el agente la dejó `En curso` con la suite roja por un fallo ajeno que ya no existe.
 - Se corrigió el sprite faltante de Lira (PF-050) y se añadieron notas de revisión a PF-035 y PF-043, que midieron la suite a medio camino.
 - El `juego/` ya está versionado en git: primer commit del prototipo el 2026-12-11.
 
@@ -23,12 +24,12 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
 | Carril | Siguiente |
 |---|---|
-| 1 Economía | PF-026 Reputación comercial |
-| 2 Terreno y edificios | PF-028 Especialización agrícola |
-| 3 Pueblo | PF-046 Cumpleaños de los vecinos |
-| 4 Compañero y colección | PF-036 Criaturas con afinidad al clima |
-| 5 Mundo | PF-052 Mirador de las constelaciones |
-| 6 Sistemas | PF-016 Guardados con varias partidas |
+| 1 Economía | PF-037 Precios de mercado dinámicos |
+| 2 Terreno y edificios | PF-011 Invernadero comunitario |
+| 3 Pueblo | PF-047 Platos compartidos en la plaza |
+| 4 Compañero y colección | PF-053 Cuidado y vínculo con Brota |
+| 5 Mundo | PF-022 Mapa de bolsillo |
+| 6 Sistemas | PF-017 Cofre de almacenamiento |
 
 ## Reparto de trabajo
 
@@ -240,12 +241,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Implementación y verificación:** panel con progreso visible, logros únicos por cosechar, completar tres encargos y cultivar tres variedades, guardado persistente y migración de partidas antiguas (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`); `node --test --test-name-pattern=logros .\juego\game.test.js` (3/3) y `node --check .\juego\game.js`.
 
 ### PF-016 — Guardados con varias partidas
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-PF016
 - **Sugerida por:** Junie-pesca
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ofrecer varias ranuras de guardado para empezar partidas separadas sin perder el progreso anterior.
 - **Listo cuando:** se puede crear, cargar y borrar una ranura concreta, y las demás partidas permanecen intactas.
+- **Resultado:** gestor con tres ranuras independientes para crear, cargar y borrar partidas; la partida existente se migra automáticamente y borrar la activa selecciona otra disponible (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** suites `game.test.js`, `house.test.js` y `audio.test.js` (95/95); `node --check .\juego\game.js` y `git diff --check` correctos.
+- **Informe:** [PF-016](docs/agentes/PF-016-guardados-varias-partidas.md)
 
 ### PF-017 — Cofre de almacenamiento en la granja
 - **Estado:** Disponible
@@ -316,12 +320,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Verificación:** pruebas de desbloqueo, selección y guardado (2/2) y `node --check .\juego\game.js`; suite completa 60/62, con dos fallos en `PF-010` y `PF-012`, todavía en curso con otros responsables.
 
 ### PF-052 — Mirador de las constelaciones
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-PF052
 - **Sugerida por:** Junie-logros
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** abrir un mirador conectado con el valle donde observar constelaciones y descubrir relatos breves durante la noche.
 - **Listo cuando:** cada constelación solo se registra en su horario, el mirador tiene una ruta accesible y las observaciones se conservan al guardar y cargar.
+- **Resultado:** nuevo sendero desde el extremo sur del Prado al mirador con telescopio y constelaciones visibles de 19:00 a medianoche en tres franjas; cada observación muestra un relato breve y se guarda una sola vez.
+- **Verificación:** suite completa `95/95`; `node --check` y `git diff --check` correctos.
+- **Informe:** [PF-052](docs/agentes/PF-052-mirador-constelaciones.md)
 
 ### PF-053 — Cuidado y vínculo con Brota
 - **Estado:** Disponible
@@ -343,15 +350,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-025](docs/agentes/PF-025-calidad-cosecha.md)
 
 ### PF-026 — Reputación comercial
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-Cooperativo
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** vender con constancia sube la reputación de la granja en tres niveles y cada nivel desbloquea un comprador nuevo o un mejor precio de compra.
 - **Listo cuando:** alcanzar el segundo nivel hace aparecer la ventaja anunciada y el nivel se conserva al recargar la partida.
 - **Resultado:** las ventas acumuladas desbloquean tres niveles (5/15/30 productos) con una bonificación del 5/10/15 %; la tienda muestra el avance y cada pago, el progreso se conserva y los guardados antiguos empiezan en nivel 0 (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
-- **Verificación:** pruebas de tienda y reputación (2/2), `node --check .\juego\game.js` y `git diff --check` correctos. La suite compartida quedó en 67/75 por ocho fallos de pruebas de `PF-025`, `PF-027`, `PF-035` y `PF-050`, que siguen en curso con otros responsables; no se modificaron esos carriles.
-- **Nota:** reserva liberada a petición; la implementación existente se conserva en el árbol de trabajo.
+- **Verificación:** la prueba focal pasa `1/1`; con los demás carriles cerrados la suite completa da **95/95**. El agente la dejó `En curso` con razón cuando había tres fallos ajenos (PF-036); ese bloqueo se resolvió y se cierra en la revisión del 2026-12-11.
+- **Informe:** [PF-026](docs/agentes/PF-026-reputacion-comercial.md)
 
 ### PF-027 — Expansión del terreno
 - **Estado:** Hecha
@@ -365,12 +372,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-027](docs/agentes/PF-027-expansion-terreno.md)
 
 ### PF-028 — Especialización agrícola
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-especializacion
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** un tablero con tres ramas —horticultura, ganadería fantástica y agricultura artesanal— donde el jugador invierte recursos y obtiene bonificaciones permanentes propias de su rama.
 - **Listo cuando:** elegir una rama aplica su bonificación a una actividad concreta y la elección queda guardada sin permitir cambiar a mitad de partida.
+- **Resultado:** se puede comprar una única especialización permanente con monedas y recursos silvestres; horticultura añade una unidad a cada cosecha, ganadería fantástica permite a Brotón recoger una segunda parcela madura al amanecer y agricultura artesanal da una ración extra por receta (`juego/game.js`, `juego/index.html`, `juego/README.md`).
+- **Verificación:** suites `game.test.js`, `house.test.js` y `audio.test.js`: 94/94 aprobadas; `node --check juego\game.js` correcto.
+- **Informe:** [PF-028](docs/agentes/PF-028-especializacion-agricola.md)
 
 ### PF-029 — Calendario de visitantes
 - **Estado:** Disponible
@@ -434,12 +444,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-035](docs/agentes/PF-035-brota-ayudante.md)
 
 ### PF-036 — Criaturas con afinidad al clima
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-NPC
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** dar a cada una de las 22 criaturas un clima favorito (lluvia, sol o noche); cuando coincide, produce un pequeño objeto o acelera el crecimiento de la casilla vecina.
 - **Listo cuando:** la criatura de afinidad lluvia genera su efecto solo en día lluvioso y nunca en uno soleado.
+- **Resultado:** afinidades derivadas del tipo para las 22 formas; las criaturas de lluvia, sol y noche reciben bayas, hierba aromática o setas al amanecer adecuado o al llegar las 20:00. El regalo se guarda y solo se entrega una vez por día (`juego/game.js`).
+- **Verificación:** pruebas enfocadas 3/3; suite completa `game.test.js` + `house.test.js` + `audio.test.js` 94/94; `node --check .\juego\game.js` y `git diff --check` correctos.
+- **Informe:** [PF-036](docs/agentes/PF-036-criaturas-afinidad-clima.md)
 
 ### PF-037 — Precios de mercado dinámicos
 - **Estado:** Disponible
@@ -517,12 +530,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** al confirmar el descanso el reloj avanza exactamente dos horas, se actualiza la iluminación y los NPC se reubican según su horario.
 
 ### PF-046 — Cumpleaños de los vecinos
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-cumpleanos
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cada uno de los 14 habitantes tiene un día fijo en el almanaque; ese día lleva un gorro festivo y duplica la amistad que recibe por regalos.
 - **Listo cuando:** en la fecha registrada el sprite muestra el accesorio y la ganancia de amistad por regalo es el doble que un día normal.
+- **Resultado:** calendario recurrente de 28 días con fecha fija para cada uno de los 14 vecinos; el almanaque y los sprites señalan el cumpleaños, y regalar productos válidos da dos puntos de amistad, una vez al día y hasta el máximo (`juego/game.js`).
+- **Verificación:** `node --check .\juego\game.js` aprobado; suite `game.test.js`, `house.test.js` y `audio.test.js`: 95/95 pruebas aprobadas.
+- **Informe:** [PF-046](docs/agentes/PF-046-cumpleanos-vecinos.md)
 
 ### PF-047 — Platos compartidos en la plaza
 - **Estado:** Disponible

@@ -14,14 +14,17 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 
 ## Controles
 
-- `WASD` o flechas: moverse por la granja, Villa Semilla, el Prado del Río y el Bosque de los Susurros.
+- `WASD` o flechas: moverse por la granja, Villa Semilla, el Prado del Río, el Bosque de los Susurros y el Mirador de las constelaciones.
 - `E` o espacio: hablar, plantar, regar, cosechar o dormir según lo que tengas cerca.
+- `G` o botón «Regalar»: ofrecer un cultivo, pescado, recurso silvestre o plato al vecino cercano; cada vecino acepta uno al día.
 - Botón `♪ Audio`: activar o silenciar la música y los efectos.
 - Los vecinos siguen rutinas de mañana, tarde y noche; algunos cambian de zona y puedes hablar con ellos donde estén.
 - En Villa Semilla, acércate a la plaza entre las 12:00 y las 18:00 para escuchar a la granjera y al alcalde; desde las 18:00, la herrera y el pescador comparten historias del río. Las burbujas no interrumpen tus acciones.
 - Hablar con cada vecino aumenta su amistad una vez al día; al llegar a tres puntos desbloqueas una conversación especial. Ayudar a la herrera con el molino también mejora vuestra relación.
+- El almanaque muestra los cumpleaños de los 14 vecinos en un calendario recurrente de 28 días; su gorro festivo aparece ese día y los regalos dan el doble de amistad.
 - Brota muestra un icono pixelado al acercarte a un cultivo que necesita agua o está listo, a un vecino con quien tienes amistad o al punto de pesca.
 - Acércate a los carteles en los caminos y pulsa `E` para viajar entre los mapas.
+- Desde el extremo sur del Prado sigue el sendero al Mirador y pulsa `E` junto al telescopio: la Semilla del Norte aparece de 19:00 a 20:00, el Río de Plata de 20:00 a 21:00 y el Zorro Celeste de 21:00 a medianoche. Cada observación se registra una sola vez y se conserva al guardar.
 - En el Bosque de los Susurros sigue el sendero hasta el manantial y habla con Lira, la guía del bosque.
 - `Q`: abrir el menú de semillas y elegir una que tengas en la mochila.
 - En la tienda compra decoraciones; en la granja pulsa `P` para elegir una y `E` para colocarla delante de ti. `Escape` cancela; los edificios, parcelas, vecinos y objetos ocupados no se pueden tapar.
@@ -36,11 +39,12 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - Aporta monedas y recursos silvestres al monumento central de la granja en tres etapas; su descuento permanente reduce hasta un 15% el precio de las semillas.
 - Las cosechas son normales, buenas o excepcionales según el riego seguido, el clima y la hierba silvestre cercana; la mochila separa las calidades y cada una tiene su precio de venta.
 - En la tienda amplía la granja en dos etapas: cada bancal cuesta monedas y recursos silvestres, y añade cuatro parcelas que se conservan al cargar la partida.
+- En la tienda elige una especialización de la granja pagando monedas y materiales silvestres: horticultura mejora las cosechas, ganadería fantástica permite a Brotón recoger otra parcela madura cada mañana y agricultura artesanal produce una ración extra al cocinar. La elección es permanente y se conserva al cargar.
 - Las ventas acumulan reputación comercial: tras vender 5, 15 y 30 productos obtienes hasta un 15% extra por venta; el nivel y el progreso se guardan.
-- Abre el almanaque desde la mochila para consultar etapas, tiempos de crecimiento, rendimiento y precio de los cultivos descubiertos; planta variedades nuevas para revelar sus datos.
+- Abre el almanaque desde la mochila para consultar etapas, tiempos de crecimiento, rendimiento y precio de los cultivos descubiertos, y las fechas de cumpleaños de los vecinos; planta variedades nuevas para revelar sus datos.
 - Consulta los logros desde la mochila para seguir hitos de cosecha, encargos y variedades; el progreso y los desbloqueos se guardan en la partida.
 - Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución.
-- En Villa Semilla encontrarás vecinos, la tienda, la herrería, el ayuntamiento y la posada; el Prado del Río tiene ocho parcelas y conecta con el Bosque de los Susurros.
+- En Villa Semilla encontrarás vecinos, la tienda, la herrería, el ayuntamiento y la posada; el Prado del Río tiene ocho parcelas y conecta con el Bosque de los Susurros y el Mirador.
 - Consulta el clima en la barra superior: cada tercer día llueve y se riegan automáticamente los cultivos que todavía están creciendo.
 - En la cocina de casa, pulsa `E` frente al fogón para preparar platos con cultivos; sus ingredientes se consumen y los platos se pueden vender.
 - En el fogón también puedes combinar una lechuga y una zanahoria para preparar compost; selecciónalo desde la mochila y pulsa `E` junto a un cultivo para adelantar hasta cuatro horas de crecimiento.
@@ -48,7 +52,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - El compañero Brota sigue al jugador y evoluciona según `criaturas_originales/evoluciones.json`.
 - En «Tarea diaria» asigna a Brota el riego de una parcela al amanecer; al evolucionar a Brotón también puede recoger un cultivo maduro. Las tareas se guardan y la lluvia conserva su efecto normal.
 
-El progreso se guarda en `localStorage` del navegador. «Nueva partida» lo reinicia.
+El progreso se guarda en hasta tres ranuras independientes de `localStorage`. Abre «Partidas» para cargar una ranura, crear una partida nueva o borrar una concreta; los guardados anteriores se migran automáticamente a la primera ranura.
 
 ## Música y sonidos
 

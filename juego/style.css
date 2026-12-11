@@ -113,10 +113,16 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   box-shadow: 0 12px 35px #172a1e55;
 }
 .dialogue-panel { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; min-height: 142px; }
-.dialogue-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .cooking-panel[hidden] { display: none; }
+.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .cooking-panel[hidden], .save-panel[hidden] { display: none; }
 .dialogue-panel p:not(.panel-kicker):not(.dialogue-friendship) { max-width: 58ch; margin: 0; color: #4a5949; line-height: 1.5; }
 .dialogue-friendship { margin: 6px 0 0; color: #78866d; font-size: 0.78rem; font-weight: 700; }
 .dialogue-panel .action-button { flex: 0 0 auto; }
+.gift-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.gift-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
+.gift-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.gift-choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; color: #3e5944; text-align: left; }
+.gift-choice:disabled { cursor: not-allowed; opacity: 0.5; }
+.gift-open-button[hidden] { display: none; }
 .shop-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
 .commercial-reputation { flex: 0 0 auto; margin: 0 0 8px; color: #657766; font-size: 0.82rem; }
 .seed-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
@@ -127,6 +133,18 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .achievement-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .creature-album-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .cooking-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.save-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.save-panel-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
+.save-slot-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.save-slot { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; }
+.save-slot-details { min-width: 0; }
+.save-slot-details h3 { margin: 0 0 4px; color: #3e5944; font-size: 0.92rem; }
+.save-slot-details p { margin: 0; color: #7a8677; font-size: 0.78rem; }
+.save-slot-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.save-slot-actions button { border: 0; border-radius: 7px; padding: 7px 9px; background: #deebd5; color: #315640; font-size: 0.78rem; font-weight: 800; }
+.save-slot-actions button:last-child { background: #f3e5db; color: #86553b; }
+.save-slot-actions button:disabled, #save-create:disabled { cursor: not-allowed; opacity: 0.5; }
+.save-message { min-height: 1.3em; margin: auto 0 8px; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .upgrade-section { flex: 0 0 auto; margin: 0 0 8px; }
 .upgrade-section h3 { margin: 0 0 6px; color: #536857; font-size: 0.82rem; }
 .upgrade-list { display: grid; gap: 7px; }
@@ -141,6 +159,10 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .orders-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .almanac-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .crop-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.birthday-section { flex: 0 0 auto; margin-top: 8px; }
+.birthday-section h3 { margin: 0 0 4px; color: #536857; font-size: 0.9rem; }
+.birthday-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; max-height: 150px; margin: 2px 0; padding: 2px; }
+.birthday-card.today { border-color: #e2bb62; background: #fff7df; }
 .crop-card { border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; }
 .crop-card h3 { margin: 0 0 5px; color: #3e5944; font-size: 0.92rem; }
 .crop-card p { margin: 3px 0 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
@@ -218,7 +240,9 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   .sidebar { grid-template-columns: 1fr; }
   .controls-card { grid-column: auto; }
   .touch-controls { display: flex; }
+  .action-line { flex-wrap: wrap; }
   .action-line .action-button { display: none; }
+  .gift-open-button { margin-left: auto; }
   .interaction-prompt { font-size: 0.82rem; }
   .overlay-panel { right: 9px; bottom: 8px; left: 9px; padding: 12px; }
   .dialogue-panel { align-items: flex-start; flex-direction: column; min-height: 160px; }
@@ -234,10 +258,16 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   .achievement-panel { top: 8px; bottom: 8px; }
   .creature-album-panel { top: 8px; bottom: 8px; }
   .cooking-panel { top: 8px; bottom: 8px; }
+  .gift-panel { top: 8px; bottom: 8px; }
+  .save-panel { top: 8px; bottom: 8px; }
   .seed-list { grid-template-columns: 1fr; }
   .crop-list { grid-template-columns: 1fr; }
+  .gift-list, .birthday-list { grid-template-columns: 1fr; }
   .creature-list { grid-template-columns: 1fr; }
   .order-card { align-items: flex-start; }
+  .save-slot { align-items: flex-start; flex-direction: column; }
+  .save-slot-actions { width: 100%; }
+  .save-slot-actions button { flex: 1; }
   .recipe-card { align-items: flex-start; }
   .shop-footer { align-items: flex-start; flex-direction: column; }
   .footer-note { flex-direction: column; }
