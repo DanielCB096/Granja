@@ -14,7 +14,9 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
 ## Estado actual (2026-12-11)
 
-- **Suite en verde: 95/95.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js`.
+- **Suite en verde: 98/98.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
+- `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
+- **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **28 propuestas cerradas y 26 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
 - Cerrado en esta ola: PF-026, PF-028, PF-036, PF-046, PF-052 y PF-016. PF-026 se cerró en revisión: el agente la dejó `En curso` con la suite roja por un fallo ajeno que ya no existe.
 - Se corrigió el sprite faltante de Lira (PF-050) y se añadieron notas de revisión a PF-035 y PF-043, que midieron la suite a medio camino.

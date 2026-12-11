@@ -33,7 +33,7 @@ Comandos ejecutados y resultado exacto. Si algo no pasa, decirlo aquí, no escon
 
 ```text
 node --check .\juego\game.js
-node --test .\juego\game.test.js .\juego\house.test.js
+node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js
 ```
 
 ## Cómo verificarlo a mano
