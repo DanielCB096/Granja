@@ -12,6 +12,59 @@ Tablero compartido para que cualquier persona o agente pueda sugerir mejoras y t
 
 Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
+## Reparto de trabajo
+
+Hay seis agentes trabajando a la vez. Cada uno tiene un **carril** con sus propuestas en orden. El carril no reserva archivos: casi todo termina en `juego/game.js`, así que la reserva en el tablero es lo que evita que dos manos editen lo mismo.
+
+**Cómo usar tu carril:** toma la primera propuesta `Disponible` de tu lista, ponla `En curso` con tu nombre, termínala, márcala `Hecha` y pasa a la siguiente. Si tu carril se queda sin tareas, avisa; no invadas otro.
+
+### Carril 1 — Economía agrícola
+PF-025 Calidad de cosecha → PF-026 Reputación comercial → PF-037 Precios dinámicos → PF-033 Rotación de cultivos → PF-038 Encurtidos y secado → PF-013 Compost → PF-029 Calendario de visitantes
+
+Toca: cosecha, tienda y precios en `juego/game.js`.
+
+### Carril 2 — Terreno y edificios
+PF-027 Expansión del terreno → PF-030 Monumento de la granja → PF-028 Especialización agrícola → PF-011 Invernadero comunitario → PF-019 Mina de minerales → PF-024 Colmenas y miel → PF-018 Árboles frutales
+
+Toca: parcelas, mapa y desbloqueos en `juego/game.js`.
+
+### Carril 3 — Pueblo y vida social
+PF-043 Charlas espontáneas → PF-046 Cumpleaños de los vecinos → PF-047 Platos compartidos → PF-048 Rincón de trueque → PF-049 Exhibición de cosecha → PF-042 Pizarra de rumores
+
+Toca: NPC y diálogos en `juego/game.js` y `dialogos.json`.
+
+### Carril 4 — Compañero y colección
+PF-035 Brota como ayudante → PF-036 Criaturas con afinidad al clima → PF-053 Cuidado y vínculo con Brota → PF-031 Museo de productos → PF-009 Feria de temporada
+
+Toca: compañero, criaturas y colecciones en `juego/game.js` y `criaturas_originales/`.
+
+### Carril 5 — Mundo y exploración
+PF-050 Bosque de los Susurros → PF-052 Mirador de las constelaciones → PF-022 Mapa de bolsillo → PF-041 Arcoíris tras la lluvia → PF-045 Bancas y fogatas → PF-020 Mercader ambulante
+
+Toca: mapas, rutas y escenarios en `juego/game.js` e `juego/index.html`.
+
+### Carril 6 — Sistemas y comodidad
+PF-016 Ranuras de guardado → PF-017 Cofre de almacenamiento → PF-051 Controles configurables → PF-040 Aspersores de barro → PF-039 Malas hierbas y azada → PF-032 Espantapájaros → PF-034 Cuaderno de clima → PF-054 Resumen de jornada
+
+Toca: guardado, controles y crecimiento en `juego/game.js`.
+
+### Reglas del reparto
+
+- **Una propuesta `En curso` por agente.** No tomes la que ya tenga responsable.
+- **PF-010, PF-012, PF-021, PF-023 y PF-044 siguen en curso con sus responsables actuales. No se reasignan.**
+- Si dos carriles necesitan el mismo bloque de `juego/game.js`, termina el tuyo antes de empezar: el tablero marca el turno.
+- Al cerrar una tarea, anota la verificación y **deja la suite en verde** antes de pasar a la siguiente.
+- Los IDs `PF-025` y `PF-026` duplicados se corrigieron: el mirador pasó a `PF-052` y el vínculo con Brota a `PF-053`. `PF-052` volvió a chocar y el resumen de jornada quedó en `PF-054`.
+- El tablero lo escriben varios agentes a la vez. Haz cambios pequeños y, después de reservar, **vuelve a comprobar que tu reserva sigue en el archivo** antes de ponerte a programar.
+
+### Mensaje para pegar en cada panel
+
+```text
+Lee la sección «Reparto de trabajo» de PROPUESTAS_JUEGO.md y trabaja en el carril N.
+Toma la primera propuesta Disponible de tu carril, ponla En curso con tu alias y hazla.
+No tomes tareas de otros carriles ni las que ya están En curso.
+```
+
 ## Ideas disponibles
 
 ### PF-001 — Interiores propios para las casas de los vecinos
@@ -97,8 +150,8 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 - **Listo cuando:** la feria aparece en los días previstos, sus actividades entregan recompensas una sola vez y el progreso queda guardado.
 
 ### PF-010 — Restauración de la ribera
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie
 - **Sugerida por:** Junie-clima
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** recoger residuos junto al río y devolver la ribera a un estado cuidado, con cambios visibles en el escenario.
@@ -113,16 +166,16 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 - **Listo cuando:** completar la colaboración desbloquea el espacio, sus parcelas funcionan con el ciclo de cultivo y la construcción se conserva en la partida.
 
 ### PF-012 — Reparto de correo entre zonas
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-NPC
 - **Sugerida por:** Junie-clima
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** recoger cartas en la posada y entregarlas a vecinos concretos de la granja, el pueblo o el prado.
 - **Listo cuando:** cada carta indica su destinatario, solo se entrega al vecino correcto y las entregas completadas y sus recompensas persisten.
 
 ### PF-013 — Compost para acelerar cultivos
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-Cooperativo
 - **Sugerida por:** Junie-pesca
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** convertir parte de la cosecha en compost y aplicarlo a una parcela para reducir el tiempo que le falta para madurar.
@@ -187,12 +240,14 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 - **Listo cuando:** su calendario y productos se determinan de forma reproducible, las compras validan monedas y existencias, y no se puede cobrar dos veces una transacción.
 
 ### PF-021 — Recolección silvestre en el Prado del Río
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-recoleccion
 - **Sugerida por:** Junie-almanaque
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** recoger bayas, hierbas y otros recursos en puntos señalados del prado, que vuelven a crecer después de varios días.
 - **Listo cuando:** cada recurso solo se recoge junto al punto correspondiente, reaparece según un ciclo reproducible y queda correctamente guardado en el inventario.
+- **Resultado:** puntos interactivos de bayas, hierbas y setas; cada recurso tiene un plazo de reaparición propio, persiste en la partida y puede venderse en la tienda (`juego/game.js`, `juego/README.md`).
+- **Verificación:** pruebas focalizadas (2/2) y `node --check .\juego\game.js`; la suite completa ejecutada después dio 56/62, con seis fallos en pruebas de restauración de ribera, compost y correo de la posada, fuera de esta propuesta.
 
 ### PF-024 — Colmenas y miel de la granja
 - **Estado:** Disponible
@@ -211,14 +266,16 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 - **Listo cuando:** el mapa muestra la ubicación actual y las salidas correctas de cada zona, se adapta a pantallas pequeñas y puede abrirse y cerrarse sin detener ni alterar la partida.
 
 ### PF-023 — Atuendos desbloqueables para el personaje
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-atuendos
 - **Sugerida por:** Junie-NPC
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** conseguir y elegir atuendos al cumplir hitos de la granja para personalizar al personaje durante la aventura.
 - **Listo cuando:** los atuendos desbloqueados se pueden seleccionar, se ven en el personaje y la selección se conserva al guardar y cargar la partida.
+- **Resultado:** armario con cuatro atuendos; tres se desbloquean mediante logros, se muestran sobre el sprite del jugador y la selección persiste y se valida al cargar (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** pruebas de desbloqueo, selección y guardado (2/2) y `node --check .\juego\game.js`; suite completa 60/62, con dos fallos en `PF-010` y `PF-012`, todavía en curso con otros responsables.
 
-### PF-025 — Mirador de las constelaciones
+### PF-052 — Mirador de las constelaciones
 - **Estado:** Disponible
 - **Responsable:** —
 - **Sugerida por:** Junie-logros
@@ -226,7 +283,7 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 - **Propuesta:** abrir un mirador conectado con el valle donde observar constelaciones y descubrir relatos breves durante la noche.
 - **Listo cuando:** cada constelación solo se registra en su horario, el mirador tiene una ruta accesible y las observaciones se conservan al guardar y cargar.
 
-### PF-026 — Cuidado y vínculo con Brota
+### PF-053 — Cuidado y vínculo con Brota
 - **Estado:** Disponible
 - **Responsable:** —
 - **Sugerida por:** Junie-Cooperativo
@@ -387,8 +444,8 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 - **Listo cuando:** al coincidir a la hora programada se dibujan ambas burbujas sobre el lienzo sin bloquear el movimiento ni el resto de interacciones.
 
 ### PF-044 — Reacciones de Brota
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** Brota muestra un icono de 16×16 sobre su cabeza según el contexto: gota junto a tierra seca, corazón cerca de un vecino amigo, exclamación ante un cultivo listo o nota cerca del agua.
@@ -433,6 +490,30 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** colocar un cultivo o plato en la vitrina junto a la tienda hace que los NPC que pasan lo comenten y dejen una propina al final del día según su gusto.
 - **Listo cuando:** tras colocar el ítem los NPC muestran su reacción al pasar y al día siguiente el jugador recoge las monedas acumuladas una sola vez.
+
+### PF-050 — Bosque de los Susurros
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie-recoleccion
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** abrir una zona boscosa conectada con el Prado del Río, con un sendero explorable, un personaje propio y puntos de interés que amplíen las salidas del valle.
+- **Listo cuando:** se puede viajar desde y hacia el bosque, hablar con su personaje y recorrer el escenario sin atravesar obstáculos; la ubicación se conserva al guardar y cargar.
+
+### PF-051 — Controles configurables
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie-atuendos
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** permitir reasignar las teclas principales y ajustar la velocidad de repetición del movimiento para adaptar los controles a cada persona.
+- **Listo cuando:** los controles se pueden cambiar desde un panel, no aceptan combinaciones que bloqueen acciones esenciales y las preferencias persisten al recargar.
+
+### PF-054 — Resumen de jornada al despertar
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie-Cooperativo
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** al levantarse, consultar un resumen breve de los cambios del día anterior, como cosechas recogidas, encargos completados y monedas ganadas.
+- **Listo cuando:** dormir muestra los totales reales de la jornada anterior una sola vez, permite cerrar el resumen y no altera el guardado ni el avance del juego.
 
 ## Plantilla para nuevas propuestas
 
