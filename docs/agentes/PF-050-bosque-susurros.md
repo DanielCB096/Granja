@@ -45,3 +45,7 @@ Correcto (código de salida 0)
 ## Pendientes y riesgos
 
 Ninguno.
+
+## Revisión posterior (2026-12-11)
+
+El sprite de Lira (`personajes/guia_bosque.bmp` y `personajes/walk/guia_bosque.bmp`) no existía: la consola del navegador daba 404 y el personaje se dibujaba sin arte. Se añadió a `generar_personajes.py` con paleta de bosque y se regeneraron los sprites. Verificado: HTTP 200 y consola sin errores.

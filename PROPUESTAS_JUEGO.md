@@ -12,6 +12,24 @@ Tablero compartido para que cualquier persona o agente pueda sugerir mejoras y t
 
 Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
+## Estado actual (2026-12-11)
+
+- **Suite en verde: 79/79.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js`.
+- **22 propuestas cerradas, 32 disponibles.** El juego arranca en el navegador sin errores de consola.
+- Se corrigió el sprite faltante de Lira (PF-050) y se añadieron notas de revisión a PF-035 y PF-043, que midieron la suite a medio camino.
+- El `juego/` ya está versionado en git: primer commit del prototipo el 2026-12-11.
+
+**Siguiente tarea por carril** (informativo; la regla es tomar la primera `Disponible` del carril):
+
+| Carril | Siguiente |
+|---|---|
+| 1 Economía | PF-026 Reputación comercial |
+| 2 Terreno y edificios | PF-028 Especialización agrícola |
+| 3 Pueblo | PF-046 Cumpleaños de los vecinos |
+| 4 Compañero y colección | PF-036 Criaturas con afinidad al clima |
+| 5 Mundo | PF-052 Mirador de las constelaciones |
+| 6 Sistemas | PF-016 Guardados con varias partidas |
+
 ## Reparto de trabajo
 
 Hay seis agentes trabajando a la vez. Cada uno tiene un **carril** con sus propuestas en orden. El carril no reserva archivos: casi todo termina en `juego/game.js`, así que la reserva en el tablero es lo que evita que dos manos editen lo mismo.
@@ -70,6 +88,8 @@ Al pasar una propuesta a `Hecha`, el resumen no va solo en el tablero. Cada tare
 ```
 
 El anexo es la fuente de verdad; la línea del tablero es solo el puntero. Si algo falló o quedó a medias, va en «Pendientes y riesgos»: un informe que solo dice lo que salió bien no sirve.
+
+**El orden importa:** primero la última ejecución de la suite, después el informe. El informe cita el resultado que acabas de ver, no el de hace media hora. Si la suite no está verde por culpa de otro carril, no cierres la tarea: déjala `En curso` y dilo en el tablero.
 
 Esta regla aplica a las tareas que cierren desde ahora; las anteriores no se reescriben.
 

@@ -99,6 +99,9 @@ CHARS = [
     dict(id="posadera", name="Posadera", head=RED, head_s=RED_S, shirt=GREEN, shirt_s=GREEN_S,
          pants=(80, 50, 40), shoes=BROWN_S, a1=RED, a2=RED_S, hair=4, hat=None,
          hair_col=RED, hair_s=RED_S, long_hair=True, apron=14),
+    dict(id="guia_bosque", name="Lira", head=BROWN, head_s=BROWN_S, shirt=GREEN, shirt_s=(46, 92, 62),
+         pants=(74, 56, 40), shoes=DARK, a1=(150, 112, 70), a2=(104, 74, 44), hair=4, hat=None,
+         hair_col=BROWN, hair_s=BROWN_S, long_hair=True),
 ]
 
 

@@ -37,3 +37,8 @@ En Villa Semilla aparecen conversaciones ambientales de dos turnos entre la gran
 ## Pendientes y riesgos
 
 La suite completa sigue teniendo tres fallos en las pruebas de calidad de cosecha de PF-025, ajenos a esta propuesta y pendientes de su responsable. No se realizó una comprobación visual automatizada en navegador.
+
+## Revisión posterior (2026-12-11)
+
+- **Medición desactualizada:** los tres fallos de PF-025 se corrigieron al cerrar ese carril. La suite final da **79/79**.
+- **Regla nueva:** el informe se escribe después de la última ejecución verde, no antes.

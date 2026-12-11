@@ -44,3 +44,8 @@ git diff --check — correcto
 ## Pendientes y riesgos
 
 La suite completa conserva ocho fallos en pruebas de otras propuestas que continúan en paralelo (PF-025, PF-027 y PF-050); las pruebas enfocadas del compañero pasan 6/6. No se modificaron esas pruebas ni las tareas de otros carriles.
+
+## Revisión posterior (2026-12-11)
+
+- **Medición desactualizada:** la suite se midió con otros carriles a medio hacer. Al cerrar todos, `node --test` da **79/79** y los ocho fallos citados arriba ya no existen.
+- **Regla nueva:** el informe se escribe después de la última ejecución verde, no antes. Este caso es el ejemplo de por qué.
