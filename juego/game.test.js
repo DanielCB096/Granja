@@ -20,6 +20,14 @@ function newState() {
     return state;
 }
 
+function plantAndHarvest(state, plotIndex, cropId) {
+    const crop = cropsById[cropId];
+    state.inventory[crop.seed.id] = (state.inventory[crop.seed.id] || 0) + 1;
+    assert.equal(rules.plantSeed(state, plotIndex, cropId, cropsById).ok, true);
+    state.plots[plotIndex].growthHours = crop.growth.hours;
+    return rules.harvestPlot(state, plotIndex, cropsById);
+}
+
 test('las ranuras migran el guardado antiguo y limitan las partidas a tres', () => {
     const legacyState = { day: 8, coins: 120 };
     const migrated = rules.migrateLegacySave(legacyState);
@@ -54,6 +62,60 @@ test('actualizar o borrar una ranura conserva intactas las demás', () => {
         { day: 1, coins: 20 },
         { day: 7, coins: 150 }
     ]);
+});
+
+test('los controles permiten reasignar teclas y conservan flechas como alternativa de movimiento', () => {
+    const defaults = rules.normalizeControlSettings();
+    assert.deepEqual(defaults.keys, {
+        up: 'KeyW',
+        down: 'KeyS',
+        left: 'KeyA',
+        right: 'KeyD',
+        interact: 'KeyE'
+    });
+    assert.equal(rules.getControlActionForCode(defaults, 'ArrowUp'), 'up');
+
+    const rebound = rules.rebindControlKey(defaults, 'up', 'KeyI');
+    assert.equal(rebound.ok, true);
+    assert.equal(rules.getControlActionForCode(rebound.settings, 'KeyI'), 'up');
+    assert.equal(rules.getControlActionForCode(rebound.settings, 'KeyW'), undefined);
+    assert.equal(rules.getControlActionForCode(rebound.settings, 'ArrowUp'), 'up');
+
+    const arrowBinding = rules.rebindControlKey(rebound.settings, 'up', 'ArrowUp');
+    assert.equal(arrowBinding.ok, true);
+    assert.equal(arrowBinding.settings.keys.up, 'ArrowUp');
+});
+
+test('los controles rechazan teclas duplicadas o reservadas y limitan la velocidad', () => {
+    const defaults = rules.normalizeControlSettings();
+    assert.equal(rules.rebindControlKey(defaults, 'up', 'KeyS').code, 'duplicate-key');
+    assert.equal(rules.rebindControlKey(defaults, 'up', 'KeyM').code, 'reserved-key');
+    assert.equal(rules.rebindControlKey(defaults, 'interact', 'ArrowLeft').code, 'reserved-key');
+    assert.equal(rules.rebindControlKey(defaults, 'up', 'F13').code, 'invalid-key');
+
+    const limited = rules.normalizeControlSettings({
+        keys: defaults.keys,
+        movementSpeed: 999
+    });
+    assert.equal(limited.movementSpeed, 180);
+    const invalid = rules.normalizeControlSettings({
+        keys: { ...defaults.keys, down: defaults.keys.up },
+        movementSpeed: 112
+    });
+    assert.deepEqual(invalid.keys, defaults.keys);
+});
+
+test('las preferencias de controles persisten fuera del guardado de las partidas', () => {
+    const values = new Map();
+    const storage = {
+        getItem: (key) => values.get(key) || null,
+        setItem: (key, value) => values.set(key, value)
+    };
+    const rebound = rules.rebindControlKey(rules.normalizeControlSettings(), 'interact', 'KeyF');
+
+    assert.equal(rules.writeControlSettings(storage, rebound.settings), true);
+    assert.deepEqual(rules.readControlSettings(storage), rebound.settings);
+    assert.equal(rules.readControlSettings({ getItem: () => '{' }).keys.interact, 'KeyE');
 });
 
 test('el cofre valida cantidades, conserva calidades y permite transferencias de ida y vuelta', () => {
@@ -206,6 +268,40 @@ test('los logros registran cosechas y se desbloquean una sola vez', () => {
     assert.deepEqual(firstHarvest.newlyUnlockedAchievements, ['first-harvest']);
     assert.deepEqual(rules.harvestPlot(state, 0, cropsById), { ok: false, code: 'empty' });
     assert.equal(state.achievementStats.harvests, 1);
+});
+
+test('la rotación cansa la parcela tras tres siembras iguales y conserva el historial', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const harvests = [
+        plantAndHarvest(state, 0, 'lechuga'),
+        plantAndHarvest(state, 0, 'lechuga'),
+        plantAndHarvest(state, 0, 'lechuga')
+    ];
+
+    assert.deepEqual(harvests.map((harvest) => harvest.quantity), [2, 2, 1]);
+    assert.deepEqual(state.plots[0].rotationHistory, ['lechuga', 'lechuga', 'lechuga']);
+    assert.equal(state.plots[0].rotationYieldRemainder, 0.5);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.plots[0].rotationHistory, state.plots[0].rotationHistory);
+    assert.equal(restored.plots[0].rotationYieldRemainder, 0.5);
+    assert.equal(plantAndHarvest(restored, 0, 'lechuga').quantity, 2);
+    assert.equal(restored.plots[0].rotationYieldRemainder, 0);
+
+    const oldState = rules.createInitialState(catalog.crops);
+    oldState.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    const oldSave = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.plots[0].rotationHistory, []);
+    assert.equal(oldSave.plots[0].rotationYieldRemainder, 0);
+});
+
+test('alternar familias de cultivos añade un bonus acumulativo de rendimiento', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const sequence = ['lechuga', 'sandia', 'lechuga', 'sandia', 'lechuga', 'sandia'];
+    const harvests = sequence.map((cropId) => plantAndHarvest(state, 0, cropId));
+
+    assert.equal(harvests.reduce((total, harvest) => total + harvest.quantity, 0), 13);
+    assert.deepEqual(state.plots[0].rotationHistory, ['sandia', 'lechuga', 'sandia']);
 });
 
 test('la calidad de la cosecha mejora con riego continuo, hierba cercana y lluvia', () => {
@@ -598,7 +694,15 @@ test('las ampliaciones cuestan monedas y materiales y habilitan sus parcelas por
 test('la expansión y sus cultivos se conservan al cargar, y las parcelas cerradas se normalizan', () => {
     const state = rules.createInitialState(catalog.crops);
     state.farmExpansionLevel = 1;
-    state.plots[20] = { cropId: 'lechuga', growthHours: 3, wateredDay: state.day, wateringStreak: 0, lastWateredDay: state.day };
+    state.plots[20] = {
+        cropId: 'lechuga',
+        growthHours: 3,
+        wateredDay: state.day,
+        wateringStreak: 0,
+        lastWateredDay: state.day,
+        rotationHistory: [],
+        rotationYieldRemainder: 0
+    };
     state.plots[24] = { cropId: 'lechuga', growthHours: 3, wateredDay: state.day };
 
     const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
@@ -610,7 +714,9 @@ test('la expansión y sus cultivos se conservan al cargar, y las parcelas cerrad
         growthHours: 0,
         wateredDay: -1,
         wateringStreak: 0,
-        lastWateredDay: -1
+        lastWateredDay: -1,
+        rotationHistory: [],
+        rotationYieldRemainder: 0
     });
     assert.equal(rules.normalizeState({ ...state, farmExpansionLevel: -1 }, catalog.crops, evolutions, dialogues).farmExpansionLevel, 0);
     assert.equal(rules.normalizeState({ ...state, farmExpansionLevel: 99 }, catalog.crops, evolutions, dialogues).farmExpansionLevel, 2);
@@ -936,6 +1042,98 @@ test('solo se puede pescar junto al río y las especies dependen de la hora', ()
     assert.equal(state.inventory.pescado_luna, 1);
 });
 
+test('el arcoíris solo sale tras la lluvia con una probabilidad del treinta por ciento y dura cuatro horas', () => {
+    const rainyDay = {
+        day: 3,
+        hour: 23.5,
+        weather: 'rainy',
+        plots: [],
+        inventory: {},
+        companion: { species: 'brota', days: 0, task: 'none' }
+    };
+
+    rules.advanceHours(rainyDay, 0.5, {}, [], () => 0.29);
+    assert.equal(rainyDay.day, 4);
+    assert.equal(rules.isRainbowActive(rainyDay), true);
+
+    rules.advanceHours(rainyDay, 4, {}, [], () => 0);
+    assert.equal(rainyDay.hour, 10);
+    assert.equal(rules.isRainbowActive(rainyDay), false);
+
+    const missedRainbow = {
+        day: 3,
+        hour: 23.5,
+        weather: 'rainy',
+        plots: [],
+        inventory: {},
+        companion: { species: 'brota', days: 0, task: 'none' }
+    };
+    rules.advanceHours(missedRainbow, 0.5, {}, [], () => 0.3);
+    assert.equal(missedRainbow.rainbowDay, null);
+
+    const dryDay = {
+        day: 2,
+        hour: 23.5,
+        weather: 'sunny',
+        plots: [],
+        inventory: {},
+        companion: { species: 'brota', days: 0, task: 'none' }
+    };
+    let randomCalls = 0;
+    rules.advanceHours(dryDay, 0.5, {}, [], () => {
+        randomCalls += 1;
+        return 0;
+    });
+    assert.equal(dryDay.weather, 'rainy');
+    assert.equal(dryDay.rainbowDay, null);
+    assert.equal(randomCalls, 0);
+});
+
+test('solo el arcoíris puede dar el pez raro y nunca aparece al pescar sin él', () => {
+    const state = {
+        day: 4,
+        hour: 7,
+        location: 'meadow',
+        player: { x: rules.FISHING_SPOT.x - 32, y: rules.FISHING_SPOT.y - 24 },
+        inventory: {},
+        rainbowDay: null
+    };
+
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+        rules.catchFish(state, () => 0);
+    }
+    assert.equal(state.inventory.pescado_arcoiris || 0, 0);
+
+    state.rainbowDay = state.day;
+    const rareCatch = rules.catchFish(state, () => 0);
+    assert.equal(rareCatch.fish.id, 'pescado_arcoiris');
+    assert.equal(state.inventory.pescado_arcoiris, 1);
+
+    state.hour = 10;
+    assert.notEqual(rules.catchFish(state, () => 0).fish.id, 'pescado_arcoiris');
+});
+
+test('Marea solo aparece durante el arcoíris y se registra una sola vez en el álbum', () => {
+    const position = rules.RAINBOW_CREATURE_POSITION;
+    const state = {
+        day: 4,
+        hour: 7,
+        location: 'meadow',
+        player: { x: position.x, y: position.y },
+        discoveredCreatures: ['brota'],
+        rainbowDay: null
+    };
+
+    assert.equal(rules.meetRainbowCreature(state).code, 'not-visible');
+    state.rainbowDay = state.day;
+    const savedState = JSON.parse(JSON.stringify(state));
+    const encounter = rules.meetRainbowCreature(savedState);
+
+    assert.equal(encounter.code, 'discovered');
+    assert.ok(savedState.discoveredCreatures.includes('marea'));
+    assert.equal(rules.meetRainbowCreature(savedState).code, 'already-discovered');
+});
+
 test('los peces se conservan al cargar y se pueden vender en la tienda', () => {
     const state = newState();
     state.location = 'meadow';
@@ -990,6 +1188,84 @@ test('los recursos silvestres reaparecen según el día y se guardan y venden', 
     assert.equal(restored.inventory[resource.id], 0);
     assert.equal(sale.quantity, 2);
     assert.equal(sale.total, resource.sell * 2);
+});
+
+test('minar exige una veta cercana en el Prado, consume usos diarios y entrega su mineral', () => {
+    const state = newState();
+    const veins = rules.MINERAL_VEIN_DEFINITIONS;
+    const vein = veins[0];
+
+    assert.equal(rules.mineMineral(state, vein.id).code, 'wrong-location');
+    state.location = 'meadow';
+    assert.equal(rules.mineMineral(state, vein.id).code, 'not-at-vein');
+
+    const expectedMinerals = {};
+    for (const currentVein of veins) {
+        state.player = { x: currentVein.x - 16, y: currentVein.y - 24 };
+        const result = rules.mineMineral(state, currentVein.id);
+        assert.equal(result.code, 'mined');
+        assert.equal(result.mineral.id, currentVein.mineralId);
+        expectedMinerals[currentVein.mineralId] = (expectedMinerals[currentVein.mineralId] || 0) + 1;
+        assert.equal(state.inventory[currentVein.mineralId], expectedMinerals[currentVein.mineralId]);
+    }
+
+    assert.equal(rules.getMiningToolUsesRemaining(state), 0);
+    state.mineralVeinReadyDays[vein.id] = state.day;
+    state.player = { x: vein.x - 16, y: vein.y - 24 };
+    assert.equal(rules.mineMineral(state, vein.id).code, 'no-tool-uses');
+    assert.equal(state.inventory[vein.mineralId], veins.filter((item) => item.mineralId === vein.mineralId).length);
+
+    state.day += 1;
+    state.mineralVeinReadyDays[vein.id] = state.day;
+    assert.equal(rules.mineMineral(state, vein.id).code, 'mined');
+    assert.equal(state.inventory[vein.mineralId], veins.filter((item) => item.mineralId === vein.mineralId).length + 1);
+    assert.equal(rules.getMiningToolUsesRemaining(state), rules.MINING_TOOL_USES_PER_DAY - 1);
+});
+
+test('el pico y las vetas guardan su progreso y normalizan datos inválidos', () => {
+    const state = newState();
+    const vein = rules.MINERAL_VEIN_DEFINITIONS[0];
+    state.location = 'meadow';
+    state.player = { x: vein.x - 16, y: vein.y - 24 };
+    const result = rules.mineMineral(state, vein.id);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(result.code, 'mined');
+    assert.equal(restored.inventory[vein.mineralId], 1);
+    assert.equal(restored.mineralVeinReadyDays[vein.id], result.nextAvailableDay);
+    assert.equal(rules.getMiningToolUsesRemaining(restored), rules.MINING_TOOL_USES_PER_DAY - 1);
+
+    const invalid = rules.normalizeState({
+        ...state,
+        miningToolUsesRemaining: 99,
+        mineralVeinReadyDays: { [vein.id]: -1, unknown_vein: 20 }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getMiningToolUsesRemaining(invalid), rules.MINING_TOOL_USES_PER_DAY);
+    assert.equal(invalid.mineralVeinReadyDays[vein.id], 1);
+    assert.equal(invalid.mineralVeinReadyDays.unknown_vein, undefined);
+});
+
+test('las mejoras del monumento consumen minerales extraídos en la mina', () => {
+    const state = newState();
+    const stage = rules.FARM_MONUMENT_STAGES.find((item) =>
+        Object.keys(item.materials).some((itemId) => itemId.startsWith('mineral_'))
+    );
+    assert.ok(stage);
+    state.farmMonumentStage = stage.stage - 1;
+    state.coins = stage.cost;
+    for (const [itemId, quantity] of Object.entries(stage.materials)) {
+        if (!itemId.startsWith('mineral_')) {
+            state.inventory[itemId] = quantity;
+        }
+    }
+
+    assert.equal(rules.upgradeFarmMonument(state).code, 'not-enough-materials');
+    for (const [itemId, quantity] of Object.entries(stage.materials)) {
+        if (itemId.startsWith('mineral_')) {
+            state.inventory[itemId] = quantity;
+        }
+    }
+    assert.equal(rules.upgradeFarmMonument(state).ok, true);
 });
 
 test('cosechar una planta de rebrote conserva el cultivo y le aplica su tiempo de rebrote', () => {
@@ -1266,6 +1542,47 @@ test('compartir platos rechaza recetas, lugares, vecinos o cantidades inválidas
     assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).ok, true);
     assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).code, 'meal-pending');
     assert.equal(state.inventory.ensalada_campesina, 0);
+});
+
+test('el rincón de trueque rota vecinos y pide el objeto exacto una sola vez al día', () => {
+    const state = newState();
+    const offers = Array.from({ length: 6 }, (_, index) => rules.getDailyBarterOffer(index + 1));
+    assert.equal(new Set(offers.map((offer) => offer.sellerId)).size, 6);
+    assert.ok(offers.every((offer, index) => offer.day === index + 1 && offer.requestedItemId && offer.rewardItemId));
+
+    const offer = offers[0];
+    state.location = 'village';
+    state.hour = 12;
+    state.inventory[offer.requestedItemId] = 1;
+    const wrongItemId = offer.requestedItemId === 'ensalada_campesina' ? 'pescado_carpa' : 'ensalada_campesina';
+
+    assert.equal(rules.completeVillageBarter(state, wrongItemId).code, 'wrong-item');
+    assert.equal(state.inventory[offer.requestedItemId], 1);
+    assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).ok, true);
+    assert.equal(state.inventory[offer.requestedItemId], 0);
+    assert.equal(state.inventory[offer.rewardItemId], 1);
+    assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'already-traded');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.barterCompletedDay, state.day);
+    assert.equal(restored.inventory[offer.rewardItemId], 1);
+    restored.day += 1;
+    assert.notEqual(rules.getDailyBarterOffer(restored.day).sellerId, offer.sellerId);
+    assert.equal(rules.completeVillageBarter(restored, rules.getDailyBarterOffer(restored.day).requestedItemId).code, 'not-enough-items');
+});
+
+test('el trueque solo abre en Villa Semilla durante la tarde', () => {
+    const state = newState();
+    const offer = rules.getDailyBarterOffer(state.day);
+    state.inventory[offer.requestedItemId] = 1;
+
+    state.location = 'farm';
+    state.hour = 14;
+    assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'wrong-location');
+    state.location = 'village';
+    state.hour = 11;
+    assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'closed');
+    assert.equal(state.inventory[offer.requestedItemId], 1);
 });
 
 test('el compost se prepara con cosechas, se guarda y no se vende', () => {
@@ -2082,4 +2399,69 @@ test('cada especialización aplica su bonificación a una actividad concreta', (
     const cooking = rules.cookRecipe(artisan, recipe.id);
     assert.equal(cooking.quantity, 2);
     assert.equal(artisan.inventory[recipe.product.id], 2);
+});
+
+test('el museo reúne cultivos, peces, platos y productos especiales en una colección', () => {
+    const products = rules.getMuseumProducts(catalog.crops);
+    const categories = new Set(products.map((product) => product.category));
+
+    assert.deepEqual(categories, new Set(['crop', 'fish', 'dish', 'special']));
+    assert.ok(products.some((product) => product.id === cropsById.lechuga.product.id && product.category === 'crop'));
+    assert.ok(products.some((product) => product.id === 'pescado_carpa' && product.category === 'fish'));
+    assert.ok(products.some((product) => product.id === 'ensalada_campesina' && product.category === 'dish'));
+    assert.ok(products.some((product) => product.id === 'bayas_silvestres' && product.category === 'special'));
+});
+
+test('el museo consume una unidad, no acepta duplicados y exige estar junto a la entrada', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.location = 'village';
+    state.player = { x: 468, y: 112 };
+    const crop = cropsById.lechuga.product;
+    state.inventory[crop.id] = 2;
+    state.inventory.pescado_carpa = 1;
+    state.inventory.ensalada_campesina = 1;
+    state.inventory.bayas_silvestres = 1;
+    state.inventory.compost = 1;
+
+    const items = [crop.id, 'pescado_carpa', 'ensalada_campesina', 'bayas_silvestres', 'compost'];
+    for (const itemId of items) {
+        assert.equal(rules.donateMuseumProduct(state, itemId, catalog.crops).ok, true);
+    }
+    assert.equal(rules.getMuseumProgress(state, catalog.crops).donated, 5);
+    assert.deepEqual(state.museumDonations, items);
+    assert.equal(state.inventory[crop.id], 1);
+
+    const duplicate = rules.donateMuseumProduct(state, crop.id, catalog.crops);
+    assert.equal(duplicate.code, 'already-donated');
+    assert.equal(state.inventory[crop.id], 1);
+
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.donateMuseumProduct(state, 'bayas_silvestres', catalog.crops).code, 'too-far');
+    assert.equal(state.inventory.bayas_silvestres, 0);
+    state.location = 'farm';
+    state.player = { x: 468, y: 112 };
+    assert.equal(rules.donateMuseumProduct(state, 'pescado_carpa', catalog.crops).code, 'wrong-location');
+    assert.equal(state.inventory.pescado_carpa, 0);
+});
+
+test('las donaciones respetan la calidad cosechada y sobreviven a la normalización del guardado', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.location = 'village';
+    state.player = { x: 468, y: 112 };
+    state.inventory.lechuga = 2;
+    state.cropQualityInventory.lechuga = { normal: 1, buena: 1, excepcional: 0 };
+
+    assert.equal(rules.donateMuseumProduct(state, 'lechuga', catalog.crops).ok, true);
+    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0 });
+
+    const saved = {
+        ...state,
+        museumDonations: ['lechuga', 'lechuga', 'objeto-invalido']
+    };
+    const restored = rules.normalizeState(saved, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.museumDonations, ['lechuga']);
+    assert.equal(rules.getMuseumProgress(restored, catalog.crops).donated, 1);
+    assert.equal(restored.inventory.lechuga, 1);
+    assert.deepEqual(restored.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0 });
 });

@@ -19,6 +19,7 @@
       <div class="topbar-actions">
         <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="true">♪ Audio activado</button>
         <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
+        <button id="controls-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="controls-panel">Controles <kbd>K</kbd></button>
         <button id="new-game" class="quiet-button" type="button">Partidas</button>
       </div>
     </header>
@@ -35,7 +36,7 @@
       <section class="play-column" aria-label="Partida">
         <div class="canvas-frame">
           <canvas id="game-canvas" width="768" height="448" tabindex="0"
-            aria-label="Aventura de granja 2D. Explora la granja, el pueblo, el prado, el Bosque de los Susurros y el Mirador de las constelaciones con WASD o las flechas; interactúa con E."></canvas>
+            aria-label="Aventura de granja 2D. Explora la granja, el pueblo, el prado, el Bosque de los Susurros y el Mirador de las constelaciones con WASD o las flechas; interactúa con E o Espacio. Las teclas principales se configuran en Controles."></canvas>
         </div>
         <div class="action-line">
           <p id="interaction-prompt" class="interaction-prompt" aria-live="polite">Cargando la granja…</p>
@@ -225,6 +226,32 @@
           <p id="shared-meal-message" class="cooking-message" aria-live="polite"></p>
         </section>
 
+        <section id="museum-panel" class="overlay-panel museum-panel" hidden aria-labelledby="museum-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">VILLA SEMILLA · COLECCIÓN COMUNITARIA</p>
+              <h2 id="museum-title">Museo de productos</h2>
+            </div>
+            <button id="museum-close" class="quiet-button" type="button" aria-label="Cerrar museo">Cerrar</button>
+          </div>
+          <p id="museum-summary" class="museum-summary" aria-live="polite"></p>
+          <div id="museum-list" class="museum-list" aria-label="Vitrinas del museo"></div>
+          <p id="museum-message" class="museum-message" aria-live="polite"></p>
+        </section>
+
+        <section id="barter-panel" class="overlay-panel barter-panel" hidden aria-label="Rincón de trueque">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">VILLA SEMILLA · SOLO POR LA TARDE</p>
+              <h2>Rincón de trueque</h2>
+            </div>
+            <button id="barter-close" class="quiet-button" type="button" aria-label="Cerrar trueque">Cerrar</button>
+          </div>
+          <p id="barter-summary" class="cooking-summary" aria-live="polite"></p>
+          <div id="barter-list" class="recipe-list" aria-label="Oferta diaria de trueque"></div>
+          <p id="barter-message" class="cooking-message" aria-live="polite"></p>
+        </section>
+
         <section id="storage-chest-panel" class="overlay-panel storage-chest-panel" hidden aria-labelledby="storage-chest-title">
           <div class="panel-heading">
             <div>
@@ -263,6 +290,30 @@
           <p id="pocket-map-current" class="pocket-map-current" aria-live="polite"></p>
           <div id="pocket-map-areas" class="pocket-map-areas" aria-label="Zonas y salidas"></div>
           <p class="pocket-map-help">El mundo sigue su curso mientras consultas el mapa.</p>
+        </section>
+
+        <section id="controls-panel" class="overlay-panel controls-panel" hidden aria-labelledby="controls-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">ACCESIBILIDAD</p>
+              <h2 id="controls-title">Configurar controles</h2>
+            </div>
+            <button id="controls-close" class="quiet-button" type="button" aria-label="Cerrar controles">Cerrar</button>
+          </div>
+          <p class="controls-help">Pulsa una acción y después la tecla que quieres asignar. Las flechas siguen disponibles para moverte.</p>
+          <div class="control-bindings" aria-label="Asignación de teclas">
+            <button class="control-binding" data-control-action="up" type="button">Arriba</button>
+            <button class="control-binding" data-control-action="down" type="button">Abajo</button>
+            <button class="control-binding" data-control-action="left" type="button">Izquierda</button>
+            <button class="control-binding" data-control-action="right" type="button">Derecha</button>
+            <button class="control-binding" data-control-action="interact" type="button">Interactuar</button>
+          </div>
+          <label class="control-speed-label" for="control-speed">Velocidad de movimiento <output id="control-speed-value" for="control-speed">112 px/s</output></label>
+          <input id="control-speed" type="range" min="70" max="180" step="1" value="112" aria-label="Velocidad de movimiento">
+          <div class="controls-footer">
+            <p id="controls-message" class="controls-message" aria-live="polite"></p>
+            <button id="controls-reset" class="quiet-button" type="button">Restablecer</button>
+          </div>
         </section>
 
         <p id="toast" class="toast" role="status" aria-live="polite"></p>
@@ -310,14 +361,16 @@
 
         <section class="side-card controls-card">
           <p class="panel-kicker">CONTROLES</p>
-          <p><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> mover</p>
+          <p><kbd>↑ ↓ ← →</kbd> mover (siempre)</p>
           <p><kbd>E</kbd> hablar, plantar, regar o cosechar</p>
           <p>En la granja, acércate al cofre junto a la casa y pulsa <kbd>E</kbd> para guardar o retirar semillas, cosechas y objetos.</p>
           <p><kbd>G</kbd> regalar un producto al vecino cercano</p>
           <p><kbd>E</kbd> consultar el tablón de encargos</p>
           <p>Acércate al monumento central de la granja y pulsa <kbd>E</kbd> para construirlo con monedas y materiales y obtener descuentos permanentes en semillas.</p>
           <p>En la orilla del Prado del Río, pulsa <kbd>E</kbd> para pescar; las especies cambian con la hora.</p>
+          <p>Si llovió el día anterior, puede aparecer un arcoíris de 06:00 a 10:00 en el Prado: encuentra a Marea y prueba suerte con el pez arcoíris.</p>
           <p>En el Prado del Río, pulsa <kbd>E</kbd> junto a bayas, hierbas o setas para recogerlas; reaparecen tras varios días.</p>
+          <p>En el Prado, acércate a una veta de cobre o hierro y pulsa <kbd>E</kbd> para picar; el pico tiene tres usos al día y los minerales mejoran el monumento.</p>
           <p><kbd>Q</kbd> abrir el menú de semillas</p>
           <p><kbd>P</kbd> elegir una decoración; pulsa <kbd>E</kbd> para colocarla en un espacio libre de la granja</p>
           <p><kbd>O</kbd> abrir el armario y elegir atuendos desbloqueados con logros</p>

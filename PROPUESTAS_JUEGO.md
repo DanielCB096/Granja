@@ -12,9 +12,25 @@ Tablero compartido para que cualquier persona o agente pueda sugerir mejoras y t
 
 Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
+## Ola 4 interrumpida (2026-12-11)
+
+Seis agentes a la vez, detenidos a mitad. **El build está roto y la suite no arranca**: `juego/game.js` exporta `getMuseumProducts`, `getMuseumProgress` y `donateMuseumProduct`, que no están definidas. El museo tiene estado, panel, estilos y pruebas, pero le falta la lógica y la entrada en el pueblo.
+
+| Propuesta | Responsable | Qué quedó |
+|---|---|---|
+| PF-019 Mina | Junie-PF019-Ola4 | Definiciones de minerales y vetas exportadas; sin verificar |
+| PF-031 Museo | Junie-museo-ola4 | Panel, estado y pruebas; **faltan las tres funciones de reglas** |
+| PF-033 Rotación | Junie-PF033-ola4 | Sin informe; estado desconocido |
+| PF-041 Arcoíris | Junie-PF041-Ola4 | Sin informe; estado desconocido |
+| PF-048 Trueque | Junie-PF048-Ola4 | Menú y estilos presentes; sin verificar |
+| PF-051 Controles | Junie-PF051-Ola4 | Paneles y constantes presentes; sin verificar |
+
+**Para retomar:** definir las tres funciones del museo (contrato en `game.test.js` líneas 2404-2465), comprobar el sprite de la boca de mina con PF-019 y correr la suite hasta verde antes de cerrar cualquier tarea.
+
 ## Estado actual (2026-12-11)
 
-- **Suite en verde: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
+- **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
+- **Última suite de Ola 4 (2026-12-11): 115/122.** Fallan 2 pruebas de PF-019 (mina), 2 de PF-048 (trueque) y 3 de PF-051 (controles), todas en propuestas `En curso` de otros carriles; las pruebas de PF-033 pasan.
 - **34 propuestas cerradas y 20 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
@@ -276,8 +292,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** cada especie respeta sus tiempos de crecimiento y rebrote, sus frutos se añaden al inventario y el estado del árbol se conserva al cargar.
 
 ### PF-019 — Mina de minerales en el Prado del Río
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF019-Ola4
 - **Sugerida por:** Junie-PF002
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** extraer minerales de vetas del prado con una herramienta y usar los recursos en mejoras de la granja.
@@ -415,8 +431,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Verificación:** suite completa `game.test.js` + `house.test.js` + `audio.test.js` (79/79), `node --check .\juego\game.js` y `git diff --check` correctos.
 
 ### PF-031 — Museo de productos
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-museo-ola4
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** donar una unidad de cada cultivo, pez, plato y producto especial a una colección permanente que llena vitrinas en un edificio pequeño.
@@ -431,12 +447,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** con un evento forzado, ningún cultivo dentro del área protegida desaparece y sí uno fuera de ella.
 
 ### PF-033 — Rotación de cultivos
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF033-ola4
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** repetir el mismo cultivo tres veces seguidas en una casilla cansa el suelo y baja el rendimiento un 25%; alternar familias da un pequeño bonus.
 - **Listo cuando:** una casilla con tres siembras iguales rinde menos unidades que otra con cultivos alternados en las mismas condiciones.
+- **Resultado parcial:** historial persistente de las tres últimas siembras por parcela; repetir variedad reduce el rendimiento esperado un 25% y alternar `verdura`/`fruta` lo aumenta un 10%. Las fracciones se acumulan entre cosechas (`juego/game.js`, `juego/README.md`).
+- **Verificación parcial:** `node --check .\juego\game.js` correcto; pruebas de rotación 2/2. Suite completa: 115/122.
+- **Bloqueo de cierre (2026-12-11):** la suite falla por PF-019 (dos pruebas de mina), PF-048 (dos de trueque) y PF-051 (tres de controles), tareas `En curso` de otros carriles. PF-033 permanece `En curso` hasta que la suite compartida vuelva a verde; no se crea informe de cierre mientras siga bloqueada.
 
 ### PF-034 — Cuaderno de clima
 - **Estado:** Disponible
@@ -504,8 +523,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** tras dormir sin lluvia las cuatro casillas junto al aspersor amanecen regadas y una quinta a dos casillas sigue seca.
 
 ### PF-041 — Arcoíris tras la lluvia
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF041-Ola4
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** tras un día de lluvia hay 30% de probabilidad de un arcoíris en el Prado del Río durante unas horas, y solo entonces aparecen un pez y una criatura raros.
@@ -569,8 +588,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-047](docs/agentes/PF-047-platos-compartidos-plaza.md)
 
 ### PF-048 — Rincón de trueque
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF048-Ola4
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cada tarde un vecino distinto ofrece en la plaza cambiar un objeto raro (semilla especial o ingrediente) por un plato cocinado o un pez concreto.
@@ -596,8 +615,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-050](docs/agentes/PF-050-bosque-susurros.md)
 
 ### PF-051 — Controles configurables
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF051-Ola4
 - **Sugerida por:** Junie-atuendos
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** permitir reasignar las teclas principales y ajustar la velocidad de repetición del movimiento para adaptar los controles a cada persona.

@@ -14,8 +14,9 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 
 ## Controles
 
-- `WASD` o flechas: moverse por la granja, Villa Semilla, el Prado del Río, el Bosque de los Susurros y el Mirador de las constelaciones.
+- `WASD` o flechas: moverse por la granja, Villa Semilla, el Prado del Río, el Bosque de los Susurros y el Mirador de las constelaciones; las flechas siguen disponibles como alternativa.
 - `E` o espacio: hablar, plantar, regar, cosechar o dormir según lo que tengas cerca.
+- `K` o botón «Controles»: reasignar movimiento e interacción y ajustar la velocidad entre 70 y 180 px/s; las preferencias se guardan en este navegador, independientemente de las partidas. Los atajos esenciales de menús no se pueden reasignar y «Restablecer» recupera los valores predeterminados.
 - En la granja, acércate al cofre junto a la casa y pulsa `E` para guardar o retirar semillas, cosechas y objetos; las cantidades se validan y el contenido se conserva al recargar.
 - `G` o botón «Regalar»: ofrecer un cultivo, pescado, recurso silvestre o plato al vecino cercano; cada vecino acepta uno al día.
 - `M` o botón «Mapa»: consultar tu ubicación y las salidas de la granja, Villa Semilla, Prado del Río, bosque y mirador; el ciclo del juego continúa mientras está abierto. `Escape` o «Cerrar» lo oculta sin modificar la partida.
@@ -35,21 +36,23 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - `1`–`4`: seleccionar rápidamente una de las cuatro semillas comunes disponibles.
 - Acércate al tablón junto al huerto y pulsa `E` para consultar los encargos; entrégalos desde tu mochila a cambio de monedas.
 - Habla con la posadera para recoger cartas y entrégalas al vecino indicado; el recorrido conecta la granja, Villa Semilla y el Prado del Río.
-- En la orilla del río del Prado, pulsa `E` para pescar; las especies dependen de la hora y puedes venderlas en la tienda.
+- En la orilla del río del Prado, pulsa `E` para pescar; las especies dependen de la hora y puedes venderlas en la tienda. Si el día anterior llovió, hay un 30% de probabilidad de ver un arcoíris entre las 06:00 y las 10:00; durante ese rato puedes pescar el raro pez arcoíris.
 - Recoge con `E` tres residuos de la ribera del Prado; al completar la limpieza aparecen nuevas plantas, recibes 30 monedas y el progreso se guarda.
 - En el Prado del Río recoge bayas, hierbas y setas con `E`; cada punto vuelve a estar disponible tras varios días y los recursos se venden en la tienda.
+- En las vetas del Prado usa `E` para extraer cobre o hierro: requiere proximidad, el pico tiene tres usos diarios y las vetas reaparecen tras dos o tres días. Los minerales se guardan y se usan en las etapas avanzadas del monumento, pero no se venden.
 - En la tienda, compra semillas, vende la cosecha y mejora la regadera por 90 monedas para regar parcelas contiguas.
-- Aporta monedas y recursos silvestres al monumento central de la granja en tres etapas; su descuento permanente reduce hasta un 15% el precio de las semillas.
+- Aporta monedas y recursos silvestres al monumento central de la granja en tres etapas; las dos últimas requieren además minerales extraídos en el Prado. Su descuento permanente reduce hasta un 15% el precio de las semillas.
 - Las cosechas son normales, buenas o excepcionales según el riego seguido, el clima y la hierba silvestre cercana; la mochila separa las calidades y cada una tiene su precio de venta.
+- Cada parcela recuerda las tres últimas siembras: repetir la misma variedad tres veces reduce su rendimiento esperado un 25%, mientras alternar familias (`verdura` y `fruta`) lo aumenta un 10%. Las fracciones se acumulan entre cosechas y el historial se conserva al guardar.
 - En la tienda amplía la granja en dos etapas: cada bancal cuesta monedas y recursos silvestres, y añade cuatro parcelas que se conservan al cargar la partida.
 - En la tienda elige una especialización de la granja pagando monedas y materiales silvestres: horticultura mejora las cosechas, ganadería fantástica permite a Brotón recoger otra parcela madura cada mañana y agricultura artesanal produce una ración extra al cocinar. La elección es permanente y se conserva al cargar.
 - Las ventas acumulan reputación comercial: tras vender 5, 15 y 30 productos obtienes hasta un 15% extra por venta; el nivel y el progreso se guardan.
 - Los precios de venta de los cultivos bajan un 10% al vender diez o más unidades en los últimos tres días, y suben un 5% por día sin ventas; oscilan entre el 70% y el 140% y la tienda muestra la tendencia.
 - Abre el almanaque desde la mochila para consultar etapas, tiempos de crecimiento, rendimiento y precio de los cultivos descubiertos, y las fechas de cumpleaños de los vecinos; planta variedades nuevas para revelar sus datos.
 - Consulta los logros desde la mochila para seguir hitos de cosecha, encargos y variedades; el progreso y los desbloqueos se guardan en la partida.
-- Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución.
+- Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución; Marea solo aparece en el Prado durante un arcoíris matutino posterior a la lluvia.
 - En Villa Semilla encontrarás vecinos, la tienda, la herrería, el ayuntamiento y la posada; el Prado del Río tiene ocho parcelas y conecta con el Bosque de los Susurros y el Mirador.
-- Consulta el clima en la barra superior: cada tercer día llueve y se riegan automáticamente los cultivos que todavía están creciendo.
+- Consulta el clima en la barra superior: cada tercer día llueve y se riegan automáticamente los cultivos que todavía están creciendo. Al día siguiente puede aparecer un arcoíris en el Prado del Río durante cuatro horas.
 - En la cocina de casa, pulsa `E` frente al fogón para preparar platos con cultivos; sus ingredientes se consumen y los platos se pueden vender.
 - En el fogón también puedes combinar una lechuga y una zanahoria para preparar compost; selecciónalo desde la mochila y pulsa `E` junto a un cultivo para adelantar hasta cuatro horas de crecimiento.
 - En la casa, duerme al anochecer para cerrar el día; las plantas regadas crecen con las horas.
