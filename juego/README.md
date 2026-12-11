@@ -16,7 +16,9 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 
 - `WASD` o flechas: moverse por la granja, Villa Semilla, el Prado del Río, el Bosque de los Susurros y el Mirador de las constelaciones.
 - `E` o espacio: hablar, plantar, regar, cosechar o dormir según lo que tengas cerca.
+- En la granja, acércate al cofre junto a la casa y pulsa `E` para guardar o retirar semillas, cosechas y objetos; las cantidades se validan y el contenido se conserva al recargar.
 - `G` o botón «Regalar»: ofrecer un cultivo, pescado, recurso silvestre o plato al vecino cercano; cada vecino acepta uno al día.
+- `M` o botón «Mapa»: consultar tu ubicación y las salidas de la granja, Villa Semilla, Prado del Río, bosque y mirador; el ciclo del juego continúa mientras está abierto. `Escape` o «Cerrar» lo oculta sin modificar la partida.
 - Botón `♪ Audio`: activar o silenciar la música y los efectos.
 - Los vecinos siguen rutinas de mañana, tarde y noche; algunos cambian de zona y puedes hablar con ellos donde estén.
 - En Villa Semilla, acércate a la plaza entre las 12:00 y las 18:00 para escuchar a la granjera y al alcalde; desde las 18:00, la herrera y el pescador comparten historias del río. Las burbujas no interrumpen tus acciones.
@@ -24,6 +26,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - El almanaque muestra los cumpleaños de los 14 vecinos en un calendario recurrente de 28 días; su gorro festivo aparece ese día y los regalos dan el doble de amistad.
 - Brota muestra un icono pixelado al acercarte a un cultivo que necesita agua o está listo, a un vecino con quien tienes amistad o al punto de pesca.
 - Acércate a los carteles en los caminos y pulsa `E` para viajar entre los mapas.
+- Habla con la granjera del Prado, el alcalde y la herrera para que aporten una vez cada uno al invernadero comunitario; con los tres aportes se abre el edificio de la granja. Compra semillas de Fresa invernal y Uva cristalina en la tienda y plántalas en sus cuatro parcelas interiores.
 - Desde el extremo sur del Prado sigue el sendero al Mirador y pulsa `E` junto al telescopio: la Semilla del Norte aparece de 19:00 a 20:00, el Río de Plata de 20:00 a 21:00 y el Zorro Celeste de 21:00 a medianoche. Cada observación se registra una sola vez y se conserva al guardar.
 - En el Bosque de los Susurros sigue el sendero hasta el manantial y habla con Lira, la guía del bosque.
 - `Q`: abrir el menú de semillas y elegir una que tengas en la mochila.
@@ -41,6 +44,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - En la tienda amplía la granja en dos etapas: cada bancal cuesta monedas y recursos silvestres, y añade cuatro parcelas que se conservan al cargar la partida.
 - En la tienda elige una especialización de la granja pagando monedas y materiales silvestres: horticultura mejora las cosechas, ganadería fantástica permite a Brotón recoger otra parcela madura cada mañana y agricultura artesanal produce una ración extra al cocinar. La elección es permanente y se conserva al cargar.
 - Las ventas acumulan reputación comercial: tras vender 5, 15 y 30 productos obtienes hasta un 15% extra por venta; el nivel y el progreso se guardan.
+- Los precios de venta de los cultivos bajan un 10% al vender diez o más unidades en los últimos tres días, y suben un 5% por día sin ventas; oscilan entre el 70% y el 140% y la tienda muestra la tendencia.
 - Abre el almanaque desde la mochila para consultar etapas, tiempos de crecimiento, rendimiento y precio de los cultivos descubiertos, y las fechas de cumpleaños de los vecinos; planta variedades nuevas para revelar sus datos.
 - Consulta los logros desde la mochila para seguir hitos de cosecha, encargos y variedades; el progreso y los desbloqueos se guardan en la partida.
 - Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución.
@@ -51,6 +55,8 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - En la casa, duerme al anochecer para cerrar el día; las plantas regadas crecen con las horas.
 - El compañero Brota sigue al jugador y evoluciona según `criaturas_originales/evoluciones.json`.
 - En «Tarea diaria» asigna a Brota el riego de una parcela al amanecer; al evolucionar a Brotón también puede recoger un cultivo maduro. Las tareas se guardan y la lluvia conserva su efecto normal.
+- Cocina una ensalada campesina o sopa del huerto y compártela con Brota desde su tarjeta; acepta una comida al día, hasta tres puntos de vínculo, y muestra corazones cuando el vínculo crece. El progreso y el límite diario se guardan.
+- En Villa Semilla, acércate a la mesa común de la plaza y pulsa `E` para elegir una ensalada o sopa cocinada; el vecino cercano caminará hasta la mesa, probará el plato y comentará su ingrediente principal. El plato se consume al dejarlo y la visita se conserva al guardar.
 
 El progreso se guarda en hasta tres ranuras independientes de `localStorage`. Abre «Partidas» para cargar una ranura, crear una partida nueva o borrar una concreta; los guardados anteriores se migran automáticamente a la primera ranura.
 
@@ -65,7 +71,7 @@ La banda sonora chiptune y los efectos se sintetizan en el navegador con Web Aud
 - Caminos y fachadas diferenciados por zona, un sendero forestal con manantial, interiores decorados y detalles de hora/clima dibujados en Canvas, sin alterar rutas ni añadir sprites externos.
 - Crecimiento, etapas, rendimiento, precios y rebrote tomados de `catalogo.json`.
 - Diálogos bilingües, amistad y rutinas horarias de NPC, condiciones y acciones leídos desde `dialogos.json`; la evolución del compañero procede de `criaturas_originales/evoluciones.json`.
-- Tienda, venta, mejora de regadera, mochila, ciclo día/noche, guardado local y controles táctiles básicos.
+- Tienda, venta, mejora de regadera, mochila y cofre con inventarios separados, ciclo día/noche, guardado local y controles táctiles básicos.
 - Música chiptune original y efectos sintetizados para caminar, cultivar, cocinar, viajar, comprar y recibir recompensas.
 
 Se eligió Canvas 2D sin framework para que el juego arranque sin instalar un motor, usando el formato pixel art ya existente. El ciclo de animación sigue las recomendaciones de MDN para limpiar y redibujar el lienzo con `requestAnimationFrame`; la propiedad `imageSmoothingEnabled` desactiva el suavizado al escalar sprites.
@@ -79,5 +85,5 @@ Referencias:
 Con Node.js 18 o posterior:
 
 ```powershell
-node --test .\juego\game.test.js .\juego\audio.test.js
+node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js
 ```

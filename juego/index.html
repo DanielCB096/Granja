@@ -18,6 +18,7 @@
       </div>
       <div class="topbar-actions">
         <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="true">♪ Audio activado</button>
+        <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
         <button id="new-game" class="quiet-button" type="button">Partidas</button>
       </div>
     </header>
@@ -211,6 +212,32 @@
           <p id="cooking-message" class="cooking-message" aria-live="polite"></p>
         </section>
 
+        <section id="shared-meal-panel" class="overlay-panel shared-meal-panel" hidden aria-label="Compartir un plato en la plaza">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">VILLA SEMILLA</p>
+              <h2>Mesa de la plaza</h2>
+            </div>
+            <button id="shared-meal-close" class="quiet-button" type="button" aria-label="Cerrar mesa compartida">Cerrar</button>
+          </div>
+          <p id="shared-meal-summary" class="cooking-summary" aria-live="polite"></p>
+          <div id="shared-meal-list" class="recipe-list" aria-label="Platos cocinados disponibles"></div>
+          <p id="shared-meal-message" class="cooking-message" aria-live="polite"></p>
+        </section>
+
+        <section id="storage-chest-panel" class="overlay-panel storage-chest-panel" hidden aria-labelledby="storage-chest-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">GRANJA BRISA</p>
+              <h2 id="storage-chest-title">Cofre de almacenamiento</h2>
+            </div>
+            <button id="storage-chest-close" class="quiet-button" type="button" aria-label="Cerrar cofre">Cerrar</button>
+          </div>
+          <p id="storage-chest-summary" class="storage-chest-summary"></p>
+          <div id="storage-chest-list" class="storage-chest-list" aria-label="Objetos de la mochila y el cofre"></div>
+          <p id="storage-chest-message" class="storage-chest-message" aria-live="polite"></p>
+        </section>
+
         <section id="save-panel" class="overlay-panel save-panel" hidden aria-label="Gestión de partidas">
           <div class="panel-heading">
             <div>
@@ -223,6 +250,19 @@
           <div id="save-slot-list" class="save-slot-list" aria-label="Ranuras de guardado"></div>
           <p id="save-message" class="save-message" aria-live="polite"></p>
           <button id="save-create" class="action-button" type="button">Crear partida</button>
+        </section>
+
+        <section id="pocket-map-panel" class="overlay-panel pocket-map-panel" hidden aria-labelledby="pocket-map-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">ORIENTACIÓN DEL VALLE</p>
+              <h2 id="pocket-map-title">Mapa de bolsillo</h2>
+            </div>
+            <button id="pocket-map-close" class="quiet-button" type="button" aria-label="Cerrar mapa">Cerrar</button>
+          </div>
+          <p id="pocket-map-current" class="pocket-map-current" aria-live="polite"></p>
+          <div id="pocket-map-areas" class="pocket-map-areas" aria-label="Zonas y salidas"></div>
+          <p class="pocket-map-help">El mundo sigue su curso mientras consultas el mapa.</p>
         </section>
 
         <p id="toast" class="toast" role="status" aria-live="polite"></p>
@@ -244,6 +284,11 @@
             <option value="harvest" disabled>Recoger un cultivo maduro · Brotón</option>
           </select>
           <p id="companion-task-hint" class="companion-task-hint" aria-live="polite"></p>
+          <p id="companion-bond" class="companion-bond" aria-live="polite"></p>
+          <label for="companion-meal">Compartir comida</label>
+          <select id="companion-meal" aria-label="Plato para compartir con Brota"></select>
+          <button id="companion-care-button" class="quiet-button companion-care-button" type="button">Compartir plato con Brota</button>
+          <p id="companion-care-hint" class="companion-care-hint" aria-live="polite"></p>
         </section>
 
         <section class="side-card inventory-card">
@@ -267,6 +312,7 @@
           <p class="panel-kicker">CONTROLES</p>
           <p><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> mover</p>
           <p><kbd>E</kbd> hablar, plantar, regar o cosechar</p>
+          <p>En la granja, acércate al cofre junto a la casa y pulsa <kbd>E</kbd> para guardar o retirar semillas, cosechas y objetos.</p>
           <p><kbd>G</kbd> regalar un producto al vecino cercano</p>
           <p><kbd>E</kbd> consultar el tablón de encargos</p>
           <p>Acércate al monumento central de la granja y pulsa <kbd>E</kbd> para construirlo con monedas y materiales y obtener descuentos permanentes en semillas.</p>
@@ -280,6 +326,7 @@
           <p>Abre el álbum de criaturas para ver las formas descubiertas y pistas de evolución.</p>
           <p>En el fogón de casa prepara compost con una lechuga y una zanahoria; usa el botón de la mochila y pulsa <kbd>E</kbd> junto a un cultivo para aplicarlo.</p>
           <p><kbd>1–4</kbd> elegir una semilla común disponible</p>
+          <p><kbd>M</kbd> o «Mapa» consultar la zona actual y sus salidas; el mundo sigue su curso.</p>
           <p>Acércate a los carteles de salida y pulsa <kbd>E</kbd> para viajar entre la granja, el pueblo, el prado y el bosque.</p>
           <p>En el Bosque de los Susurros habla con Lira y sigue el sendero hasta el manantial.</p>
           <p>En la cocina de casa, pulsa <kbd>E</kbd> frente al fogón para preparar recetas con tu cosecha.</p>

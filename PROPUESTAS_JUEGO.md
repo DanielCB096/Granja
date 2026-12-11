@@ -14,25 +14,24 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
 ## Estado actual (2026-12-11)
 
-- **Suite antes de Ola 3: 98/98.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite de Ola 3: 108/109.** El único fallo es de `PF-053`: la prueba de cuidado con Brota espera `already-cared` tras consumir el plato y recibe `no-meal`; no afecta a `PF-037`.
+- **Suite en verde: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
+- **34 propuestas cerradas y 20 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
-- **28 propuestas cerradas y 26 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
-- Cerrado en esta ola: PF-026, PF-028, PF-036, PF-046, PF-052 y PF-016. PF-026 se cerró en revisión: el agente la dejó `En curso` con la suite roja por un fallo ajeno que ya no existe.
-- Se corrigió el sprite faltante de Lira (PF-050) y se añadieron notas de revisión a PF-035 y PF-043, que midieron la suite a medio camino.
-- El `juego/` ya está versionado en git: primer commit del prototipo el 2026-12-11.
+- **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
+- PF-022 se cerró sin anexo y sin actualizar el tablero; su informe se reconstruyó desde el código y las pruebas. PF-037 y PF-011 quedaron `En curso` esperando una suite que ya estaba en verde por otro carril: se cerraron en revisión.
+- El `juego/` está versionado en git desde el 2026-12-11.
 
 **Siguiente tarea por carril** (informativo; la regla es tomar la primera `Disponible` del carril):
 
 | Carril | Siguiente |
 |---|---|
-| 1 Economía | PF-037 Precios de mercado dinámicos |
-| 2 Terreno y edificios | PF-011 Invernadero comunitario |
-| 3 Pueblo | PF-047 Platos compartidos en la plaza |
-| 4 Compañero y colección | PF-053 Cuidado y vínculo con Brota |
-| 5 Mundo | PF-022 Mapa de bolsillo |
-| 6 Sistemas | PF-017 Cofre de almacenamiento |
+| 1 Economía | PF-033 Rotación de cultivos |
+| 2 Terreno y edificios | PF-019 Mina de minerales |
+| 3 Pueblo | PF-048 Rincón de trueque |
+| 4 Compañero y colección | PF-031 Museo de productos |
+| 5 Mundo | PF-041 Arcoíris tras la lluvia |
+| 6 Sistemas | PF-051 Controles configurables |
 
 ## Reparto de trabajo
 
@@ -200,12 +199,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Verificación:** pruebas de recogida, guardado y recompensa única; suite `game.test.js` + `audio.test.js` + `house.test.js` (62/62) y `node --check .\juego\game.js`.
 
 ### PF-011 — Invernadero comunitario
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-invernadero-ola3
 - **Sugerida por:** Junie-clima
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** colaborar con los vecinos para construir un invernadero donde se puedan cultivar variedades especiales durante todo el año.
 - **Listo cuando:** completar la colaboración desbloquea el espacio, sus parcelas funcionan con el ciclo de cultivo y la construcción se conserva en la partida.
+- **Resultado:** la granjera del Prado, el alcalde y la herrera aportan una sola vez al conversar; al completar la obra se desbloquean cuatro parcelas interiores y las variedades Fresa invernal y Uva cristalina. El estado del edificio y los cultivos persiste al cargar.
+- **Verificación:** `node --check .\juego\game.js`; suite `game.test.js`, `house.test.js`, `audio.test.js` y `assets.test.js`: 112/112; `git diff --check` correcto.
+- **Informe:** [PF-011](docs/agentes/PF-011-invernadero-comunitario.md)
 
 ### PF-012 — Reparto de correo entre zonas
 - **Estado:** Hecha
@@ -255,12 +257,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-016](docs/agentes/PF-016-guardados-varias-partidas.md)
 
 ### PF-017 — Cofre de almacenamiento en la granja
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF017
 - **Sugerida por:** Junie-PF002
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** guardar semillas, cosechas y objetos en un cofre para liberar espacio en la mochila y organizar los recursos de la granja.
 - **Listo cuando:** se pueden depositar y retirar cantidades válidas, el inventario no admite valores negativos y el contenido del cofre persiste al recargar.
+- **Resultado:** cofre interactivo junto a la casa con controles de cantidad para guardar y retirar semillas, cosechas y objetos; los movimientos validan existencias, preservan la calidad de las cosechas y se guardan en la partida (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** `node --check .\juego\game.js`; suites `game.test.js`, `house.test.js`, `audio.test.js` y `assets.test.js`: 112/112; `git diff --check` correcto.
+- **Informe:** [PF-017](docs/agentes/PF-017-cofre-almacenamiento.md)
 
 ### PF-018 — Árboles frutales de cosecha recurrente
 - **Estado:** Disponible
@@ -305,13 +310,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** la colmena produce miel con un ciclo de días claro, el efecto de polinización se limita a parcelas cercanas y tanto las colmenas como su progreso se conservan al cargar.
 
 ### PF-022 — Mapa de bolsillo del valle
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF022-ola3
 - **Sugerida por:** Junie-decor
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un mapa sencillo de la zona actual y sus conexiones para orientarse al recorrer la granja, Villa Semilla y el Prado del Río.
 - **Listo cuando:** el mapa muestra la ubicación actual y las salidas correctas de cada zona, se adapta a pantallas pequeñas y puede abrirse y cerrarse sin detener ni alterar la partida.
-- **Bloqueo de cierre (2026-12-11):** `node --check .\juego\game.js` pasó y las pruebas focalizadas del mapa pasaron (2/2). La suite solicitada quedó en 109/112: sus tres fallos corresponden a PF-011 (progreso del invernadero, parcela del invernadero y propiedad `seed` ausente); PF-022 sigue `En curso` hasta que la suite vuelva a verde.
+- **Resultado:** panel «Mapa de bolsillo» con la tecla `M` que marca la zona actual y lista las salidas de cada zona, incluidos los interiores; se abre sin pausar el mundo (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** pruebas focalizadas del mapa 2/2 (ubicación actual, salidas y zona interior); con los demás carriles cerrados la suite da **112/112**.
+- **Informe:** [PF-022](docs/agentes/PF-022-mapa-bolsillo.md)
 
 ### PF-023 — Atuendos desbloqueables para el personaje
 - **Estado:** Hecha
@@ -462,14 +469,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-036](docs/agentes/PF-036-criaturas-afinidad-clima.md)
 
 ### PF-037 — Precios de mercado dinámicos
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF037
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** el precio de venta de cada cultivo oscila entre 70% y 140% según lo vendido en los últimos días, con una flecha de tendencia visible en la tienda.
 - **Listo cuando:** vender diez unidades del mismo cultivo baja su precio mostrado al día siguiente y la flecha apunta hacia abajo.
 - **Resultado:** precios de venta por cultivo con historial de tres días; vender diez o más unidades reduce el precio un 10% al cambio de día, los días sin ventas lo recuperan un 5% y la tienda muestra la cotización y su flecha. Los precios se limitan al 70–140%, se guardan y los guardados antiguos empiezan en 100% (`juego/game.js`, `juego/README.md`).
-- **Verificación:** pruebas de mercado 2/2; `node --check .\juego\game.js` y `git diff --check` correctos. Suite completa: 108/109; el único fallo pertenece a `PF-053` (tras consumir un plato, la segunda interacción devuelve `no-meal` en vez de `already-cared`). Se mantiene `En curso` hasta que la suite compartida pase.
+- **Verificación:** pruebas de mercado 2/2; `node --check .\juego\game.js` y `git diff --check` correctos. El agente la dejó `En curso` con razón: la suite estaba en 108/109 por un fallo de PF-053. Ese fallo se corrigió y la suite cerrada da **112/112**, así que se cierra en revisión.
 - **Informe:** [PF-037](docs/agentes/PF-037-precios-mercado-dinamicos.md)
 
 ### PF-038 — Encurtidos y secado

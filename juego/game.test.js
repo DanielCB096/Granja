@@ -56,6 +56,62 @@ test('actualizar o borrar una ranura conserva intactas las demás', () => {
     ]);
 });
 
+test('el cofre valida cantidades, conserva calidades y permite transferencias de ida y vuelta', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const crop = catalog.crops[0];
+    const seedId = crop.seed.id;
+    const productId = crop.product.id;
+    state.inventory[seedId] = 3;
+    state.inventory[productId] = 3;
+    state.cropQualityInventory[productId] = { normal: 1, buena: 1, excepcional: 1 };
+
+    assert.equal(rules.isNearStorageChest(state), true);
+    assert.equal(rules.depositToStorageChest(state, seedId, 0, catalog.crops).code, 'invalid-quantity');
+    assert.equal(rules.depositToStorageChest(state, seedId, 1.5, catalog.crops).code, 'invalid-quantity');
+    assert.equal(rules.depositToStorageChest(state, seedId, 4, catalog.crops).code, 'not-enough-items');
+    assert.equal(rules.depositToStorageChest(state, 'objeto-inexistente', 1, catalog.crops).code, 'invalid-item');
+
+    assert.equal(rules.depositToStorageChest(state, seedId, 2, catalog.crops).ok, true);
+    assert.equal(rules.depositToStorageChest(state, productId, 2, catalog.crops).ok, true);
+    assert.equal(state.inventory[seedId], 1);
+    assert.equal(state.storageChest[seedId], 2);
+    assert.deepEqual(state.cropQualityInventory[productId], { normal: 0, buena: 0, excepcional: 1 });
+    assert.deepEqual(state.storageChestCropQualityInventory[productId], { normal: 1, buena: 1, excepcional: 0 });
+
+    assert.equal(rules.withdrawFromStorageChest(state, productId, 1, catalog.crops).ok, true);
+    assert.equal(state.inventory[productId], 2);
+    assert.equal(state.storageChest[productId], 1);
+    assert.deepEqual(state.cropQualityInventory[productId], { normal: 1, buena: 0, excepcional: 1 });
+    assert.deepEqual(state.storageChestCropQualityInventory[productId], { normal: 0, buena: 1, excepcional: 0 });
+    assert.equal(rules.withdrawFromStorageChest(state, seedId, 3, catalog.crops).code, 'not-enough-items');
+    assert.equal(state.inventory[seedId], 1);
+    assert.ok(Object.values(state.inventory).every((count) => count >= 0));
+});
+
+test('el cofre solo se usa en la granja y normaliza su contenido al cargar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const seedId = catalog.crops[0].seed.id;
+    state.inventory[seedId] = 2;
+    state.player = { x: 600, y: 360 };
+    assert.equal(rules.isNearStorageChest(state), false);
+    assert.equal(rules.depositToStorageChest(state, seedId, 1, catalog.crops).code, 'too-far');
+
+    state.player = { x: 157, y: 170 };
+    assert.equal(rules.depositToStorageChest(state, seedId, 1, catalog.crops).ok, true);
+    state.location = 'village';
+    assert.equal(rules.isNearStorageChest(state), false);
+    assert.equal(rules.withdrawFromStorageChest(state, seedId, 1, catalog.crops).code, 'wrong-location');
+
+    const loaded = rules.normalizeState({
+        ...state,
+        location: 'farm',
+        storageChest: { [seedId]: 2, 'objeto-inexistente': 50, otro: -4 }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(loaded.storageChest[seedId], 2);
+    assert.equal(loaded.storageChest['objeto-inexistente'], undefined);
+    assert.equal(loaded.storageChest.otro, undefined);
+});
+
 test('Brota reacciona al cultivo, la amistad y el río y se calla al alejarse', () => {
     const state = rules.createInitialState(catalog.crops);
     state.player = { x: 210, y: 199 };
@@ -342,6 +398,30 @@ test('el Mirador de las constelaciones conecta con el prado y conserva su ubicac
     assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 720, y: 380 });
 });
 
+test('el mapa de bolsillo refleja la ubicación actual y las salidas de cada zona', () => {
+    const pocketMap = rules.getPocketMap('meadow');
+
+    assert.equal(pocketMap.currentLocation, 'meadow');
+    assert.equal(pocketMap.currentName, rules.LOCATION_NAMES.meadow);
+    assert.deepEqual(pocketMap.areas.map((area) => area.id), Object.keys(rules.MAP_EXITS));
+    assert.deepEqual(pocketMap.areas.filter((area) => area.current).map((area) => area.id), ['meadow']);
+    for (const [location, exits] of Object.entries(rules.MAP_EXITS)) {
+        const area = pocketMap.areas.find((item) => item.id === location);
+        assert.deepEqual(area.exits, exits.map((exit) => ({
+            destination: exit.destination,
+            label: exit.label,
+            name: rules.LOCATION_NAMES[exit.destination]
+        })));
+    }
+});
+
+test('el mapa de bolsillo identifica también una ubicación interior', () => {
+    const pocketMap = rules.getPocketMap('house');
+
+    assert.equal(pocketMap.currentName, rules.LOCATION_NAMES.house);
+    assert.equal(pocketMap.areas.some((area) => area.current), false);
+});
+
 test('las constelaciones solo se observan en su horario y una vez cada una', () => {
     const state = newState();
     state.location = 'lookout';
@@ -586,6 +666,87 @@ test('las parcelas ampliadas quedan dentro del mapa y libres de obstáculos y ve
     assert.equal(rules.isDecorationPositionAvailable(state, { x: 480, y: 192 }), true);
     state.farmExpansionLevel = 1;
     assert.equal(rules.isDecorationPositionAvailable(state, { x: 480, y: 192 }), false);
+});
+
+test('la colaboración vecinal construye el invernadero una sola vez y se guarda', () => {
+    const state = rules.createInitialState(catalog.crops);
+
+    assert.equal(rules.GREENHOUSE_PLOT_POSITIONS.length, 4);
+    assert.ok(rules.GREENHOUSE_CONTRIBUTORS.every((id) => rules.NPC_LAYOUT.some((npc) => npc.id === id)));
+    assert.ok(!state.dailyOrders.orders.some((order) => rules.GREENHOUSE_CROP_IDS.includes(order.cropId)));
+    assert.equal(rules.getGreenhouseProgress(state).built, false);
+    assert.equal(rules.travelToLocation(state, 'greenhouse').code, 'locked');
+    assert.equal(rules.contributeToGreenhouse(state, 'granjero').code, 'invalid-contributor');
+    assert.equal(rules.contributeToGreenhouse(state, 'granjera').code, 'contributed');
+    assert.equal(rules.contributeToGreenhouse(state, 'granjera').code, 'already-contributed');
+    assert.equal(rules.getGreenhouseProgress(state).contributions, 1);
+    assert.equal(rules.contributeToGreenhouse(state, 'alcalde').code, 'contributed');
+    assert.equal(state.greenhouseBuilt, false);
+    assert.equal(rules.contributeToGreenhouse(state, 'herrera').code, 'built');
+    assert.equal(state.greenhouseBuilt, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.greenhouseBuilt, true);
+    assert.deepEqual(restored.greenhouseContributors, ['granjera', 'alcalde', 'herrera']);
+});
+
+test('el invernadero desbloquea parcelas persistentes y mantiene el ciclo normal de cultivo', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const greenhousePlotIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) => position.location === 'greenhouse');
+    const crop = cropsById.fresa_invernal;
+
+    assert.ok(greenhousePlotIndex >= 0);
+    assert.equal(rules.isFarmPlotUnlocked(state, greenhousePlotIndex), false);
+    assert.equal(rules.plantSeed(state, greenhousePlotIndex, crop.id, cropsById).code, 'locked');
+    assert.equal(rules.buySeed(state, crop, 1).code, 'greenhouse-locked');
+
+    for (const npcId of rules.GREENHOUSE_CONTRIBUTORS) {
+        rules.contributeToGreenhouse(state, npcId);
+    }
+    assert.equal(rules.isFarmPlotUnlocked(state, greenhousePlotIndex), true);
+    assert.equal(rules.travelToLocation(state, 'greenhouse').ok, true);
+    assert.equal(rules.buySeed(state, crop, 1).ok, true);
+    assert.equal(rules.selectSeed(state, crop.id, cropsById).ok, true);
+    assert.equal(rules.plantSeed(state, greenhousePlotIndex, crop.id, cropsById).ok, true);
+    assert.equal(rules.waterPlot(state, greenhousePlotIndex, cropsById).ok, true);
+    rules.advanceHours(state, 8, cropsById, evolutions);
+    assert.equal(state.plots[greenhousePlotIndex].growthHours, 8);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.location, 'greenhouse');
+    assert.deepEqual(restored.plots[greenhousePlotIndex], state.plots[greenhousePlotIndex]);
+    assert.equal(rules.travelToLocation(restored, 'farm').ok, true);
+});
+
+test('las variedades del invernadero no se compran ni plantan fuera del recinto', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const greenhousePlotIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) => position.location === 'greenhouse');
+    const crop = cropsById.uva_cristalina;
+    state.inventory[crop.seed.id] = 1;
+
+    assert.equal(rules.selectSeed(state, crop.id, cropsById).code, 'greenhouse-only');
+    for (const npcId of rules.GREENHOUSE_CONTRIBUTORS) {
+        rules.contributeToGreenhouse(state, npcId);
+    }
+    assert.equal(rules.plantSeed(state, 0, crop.id, cropsById).code, 'greenhouse-only');
+    assert.equal(state.inventory[crop.seed.id], 1);
+
+    const invalidLegacySave = {
+        ...state,
+        greenhouseBuilt: false,
+        greenhouseContributors: [],
+        location: 'greenhouse',
+        selectedSeed: crop.id,
+        plots: state.plots.map((plot, index) => index === greenhousePlotIndex || index === 0
+            ? { cropId: crop.id, growthHours: 4, wateredDay: 1 }
+            : plot)
+    };
+    const restored = rules.normalizeState(invalidLegacySave, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.greenhouseBuilt, false);
+    assert.equal(restored.location, 'farm');
+    assert.equal(restored.plots[greenhousePlotIndex].cropId, null);
+    assert.equal(restored.plots[0].cropId, null);
+    assert.equal(restored.selectedSeed, 'lechuga');
 });
 
 test('la mejora de regadera cuesta monedas, se compra una sola vez y se conserva al cargar', () => {
@@ -941,6 +1102,49 @@ test('la tienda cobra el precio del catálogo y la venta devuelve monedas', () =
     assert.equal(state.coins, 24 - carrot.seed.buy * 2 + result.total);
 });
 
+test('el mercado baja el precio del cultivo vendido en cantidad y conserva la tendencia', () => {
+    const state = newState();
+    const crop = cropsById.zanahoria;
+    const basePrice = rules.getHarvestQualityPrice(crop.product, 'normal');
+    state.inventory[crop.product.id] = 10;
+
+    const sale = rules.sellProduce(state, catalog.crops);
+    assert.equal(sale.total, basePrice * 10);
+    assert.equal(rules.getCropMarketQuote(state, crop).pricePercent, 100);
+
+    state.hour = 20;
+    rules.sleep(state, cropsById, evolutions);
+    const quote = rules.getCropMarketQuote(state, crop);
+    assert.equal(quote.pricePercent, 90);
+    assert.equal(quote.price, Math.ceil(basePrice * 0.9));
+    assert.equal(quote.trend, 'down');
+    assert.equal(quote.recentSales, 10);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getCropMarketQuote(restored, crop), quote);
+});
+
+test('el mercado limita los precios y los recupera tras días sin ventas', () => {
+    const crop = cropsById.zanahoria;
+    const state = rules.normalizeState({
+        ...newState(),
+        marketPricePercents: { [crop.product.id]: 65, producto_desconocido: 120 },
+        marketSalesHistory: [{ day: 1, quantities: { [crop.product.id]: -4, producto_desconocido: 20 } }],
+        marketPriceTrends: { [crop.product.id]: 'invalid' }
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.equal(rules.getCropMarketQuote(state, crop).pricePercent, 70);
+    assert.equal(rules.getCropMarketQuote(state, crop).trend, 'steady');
+    state.hour = 20;
+    rules.sleep(state, cropsById, evolutions);
+    assert.equal(rules.getCropMarketQuote(state, crop).pricePercent, 75);
+    assert.equal(rules.getCropMarketQuote(state, crop).trend, 'up');
+
+    const legacySave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getCropMarketQuote(legacySave, crop).pricePercent, 100);
+    assert.equal(rules.getCropMarketQuote(legacySave, crop).trend, 'steady');
+});
+
 test('la reputación comercial mejora el pago por ventas y persiste entre partidas', () => {
     const state = newState();
     const startingCoins = state.coins;
@@ -1012,6 +1216,56 @@ test('una receta desconocida o sin ingredientes no modifica la mochila', () => {
     assert.equal(rules.cookRecipe(state, 'receta-inexistente').code, 'invalid-recipe');
     assert.equal(rules.cookRecipe(state, 'ensalada_campesina').code, 'not-enough-ingredients');
     assert.deepEqual(state.inventory, inventoryBefore);
+});
+
+test('compartir un plato reserva el más cercano, lo consume y provoca una reacción al llegar', () => {
+    const state = newState();
+    state.location = 'village';
+    state.inventory.ensalada_campesina = 1;
+    const npcs = [
+        { id: 'posadera', location: 'village', x: 100, y: 300 },
+        { id: 'medica', location: 'village', x: 320, y: 260 }
+    ];
+
+    const placed = rules.placeSharedMeal(state, 'ensalada_campesina', npcs);
+
+    assert.equal(placed.ok, true);
+    assert.equal(placed.npc.id, 'medica');
+    assert.equal(state.inventory.ensalada_campesina, 0);
+    assert.equal(state.sharedMeal.phase, 'approaching');
+    assert.equal(state.sharedMeal.recipeId, 'ensalada_campesina');
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.sharedMeal, state.sharedMeal);
+
+    const walking = rules.advanceSharedMeal(restored, 1);
+    assert.equal(walking.phase, 'approaching');
+    assert.ok(walking.position.x > restored.sharedMeal.startX);
+
+    const arrived = rules.advanceSharedMeal(restored, 2);
+    assert.equal(arrived.arrived, true);
+    assert.equal(arrived.phase, 'eating');
+    assert.match(arrived.dialogue, /lechuga/i);
+
+    const finished = rules.advanceSharedMeal(restored, 2);
+    assert.equal(finished.finished, true);
+    assert.equal(restored.sharedMeal, null);
+});
+
+test('compartir platos rechaza recetas, lugares, vecinos o cantidades inválidas sin consumirlos', () => {
+    const state = newState();
+    const npcs = [{ id: 'medica', location: 'village', x: 320, y: 260 }];
+    state.inventory.ensalada_campesina = 1;
+
+    assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).code, 'not-in-village');
+    state.location = 'village';
+    assert.equal(rules.placeSharedMeal(state, 'compost_basico', npcs).code, 'invalid-recipe');
+    assert.equal(rules.placeSharedMeal(state, 'sopa_del_huerto', npcs).code, 'not-enough-meals');
+    assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', []).code, 'no-neighbor');
+    assert.equal(state.inventory.ensalada_campesina, 1);
+
+    assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).ok, true);
+    assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).code, 'meal-pending');
+    assert.equal(state.inventory.ensalada_campesina, 0);
 });
 
 test('el compost se prepara con cosechas, se guarda y no se vende', () => {
@@ -1226,6 +1480,68 @@ test('la tarea de Brota se conserva y normaliza al guardar y cargar', () => {
     }, catalog.crops, evolutions, dialogues);
     assert.equal(invalidTask.companion.task, 'none');
     assert.equal(rules.setCompanionTask(state, 'not-a-task').code, 'invalid-task');
+});
+
+test('compartir un plato fortalece a Brota y limita el cuidado a una vez al día', () => {
+    const state = newState();
+    state.inventory.ensalada_campesina = 2;
+
+    const firstMeal = rules.shareMealWithCompanion(state, 'ensalada_campesina');
+    assert.equal(firstMeal.ok, true);
+    assert.equal(firstMeal.code, 'cared');
+    assert.equal(firstMeal.bond, 1);
+    assert.equal(state.companion.bond, 1);
+    assert.equal(state.companion.careLastDay, state.day);
+    assert.equal(state.inventory.ensalada_campesina, 1);
+
+    const repeatedMeal = rules.shareMealWithCompanion(state, 'ensalada_campesina');
+    assert.equal(repeatedMeal.code, 'already-cared');
+    assert.equal(state.companion.bond, 1);
+    assert.equal(state.inventory.ensalada_campesina, 1);
+
+    state.day += 1;
+    const nextDayMeal = rules.shareMealWithCompanion(state, 'ensalada_campesina');
+    assert.equal(nextDayMeal.ok, true);
+    assert.equal(nextDayMeal.bond, 2);
+    assert.equal(state.inventory.ensalada_campesina, 0);
+});
+
+test('el cuidado rechaza comida inválida o ausente y respeta el máximo de vínculo', () => {
+    const state = newState();
+    state.inventory.compost = 1;
+
+    assert.equal(rules.shareMealWithCompanion(state, 'compost').code, 'invalid-meal');
+    assert.equal(rules.shareMealWithCompanion(state, 'sopa_del_huerto').code, 'no-meal');
+    assert.equal(state.inventory.compost, 1);
+    assert.equal(state.companion.bond, 0);
+
+    state.companion.bond = 3;
+    state.inventory.ensalada_campesina = 1;
+    const maxed = rules.shareMealWithCompanion(state, 'ensalada_campesina');
+    assert.equal(maxed.code, 'maxed');
+    assert.equal(state.inventory.ensalada_campesina, 1);
+    assert.equal(state.companion.careLastDay, null);
+});
+
+test('el vínculo y el límite diario de cuidado persisten y desbloquean una reacción afectuosa', () => {
+    const state = newState();
+    state.inventory.sopa_del_huerto = 1;
+    state.player = { x: 100, y: 100 };
+    assert.equal(rules.shareMealWithCompanion(state, 'sopa_del_huerto').ok, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.companion.bond, 1);
+    assert.equal(restored.companion.careLastDay, state.day);
+    assert.equal(restored.inventory.sopa_del_huerto, 0);
+    assert.equal(rules.getCompanionReaction(restored, cropsById), 'affection');
+    assert.equal(rules.shareMealWithCompanion(restored, 'sopa_del_huerto').code, 'already-cared');
+
+    const legacy = rules.normalizeState({
+        version: 1,
+        companion: { species: 'brota', days: 0 }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(legacy.companion.bond, 0);
+    assert.equal(legacy.companion.careLastDay, null);
 });
 
 test('el álbum registra las evoluciones del compañero y normaliza su progreso guardado', () => {

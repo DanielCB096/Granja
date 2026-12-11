@@ -571,6 +571,68 @@
       },
       "sprite": "cultivos/uva.bmp",
       "stage_preview": "cultivos/etapas/uva_3.png"
+    },
+    {
+      "id": "fresa_invernal",
+      "name": "Fresa invernal",
+      "tier": 5,
+      "category": "fruta",
+      "description": "Fruta dulce que prospera bajo el cristal todo el año.",
+      "greenhouseOnly": true,
+      "seed": {
+        "id": "semilla_fresa_invernal",
+        "name": "Semilla de fresa invernal",
+        "buy": 14,
+        "sell": 7,
+        "icon": "iconos/semilla/uva.bmp"
+      },
+      "product": {
+        "id": "fresa_invernal",
+        "name": "Fresa invernal",
+        "sell": 34,
+        "icon": "iconos/producto/uva.bmp"
+      },
+      "growth": {
+        "hours": 32,
+        "stage_hours": [0, 11, 22, 32],
+        "stages": 4,
+        "stage_names": ["brote", "joven", "maduro", "cosecha"],
+        "yield": 3,
+        "regrow_hours": 16
+      },
+      "sprite": "cultivos/fresa.bmp",
+      "stage_preview": "cultivos/etapas/fresa_3.png"
+    },
+    {
+      "id": "uva_cristalina",
+      "name": "Uva cristalina",
+      "tier": 5,
+      "category": "fruta",
+      "description": "Racimos brillantes que maduran al abrigo del invernadero.",
+      "greenhouseOnly": true,
+      "seed": {
+        "id": "semilla_uva_cristalina",
+        "name": "Semilla de uva cristalina",
+        "buy": 18,
+        "sell": 9,
+        "icon": "iconos/semilla/uva.bmp"
+      },
+      "product": {
+        "id": "uva_cristalina",
+        "name": "Uva cristalina",
+        "sell": 42,
+        "icon": "iconos/producto/uva.bmp"
+      },
+      "growth": {
+        "hours": 40,
+        "stage_hours": [0, 13, 27, 40],
+        "stages": 4,
+        "stage_names": ["brote", "joven", "maduro", "cosecha"],
+        "yield": 3,
+        "regrow_hours": 20
+      },
+      "sprite": "cultivos/uva.bmp",
+      "stage_preview": "cultivos/etapas/uva_3.png"
     }
   ]
 }
