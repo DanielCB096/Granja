@@ -57,6 +57,22 @@ Toca: guardado, controles y crecimiento en `juego/game.js`.
 - Los IDs `PF-025` y `PF-026` duplicados se corrigieron: el mirador pasó a `PF-052` y el vínculo con Brota a `PF-053`. `PF-052` volvió a chocar y el resumen de jornada quedó en `PF-054`.
 - El tablero lo escriben varios agentes a la vez. Haz cambios pequeños y, después de reservar, **vuelve a comprobar que tu reserva sigue en el archivo** antes de ponerte a programar.
 
+### Informe al cerrar una tarea
+
+Al pasar una propuesta a `Hecha`, el resumen no va solo en el tablero. Cada tarea deja un anexo:
+
+1. Copia `docs/agentes/PLANTILLA-INFORME.md` a `docs/agentes/PF-XXX-<slug>.md`, con el ID de tu propuesta.
+2. Rellena las secciones: qué se hizo, decisiones y por qué, archivos tocados, pruebas con su resultado, cómo verificarlo a mano y qué queda pendiente.
+3. En el tablero, además de `Resultado` y `Verificación`, añade la línea:
+
+```markdown
+- **Informe:** [PF-XXX](docs/agentes/PF-XXX-<slug>.md)
+```
+
+El anexo es la fuente de verdad; la línea del tablero es solo el puntero. Si algo falló o quedó a medias, va en «Pendientes y riesgos»: un informe que solo dice lo que salió bien no sirve.
+
+Esta regla aplica a las tareas que cierren desde ahora; las anteriores no se reescriben.
+
 ### Mensaje para pegar en cada panel
 
 ```text
@@ -150,12 +166,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** la feria aparece en los días previstos, sus actividades entregan recompensas una sola vez y el progreso queda guardado.
 
 ### PF-010 — Restauración de la ribera
-- **Estado:** En curso
-- **Responsable:** Junie
+- **Estado:** Hecha
+- **Responsable:** Junie-PF010
 - **Sugerida por:** Junie-clima
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** recoger residuos junto al río y devolver la ribera a un estado cuidado, con cambios visibles en el escenario.
 - **Listo cuando:** los objetos recogidos desaparecen al interactuar, el cambio visual persiste al recargar y la tarea no se puede cobrar dos veces.
+- **Resultado:** tres residuos del Prado se recogen con `E`; al completar la tarea aparecen plantas en la ribera y se entregan 30 monedas una sola vez. El progreso se guarda y se normaliza al cargar la partida (`juego/game.js`, `juego/README.md`).
+- **Verificación:** pruebas de recogida, guardado y recompensa única; suite `game.test.js` + `audio.test.js` + `house.test.js` (62/62) y `node --check .\juego\game.js`.
 
 ### PF-011 — Invernadero comunitario
 - **Estado:** Disponible
@@ -166,7 +184,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** completar la colaboración desbloquea el espacio, sus parcelas funcionan con el ciclo de cultivo y la construcción se conserva en la partida.
 
 ### PF-012 — Reparto de correo entre zonas
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-NPC
 - **Sugerida por:** Junie-clima
 - **Destino:** prototipo web (`juego/`)
@@ -174,12 +192,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** cada carta indica su destinatario, solo se entrega al vecino correcto y las entregas completadas y sus recompensas persisten.
 
 ### PF-013 — Compost para acelerar cultivos
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-Cooperativo
 - **Sugerida por:** Junie-pesca
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** convertir parte de la cosecha en compost y aplicarlo a una parcela para reducir el tiempo que le falta para madurar.
 - **Listo cuando:** el compost consume los productos requeridos, acelera solo el cultivo elegido y el efecto se conserva al recargar.
+- **Resultado:** receta de compost con lechuga y zanahoria en el fogón; el abono no se vende y, desde la mochila, adelanta hasta cuatro horas del cultivo seleccionado sin superar su madurez; estado y progreso persisten (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** pruebas de receta, aplicación, límites y guardado; suites `game.test.js`, `house.test.js` y `audio.test.js` (62/62); `node --check juego\game.js`.
 
 ### PF-014 — Almanaque de cultivos
 - **Estado:** Hecha
@@ -292,12 +312,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** dar comida consume un plato disponible, el vínculo tiene un límite diario y su progreso y reacciones se conservan al guardar y cargar.
 
 ### PF-025 — Calidad de cosecha
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-PF025
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cada cosecha puede salir normal, buena o excepcional según el cuidado recibido (regado sin secarse, hierba cercana, clima del día), y cada calidad tiene su propio precio de venta.
 - **Listo cuando:** dos parcelas del mismo cultivo con distinto cuidado producen calidades distintas y la tienda paga cantidades diferentes por cada una.
+- **Resultado:** calidades normal, buena y excepcional según la racha de riego, la lluvia y hierbas visibles junto a algunas parcelas; cada lote se guarda por calidad, aparece separado en la mochila y se vende a precio propio. Encargos, recetas y diálogos consumen primero los lotes de menor calidad; los guardados antiguos se convierten a calidad normal.
+- **Verificación:** pruebas de calidad, riego, persistencia, precios y entregas; suite completa `77/77`, `node --check .\juego\game.js` y `git diff --check`.
 
 ### PF-026 — Reputación comercial
 - **Estado:** Disponible
@@ -306,10 +328,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** vender con constancia sube la reputación de la granja en tres niveles y cada nivel desbloquea un comprador nuevo o un mejor precio de compra.
 - **Listo cuando:** alcanzar el segundo nivel hace aparecer la ventaja anunciada y el nivel se conserva al recargar la partida.
+- **Resultado:** las ventas acumuladas desbloquean tres niveles (5/15/30 productos) con una bonificación del 5/10/15 %; la tienda muestra el avance y cada pago, el progreso se conserva y los guardados antiguos empiezan en nivel 0 (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** pruebas de tienda y reputación (2/2), `node --check .\juego\game.js` y `git diff --check` correctos. La suite compartida quedó en 67/75 por ocho fallos de pruebas de `PF-025`, `PF-027`, `PF-035` y `PF-050`, que siguen en curso con otros responsables; no se modificaron esos carriles.
+- **Nota:** reserva liberada a petición; la implementación existente se conserva en el árbol de trabajo.
 
 ### PF-027 — Expansión del terreno
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF027
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** comprar parcelas adicionales de la granja con monedas y materiales, desbloqueando espacio permanente para cultivar y decorar.
@@ -332,8 +357,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el calendario muestra el visitante y su lista, venderle en la fecha indicada paga el precio anunciado y el calendario avanza solo al cambiar de semana.
 
 ### PF-030 — Monumento de la granja
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-Cooperativo
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir por etapas un monumento central aportando dinero y materiales; cada etapa terminada activa una bonificación global (rendimiento, precios o crecimiento).
@@ -372,12 +397,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** la predicción mostrada coincide con el clima real del día siguiente y el cuaderno no duplica el crecimiento de los cultivos.
 
 ### PF-035 — Brota como ayudante
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-NPC
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** asignar a Brota una tarea diaria desbloqueada por su nivel de evolución: regar una casilla seca o recoger un cultivo maduro.
 - **Listo cuando:** con la tarea de riego activa, al empezar un día sin lluvia hay al menos una casilla plantada regada sin intervención del jugador.
+- **Resultado:** selector persistente de tarea; Brota riega una parcela plantada al amanecer soleado y Brotón desbloquea la recolección automática de una cosecha madura (`juego/game.js`, `juego/index.html`, `juego/style.css`). La lluvia mantiene su riego habitual.
+- **Verificación:** pruebas de compañero 6/6 y `node --check .\juego\game.js` correctos. La suite completa quedó en 65/73 por ocho fallos ajenos: tres de `PF-025`, dos de `PF-027` y tres aserciones de NPC afectadas por la guía del bosque de `PF-050`, que siguen en curso en otros carriles.
 
 ### PF-036 — Criaturas con afinidad al clima
 - **Estado:** Disponible
@@ -436,12 +463,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el texto cambia con el día y el clima, y entregar el objeto indicado al vecino correcto da amistad adicional.
 
 ### PF-043 — Charlas espontáneas entre vecinos
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-charlas
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cuando dos NPC coinciden en un punto de su rutina, muestran globos con una conversación breve de dos turnos que el jugador puede leer al acercarse.
 - **Listo cuando:** al coincidir a la hora programada se dibujan ambas burbujas sobre el lienzo sin bloquear el movimiento ni el resto de interacciones.
+- **Resultado:** conversaciones ambientales de dos turnos entre la granjera y el alcalde por la tarde, y la herrera y el pescador por la noche; aparecen al acercarse y no alteran las interacciones (`juego/game.js`).
+- **Verificación:** prueba enfocada de charlas y `node --check .\juego\game.js` aprobados; suite completa `65/68`, con tres fallos en las pruebas de calidad de cosecha de PF-025, que sigue en curso en el carril 1.
 
 ### PF-044 — Reacciones de Brota
 - **Estado:** Hecha
@@ -492,12 +521,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** tras colocar el ítem los NPC muestran su reacción al pasar y al día siguiente el jugador recoge las monedas acumuladas una sola vez.
 
 ### PF-050 — Bosque de los Susurros
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-bosque
 - **Sugerida por:** Junie-recoleccion
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** abrir una zona boscosa conectada con el Prado del Río, con un sendero explorable, un personaje propio y puntos de interés que amplíen las salidas del valle.
 - **Listo cuando:** se puede viajar desde y hacia el bosque, hablar con su personaje y recorrer el escenario sin atravesar obstáculos; la ubicación se conserva al guardar y cargar.
+- **Resultado:** nueva zona forestal conectada al Prado del Río, con senderos, manantial y Lira, guía con diálogo y rutina; la ubicación se guarda y restaura (`juego/game.js`, `juego/index.html`, `juego/README.md`).
+- **Verificación:** pruebas de viaje bidireccional, guardado, diálogo y colisiones; suite `game.test.js`, `house.test.js` y `audio.test.js`: 78/78, y `node --check .\juego\game.js` aprobado.
 
 ### PF-051 — Controles configurables
 - **Estado:** Disponible
