@@ -2,7 +2,7 @@
 
 - **Agente:** Junie-Cooperativo
 - **Fecha:** 2026-12-11
-- **Estado final:** Pausada — cierre bloqueado por la suite compartida
+- **Estado final:** Hecha — cerrada en revisión al desbloquearse la suite
 - **Commit:** —
 - **Carril:** 1
 
@@ -49,3 +49,8 @@ Resultados: la suite completa pasó `79/79` antes de redactar este anexo. Despu�
 ## Pendientes y riesgos
 
 El cierre está pendiente hasta que la suite compartida vuelva a verde: la ejecución más reciente dejó tres fallos de pruebas concurrentes de afinidades climáticas (`PF-036`), no de economía. No se tocó ese carril ni se hizo una previsualización visual en navegador.
+
+## Revisión posterior (2026-12-11)
+
+- **Cerrada:** PF-036 terminó su carril y la suite volvió a verde. Verificada de forma independiente en `ba7ac0f`: 95/95, sin fallos. Se cerró la propuesta en el tablero.
+- **Verificación externa:** la reputación se probó en navegador vendiendo 17 productos (410 → 575 monedas, nivel 2/3 con +10 %) y persiste al recargar.

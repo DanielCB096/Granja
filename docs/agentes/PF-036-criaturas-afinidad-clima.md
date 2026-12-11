@@ -41,3 +41,7 @@ git '-C' 'C:\Users\anxoD\Downloads\poke-farm-original' 'diff' '--check' — corr
 ## Pendientes y riesgos
 
 El prototipo solo permite llevar a Brota y sus evoluciones como compañero; las afinidades de las otras especies quedan definidas y probadas, pero no pueden seleccionarse manualmente en la partida actual.
+
+## Revisión posterior (2026-12-11)
+
+La cifra `94/94` era la medición del momento. Verificado en `ba7ac0f` por un agente externo: 95/95. Con la prueba de assets añadida después, la suite va por 98/98. El límite sigue en pie: solo la afinidad de Brota es jugable hasta que se puedan elegir otras criaturas.

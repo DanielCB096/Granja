@@ -47,3 +47,7 @@ Correcto (código de salida 0)
 ## Pendientes y riesgos
 
 Ninguno.
+
+## Revisión posterior (2026-12-11)
+
+La cifra `94/94` era la medición del momento. Verificado en `ba7ac0f` por un agente externo: 95/95. Con la prueba de assets añadida después, la suite va por 98/98. La especialización se probó en navegador: compra de Horticultura, bloqueo de las otras dos y persistencia tras recargar.

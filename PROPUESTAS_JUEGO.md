@@ -14,7 +14,8 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
 ## Estado actual (2026-12-11)
 
-- **Suite en verde: 98/98.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
+- **Suite antes de Ola 3: 98/98.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
+- **Última suite de Ola 3: 108/109.** El único fallo es de `PF-053`: la prueba de cuidado con Brota espera `already-cared` tras consumir el plato y recibe `no-meal`; no afecta a `PF-037`.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **28 propuestas cerradas y 26 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
@@ -72,7 +73,7 @@ Toca: guardado, controles y crecimiento en `juego/game.js`.
 ### Reglas del reparto
 
 - **Una propuesta `En curso` por agente.** No tomes la que ya tenga responsable.
-- **PF-010, PF-012, PF-021, PF-023 y PF-044 siguen en curso con sus responsables actuales. No se reasignan.**
+- **PF-010, PF-012, PF-021, PF-023 y PF-044 ya están cerradas** por sus responsables. No se reasignan.
 - Si dos carriles necesitan el mismo bloque de `juego/game.js`, termina el tuyo antes de empezar: el tablero marca el turno.
 - Al cerrar una tarea, anota la verificación y **deja la suite en verde** antes de pasar a la siguiente.
 - Los IDs `PF-025` y `PF-026` duplicados se corrigieron: el mirador pasó a `PF-052` y el vínculo con Brota a `PF-053`. `PF-052` volvió a chocar y el resumen de jornada quedó en `PF-054`.
@@ -199,8 +200,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Verificación:** pruebas de recogida, guardado y recompensa única; suite `game.test.js` + `audio.test.js` + `house.test.js` (62/62) y `node --check .\juego\game.js`.
 
 ### PF-011 — Invernadero comunitario
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-invernadero-ola3
 - **Sugerida por:** Junie-clima
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** colaborar con los vecinos para construir un invernadero donde se puedan cultivar variedades especiales durante todo el año.
@@ -254,8 +255,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-016](docs/agentes/PF-016-guardados-varias-partidas.md)
 
 ### PF-017 — Cofre de almacenamiento en la granja
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF017
 - **Sugerida por:** Junie-PF002
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** guardar semillas, cosechas y objetos en un cofre para liberar espacio en la mochila y organizar los recursos de la granja.
@@ -304,12 +305,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** la colmena produce miel con un ciclo de días claro, el efecto de polinización se limita a parcelas cercanas y tanto las colmenas como su progreso se conservan al cargar.
 
 ### PF-022 — Mapa de bolsillo del valle
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF022-ola3
 - **Sugerida por:** Junie-decor
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un mapa sencillo de la zona actual y sus conexiones para orientarse al recorrer la granja, Villa Semilla y el Prado del Río.
 - **Listo cuando:** el mapa muestra la ubicación actual y las salidas correctas de cada zona, se adapta a pantallas pequeñas y puede abrirse y cerrarse sin detener ni alterar la partida.
+- **Bloqueo de cierre (2026-12-11):** `node --check .\juego\game.js` pasó y las pruebas focalizadas del mapa pasaron (2/2). La suite solicitada quedó en 109/112: sus tres fallos corresponden a PF-011 (progreso del invernadero, parcela del invernadero y propiedad `seed` ausente); PF-022 sigue `En curso` hasta que la suite vuelva a verde.
 
 ### PF-023 — Atuendos desbloqueables para el personaje
 - **Estado:** Hecha
@@ -333,12 +335,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-052](docs/agentes/PF-052-mirador-constelaciones.md)
 
 ### PF-053 — Cuidado y vínculo con Brota
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-NPC
 - **Sugerida por:** Junie-Cooperativo
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** compartir una comida con Brota para fortalecer el vínculo y desbloquear reacciones afectuosas del compañero.
 - **Listo cuando:** dar comida consume un plato disponible, el vínculo tiene un límite diario y su progreso y reacciones se conservan al guardar y cargar.
+- **Resultado:** desde la tarjeta de Brota se comparte una ensalada o sopa cocinada una vez al día; cada plato suma un punto hasta un máximo de tres y desbloquea un corazón pixelado. El inventario, vínculo y día del último cuidado se guardan (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** pruebas de cuidado `3/3`, `node --check .\juego\game.js` y suite solicitada `112/112`; `git diff --check` correcto. Una primera ejecución dio `110/112` por dos pruebas de PF-011; las dos pruebas aisladas pasaron y la repetición completa quedó en verde.
+- **Informe:** [PF-053](docs/agentes/PF-053-cuidado-vinculo-brota.md)
 
 ### PF-025 — Calidad de cosecha
 - **Estado:** Hecha
@@ -457,12 +462,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-036](docs/agentes/PF-036-criaturas-afinidad-clima.md)
 
 ### PF-037 — Precios de mercado dinámicos
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie-PF037
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** el precio de venta de cada cultivo oscila entre 70% y 140% según lo vendido en los últimos días, con una flecha de tendencia visible en la tienda.
 - **Listo cuando:** vender diez unidades del mismo cultivo baja su precio mostrado al día siguiente y la flecha apunta hacia abajo.
+- **Resultado:** precios de venta por cultivo con historial de tres días; vender diez o más unidades reduce el precio un 10% al cambio de día, los días sin ventas lo recuperan un 5% y la tienda muestra la cotización y su flecha. Los precios se limitan al 70–140%, se guardan y los guardados antiguos empiezan en 100% (`juego/game.js`, `juego/README.md`).
+- **Verificación:** pruebas de mercado 2/2; `node --check .\juego\game.js` y `git diff --check` correctos. Suite completa: 108/109; el único fallo pertenece a `PF-053` (tras consumir un plato, la segunda interacción devuelve `no-meal` en vez de `already-cared`). Se mantiene `En curso` hasta que la suite compartida pase.
+- **Informe:** [PF-037](docs/agentes/PF-037-precios-mercado-dinamicos.md)
 
 ### PF-038 — Encurtidos y secado
 - **Estado:** Disponible
@@ -543,12 +551,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-046](docs/agentes/PF-046-cumpleanos-vecinos.md)
 
 ### PF-047 — Platos compartidos en la plaza
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-PF047
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** dejar un plato cocinado en la mesa larga de la plaza hace que el vecino más cercano se acerque, lo pruebe y comente algo según el ingrediente principal.
 - **Listo cuando:** al colocar el plato un NPC del radio cercano camina hasta la mesa, consume el objeto y muestra un diálogo acorde a la receta.
+- **Resultado:** mesa común interactiva en Villa Semilla; al compartir una ensalada o sopa cocinada se consume una unidad, el vecino elegible más cercano camina hasta la mesa y comenta el ingrediente principal. La visita se conserva al guardar y cargar (`juego/game.js`, `juego/index.html`).
+- **Verificación:** `node --check .\juego\game.js` aprobado; `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`: 112/112 pruebas aprobadas.
+- **Informe:** [PF-047](docs/agentes/PF-047-platos-compartidos-plaza.md)
 
 ### PF-048 — Rincón de trueque
 - **Estado:** Disponible
