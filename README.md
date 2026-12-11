@@ -11,13 +11,13 @@ criaturas, más el sistema de diseño, catálogos y snippets de integración.
 ### Cultivos e inventario
 - `cultivos/` — 14 cultivos × 4 etapas (brote, joven, maduro, cosecha).
   Hojas de 128×32 (4 frames de 32×32) + `etapas/` con cada frame suelto.
-- `iconos/producto/` — 14 iconos de producto (16×16).
+- `iconos/producto/` - 18 iconos de producto (16×16): los 14 cultivos y los minerales de cobre, hierro, oro y piedra.
 - `iconos/semilla/` — 14 sobres de semilla (16×16).
-- `props/` — 9 props de granja (32×32): árbol, pozo, espantapájaros, etc.
+- `props/` - 15 props (32×32): árbol, pozo, espantapájaros, vetas de mineral, boca de mina, yunque y horno de fundición.
 - `herramientas/` — 12 iconos de herramientas/UI (16×16).
 
 ### Personajes
-- `personajes/` — 14 aldeanos (64×16, 4 direcciones).
+- `personajes/` - 16 aldeanos (64×16, 4 direcciones), incluidos Lira y el minero.
 - `personajes/walk/` — animación de caminar (128×16, 8 frames).
 - `personajes/retratos/` — retratos para diálogos (32×32).
 
@@ -67,6 +67,8 @@ python generar_evoluciones_finales.py
 python generar_evoluciones_extra2.py
 python generar_catalogo.py
 python generar_dialogos.py
+python generar_mineria.py
+python generar_hoja_arte.py
 python generar_guia.py
 ```
 

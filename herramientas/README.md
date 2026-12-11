@@ -1,11 +1,11 @@
 # Herramientas y UI — 16×16
 
-12 iconos para inventario, HUD y tienda, a juego con los cultivos.
+13 iconos para inventario, HUD y tienda, a juego con los cultivos.
 
 ## Contenido
 
 `azada`, `regadera`, `hacha`, `pico`, `hoz`, `pala`, `semillas`, `moneda`,
-`corazon`, `energia`, `mochila`, `mapa`.
+`corazon`, `energia`, `mochila`, `mapa`, `martillo`.
 
 Cada uno: `<nombre>.bmp` + `<nombre>.json` + `<nombre>.png`.
 Vista ampliada: `../_preview_herramientas.png`.
@@ -24,4 +24,4 @@ Sirven tanto para slots de inventario como para botones de acción.
 
 ## Regenerar
 
-`../generar_arte_extra.py` (Python + Pillow).
+`../generar_arte_extra.py` y `../generar_mineria.py` (Python + Pillow).

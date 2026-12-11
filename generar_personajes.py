@@ -102,6 +102,9 @@ CHARS = [
     dict(id="guia_bosque", name="Lira", head=BROWN, head_s=BROWN_S, shirt=GREEN, shirt_s=(46, 92, 62),
          pants=(74, 56, 40), shoes=DARK, a1=(150, 112, 70), a2=(104, 74, 44), hair=4, hat=None,
          hair_col=BROWN, hair_s=BROWN_S, long_hair=True),
+    dict(id="minero", name="Minero", head=BROWN, head_s=BROWN_S, shirt=LEATHER, shirt_s=LEATHER_S,
+         pants=DARK, shoes=DARK, a1=GRAY, a2=GRAY_S, hair=4, hat="helmet",
+         hair_col=BROWN, hair_s=BROWN_S, helmet=True, beard=True, mustache=True),
 ]
 
 

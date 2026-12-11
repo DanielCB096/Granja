@@ -1,11 +1,12 @@
 # Props de granja — 32×32
 
-9 objetos decorativos y funcionales para el mapa, en pixel art y formato Butano.
+15 objetos decorativos y funcionales para el mapa, en pixel art y formato Butano.
 
 ## Contenido
 
 `arbol`, `arbusto`, `roca`, `pozo`, `espantapajaros`, `caja`, `barril`,
-`letrero`, `colmena`.
+`letrero`, `colmena`, `veta_cobre`, `veta_hierro`, `veta_oro`, `boca_mina`,
+`yunque`, `horno_fundicion`.
 
 Cada uno: `<nombre>.bmp` + `<nombre>.json` + `<nombre>.png`.
 Vista ampliada: `../_preview_props.png`.
@@ -25,4 +26,4 @@ la caja, el barril y la colmena como 2×2 o 1×1 según la escala.
 
 ## Regenerar
 
-`../generar_arte_extra.py` (Python + Pillow).
+`../generar_arte_extra.py` y `../generar_mineria.py` (Python + Pillow).
