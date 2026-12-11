@@ -1,0 +1,1467 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const rules = require('./game.js');
+
+const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalogo.json'), 'utf8'));
+const dialogues = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dialogos.json'), 'utf8'));
+const evolutions = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'criaturas_originales', 'evoluciones.json'),
+    'utf8'
+)).evolutions;
+const cropsById = Object.fromEntries(catalog.crops.map((crop) => [crop.id, crop]));
+
+function newState() {
+    const state = rules.createInitialState();
+    state.inventory.semilla_lechuga = 1;
+    return state;
+}
+
+test('Brota reacciona al cultivo, la amistad y el río y se calla al alejarse', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.player = { x: 210, y: 199 };
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+
+    assert.equal(rules.getCompanionReaction(state, cropsById), 'water');
+
+    assert.equal(rules.waterPlot(state, 0, cropsById).ok, true);
+    assert.equal(rules.getCompanionReaction(state, cropsById), null);
+    state.plots[0].growthHours = cropsById.lechuga.growth.hours;
+    assert.equal(rules.getCompanionReaction(state, cropsById), 'harvest');
+    assert.equal(rules.harvestPlot(state, 0, cropsById).ok, true);
+    assert.equal(rules.getCompanionReaction(state, cropsById), null);
+    state.player = { x: 100, y: 100 };
+    assert.equal(rules.getCompanionReaction(state, cropsById), null);
+
+    state.location = 'farm';
+    state.hour = 7;
+    state.player = { x: 172, y: 143 };
+    state.friendship.granjero = 1;
+    assert.equal(rules.getCompanionReaction(state, cropsById), 'friend');
+    state.player = { x: 100, y: 100 };
+    assert.equal(rules.getCompanionReaction(state, cropsById), null);
+
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 16, y: rules.FISHING_SPOT.y - 24 };
+    assert.equal(rules.getCompanionReaction(state, cropsById), 'fishing');
+    state.player.x -= 100;
+    assert.equal(rules.getCompanionReaction(state, cropsById), null);
+});
+
+test('cada día genera tres encargos reproducibles de cultivos distintos', () => {
+    const first = rules.createInitialState(catalog.crops);
+    const second = rules.createInitialState(catalog.crops);
+
+    assert.equal(first.dailyOrders.day, 1);
+    assert.equal(first.dailyOrders.orders.length, 3);
+    assert.equal(new Set(first.dailyOrders.orders.map((order) => order.cropId)).size, 3);
+    assert.deepEqual(first.dailyOrders, second.dailyOrders);
+    assert.ok(first.dailyOrders.orders.every((order) => order.status === 'active' && order.reward > 0));
+});
+
+test('la restauración de la ribera paga una sola vez al recoger todos los residuos', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const startingCoins = state.coins;
+
+    const wrongLocation = rules.collectRiverDebris(state, rules.RIVER_DEBRIS[0].id);
+    assert.equal(wrongLocation.ok, false);
+    assert.equal(wrongLocation.code, 'not-at-river');
+    state.location = 'meadow';
+
+    for (const [index, debris] of rules.RIVER_DEBRIS.entries()) {
+        state.player = { x: debris.x - 16, y: debris.y - 24 };
+        const result = rules.collectRiverDebris(state, debris.id);
+        assert.equal(result.ok, true);
+        assert.equal(result.completed, index === rules.RIVER_DEBRIS.length - 1);
+        assert.equal(result.reward, result.completed ? rules.RIVER_RESTORATION_REWARD : 0);
+    }
+
+    assert.equal(state.coins, startingCoins + rules.RIVER_RESTORATION_REWARD);
+    assert.equal(rules.collectRiverDebris(state, rules.RIVER_DEBRIS[0].id).code, 'already-collected');
+    assert.equal(state.coins, startingCoins + rules.RIVER_RESTORATION_REWARD);
+});
+
+test('el progreso de limpieza se normaliza y una ribera ya restaurada no vuelve a pagar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const firstDebris = rules.RIVER_DEBRIS[0].id;
+    state.riverDebrisCollected = [firstDebris, firstDebris, 'residuo-inexistente'];
+
+    const partialSave = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(partialSave.riverDebrisCollected, [firstDebris]);
+    assert.equal(partialSave.riverRestorationRewarded, false);
+
+    state.riverDebrisCollected = rules.RIVER_DEBRIS.map((debris) => debris.id);
+    state.riverRestorationRewarded = false;
+    const restoredSave = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    const coins = restoredSave.coins;
+
+    assert.equal(restoredSave.riverRestorationRewarded, true);
+    assert.equal(rules.collectRiverDebris(restoredSave, firstDebris).code, 'already-collected');
+    assert.equal(restoredSave.coins, coins);
+});
+
+test('los logros registran cosechas y se desbloquean una sola vez', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.plots[0] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours, wateredDay: -1 };
+
+    const firstHarvest = rules.harvestPlot(state, 0, cropsById);
+
+    assert.equal(firstHarvest.ok, true);
+    assert.equal(state.achievementStats.harvests, 1);
+    assert.deepEqual(firstHarvest.newlyUnlockedAchievements, ['first-harvest']);
+    assert.deepEqual(rules.harvestPlot(state, 0, cropsById), { ok: false, code: 'empty' });
+    assert.equal(state.achievementStats.harvests, 1);
+});
+
+test('la calidad de la cosecha mejora con riego continuo, hierba cercana y lluvia', () => {
+    const harvest = (plotIndex, wateringStreak, weather) => {
+        const state = rules.createInitialState(catalog.crops);
+        state.weather = weather;
+        state.plots[plotIndex] = {
+            cropId: 'lechuga',
+            growthHours: cropsById.lechuga.growth.hours,
+            wateredDay: -1,
+            wateringStreak,
+            lastWateredDay: wateringStreak > 0 ? state.day - 1 : -1
+        };
+        return rules.harvestPlot(state, plotIndex, cropsById);
+    };
+
+    assert.equal(harvest(0, 0, 'sunny').quality.id, 'normal');
+    assert.equal(harvest(0, 1, 'sunny').quality.id, 'buena');
+    assert.equal(harvest(19, 0, 'sunny').quality.id, 'buena');
+    assert.equal(harvest(19, 1, 'rainy').quality.id, 'excepcional');
+});
+
+test('el riego consecutivo y la lluvia mantienen la racha, pero un día seco la reinicia', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+
+    assert.equal(rules.waterPlot(state, 0, cropsById).ok, true);
+    assert.equal(state.plots[0].wateringStreak, 1);
+    state.day = 2;
+    state.plots[0].wateredDay = -1;
+    assert.equal(rules.waterPlot(state, 0, cropsById).ok, true);
+    assert.equal(state.plots[0].wateringStreak, 2);
+
+    state.hour = 23;
+    rules.advanceHours(state, 1, cropsById, evolutions);
+    assert.equal(state.weather, 'rainy');
+    assert.equal(state.plots[0].wateringStreak, 3);
+    assert.equal(state.plots[0].wateredDay, state.day);
+
+    state.day += 2;
+    state.plots[0].wateredDay = -1;
+    assert.equal(rules.waterPlot(state, 0, cropsById).ok, true);
+    assert.equal(state.plots[0].wateringStreak, 1);
+});
+
+test('las calidades persisten, dan precios distintos y los guardados antiguos quedan normales', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const crop = cropsById.lechuga;
+    state.inventory[crop.product.id] = 3;
+    state.cropQualityInventory[crop.product.id] = { normal: 1, buena: 1, excepcional: 1 };
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.cropQualityInventory[crop.product.id], { normal: 1, buena: 1, excepcional: 1 });
+    const sale = rules.sellProduce(restored, catalog.crops);
+    const expectedTotal = rules.HARVEST_QUALITIES.reduce((total, quality) =>
+        total + rules.getHarvestQualityPrice(crop.product, quality.id), 0);
+    assert.equal(sale.quantity, 3);
+    assert.equal(sale.total, expectedTotal);
+    assert.equal(restored.inventory[crop.product.id], 0);
+    assert.deepEqual(restored.cropQualityInventory[crop.product.id], { normal: 0, buena: 0, excepcional: 0 });
+
+    const oldSave = rules.normalizeState({
+        ...state,
+        cropQualityInventory: undefined,
+        inventory: { ...state.inventory, [crop.product.id]: 3 }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.cropQualityInventory[crop.product.id], { normal: 3, buena: 0, excepcional: 0 });
+});
+
+test('entregar un encargo consume existencias sin dejar calidades desincronizadas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const order = state.dailyOrders.orders[0];
+    const crop = cropsById[order.cropId];
+    state.inventory[crop.product.id] = order.quantity;
+    state.cropQualityInventory[crop.product.id] = { normal: 0, buena: order.quantity, excepcional: 0 };
+
+    assert.equal(rules.deliverOrder(state, order.id, cropsById).ok, true);
+    assert.equal(state.inventory[crop.product.id], 0);
+    assert.deepEqual(state.cropQualityInventory[crop.product.id], { normal: 0, buena: 0, excepcional: 0 });
+});
+
+test('los logros muestran progreso de variedades y encargos completados', () => {
+    const state = rules.createInitialState(catalog.crops);
+    for (const [index, cropId] of ['lechuga', 'zanahoria', 'patata'].entries()) {
+        const crop = cropsById[cropId];
+        state.inventory[crop.seed.id] = 1;
+        const result = rules.plantSeed(state, index, cropId, cropsById);
+        if (index === 2) {
+            assert.deepEqual(result.newlyUnlockedAchievements, ['three-varieties']);
+        }
+    }
+
+    for (const [index, order] of state.dailyOrders.orders.entries()) {
+        const crop = cropsById[order.cropId];
+        state.inventory[crop.product.id] = order.quantity;
+        const result = rules.deliverOrder(state, order.id, cropsById);
+        if (index === 2) {
+            assert.deepEqual(result.newlyUnlockedAchievements, ['three-orders']);
+        }
+    }
+
+    assert.equal(state.achievementStats.ordersCompleted, 3);
+    assert.deepEqual(rules.getAchievementProgress(state).map(({ id, current, goal, unlocked }) => ({
+        id, current, goal, unlocked
+    })), [
+        { id: 'first-harvest', current: 0, goal: 1, unlocked: false },
+        { id: 'three-orders', current: 3, goal: 3, unlocked: true },
+        { id: 'three-varieties', current: 3, goal: 3, unlocked: true }
+    ]);
+});
+
+test('el progreso de logros se normaliza y persiste al cargar partidas antiguas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.achievementStats = { harvests: 4, ordersCompleted: 2 };
+    state.discoveredCrops = ['lechuga', 'zanahoria', 'patata'];
+    state.achievements = ['first-harvest', 'logro-inexistente'];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.achievementStats, { harvests: 4, ordersCompleted: 2 });
+    assert.deepEqual(restored.achievements, ['first-harvest', 'three-varieties']);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).achievementStats, {
+        harvests: 0,
+        ordersCompleted: 0
+    });
+});
+
+test('las nuevas zonas se conectan y guardan su ubicación y parcelas', () => {
+    const state = newState();
+    assert.equal(state.location, 'farm');
+    assert.equal(state.plots.length, rules.ALL_PLOT_POSITIONS.length);
+    assert.equal(rules.ALL_PLOT_POSITIONS.filter((plot) => plot.location === 'meadow').length, 8);
+
+    const fieldPlot = rules.ALL_PLOT_POSITIONS.findIndex((plot) => plot.location === 'meadow');
+    state.inventory.semilla_lechuga = 1;
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(rules.travelToLocation(state, 'meadow').ok, true);
+    assert.equal(rules.plantSeed(state, fieldPlot, 'lechuga', cropsById).ok, true);
+    const meadowSave = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(meadowSave.location, 'meadow');
+    assert.equal(meadowSave.plots[fieldPlot].cropId, 'lechuga');
+    assert.equal(rules.travelToLocation(state, 'house').code, 'unavailable');
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(rules.travelToLocation(state, 'farm').ok, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.location, 'farm');
+    assert.equal(restored.plots[fieldPlot].cropId, 'lechuga');
+});
+
+test('el Bosque de los Susurros conecta con el prado y conserva su ubicación', () => {
+    const state = newState();
+    assert.deepEqual(rules.MAP_EXITS.meadow.find((exit) => exit.destination === 'forest'), {
+        x: 748, y: 164, destination: 'forest', label: 'Bosque'
+    });
+    assert.deepEqual(rules.MAP_EXITS.forest.find((exit) => exit.destination === 'meadow'), {
+        x: 20, y: 164, destination: 'meadow', label: 'Prado'
+    });
+    assert.equal(rules.travelToLocation(state, 'forest').code, 'unavailable');
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(rules.travelToLocation(state, 'meadow').ok, true);
+
+    const forestEntry = rules.travelToLocation(state, 'forest');
+    assert.equal(forestEntry.ok, true);
+    assert.equal(state.location, 'forest');
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 48, y: 150 });
+
+    const savedForest = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(savedForest.location, 'forest');
+    assert.equal(rules.travelToLocation(savedForest, 'village').code, 'unavailable');
+    assert.equal(rules.travelToLocation(savedForest, 'meadow').ok, true);
+    assert.equal(savedForest.location, 'meadow');
+});
+
+test('la guía del bosque tiene diálogo y el sendero de entrada no está bloqueado', () => {
+    const state = newState();
+    const guide = rules.NPC_LAYOUT.find((npc) => npc.id === 'guia_bosque');
+    assert.ok(guide);
+    assert.deepEqual([7, 13, 20].map((hour) => {
+        const npc = rules.getNpcLayout(hour).find((item) => item.id === guide.id);
+        return npc && npc.location;
+    }), ['forest', 'forest', 'forest']);
+    assert.match(rules.selectDialogue(rules.FOREST_GUIDE, state).lines[0].text.es, /guía del bosque/i);
+
+    for (const [x, y] of [[48, 150], [352, 150], [352, 232], [400, 260], [544, 250], [680, 150]]) {
+        assert.equal(rules.isPlayerBlockedBy(x, y, rules.FOREST_BLOCKERS), false, `sendero en ${x},${y}`);
+    }
+    const tree = rules.FOREST_BLOCKERS[0];
+    assert.equal(rules.isPlayerBlockedBy(tree.x - 8, tree.y - 22, rules.FOREST_BLOCKERS), true);
+});
+
+test('las partidas antiguas mantienen sus parcelas y añaden las del prado vacías', () => {
+    const state = newState();
+    const oldSave = { ...state, plots: state.plots.slice(0, rules.PLOT_POSITIONS.length) };
+
+    const restored = rules.normalizeState(oldSave, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.plots.length, rules.ALL_PLOT_POSITIONS.length);
+    assert.ok(restored.plots.slice(rules.PLOT_POSITIONS.length).every((plot) => plot.cropId === null));
+});
+
+test('entregar un encargo consume solo lo pedido, paga la recompensa y lo completa', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const order = state.dailyOrders.orders[0];
+    const crop = cropsById[order.cropId];
+    const startingCoins = state.coins;
+    state.inventory[crop.product.id] = order.quantity + 1;
+
+    const result = rules.deliverOrder(state, order.id, cropsById);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.code, 'delivered');
+    assert.equal(state.inventory[crop.product.id], 1);
+    assert.equal(state.coins, startingCoins + order.reward);
+    assert.equal(order.status, 'completed');
+});
+
+test('un encargo insuficiente, desconocido o ya completado no entrega productos dos veces', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const order = state.dailyOrders.orders[0];
+    const crop = cropsById[order.cropId];
+    const startingCoins = state.coins;
+
+    assert.equal(rules.deliverOrder(state, order.id, cropsById).code, 'not-enough-items');
+    assert.equal(rules.deliverOrder(state, 'pedido-inexistente', cropsById).code, 'invalid-order');
+    assert.equal(state.coins, startingCoins);
+
+    state.inventory[crop.product.id] = order.quantity;
+    assert.equal(rules.deliverOrder(state, order.id, cropsById).ok, true);
+    assert.equal(rules.deliverOrder(state, order.id, cropsById).code, 'already-completed');
+    assert.equal(state.inventory[crop.product.id], 0);
+    assert.equal(state.coins, startingCoins + order.reward);
+});
+
+test('los guardados validan encargos y no permiten entregar pedidos de días anteriores', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const original = { ...state.dailyOrders.orders[0] };
+    state.dailyOrders.orders[0].status = 'completed';
+    state.dailyOrders.orders[0].cropId = 'desconocido';
+    state.dailyOrders.orders[0].quantity = 0;
+    state.dailyOrders.orders[0].reward = 99999;
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.dailyOrders.orders[0], { ...original, status: 'completed' });
+    restored.day += 1;
+    restored.inventory[cropsById[original.cropId].product.id] = original.quantity;
+    const previousDay = restored.dailyOrders.orders[0];
+    const startingCoins = restored.coins;
+
+    assert.equal(rules.deliverOrder(restored, previousDay.id, cropsById).code, 'expired');
+    assert.equal(restored.coins, startingCoins);
+});
+
+test('los encargos se renuevan al amanecer y reinician su estado', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const completedOrder = state.dailyOrders.orders[0];
+    state.inventory[cropsById[completedOrder.cropId].product.id] = completedOrder.quantity;
+    rules.deliverOrder(state, completedOrder.id, cropsById);
+    state.hour = 23;
+
+    rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.equal(state.day, 2);
+    assert.equal(state.dailyOrders.day, 2);
+    assert.ok(state.dailyOrders.orders.every((order) => order.status === 'active'));
+    assert.notDeepEqual(state.dailyOrders, { day: 1, orders: [completedOrder] });
+});
+
+test('las ampliaciones cuestan monedas y materiales y habilitan sus parcelas por etapas', () => {
+    const state = newState();
+    const [first, second] = rules.FARM_EXPANSION_DEFINITIONS;
+
+    assert.equal(rules.buyFarmExpansion(state, second.id).code, 'locked');
+    assert.equal(rules.buyFarmExpansion(state, first.id).code, 'not-enough-coins');
+    state.coins = first.cost;
+    assert.equal(rules.buyFarmExpansion(state, first.id).code, 'not-enough-materials');
+    assert.equal(state.coins, first.cost);
+    state.inventory.bayas_silvestres = first.materials.bayas_silvestres;
+    state.inventory.hierba_aromatica = first.materials.hierba_aromatica;
+    assert.equal(rules.buyFarmExpansion(state, first.id).ok, true);
+    assert.equal(state.coins, 0);
+    assert.equal(state.inventory.bayas_silvestres, 0);
+    assert.equal(state.farmExpansionLevel, 1);
+    assert.equal(rules.isFarmPlotUnlocked(state, 20), true);
+    assert.equal(rules.isFarmPlotUnlocked(state, 24), false);
+    assert.equal(rules.plantSeed(state, 20, 'lechuga', cropsById).ok, true);
+    assert.equal(rules.plantSeed(state, 24, 'lechuga', cropsById).code, 'locked');
+    assert.equal(rules.buyFarmExpansion(state, first.id).code, 'already-owned');
+    assert.equal(rules.buyFarmExpansion(state, second.id).code, 'not-enough-coins');
+
+    state.coins = second.cost;
+    for (const [itemId, quantity] of Object.entries(second.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+    assert.equal(rules.buyFarmExpansion(state, second.id).ok, true);
+    assert.equal(state.farmExpansionLevel, 2);
+    assert.equal(rules.isFarmPlotUnlocked(state, 27), true);
+});
+
+test('la expansión y sus cultivos se conservan al cargar, y las parcelas cerradas se normalizan', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.farmExpansionLevel = 1;
+    state.plots[20] = { cropId: 'lechuga', growthHours: 3, wateredDay: state.day, wateringStreak: 0, lastWateredDay: state.day };
+    state.plots[24] = { cropId: 'lechuga', growthHours: 3, wateredDay: state.day };
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.farmExpansionLevel, 1);
+    assert.deepEqual(restored.plots[20], state.plots[20]);
+    assert.deepEqual(restored.plots[24], {
+        cropId: null,
+        growthHours: 0,
+        wateredDay: -1,
+        wateringStreak: 0,
+        lastWateredDay: -1
+    });
+    assert.equal(rules.normalizeState({ ...state, farmExpansionLevel: -1 }, catalog.crops, evolutions, dialogues).farmExpansionLevel, 0);
+    assert.equal(rules.normalizeState({ ...state, farmExpansionLevel: 99 }, catalog.crops, evolutions, dialogues).farmExpansionLevel, 2);
+});
+
+test('comprar una ampliación conserva y reubica adornos antiguos fuera de sus parcelas', () => {
+    const state = newState();
+    const expansion = rules.FARM_EXPANSION_DEFINITIONS[0];
+    state.coins = expansion.cost;
+    state.inventory.bayas_silvestres = expansion.materials.bayas_silvestres;
+    state.inventory.hierba_aromatica = expansion.materials.hierba_aromatica;
+    assert.equal(rules.isDecorationPositionAvailable(state, { x: 480, y: 192 }), true);
+    state.decorations = [{ id: 'arbusto', x: 480, y: 192 }];
+
+    const result = rules.buyFarmExpansion(state, expansion.id);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.relocatedDecorationCount, 1);
+    assert.equal(state.decorations.length, 1);
+    const decoration = state.decorations[0];
+    assert.notDeepEqual({ x: decoration.x, y: decoration.y }, { x: 480, y: 192 });
+    const decorationBounds = { ...decoration, w: 32, h: 32 };
+    const plots = rules.FARM_EXPANSION_PLOT_POSITIONS
+        .filter((position) => position.expansionLevel === expansion.level)
+        .map((position) => ({ ...position, w: 34, h: 34 }));
+    assert.ok(plots.every((plot) => !(
+        decorationBounds.x < plot.x + plot.w && decorationBounds.x + decorationBounds.w > plot.x &&
+        decorationBounds.y < plot.y + plot.h && decorationBounds.y + decorationBounds.h > plot.y
+    )));
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.decorations, state.decorations);
+});
+
+test('las parcelas ampliadas quedan dentro del mapa y libres de obstáculos y vecinos', () => {
+    const overlaps = (left, right) => left.x < right.x + right.w && left.x + left.w > right.x &&
+        left.y < right.y + right.h && left.y + left.h > right.y;
+    const obstacles = rules.FARM_STATIC_BLOCKERS.concat(
+        rules.FARM_STATIC_DECORATIONS.map((decoration) => ({ ...decoration, w: 32, h: 32 }))
+    );
+
+    assert.equal(rules.FARM_EXPANSION_PLOT_POSITIONS.length, 8);
+    for (const position of rules.FARM_EXPANSION_PLOT_POSITIONS) {
+        const plot = { ...position, w: 34, h: 34 };
+        assert.ok(plot.x >= 0 && plot.y >= 0 && plot.x + plot.w <= rules.WORLD.width && plot.y + plot.h <= rules.WORLD.height);
+        assert.ok(obstacles.every((obstacle) => !overlaps(plot, obstacle)), `parcela en ${plot.x},${plot.y} solapa un obstáculo`);
+        for (const hour of [6, 12, 18]) {
+            const farmNpcs = rules.getNpcLayout(hour).filter((npc) => npc.location === 'farm');
+            assert.ok(farmNpcs.every((npc) => !overlaps(plot, { x: npc.x, y: npc.y, w: 32, h: 32 })),
+                `parcela en ${plot.x},${plot.y} solapa un vecino a las ${hour}h`);
+        }
+    }
+    const state = newState();
+    assert.equal(rules.isDecorationPositionAvailable(state, { x: 480, y: 192 }), true);
+    state.farmExpansionLevel = 1;
+    assert.equal(rules.isDecorationPositionAvailable(state, { x: 480, y: 192 }), false);
+});
+
+test('la mejora de regadera cuesta monedas, se compra una sola vez y se conserva al cargar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const cost = rules.UPGRADE_DEFINITIONS.wateringCan.cost;
+
+    assert.equal(rules.buyUpgrade(state, 'wateringCan').code, 'not-enough-coins');
+    state.coins = cost;
+    assert.equal(rules.buyUpgrade(state, 'wateringCan').ok, true);
+    assert.equal(state.coins, 0);
+    assert.equal(state.upgrades.wateringCan, true);
+    assert.equal(rules.buyUpgrade(state, 'wateringCan').code, 'already-owned');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.upgrades.wateringCan, true);
+    const invalidUpgrade = rules.normalizeState({ ...state, upgrades: { wateringCan: 'true' } }, catalog.crops, evolutions, dialogues);
+    assert.equal(invalidUpgrade.upgrades.wateringCan, false);
+});
+
+test('la regadera mejorada moja cultivos contiguos sin alterar los ya regados ni los listos', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.upgrades.wateringCan = true;
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.plots[1] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.plots[4] = { cropId: 'lechuga', growthHours: 0, wateredDay: state.day };
+    state.plots[2] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours, wateredDay: -1 };
+    state.plots[5] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+
+    const result = rules.waterPlot(state, 0, cropsById);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.wateredCount, 2);
+    assert.equal(state.plots[0].wateredDay, state.day);
+    assert.equal(state.plots[1].wateredDay, state.day);
+    assert.equal(state.plots[4].wateredDay, state.day);
+    assert.equal(state.plots[2].wateredDay, -1);
+    assert.equal(state.plots[5].wateredDay, -1);
+});
+
+test('la etapa del cultivo sigue los umbrales del catálogo', () => {
+    const crop = cropsById.lechuga;
+    const plot = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+
+    assert.equal(rules.getGrowthStage(plot, crop), 0);
+    plot.growthHours = crop.growth.stage_hours[1];
+    assert.equal(rules.getGrowthStage(plot, crop), 1);
+    plot.growthHours = crop.growth.hours;
+    assert.equal(rules.isReadyToHarvest(plot, crop), true);
+});
+
+test('plantar consume una semilla y rechaza una parcela ocupada o sin semillas', () => {
+    const state = newState();
+
+    assert.equal(rules.plantSeed(state, 0, 'lechuga', cropsById).ok, true);
+    assert.equal(state.inventory.semilla_lechuga, 0);
+    assert.equal(rules.plantSeed(state, 0, 'lechuga', cropsById).code, 'occupied');
+    assert.equal(rules.plantSeed(state, 1, 'lechuga', cropsById).code, 'no-seeds');
+});
+
+test('el almanaque conserva los cultivos descubiertos al plantar y cargar la partida', () => {
+    const state = newState();
+    state.inventory.semilla_zanahoria = 1;
+
+    assert.deepEqual(state.discoveredCrops, []);
+    assert.equal(rules.plantSeed(state, 0, 'zanahoria', cropsById).ok, true);
+    assert.deepEqual(state.discoveredCrops, ['zanahoria']);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredCrops, ['zanahoria']);
+});
+
+test('el almanaque recupera cultivos plantados en partidas antiguas y descarta IDs inválidos', () => {
+    const oldSave = newState();
+    oldSave.plots[0] = { cropId: 'patata', growthHours: 0, wateredDay: -1 };
+    oldSave.discoveredCrops = ['cultivo-inexistente'];
+
+    const restored = rules.normalizeState(oldSave, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.discoveredCrops, ['patata']);
+});
+
+test('la selección de semilla exige tener unidades en la mochila', () => {
+    const state = newState();
+    state.inventory.semilla_zanahoria = 1;
+
+    assert.equal(rules.selectSeed(state, 'zanahoria', cropsById).ok, true);
+    assert.equal(state.selectedSeed, 'zanahoria');
+    assert.equal(rules.plantSeed(state, 0, state.selectedSeed, cropsById).code, 'planted');
+    assert.equal(state.inventory.semilla_zanahoria, 0);
+    state.inventory.semilla_lechuga = 0;
+
+    assert.equal(rules.selectSeed(state, 'lechuga', cropsById).code, 'no-seeds');
+    assert.equal(rules.selectSeed(state, 'desconocida', cropsById).code, 'invalid-target');
+    assert.equal(state.selectedSeed, 'zanahoria');
+});
+
+test('regar avanza el crecimiento y no permite regar dos veces el mismo día', () => {
+    const state = newState();
+    rules.plantSeed(state, 0, 'lechuga', cropsById);
+
+    assert.equal(rules.waterPlot(state, 0, cropsById).code, 'watered');
+    rules.advanceHours(state, 4, cropsById, evolutions);
+    assert.equal(state.plots[0].growthHours, 4);
+    assert.equal(rules.getGrowthStage(state.plots[0], cropsById.lechuga), 1);
+    assert.equal(rules.waterPlot(state, 0, cropsById).code, 'already-watered');
+
+    const dryState = newState();
+    rules.plantSeed(dryState, 0, 'lechuga', cropsById);
+    dryState.plots[1] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    rules.advanceHours(dryState, 4, cropsById, evolutions);
+    assert.equal(dryState.plots[0].growthHours, 0);
+    assert.equal(rules.waterPlot(dryState, 0, cropsById).code, 'watered');
+    assert.equal(dryState.plots[1].wateredDay, -1);
+});
+
+test('la medianoche inicia otro día y retira el riego anterior', () => {
+    const state = newState();
+    state.hour = 23.5;
+    rules.plantSeed(state, 0, 'lechuga', cropsById);
+    rules.waterPlot(state, 0, cropsById);
+
+    const events = rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.equal(state.day, 2);
+    assert.equal(state.hour, 6.5);
+    assert.equal(state.plots[0].growthHours, 0.5);
+    assert.equal(state.plots[0].wateredDay, -1);
+    assert.deepEqual(events[0], { type: 'new-day', day: 2 });
+});
+
+test('la lluvia aparece cada tercer día y riega los cultivos que aún crecen', () => {
+    const state = newState();
+    rules.plantSeed(state, 0, 'lechuga', cropsById);
+
+    assert.equal(state.weather, 'sunny');
+    state.hour = 23.5;
+    rules.advanceHours(state, 0.5, cropsById, evolutions);
+    assert.equal(state.day, 2);
+    assert.equal(state.weather, 'sunny');
+    assert.equal(state.plots[0].wateredDay, -1);
+
+    state.hour = 23.5;
+    rules.advanceHours(state, 0.5, cropsById, evolutions);
+    assert.equal(state.day, 3);
+    assert.equal(state.weather, 'rainy');
+    assert.equal(state.plots[0].wateredDay, state.day);
+
+    rules.advanceHours(state, 4, cropsById, evolutions);
+    assert.equal(state.plots[0].growthHours, 4);
+});
+
+test('el clima se reconstruye desde el día y conserva el riego lluvioso al cargar', () => {
+    const state = newState();
+    state.day = 3;
+    state.weather = 'sunny';
+    state.plots[0] = { cropId: 'lechuga', growthHours: 2, wateredDay: 3 };
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.weather, 'rainy');
+    assert.equal(restored.plots[0].wateredDay, 3);
+
+    const drySave = rules.normalizeState({ ...state, day: 2, weather: 'rainy' }, catalog.crops, evolutions, dialogues);
+    assert.equal(drySave.weather, 'sunny');
+    assert.equal(drySave.plots[0].wateredDay, -1);
+});
+
+test('solo se puede pescar junto al río y las especies dependen de la hora', () => {
+    const state = newState();
+    assert.equal(rules.catchFish(state).code, 'not-at-water');
+
+    state.location = 'meadow';
+    assert.equal(rules.catchFish(state).code, 'not-at-water');
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    state.hour = 8;
+    const morningCatch = rules.catchFish(state);
+    state.hour = 14;
+    const afternoonCatch = rules.catchFish(state);
+    state.hour = 20;
+    const nightCatch = rules.catchFish(state);
+
+    assert.equal(morningCatch.fish.id, 'pescado_carpa');
+    assert.equal(afternoonCatch.fish.id, 'pescado_trucha');
+    assert.equal(nightCatch.fish.id, 'pescado_luna');
+    assert.equal(state.inventory.pescado_carpa, 1);
+    assert.equal(state.inventory.pescado_trucha, 1);
+    assert.equal(state.inventory.pescado_luna, 1);
+});
+
+test('los peces se conservan al cargar y se pueden vender en la tienda', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    state.hour = 8;
+    rules.catchFish(state);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    const coinsBeforeSale = restored.coins;
+    const result = rules.sellProduce(restored, catalog.crops);
+
+    assert.equal(restored.inventory.pescado_carpa, 0);
+    assert.equal(result.quantity, 1);
+    assert.equal(result.total, rules.FISH_DEFINITIONS.find((fish) => fish.id === 'pescado_carpa').sell);
+    assert.equal(restored.coins, coinsBeforeSale + result.total);
+});
+
+test('la recolección silvestre exige el prado y estar junto al recurso', () => {
+    const state = newState();
+    const resource = rules.WILD_RESOURCE_DEFINITIONS[0];
+
+    assert.equal(rules.gatherWildResource(state, resource.id).code, 'not-at-resource');
+    state.location = 'meadow';
+    assert.equal(rules.gatherWildResource(state, resource.id).code, 'not-at-resource');
+
+    state.player = { x: resource.x - 16, y: resource.y - 24 };
+    const result = rules.gatherWildResource(state, resource.id);
+
+    assert.equal(result.code, 'gathered');
+    assert.equal(state.inventory[resource.id], 1);
+    assert.equal(state.wildResourceReadyDays[resource.id], state.day + resource.respawnDays);
+    assert.equal(rules.gatherWildResource(state, resource.id).code, 'not-ready');
+    assert.equal(rules.gatherWildResource(state, 'recurso-inexistente').code, 'invalid-resource');
+});
+
+test('los recursos silvestres reaparecen según el día y se guardan y venden', () => {
+    const state = newState();
+    const resource = rules.WILD_RESOURCE_DEFINITIONS[0];
+    state.location = 'meadow';
+    state.player = { x: resource.x - 16, y: resource.y - 24 };
+    const result = rules.gatherWildResource(state, resource.id);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.inventory[resource.id], 1);
+    assert.equal(restored.wildResourceReadyDays[resource.id], result.nextAvailableDay);
+    restored.day = result.nextAvailableDay - 1;
+    assert.equal(rules.gatherWildResource(restored, resource.id).code, 'not-ready');
+    restored.day = result.nextAvailableDay;
+    assert.equal(rules.gatherWildResource(restored, resource.id).code, 'gathered');
+
+    const sale = rules.sellProduce(restored, catalog.crops);
+    assert.equal(restored.inventory[resource.id], 0);
+    assert.equal(sale.quantity, 2);
+    assert.equal(sale.total, resource.sell * 2);
+});
+
+test('cosechar una planta de rebrote conserva el cultivo y le aplica su tiempo de rebrote', () => {
+    const state = newState();
+    const tomato = cropsById.tomate;
+    state.plots[0] = { cropId: tomato.id, growthHours: tomato.growth.hours, wateredDay: -1 };
+
+    const result = rules.harvestPlot(state, 0, cropsById);
+
+    assert.equal(result.quantity, tomato.growth.yield);
+    assert.equal(state.inventory.tomate, tomato.growth.yield);
+    assert.equal(state.plots[0].cropId, 'tomate');
+    assert.equal(state.plots[0].growthHours, tomato.growth.hours - tomato.growth.regrow_hours);
+});
+
+test('una cosecha sin rebrote limpia la parcela y añade el rendimiento al inventario', () => {
+    const state = newState();
+    const lettuce = cropsById.lechuga;
+    state.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+
+    const result = rules.harvestPlot(state, 0, cropsById);
+
+    assert.equal(result.quantity, lettuce.growth.yield);
+    assert.equal(state.inventory.lechuga, lettuce.growth.yield);
+    assert.equal(state.plots[0].cropId, null);
+});
+
+test('las decoraciones se compran, seleccionan y conservan al cargar la partida', () => {
+    const state = newState();
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    const startingCoins = state.coins;
+
+    const purchase = rules.buyDecoration(state, decoration.id);
+    assert.equal(purchase.ok, true);
+    assert.equal(state.coins, startingCoins - decoration.cost);
+    assert.equal(state.inventory[decoration.inventoryId], 1);
+    assert.equal(rules.selectDecoration(state, decoration.id).code, 'selected');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.inventory[decoration.inventoryId], 1);
+    assert.equal(restored.selectedDecorationId, decoration.id);
+});
+
+test('las decoraciones solo se colocan en espacios libres de la granja', () => {
+    const state = newState();
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    state.inventory[decoration.inventoryId] = 1;
+
+    const result = rules.placeDecoration(state, decoration.id, { x: 32, y: 160 });
+    assert.equal(result.ok, true);
+    assert.deepEqual(state.decorations, [{ id: decoration.id, x: 32, y: 160 }]);
+    assert.equal(state.inventory[decoration.inventoryId], 0);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.decorations, state.decorations);
+    assert.equal(rules.isDecorationPositionAvailable(restored, { x: 32, y: 160 }), false);
+});
+
+test('la colocación rechaza parcelas, obstáculos, posiciones fuera del mapa y otras zonas', () => {
+    const state = newState();
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    state.inventory[decoration.inventoryId] = 4;
+
+    assert.equal(rules.placeDecoration(state, decoration.id, { x: 192, y: 192 }).code, 'occupied');
+    assert.equal(rules.placeDecoration(state, decoration.id, { x: 64, y: 64 }).code, 'occupied');
+    assert.equal(rules.placeDecoration(state, decoration.id, { x: 737, y: 160 }).code, 'invalid-position');
+    state.player = { x: 313, y: 160 };
+    assert.equal(rules.placeDecoration(state, decoration.id, { x: 320, y: 160 }).code, 'occupied');
+    state.location = 'meadow';
+    assert.equal(rules.placeDecoration(state, decoration.id, { x: 32, y: 160 }).code, 'wrong-location');
+    assert.equal(state.inventory[decoration.inventoryId], 4);
+});
+
+test('la tienda y la mochila rechazan decoraciones desconocidas o sin existencias', () => {
+    const state = newState();
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    state.coins = 0;
+
+    assert.equal(rules.buyDecoration(state, 'desconocida').code, 'invalid-decoration');
+    assert.equal(rules.buyDecoration(state, decoration.id).code, 'not-enough-coins');
+    assert.equal(rules.selectDecoration(state, decoration.id).code, 'no-decoration');
+    assert.equal(rules.placeDecoration(state, decoration.id, { x: 32, y: 160 }).code, 'no-decoration');
+    assert.equal(state.inventory[decoration.inventoryId], 0);
+});
+
+test('la carga descarta decoraciones inválidas o duplicadas sin bloquear la partida', () => {
+    const state = newState();
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    const restored = rules.normalizeState({
+        ...state,
+        decorations: [null, { id: 'desconocida', x: 32, y: 160 },
+            { id: decoration.id, x: 32, y: 160 }, { id: decoration.id, x: 32, y: 160 }]
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.decorations, [{ id: decoration.id, x: 32, y: 160 }]);
+});
+
+test('la tienda cobra el precio del catálogo y la venta devuelve monedas', () => {
+    const state = newState();
+    const carrot = cropsById.zanahoria;
+
+    assert.equal(rules.buySeed(state, carrot, 2).cost, carrot.seed.buy * 2);
+    assert.equal(state.inventory.semilla_zanahoria, 2);
+    state.inventory.lechuga = 3;
+    const result = rules.sellProduce(state, catalog.crops);
+
+    assert.equal(result.quantity, 3);
+    assert.equal(result.total, 3 * cropsById.lechuga.product.sell);
+    assert.equal(state.inventory.lechuga, 0);
+    assert.equal(state.coins, 24 - carrot.seed.buy * 2 + result.total);
+});
+
+test('la reputación comercial mejora el pago por ventas y persiste entre partidas', () => {
+    const state = newState();
+    const startingCoins = state.coins;
+
+    assert.equal(rules.getCommercialReputation(state.commercialSales).level, 0);
+    const earlySale = rules.recordCommercialSale(state, 4, 100);
+    assert.equal(earlySale.level, 0);
+    assert.equal(earlySale.bonus, 0);
+
+    const firstLevel = rules.recordCommercialSale(state, 1, 100);
+    assert.equal(firstLevel.level, 1);
+    assert.equal(firstLevel.bonus, 5);
+    assert.equal(state.coins, startingCoins + 5);
+
+    const secondLevel = rules.recordCommercialSale(state, 10, 200);
+    assert.equal(secondLevel.level, 2);
+    assert.equal(secondLevel.bonus, 20);
+    assert.equal(secondLevel.levelUp, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.commercialSales, 15);
+    assert.equal(rules.getCommercialReputation(restored.commercialSales).bonusPercent, 10);
+
+    const legacySave = rules.normalizeState({ version: 1, coins: 12 }, catalog.crops, evolutions, dialogues);
+    assert.equal(legacySave.commercialSales, 0);
+    const invalidSave = rules.normalizeState({ ...state, commercialSales: -3 }, catalog.crops, evolutions, dialogues);
+    assert.equal(invalidSave.commercialSales, 0);
+
+    const coinsBeforeInvalidSale = restored.coins;
+    assert.equal(rules.recordCommercialSale(restored, 0, 500).code, 'no-sale');
+    assert.equal(restored.commercialSales, 15);
+    assert.equal(restored.coins, coinsBeforeInvalidSale);
+
+    const thirdLevel = rules.recordCommercialSale(restored, 15, 200);
+    assert.equal(thirdLevel.level, 3);
+    assert.equal(thirdLevel.bonus, 30);
+});
+
+test('cocinar en casa consume los ingredientes y conserva y permite vender el plato', () => {
+    const state = newState();
+    const recipe = rules.COOKING_RECIPES.find((item) => item.id === 'ensalada_campesina');
+    state.inventory.lechuga = 1;
+    state.inventory.tomate = 1;
+
+    assert.equal(rules.cookRecipe(state, recipe.id).code, 'not-in-kitchen');
+    state.location = 'house';
+    const result = rules.cookRecipe(state, recipe.id);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.code, 'cooked');
+    assert.equal(state.inventory.lechuga, 0);
+    assert.equal(state.inventory.tomate, 0);
+    assert.equal(state.inventory[recipe.product.id], 1);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.inventory[recipe.product.id], 1);
+    const sale = rules.sellProduce(restored, catalog.crops);
+    assert.equal(sale.quantity, 1);
+    assert.equal(sale.total, recipe.product.sell);
+    assert.equal(restored.inventory[recipe.product.id], 0);
+});
+
+test('una receta desconocida o sin ingredientes no modifica la mochila', () => {
+    const state = newState();
+    state.location = 'house';
+    state.inventory.lechuga = 1;
+    const inventoryBefore = { ...state.inventory };
+
+    assert.equal(rules.cookRecipe(state, 'receta-inexistente').code, 'invalid-recipe');
+    assert.equal(rules.cookRecipe(state, 'ensalada_campesina').code, 'not-enough-ingredients');
+    assert.deepEqual(state.inventory, inventoryBefore);
+});
+
+test('el compost se prepara con cosechas, se guarda y no se vende', () => {
+    const state = newState();
+    const recipe = rules.COOKING_RECIPES.find((item) => item.id === 'compost_basico');
+    assert.ok(recipe);
+    state.inventory.lechuga = 1;
+    state.inventory.zanahoria = 1;
+
+    assert.equal(rules.cookRecipe(state, recipe.id).code, 'not-in-kitchen');
+    state.location = 'house';
+    const result = rules.cookRecipe(state, recipe.id);
+
+    assert.equal(result.ok, true);
+    assert.equal(state.inventory.lechuga, 0);
+    assert.equal(state.inventory.zanahoria, 0);
+    assert.equal(state.inventory.compost, 1);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.inventory.compost, 1);
+    const sale = rules.sellProduce(restored, catalog.crops);
+    assert.equal(sale.quantity, 0);
+    assert.equal(restored.inventory.compost, 1);
+});
+
+test('el compost acelera solo el cultivo elegido, se limita al crecimiento restante y persiste', () => {
+    const state = newState();
+    state.inventory.compost = 2;
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: state.day };
+    state.plots[1] = { cropId: 'zanahoria', growthHours: 0, wateredDay: -1 };
+
+    const result = rules.applyCompost(state, 0, cropsById);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.code, 'composted');
+    assert.equal(result.hoursApplied, 4);
+    assert.equal(state.plots[0].growthHours, 4);
+    assert.equal(state.plots[1].growthHours, 0);
+    assert.equal(state.plots[0].wateredDay, state.day);
+    assert.equal(state.inventory.compost, 1);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.plots[0].growthHours, 4);
+    assert.equal(restored.plots[1].growthHours, 0);
+    assert.equal(restored.inventory.compost, 1);
+
+    const lettuce = cropsById.lechuga;
+    restored.plots[0].growthHours = lettuce.growth.hours - 2;
+    const finalBoost = rules.applyCompost(restored, 0, cropsById);
+    assert.equal(finalBoost.hoursApplied, 2);
+    assert.equal(restored.plots[0].growthHours, lettuce.growth.hours);
+    assert.equal(rules.isReadyToHarvest(restored.plots[0], lettuce), true);
+    assert.equal(rules.applyCompost(restored, 0, cropsById).code, 'ready');
+    assert.equal(restored.inventory.compost, 0);
+});
+
+test('el compost rechaza parcelas vacías, objetivos inválidos y falta de abono', () => {
+    const state = newState();
+    state.inventory.compost = 1;
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+
+    assert.equal(rules.applyCompost(state, -1, cropsById).code, 'invalid-target');
+    assert.equal(rules.applyCompost(state, 1, cropsById).code, 'empty');
+    state.inventory.compost = 0;
+    assert.equal(rules.applyCompost(state, 0, cropsById).code, 'no-compost');
+    assert.equal(state.plots[0].growthHours, 0);
+});
+
+test('dormir solo es posible de noche y avanza el cultivo hasta el siguiente día', () => {
+    const state = newState();
+    rules.plantSeed(state, 0, 'lechuga', cropsById);
+    rules.waterPlot(state, 0, cropsById);
+
+    assert.equal(rules.sleep(state, cropsById, evolutions).code, 'too-early');
+    rules.advanceHours(state, 14, cropsById, evolutions);
+    const result = rules.sleep(state, cropsById, evolutions);
+
+    assert.equal(result.ok, true);
+    assert.equal(state.day, 2);
+    assert.equal(state.hour, 6);
+    assert.equal(state.plots[0].growthHours, cropsById.lechuga.growth.hours);
+    assert.equal(rules.isReadyToHarvest(state.plots[0], cropsById.lechuga), true);
+    assert.equal(state.plots[0].wateredDay, -1);
+});
+
+test('el compañero evoluciona al cumplir los días definidos por el catálogo', () => {
+    const state = newState();
+    state.companion.days = 5;
+    state.hour = 23;
+
+    const events = rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.equal(state.companion.species, 'broton');
+    assert.equal(state.companion.days, 0);
+    assert.ok(events.some((event) => event.type === 'evolution' && event.species === 'broton'));
+});
+
+test('Brota riega una parcela plantada al amanecer soleado cuando tiene esa tarea', () => {
+    const state = newState();
+    state.inventory.semilla_lechuga = 2;
+    rules.plantSeed(state, 0, 'lechuga', cropsById);
+    rules.plantSeed(state, 1, 'lechuga', cropsById);
+    assert.equal(rules.setCompanionTask(state, 'water').ok, true);
+    state.hour = 23;
+
+    rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.equal(state.weather, 'sunny');
+    assert.equal(state.plots[0].wateredDay, state.day);
+    assert.equal(state.plots[1].wateredDay, -1);
+});
+
+test('la lluvia riega las parcelas sin ejecutar además la tarea de riego de Brota', () => {
+    const state = newState();
+    state.inventory.semilla_lechuga = 2;
+    rules.plantSeed(state, 0, 'lechuga', cropsById);
+    rules.plantSeed(state, 1, 'lechuga', cropsById);
+    rules.setCompanionTask(state, 'water');
+    state.day = 2;
+    state.hour = 23;
+
+    const events = rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.equal(state.weather, 'rainy');
+    assert.ok(state.plots.slice(0, 2).every((plot) => plot.wateredDay === state.day));
+    assert.ok(!events.some((event) => event.type === 'companion-task'));
+});
+
+test('la tarea de cosecha se desbloquea con Brotón y recoge un solo cultivo maduro', () => {
+    const state = newState();
+    assert.equal(rules.setCompanionTask(state, 'harvest', evolutions).code, 'locked');
+
+    state.companion.days = 5;
+    state.hour = 23;
+    rules.advanceHours(state, 1, cropsById, evolutions);
+    assert.equal(state.companion.species, 'broton');
+    assert.equal(rules.setCompanionTask(state, 'harvest', evolutions).ok, true);
+
+    state.plots[0] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours, wateredDay: -1 };
+    state.plots[1] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours, wateredDay: -1 };
+    state.hour = 23;
+    const events = rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.equal(state.inventory.lechuga, cropsById.lechuga.growth.yield);
+    assert.equal(state.plots[0].cropId, null);
+    assert.equal(state.plots[1].cropId, 'lechuga');
+    assert.ok(events.some((event) => event.type === 'companion-task' && event.action === 'harvested'));
+});
+
+test('la tarea de Brota se conserva y normaliza al guardar y cargar', () => {
+    const state = newState();
+    assert.equal(rules.setCompanionTask(state, 'water').ok, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.companion.task, 'water');
+
+    const invalidTask = rules.normalizeState({
+        ...state,
+        companion: { species: 'brota', days: 0, task: 'harvest' }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(invalidTask.companion.task, 'none');
+    assert.equal(rules.setCompanionTask(state, 'not-a-task').code, 'invalid-task');
+});
+
+test('el álbum registra las evoluciones del compañero y normaliza su progreso guardado', () => {
+    const state = newState();
+    assert.deepEqual(state.discoveredCreatures, ['brota']);
+    state.companion.days = 5;
+    state.hour = 23;
+
+    rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.deepEqual(state.discoveredCreatures, ['brota', 'broton']);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredCreatures, ['brota', 'broton']);
+
+    const legacy = rules.normalizeState({
+        version: 1,
+        companion: { species: 'broton', days: 2 }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.discoveredCreatures, ['brota', 'broton']);
+
+    const corrupted = rules.normalizeState({
+        version: 1,
+        companion: { species: 'broton', days: 2 },
+        discoveredCreatures: ['brota', 'criatura-inexistente', 'brota']
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.discoveredCreatures, ['brota', 'broton']);
+});
+
+test('todos los NPC del catálogo están colocados en el mapa y dentro de sus límites', () => {
+    const npcIds = new Set([...dialogues.npcs.map((npc) => npc.id), rules.FOREST_GUIDE.id]);
+    const layoutIds = new Set(rules.NPC_LAYOUT.map((npc) => npc.id));
+
+    assert.deepEqual(layoutIds, npcIds);
+    assert.equal(rules.NPC_LAYOUT.length, dialogues.npcs.length + 1);
+    assert.ok(rules.NPC_LAYOUT.every((npc) =>
+        npc.x >= 0 && npc.y >= 0 && npc.x <= rules.WORLD.width - 32 && npc.y <= rules.WORLD.height - 32
+    ));
+});
+
+test('las rutinas cubren mañana, tarde y noche y permiten hablar con cada vecino', () => {
+    const expectedIds = new Set([...dialogues.npcs.map((npc) => npc.id), rules.FOREST_GUIDE.id]);
+    const hours = [6, 12, 18];
+    const layouts = hours.map((hour) => rules.getNpcLayout(hour));
+
+    for (const layout of layouts) {
+        assert.deepEqual(new Set(layout.map((npc) => npc.id)), expectedIds);
+        assert.ok(layout.every((npc) =>
+            npc.x >= 0 && npc.y >= 0 && npc.x <= rules.WORLD.width - 32 && npc.y <= rules.WORLD.height - 32
+        ));
+        for (const npc of layout) {
+            assert.ok(Object.hasOwn(rules.LOCATION_NAMES, npc.location));
+            assert.equal(rules.findNearbyNpc(layout, npc.location, npc.x + 16, npc.y + 24).id, npc.id);
+        }
+    }
+
+    for (const baseNpc of rules.NPC_LAYOUT) {
+        const positions = new Set(layouts.map((layout) => {
+            const npc = layout.find((entry) => entry.id === baseNpc.id);
+            return `${npc.location}:${npc.x}:${npc.y}`;
+        }));
+        assert.ok(positions.size > 1, baseNpc.id);
+    }
+
+    assert.notDeepEqual(layouts[0], layouts[1]);
+    assert.notDeepEqual(layouts[1], layouts[2]);
+    assert.equal(layouts[0].find((npc) => npc.id === 'granjera').location, 'meadow');
+    assert.equal(layouts[1].find((npc) => npc.id === 'granjera').location, 'village');
+    assert.equal(layouts[0].find((npc) => npc.id === 'pescador').location, 'village');
+    assert.equal(layouts[1].find((npc) => npc.id === 'pescador').location, 'meadow');
+    assert.deepEqual(rules.getNpcLayout(6), rules.getNpcLayout(11.99));
+    assert.deepEqual(rules.getNpcLayout(12), rules.getNpcLayout(17.99));
+    assert.deepEqual(rules.getNpcLayout(18), rules.getNpcLayout(23.99));
+});
+
+test('las charlas espontáneas muestran dos turnos solo a su hora y al acercarse', () => {
+    const afternoon = rules.getSpontaneousConversations(
+        rules.getNpcLayout(12), 12, 'village', 503, 236
+    );
+    assert.equal(afternoon.length, 1);
+    assert.deepEqual(afternoon[0].participants.map((npc) => npc.id), ['granjera', 'alcalde']);
+    assert.equal(afternoon[0].lines.length, 2);
+
+    assert.deepEqual(rules.getSpontaneousConversations(
+        rules.getNpcLayout(11.99), 11.99, 'village', 503, 236
+    ), []);
+    assert.deepEqual(rules.getSpontaneousConversations(
+        rules.getNpcLayout(12), 12, 'village', 0, 0
+    ), []);
+    assert.deepEqual(rules.getSpontaneousConversations(
+        rules.getNpcLayout(12), 12, 'farm', 503, 236
+    ), []);
+
+    const evening = rules.getSpontaneousConversations(
+        rules.getNpcLayout(18), 18, 'village', 505, 361
+    );
+    assert.equal(evening.length, 1);
+    assert.deepEqual(evening[0].participants.map((npc) => npc.id), ['herrera', 'pescador']);
+    assert.equal(evening[0].lines.length, 2);
+});
+
+test('hablar con un vecino aumenta su amistad una vez al día y desbloquea su diálogo especial', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const farmer = dialogues.npcs.find((npc) => npc.id === 'granjero');
+
+    for (let friendship = 1; friendship <= rules.MAX_FRIENDSHIP; friendship += 1) {
+        const result = rules.earnFriendshipByTalking(state, farmer.id);
+        assert.equal(result.friendship, friendship);
+        assert.equal(rules.earnFriendshipByTalking(state, farmer.id).code, 'already-earned');
+
+        const selected = rules.selectDialogue(farmer, state);
+        if (friendship < rules.MAX_FRIENDSHIP) {
+            assert.notEqual(selected.id, 'amistad');
+            if (friendship === 1) {
+                rules.applyDialogueActions(state, selected.actions);
+            }
+        } else {
+            assert.equal(selected.id, 'amistad');
+            rules.applyDialogueActions(state, selected.actions);
+            assert.equal(rules.selectDialogue(farmer, state).id, 'saludo');
+        }
+
+        state.day += 1;
+    }
+
+    for (const npc of dialogues.npcs) {
+        assert.ok(npc.dialogues.some((entry) => entry.id === 'amistad'), npc.id);
+    }
+});
+
+test('la amistad no supera el máximo y los diálogos de ayuda pueden aumentarla', () => {
+    const state = rules.createInitialState(catalog.crops);
+
+    state.friendship.granjero = rules.MAX_FRIENDSHIP - 1;
+    assert.equal(rules.earnFriendshipByTalking(state, 'granjero').friendship, rules.MAX_FRIENDSHIP);
+    state.day += 1;
+    assert.equal(rules.earnFriendshipByTalking(state, 'granjero').friendship, rules.MAX_FRIENDSHIP);
+
+    rules.applyDialogueActions(state, [
+        { type: 'gain_friendship', key: 'herrera', value: 1 }
+    ]);
+    assert.equal(state.friendship.herrera, 1);
+});
+
+test('el correo se recoge en la posada, llega al vecino correcto y no duplica recompensas', () => {
+    let state = rules.createInitialState(catalog.crops);
+    const innkeeper = dialogues.npcs.find((npc) => npc.id === 'posadera');
+    const route = [
+        { quest: 'correo_granjero', item: 'carta_granjero', recipient: 'granjero' },
+        { quest: 'correo_guardia', item: 'carta_guardia', recipient: 'guardia' },
+        { quest: 'correo_pescador', item: 'carta_pescador', recipient: 'pescador' }
+    ];
+    const startingCoins = state.coins;
+
+    for (const [index, letter] of route.entries()) {
+        const pickup = rules.selectDialogue(innkeeper, state);
+        assert.equal(pickup.id, letter.quest);
+        rules.applyDialogueActions(state, pickup.actions);
+        assert.equal(state.quests[letter.quest], 'active');
+        assert.equal(state.inventory[letter.item], 1);
+
+        if (index === 0) {
+            const wrongRecipient = dialogues.npcs.find((npc) => npc.id === 'guardia');
+            const refused = rules.selectDialogue(wrongRecipient, state);
+            assert.notEqual(refused.id, `entrega_${letter.recipient}`);
+            rules.applyDialogueActions(state, refused.actions);
+            assert.equal(state.quests[letter.quest], 'active');
+            assert.equal(state.inventory[letter.item], 1);
+            assert.equal(state.coins, startingCoins);
+        }
+
+        const recipient = dialogues.npcs.find((npc) => npc.id === letter.recipient);
+        const delivery = rules.selectDialogue(recipient, state);
+        assert.equal(delivery.id, `entrega_${letter.recipient}`);
+        rules.applyDialogueActions(state, delivery.actions);
+        assert.equal(state.quests[letter.quest], 'done');
+        assert.equal(state.inventory[letter.item], 0);
+        assert.equal(state.friendship[letter.recipient], 1);
+        assert.equal(state.coins, startingCoins + 15 * (index + 1));
+
+        const repeatedDelivery = rules.selectDialogue(recipient, state);
+        assert.notEqual(repeatedDelivery.id, delivery.id);
+        rules.applyDialogueActions(state, repeatedDelivery.actions);
+        assert.equal(state.coins, startingCoins + 15 * (index + 1));
+
+        state = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    }
+
+    assert.ok(route.every((letter) => state.quests[letter.quest] === 'done'));
+    assert.ok(route.every((letter) => state.inventory[letter.item] === 0));
+    assert.equal(rules.selectDialogue(innkeeper, state).id, 'descansar');
+});
+
+test('los diálogos seleccionan la condición de mayor prioridad y usan su alternativa', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const farmer = dialogues.npcs.find((npc) => npc.id === 'granjero');
+    const mayor = dialogues.npcs.find((npc) => npc.id === 'alcalde');
+    const blacksmith = dialogues.npcs.find((npc) => npc.id === 'herrera');
+
+    assert.equal(rules.selectDialogue(farmer, state).id, 'primer_dia');
+    assert.equal(rules.selectDialogue(mayor, state).id, 'mision_nueva');
+    state.quests.molino = 'active';
+    assert.equal(rules.selectDialogue(blacksmith, state).id, 'molino');
+    state.quests.molino = 'done';
+    assert.equal(rules.selectDialogue(blacksmith, state).id, 'saludo');
+});
+
+test('la conversación con el alcalde y la herrera completa el encargo y paga una sola vez', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const mayor = dialogues.npcs.find((npc) => npc.id === 'alcalde');
+    const blacksmith = dialogues.npcs.find((npc) => npc.id === 'herrera');
+    const startingCoins = state.coins;
+
+    rules.applyDialogueActions(state, rules.selectDialogue(mayor, state).actions);
+    assert.equal(state.quests.molino, 'active');
+    rules.applyDialogueActions(state, rules.selectDialogue(blacksmith, state).actions);
+    assert.equal(state.quests.molino, 'done');
+
+    const rewardDialogue = rules.selectDialogue(mayor, state);
+    assert.equal(rewardDialogue.id, 'mision_hecha');
+    rules.applyDialogueActions(state, rewardDialogue.actions);
+    assert.equal(state.coins, startingCoins + 50);
+    assert.equal(rules.selectDialogue(mayor, state).id, 'despues');
+    assert.equal(state.friendship.herrera, 1);
+});
+
+test('las acciones de diálogo actualizan la partida y devuelven efectos de interfaz', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const effects = rules.applyDialogueActions(state, [
+        { type: 'set_flag', key: 'primera_charla', value: true },
+        { type: 'give_item', key: 'semilla_lechuga', value: 3 },
+        { type: 'give_coins', value: 50 },
+        { type: 'start_quest', key: 'molino' },
+        { type: 'complete_quest', key: 'molino' },
+        { type: 'open_shop', key: 'semillas' },
+        { type: 'sleep' }
+    ]);
+
+    assert.equal(state.flags.primera_charla, true);
+    assert.equal(state.inventory.semilla_lechuga, 3);
+    assert.equal(state.coins, 74);
+    assert.equal(state.quests.molino, 'done');
+    assert.deepEqual(effects, [
+        { type: 'open_shop', key: 'semillas' },
+        { type: 'sleep' }
+    ]);
+});
+
+test('la normalización del guardado descarta datos inválidos y conserva datos de diálogo', () => {
+    const raw = {
+        version: 1,
+        day: -4,
+        hour: 99,
+        coins: -10,
+        inventory: { semilla_lechuga: 2, unknown_item: 500 },
+        plots: [{ cropId: 'desconocido', growthHours: 90, wateredDay: 1 }],
+        selectedSeed: 'desconocida'
+    };
+
+    const dialogueItem = dialogues.npcs.flatMap((npc) => npc.dialogues)
+        .flatMap((entry) => entry.actions)
+        .find((action) => action.type === 'give_item');
+    raw.inventory[dialogueItem.key] = 3;
+    const state = rules.normalizeState(raw, catalog.crops, evolutions, dialogues);
+
+    assert.equal(state.day, 1);
+    assert.equal(state.hour, 7);
+    assert.equal(state.coins, 0);
+    assert.equal(state.inventory.semilla_lechuga, dialogueItem.key === 'semilla_lechuga' ? 3 : 2);
+    assert.equal(state.inventory[dialogueItem.key], 3);
+    assert.equal(state.inventory.unknown_item, undefined);
+    assert.equal(state.plots[0].cropId, null);
+    assert.equal(state.selectedSeed, 'lechuga');
+    assert.deepEqual(state.friendship, Object.fromEntries([
+        ...dialogues.npcs.map((npc) => [npc.id, 0]),
+        [rules.FOREST_GUIDE.id, 0]
+    ]));
+});
+
+test('la amistad y el último día de conversación se conservan y normalizan al cargar', () => {
+    const raw = rules.createInitialState(catalog.crops);
+    raw.day = 3;
+    raw.friendship = { granjero: 2, herrera: 99, desconocido: 50 };
+    raw.friendshipTalkedDay = { granjero: 3, herrera: 7, desconocido: 3 };
+
+    const restored = rules.normalizeState(raw, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.friendship.granjero, 2);
+    assert.equal(restored.friendship.herrera, rules.MAX_FRIENDSHIP);
+    assert.equal(restored.friendship.desconocido, undefined);
+    assert.equal(restored.friendshipTalkedDay.granjero, 3);
+    assert.equal(restored.friendshipTalkedDay.herrera, undefined);
+    assert.equal(restored.friendshipTalkedDay.desconocido, undefined);
+});
+
+test('los atuendos se desbloquean con logros y rechazan selecciones bloqueadas', () => {
+    const state = newState();
+    const outfits = rules.OUTFIT_DEFINITIONS;
+
+    assert.deepEqual(outfits.map(({ id }) => id), ['tradicional', 'cosecha', 'celebracion', 'botanico']);
+    assert.equal(rules.selectOutfit(state, 'desconocido').code, 'invalid-outfit');
+    assert.equal(rules.selectOutfit(state, 'cosecha').code, 'locked');
+    assert.equal(rules.selectOutfit(state, 'tradicional').code, 'selected');
+
+    state.achievements.push('first-harvest', 'three-orders', 'three-varieties');
+    for (const outfit of outfits.slice(1)) {
+        assert.equal(rules.selectOutfit(state, outfit.id).ok, true, outfit.id);
+        assert.equal(state.selectedOutfitId, outfit.id);
+    }
+});
+
+test('el atuendo seleccionado persiste y las partidas antiguas o inválidas vuelven al atuendo base', () => {
+    const state = newState();
+    state.achievements = ['first-harvest', 'three-orders'];
+    state.selectedOutfitId = 'celebracion';
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.selectedOutfitId, 'celebracion');
+
+    const locked = rules.normalizeState({ ...state, selectedOutfitId: 'botanico' }, catalog.crops, evolutions, dialogues);
+    assert.equal(locked.selectedOutfitId, 'tradicional');
+
+    const legacy = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    assert.equal(legacy.selectedOutfitId, 'tradicional');
+});
+
+test('los sprites de cultivos y vecinos usados por el prototipo existen', () => {
+    for (const crop of catalog.crops) {
+        assert.ok(fs.existsSync(path.join(__dirname, '..', crop.sprite)), crop.sprite);
+    }
+    for (const npc of dialogues.npcs) {
+        assert.ok(fs.existsSync(path.join(__dirname, '..', 'personajes', 'walk', `${npc.id}.bmp`)), npc.id);
+    }
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'criaturas_originales', 'brota_idle.bmp')));
+    for (const evolution of evolutions) {
+        assert.ok(fs.existsSync(path.join(__dirname, '..', 'criaturas_originales', evolution.idle)), evolution.idle);
+    }
+});
+
+test('el monumento se construye por etapas, descuenta semillas y conserva el progreso', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const stages = rules.FARM_MONUMENT_STAGES;
+    const crop = cropsById.lechuga;
+    const blocker = rules.FARM_MONUMENT_BLOCKER;
+
+    assert.equal(state.farmMonumentStage, 0);
+    assert.equal(stages.length, 3);
+    assert.equal(rules.getFarmMonumentProgress(state).bonusPercent, 0);
+    assert.ok(rules.FARM_STATIC_BLOCKERS.includes(blocker));
+    assert.equal(rules.isPlayerBlockedBy(blocker.x - 8, blocker.y - 22, rules.FARM_STATIC_BLOCKERS), true);
+    assert.equal(rules.isPlayerBlockedBy(blocker.x - 8, blocker.y + blocker.h - 22, rules.FARM_STATIC_BLOCKERS), false);
+    assert.equal(rules.upgradeFarmMonument(state).code, 'not-enough-coins');
+
+    state.location = 'meadow';
+    assert.equal(rules.upgradeFarmMonument(state).code, 'wrong-location');
+    state.location = 'farm';
+    state.coins = stages[0].cost;
+    const missingMaterial = rules.upgradeFarmMonument(state);
+    assert.equal(missingMaterial.code, 'not-enough-materials');
+    assert.equal(state.farmMonumentStage, 0);
+    assert.equal(state.coins, stages[0].cost);
+
+    for (const stage of stages) {
+        state.coins = stage.cost;
+        for (const [itemId, quantity] of Object.entries(stage.materials)) {
+            state.inventory[itemId] = quantity;
+        }
+        const result = rules.upgradeFarmMonument(state);
+        assert.equal(result.ok, true);
+        assert.equal(result.stage, stage.stage);
+        assert.equal(state.farmMonumentStage, stage.stage);
+        assert.equal(rules.getFarmMonumentProgress(state).bonusPercent, stage.bonusPercent);
+        for (const [itemId] of Object.entries(stage.materials)) {
+            assert.equal(state.inventory[itemId], 0);
+        }
+    }
+
+    const discountedPrice = rules.getSeedPrice(state, crop, 2);
+    assert.equal(discountedPrice, Math.max(1, Math.floor(crop.seed.buy * 2 * 0.85)));
+    state.coins = discountedPrice;
+    assert.equal(rules.buySeed(state, crop, 2).cost, discountedPrice);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.farmMonumentStage, 3);
+    assert.equal(rules.getFarmMonumentProgress(restored).bonusPercent, 15);
+    const coinsBeforeMaxStage = restored.coins;
+    assert.equal(rules.upgradeFarmMonument(restored).code, 'max-stage');
+    assert.equal(restored.coins, coinsBeforeMaxStage);
+
+    assert.equal(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).farmMonumentStage, 0);
+    assert.equal(rules.normalizeState({ ...state, farmMonumentStage: -1 }, catalog.crops, evolutions, dialogues).farmMonumentStage, 0);
+    assert.equal(rules.normalizeState({ ...state, farmMonumentStage: 99 }, catalog.crops, evolutions, dialogues).farmMonumentStage, 3);
+});

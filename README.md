@@ -39,6 +39,10 @@ criaturas, más el sistema de diseño, catálogos y snippets de integración.
 - `CATALOGO.md` / `DIALOGOS.md` — documentación legible.
 - `generar_*.py` — generadores de arte, catálogos y guías.
 
+### Prototipo jugable 2D
+- `juego/` — aventura agrícola web con movimiento, NPC, cultivos, tienda y guardado local.
+- Consulta `juego/README.md` para ejecutarlo y probar la lógica.
+
 ## Formatos
 
 - BMP indexado, **15 colores + magenta `#FF00FF` en índice 0**.

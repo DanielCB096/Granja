@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#244d39">
+  <title>Pequeña Granja — aventura 2D</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="audio.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">AVENTURA DE GRANJA · PIXEL ART</p>
+        <h1>Pequeña Granja</h1>
+      </div>
+      <div class="topbar-actions">
+        <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="true">♪ Audio activado</button>
+        <button id="new-game" class="quiet-button" type="button">Nueva partida</button>
+      </div>
+    </header>
+
+    <section class="status-bar" aria-label="Estado de la partida">
+      <div><span>Día y hora</span><strong id="day-time">Cargando…</strong></div>
+      <div><span>Clima</span><strong id="weather">—</strong></div>
+      <div><span>Ubicación</span><strong id="location-name">—</strong></div>
+      <div><span>Monedas</span><strong id="coins">—</strong></div>
+      <div><span>Compañero</span><strong id="companion-name">—</strong></div>
+    </section>
+
+    <div class="game-layout">
+      <section class="play-column" aria-label="Partida">
+        <div class="canvas-frame">
+          <canvas id="game-canvas" width="768" height="448" tabindex="0"
+            aria-label="Aventura de granja 2D. Explora la granja, el pueblo, el prado y el Bosque de los Susurros con WASD o las flechas; interactúa con E."></canvas>
+        </div>
+        <div class="action-line">
+          <p id="interaction-prompt" class="interaction-prompt" aria-live="polite">Cargando la granja…</p>
+          <button id="action-button" class="action-button" type="button">Interactuar <kbd>E</kbd></button>
+        </div>
+
+        <div class="touch-controls" aria-label="Controles táctiles">
+          <div class="dpad">
+            <button type="button" data-move="up" aria-label="Mover arriba">▲</button>
+            <button type="button" data-move="left" aria-label="Mover a la izquierda">◀</button>
+            <button type="button" data-move="down" aria-label="Mover abajo">▼</button>
+            <button type="button" data-move="right" aria-label="Mover a la derecha">▶</button>
+          </div>
+          <button id="touch-action" class="action-button" type="button">Usar / hablar</button>
+        </div>
+
+        <section id="dialogue-panel" class="overlay-panel dialogue-panel" hidden aria-live="polite">
+          <div>
+            <p class="panel-kicker">CONVERSACIÓN</p>
+            <h2 id="dialogue-speaker"></h2>
+            <p id="dialogue-text"></p>
+            <p id="dialogue-friendship" class="dialogue-friendship" aria-live="polite"></p>
+          </div>
+          <button id="dialogue-next" class="action-button" type="button">Continuar <kbd>E</kbd></button>
+        </section>
+
+        <section id="shop-panel" class="overlay-panel shop-panel" hidden>
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">TIENDA DEL PUEBLO</p>
+              <h2>Semillas y cosecha</h2>
+            </div>
+            <button id="shop-close" class="quiet-button" type="button" aria-label="Cerrar tienda">Cerrar</button>
+          </div>
+          <div id="shop-list" class="shop-list"></div>
+          <p id="commercial-reputation" class="commercial-reputation" aria-live="polite"></p>
+          <p id="farm-monument-summary" class="commercial-reputation" aria-live="polite"></p>
+          <div class="decoration-shop-section">
+            <h3>Decoraciones</h3>
+            <div id="decoration-shop-list" class="shop-list decoration-shop-list"></div>
+          </div>
+          <div class="upgrade-section">
+            <h3>Herramientas</h3>
+            <div id="upgrade-list" class="upgrade-list"></div>
+          </div>
+          <div class="upgrade-section">
+            <h3>Ampliaciones del terreno</h3>
+            <div id="farm-expansion-list" class="upgrade-list"></div>
+          </div>
+          <div class="shop-footer">
+            <p id="shop-message" aria-live="polite"></p>
+            <button id="sell-button" class="action-button" type="button">Vender toda la cosecha</button>
+          </div>
+        </section>
+
+        <section id="seed-panel" class="overlay-panel seed-panel" hidden aria-label="Menú de semillas">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">MOCHILA</p>
+              <h2>Elige una semilla</h2>
+            </div>
+            <button id="seed-menu-close" class="quiet-button" type="button" aria-label="Cerrar menú de semillas">Cerrar</button>
+          </div>
+          <p class="seed-menu-help">Elige una semilla disponible; las que no tienes aparecen desactivadas.</p>
+          <div id="seed-menu-list" class="seed-list" aria-label="Semillas disponibles"></div>
+        </section>
+
+        <section id="decoration-panel" class="overlay-panel decoration-panel" hidden aria-label="Menú de decoraciones">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">MOCHILA</p>
+              <h2>Decora tu granja</h2>
+            </div>
+            <button id="decoration-menu-close" class="quiet-button" type="button" aria-label="Cerrar menú de decoraciones">Cerrar</button>
+          </div>
+          <p class="seed-menu-help">Selecciona una pieza y pulsa <kbd>E</kbd> para colocarla delante de ti. <kbd>Escape</kbd> cancela.</p>
+          <div id="decoration-list" class="seed-list" aria-label="Decoraciones disponibles"></div>
+        </section>
+
+        <section id="outfit-panel" class="overlay-panel outfit-panel" hidden aria-label="Armario de atuendos">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">PERSONALIZA TU AVENTURA</p>
+              <h2>Armario de atuendos</h2>
+            </div>
+            <button id="outfit-menu-close" class="quiet-button" type="button" aria-label="Cerrar armario">Cerrar</button>
+          </div>
+          <p class="seed-menu-help">Completa hitos de la granja para desbloquear nuevos conjuntos.</p>
+          <div id="outfit-list" class="seed-list outfit-list" aria-label="Atuendos disponibles"></div>
+        </section>
+
+        <section id="orders-panel" class="overlay-panel orders-panel" hidden aria-label="Encargos diarios">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">TABLÓN DEL PUEBLO</p>
+              <h2>Encargos del día</h2>
+            </div>
+            <button id="orders-close" class="quiet-button" type="button" aria-label="Cerrar encargos">Cerrar</button>
+          </div>
+          <p id="orders-summary" class="orders-summary"></p>
+          <div id="orders-list" class="order-list" aria-label="Pedidos disponibles"></div>
+          <p id="orders-message" class="orders-message" aria-live="polite"></p>
+        </section>
+
+        <section id="almanac-panel" class="overlay-panel almanac-panel" hidden aria-label="Almanaque de cultivos">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">LIBRO DE LA GRANJA</p>
+              <h2>Almanaque de cultivos</h2>
+            </div>
+            <button id="almanac-close" class="quiet-button" type="button" aria-label="Cerrar almanaque">Cerrar</button>
+          </div>
+          <p id="almanac-summary" class="almanac-summary" aria-live="polite"></p>
+          <div id="almanac-list" class="crop-list" aria-label="Cultivos del catálogo"></div>
+        </section>
+
+        <section id="achievement-panel" class="overlay-panel achievement-panel" hidden aria-label="Logros de la granja">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">HITOS DEL VALLE</p>
+              <h2>Logros de la granja</h2>
+            </div>
+            <button id="achievement-close" class="quiet-button" type="button" aria-label="Cerrar logros">Cerrar</button>
+          </div>
+          <p id="achievement-summary" class="achievement-summary" aria-live="polite"></p>
+          <div id="achievement-list" class="achievement-list" aria-label="Progreso de logros"></div>
+        </section>
+
+        <section id="creature-album-panel" class="overlay-panel creature-album-panel" hidden aria-label="Álbum de criaturas">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">COMPAÑEROS DEL VALLE</p>
+              <h2>Álbum de criaturas</h2>
+            </div>
+            <button id="creature-album-close" class="quiet-button" type="button" aria-label="Cerrar álbum de criaturas">Cerrar</button>
+          </div>
+          <p id="creature-album-summary" class="creature-album-summary" aria-live="polite"></p>
+          <div id="creature-album-list" class="creature-list" aria-label="Formas de Brota"></div>
+        </section>
+
+        <section id="cooking-panel" class="overlay-panel cooking-panel" hidden aria-label="Cocina">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">RECETAS DE LA GRANJA</p>
+              <h2>Cocina casera</h2>
+            </div>
+            <button id="cooking-close" class="quiet-button" type="button" aria-label="Cerrar cocina">Cerrar</button>
+          </div>
+          <p id="cooking-summary" class="cooking-summary" aria-live="polite"></p>
+          <div id="cooking-list" class="recipe-list" aria-label="Recetas disponibles"></div>
+          <p id="cooking-message" class="cooking-message" aria-live="polite"></p>
+        </section>
+
+        <p id="toast" class="toast" role="status" aria-live="polite"></p>
+      </section>
+
+      <aside class="sidebar">
+        <section class="side-card objective-card">
+          <p class="panel-kicker">SIGUIENTE PASO</p>
+          <h2 id="objective">Conoce a tus vecinos</h2>
+          <p id="objective-detail">Habla con el granjero para empezar.</p>
+        </section>
+
+        <section class="side-card companion-card">
+          <p class="panel-kicker">AYUDA DE BROTA</p>
+          <label for="companion-task">Tarea diaria</label>
+          <select id="companion-task">
+            <option value="none">Sin tarea</option>
+            <option value="water">Regar una casilla seca</option>
+            <option value="harvest" disabled>Recoger un cultivo maduro · Brotón</option>
+          </select>
+          <p id="companion-task-hint" class="companion-task-hint" aria-live="polite"></p>
+        </section>
+
+        <section class="side-card inventory-card">
+          <p class="panel-kicker">MOCHILA</p>
+          <p class="inventory-label">Semilla activa</p>
+          <p id="seed-active" class="active-seed">—</p>
+          <p id="seed-count" class="inventory-count"></p>
+          <button id="seed-menu-open" class="quiet-button seed-menu-button" type="button">Elegir semilla <kbd>Q</kbd></button>
+          <button id="decoration-menu-open" class="quiet-button seed-menu-button" type="button">Decorar la granja <kbd>P</kbd></button>
+          <button id="outfit-menu-open" class="quiet-button seed-menu-button" type="button">Cambiar atuendo <kbd>O</kbd></button>
+          <button id="almanac-open" class="quiet-button seed-menu-button" type="button">Abrir almanaque</button>
+          <button id="achievement-open" class="quiet-button seed-menu-button" type="button">Ver logros</button>
+          <button id="creature-album-open" class="quiet-button seed-menu-button" type="button">Álbum de criaturas</button>
+          <button id="compost-use-button" class="quiet-button seed-menu-button compost-use-button" type="button" aria-pressed="false" disabled>Aplicar compost ×0</button>
+          <div class="inventory-divider"></div>
+          <h2>Productos</h2>
+          <ul id="product-list" class="product-list"></ul>
+        </section>
+
+        <section class="side-card controls-card">
+          <p class="panel-kicker">CONTROLES</p>
+          <p><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> mover</p>
+          <p><kbd>E</kbd> hablar, plantar, regar o cosechar</p>
+          <p><kbd>E</kbd> consultar el tablón de encargos</p>
+          <p>Acércate al monumento central de la granja y pulsa <kbd>E</kbd> para construirlo con monedas y materiales y obtener descuentos permanentes en semillas.</p>
+          <p>En la orilla del Prado del Río, pulsa <kbd>E</kbd> para pescar; las especies cambian con la hora.</p>
+          <p>En el Prado del Río, pulsa <kbd>E</kbd> junto a bayas, hierbas o setas para recogerlas; reaparecen tras varios días.</p>
+          <p><kbd>Q</kbd> abrir el menú de semillas</p>
+          <p><kbd>P</kbd> elegir una decoración; pulsa <kbd>E</kbd> para colocarla en un espacio libre de la granja</p>
+          <p><kbd>O</kbd> abrir el armario y elegir atuendos desbloqueados con logros</p>
+          <p>Consulta el almanaque para ver etapas, tiempos y valores de cultivos descubiertos.</p>
+          <p>Consulta los logros para revisar los hitos y el progreso de tu granja.</p>
+          <p>Abre el álbum de criaturas para ver las formas descubiertas y pistas de evolución.</p>
+          <p>En el fogón de casa prepara compost con una lechuga y una zanahoria; usa el botón de la mochila y pulsa <kbd>E</kbd> junto a un cultivo para aplicarlo.</p>
+          <p><kbd>1–4</kbd> elegir una semilla común disponible</p>
+          <p>Acércate a los carteles de salida y pulsa <kbd>E</kbd> para viajar entre la granja, el pueblo, el prado y el bosque.</p>
+          <p>En el Bosque de los Susurros habla con Lira y sigue el sendero hasta el manantial.</p>
+          <p>En la cocina de casa, pulsa <kbd>E</kbd> frente al fogón para preparar recetas con tu cosecha.</p>
+          <p>En la casa, duerme cuando anochezca.</p>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="footer-note">
+      <span>El progreso se guarda en este navegador.</span>
+      <span id="save-status" aria-live="polite">Partida nueva</span>
+    </footer>
+  </main>
+</body>
+</html>

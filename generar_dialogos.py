@@ -16,9 +16,11 @@ if os.path.exists(cat_path):
     for c in cat["crops"]:
         item_ids.add(c["seed"]["id"])
         item_ids.add(c["product"]["id"])
+item_ids.update({"carta_granjero", "carta_guardia", "carta_pescador"})
 
-COND_TYPES = {"flag", "quest", "has_item", "day_min"}
-ACTION_TYPES = {"set_flag", "give_item", "give_coins", "open_shop", "start_quest", "heal", "sleep"}
+npc_ids = {npc.get("id") for npc in data["npcs"] if npc.get("id")}
+COND_TYPES = {"flag", "quest", "has_item", "day_min", "friendship"}
+ACTION_TYPES = {"set_flag", "give_item", "remove_item", "give_coins", "gain_friendship", "open_shop", "start_quest", "complete_quest", "heal", "sleep"}
 QUEST_STATES = {"none", "active", "done"}
 
 
@@ -39,6 +41,10 @@ def check_conditions(conds, where):
             continue
         if t in ("flag", "quest", "has_item") and not c.get("key"):
             errors.append(f"{where}: condicion {t} sin key")
+        if t == "friendship" and c.get("key") not in npc_ids:
+            errors.append(f"{where}: NPC desconocido en condicion friendship '{c.get('key')}'")
+        if t == "friendship" and (not isinstance(c.get("value"), int) or c["value"] < 1):
+            errors.append(f"{where}: nivel friendship invalido '{c.get('value')}'")
         if t == "quest" and c.get("value") not in QUEST_STATES:
             errors.append(f"{where}: quest state invalido '{c.get('value')}'")
         if t == "has_item" and c.get("key") not in item_ids:
@@ -51,10 +57,16 @@ def check_actions(acts, where):
         if t not in ACTION_TYPES:
             errors.append(f"{where}: accion desconocida '{t}'")
             continue
-        if t in ("set_flag", "give_item", "open_shop", "start_quest") and not a.get("key"):
+        if t in ("set_flag", "give_item", "remove_item", "open_shop", "start_quest", "complete_quest") and not a.get("key"):
             errors.append(f"{where}: accion {t} sin key")
-        if t == "give_item" and a.get("key") not in item_ids:
-            errors.append(f"{where}: give_item desconocido '{a.get('key')}'")
+        if t == "gain_friendship" and a.get("key") not in npc_ids:
+            errors.append(f"{where}: NPC desconocido en accion gain_friendship '{a.get('key')}'")
+        if t == "gain_friendship" and (not isinstance(a.get("value"), int) or a["value"] < 1):
+            errors.append(f"{where}: cantidad gain_friendship invalida '{a.get('value')}'")
+        if t in ("give_item", "remove_item") and a.get("key") not in item_ids:
+            errors.append(f"{where}: {t} desconocido '{a.get('key')}'")
+        if t == "remove_item" and (not isinstance(a.get("value", 1), int) or a.get("value", 1) < 1):
+            errors.append(f"{where}: cantidad remove_item invalida '{a.get('value')}'")
 
 
 seen_npc = set()
@@ -114,6 +126,8 @@ def cond_cpp(c):
         return f'{{CondType::{typ}, {cstr(c["key"])}, 0}}'
     if t == "has_item":
         return f'{{CondType::HAS_ITEM, {cstr(c["key"])}, {int(c.get("value", 1))}}}'
+    if t == "friendship":
+        return f'{{CondType::FRIENDSHIP, {cstr(c["key"])}, {int(c["value"])}}}'
     return f'{{CondType::DAY_MIN, nullptr, {int(c.get("value", 0))}}}'
 
 
@@ -123,12 +137,18 @@ def action_cpp(a):
         return f'{{ActionType::SET_FLAG, {cstr(a["key"])}, {1 if a.get("value") else 0}}}'
     if t == "give_item":
         return f'{{ActionType::GIVE_ITEM, {cstr(a["key"])}, {int(a.get("value", 1))}}}'
+    if t == "remove_item":
+        return f'{{ActionType::REMOVE_ITEM, {cstr(a["key"])}, {int(a.get("value", 1))}}}'
     if t == "give_coins":
         return f'{{ActionType::GIVE_COINS, nullptr, {int(a.get("value", 0))}}}'
+    if t == "gain_friendship":
+        return f'{{ActionType::GAIN_FRIENDSHIP, {cstr(a["key"])}, {int(a["value"])}}}'
     if t == "open_shop":
         return f'{{ActionType::OPEN_SHOP, {cstr(a["key"])}, 0}}'
     if t == "start_quest":
         return f'{{ActionType::START_QUEST, {cstr(a["key"])}, 0}}'
+    if t == "complete_quest":
+        return f'{{ActionType::COMPLETE_QUEST, {cstr(a["key"])}, 0}}'
     if t == "heal":
         return '{ActionType::HEAL, nullptr, 0}'
     return '{ActionType::SLEEP, nullptr, 0}'
@@ -174,10 +194,10 @@ h.append("namespace dialogos {")
 h.append("")
 h.append("enum class Lang : std::uint8_t { ES = 0, EN = 1 };")
 h.append("")
-h.append("enum class CondType : std::uint8_t { FLAG_FALSE, FLAG_TRUE, QUEST_NONE, QUEST_ACTIVE, QUEST_DONE, HAS_ITEM, DAY_MIN };")
+h.append("enum class CondType : std::uint8_t { FLAG_FALSE, FLAG_TRUE, QUEST_NONE, QUEST_ACTIVE, QUEST_DONE, HAS_ITEM, DAY_MIN, FRIENDSHIP };")
 h.append("struct Condition { CondType type; const char* key; std::int16_t value; };")
 h.append("")
-h.append("enum class ActionType : std::uint8_t { SET_FLAG, GIVE_ITEM, GIVE_COINS, OPEN_SHOP, START_QUEST, HEAL, SLEEP };")
+h.append("enum class ActionType : std::uint8_t { SET_FLAG, GIVE_ITEM, REMOVE_ITEM, GIVE_COINS, GAIN_FRIENDSHIP, OPEN_SHOP, START_QUEST, COMPLETE_QUEST, HEAL, SLEEP };")
 h.append("struct Action { ActionType type; const char* key; std::int16_t value; };")
 h.append("")
 h.append("struct Line { const char* speaker[2]; const char* text[2]; };")
@@ -238,6 +258,8 @@ def cond_txt(c):
         return f'quest {c["key"]}={c["value"]}'
     if c["type"] == "has_item":
         return f'item {c["key"]}>={c.get("value", 1)}'
+    if c["type"] == "friendship":
+        return f'friendship {c["key"]}>={c["value"]}'
     return f'dia>={c.get("value", 0)}'
 
 
@@ -247,12 +269,18 @@ def action_txt(a):
         return f'set_flag {a["key"]}={"true" if a.get("value") else "false"}'
     if t == "give_item":
         return f'give_item {a["key"]} x{a.get("value", 1)}'
+    if t == "remove_item":
+        return f'remove_item {a["key"]} x{a.get("value", 1)}'
     if t == "give_coins":
         return f'give_coins {a.get("value", 0)}'
+    if t == "gain_friendship":
+        return f'gain_friendship {a["key"]} +{a["value"]}'
     if t == "open_shop":
         return f'open_shop {a["key"]}'
     if t == "start_quest":
         return f'start_quest {a["key"]}'
+    if t == "complete_quest":
+        return f'complete_quest {a["key"]}'
     return t
 
 
@@ -262,8 +290,8 @@ md.append("Fuente editable: `dialogos.json` (ES/EN). Generado por `generar_dialo
 md.append("## Esquema\n")
 md.append("- `npcs[]`: id, nombre, sprite, retrato, rol y dialogos.")
 md.append("- Cada dialogo: `priority` (mayor gana), `conditions[]`, `lines[]`, `actions[]`.")
-md.append("- Condiciones: `flag`, `quest` (none/active/done), `has_item`, `day_min`.")
-md.append("- Acciones: `set_flag`, `give_item`, `give_coins`, `open_shop`, `start_quest`, `heal`, `sleep`.")
+md.append("- Condiciones: `flag`, `quest` (none/active/done), `has_item`, `day_min`, `friendship`.")
+md.append("- Acciones: `set_flag`, `give_item`, `remove_item`, `give_coins`, `gain_friendship`, `open_shop`, `start_quest`, `complete_quest`, `heal`, `sleep`.")
 md.append("- El juego elige el primer dialogo cuya condicion se cumpla; debe haber uno sin condiciones.\n")
 
 md.append("## Resumen\n")

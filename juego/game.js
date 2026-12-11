@@ -1,0 +1,5002 @@
+(function (global) {
+    'use strict';
+
+    const SAVE_KEY = 'poke-farm-2d-save-v1';
+    const WORLD = { width: 768, height: 448, tile: 32 };
+    const LOCATION_NAMES = {
+        farm: 'Granja Brisa',
+        house: 'Casa',
+        village: 'Villa Semilla',
+        meadow: 'Prado del Río',
+        forest: 'Bosque de los Susurros',
+        'grandma-house': 'Casa de la anciana'
+    };
+    const HOUSE_ENTRANCE = { x: 97, y: 150 };
+    const HOUSE_EXIT = { x: 384, y: 394 };
+    const HOUSE_BED = { x: 600, y: 136 };
+    const HOUSE_STOVE = { x: 148, y: 226 };
+    const FARM_MONUMENT_POSITION = { x: 370, y: 110 };
+    const FARM_MONUMENT_BLOCKER = { x: 370, y: 110, w: 48, h: 56 };
+    const GRANDMA_HOUSE_ENTRANCE = { x: 230, y: 160 };
+    const GRANDMA_HOUSE_EXIT = { x: 384, y: 394 };
+    const PLOT_POSITIONS = Array.from({ length: 12 }, (_, index) => ({
+        x: 210 + (index % 4) * 46,
+        y: 207 + Math.floor(index / 4) * 48
+    }));
+    const FIELD_PLOT_POSITIONS = Array.from({ length: 8 }, (_, index) => ({
+        x: 190 + (index % 4) * 42,
+        y: 194 + Math.floor(index / 4) * 48
+    }));
+    const FARM_EXPANSION_DEFINITIONS = [
+        {
+            id: 'huerto_oriental',
+            name: 'Bancal oriental',
+            cost: 90,
+            materials: { bayas_silvestres: 2, hierba_aromatica: 1 },
+            level: 1
+        },
+        {
+            id: 'huerto_sur',
+            name: 'Bancal del sur',
+            cost: 160,
+            materials: { hierba_aromatica: 2, seta_del_prado: 2 },
+            level: 2
+        }
+    ];
+    const FARM_EXPANSION_PLOT_POSITIONS = [
+        { x: 486, y: 207 },
+        { x: 532, y: 207 },
+        { x: 486, y: 255 },
+        { x: 532, y: 255 },
+        { x: 486, y: 303 },
+        { x: 532, y: 303 },
+        { x: 486, y: 351 },
+        { x: 532, y: 351 }
+    ].map((position, index) => ({
+        ...position,
+        location: 'farm',
+        expansionLevel: index < 4 ? 1 : 2
+    }));
+    const MAX_FARM_EXPANSION_LEVEL = FARM_EXPANSION_DEFINITIONS.length;
+    const ALL_PLOT_POSITIONS = [
+        ...PLOT_POSITIONS.map((position) => ({ ...position, location: 'farm' })),
+        ...FIELD_PLOT_POSITIONS.map((position) => ({ ...position, location: 'meadow' })),
+        ...FARM_EXPANSION_PLOT_POSITIONS
+    ];
+    const UPGRADE_DEFINITIONS = {
+        wateringCan: { cost: 90, name: 'Regadera mejorada' }
+    };
+    const COMPOST_GROWTH_HOURS = 4;
+    const FARM_MONUMENT_STAGES = [
+        { stage: 1, cost: 50, materials: { hierba_aromatica: 2 }, bonusPercent: 5 },
+        { stage: 2, cost: 100, materials: { seta_del_prado: 3 }, bonusPercent: 10 },
+        { stage: 3, cost: 150, materials: { bayas_silvestres: 4 }, bonusPercent: 15 }
+    ];
+    const COMPANION_TASK_REQUIRED_STAGE = { water: 1, harvest: 2 };
+    const COMMERCIAL_REPUTATION_TIERS = [
+        { sales: 5, bonusPercent: 5 },
+        { sales: 15, bonusPercent: 10 },
+        { sales: 30, bonusPercent: 15 }
+    ];
+    const DECORATION_DEFINITIONS = [
+        { id: 'arbusto', inventoryId: 'decoracion_arbusto', name: 'Arbusto ornamental', cost: 12 },
+        { id: 'roca', inventoryId: 'decoracion_roca', name: 'Roca decorativa', cost: 10 },
+        { id: 'caja', inventoryId: 'decoracion_caja', name: 'Caja de madera', cost: 8 },
+        { id: 'barril', inventoryId: 'decoracion_barril', name: 'Barril decorativo', cost: 14 }
+    ];
+    const FARM_STATIC_DECORATIONS = [
+        { id: 'arbol', x: 189, y: 35 },
+        { id: 'arbol', x: 684, y: 314 },
+        { id: 'arbol', x: 34, y: 325 },
+        { id: 'arbusto', x: 254, y: 36 },
+        { id: 'arbusto', x: 650, y: 331 },
+        { id: 'roca', x: 687, y: 213 },
+        { id: 'pozo', x: 444, y: 292 },
+        { id: 'espantapajaros', x: 404, y: 193 },
+        { id: 'caja', x: 632, y: 211 },
+        { id: 'barril', x: 650, y: 198 },
+        { id: 'colmena', x: 300, y: 54 },
+        { id: 'letrero', x: 168, y: 208 }
+    ];
+    const FARM_STATIC_BLOCKERS = [
+        { x: 45, y: 59, w: 103, h: 76 },
+        { x: 523, y: 73, w: 125, h: 65 },
+        { x: 198, y: 49, w: 18, h: 24 },
+        { x: 693, y: 327, w: 17, h: 24 },
+        { x: 42, y: 339, w: 18, h: 22 },
+        { x: 449, y: 306, w: 26, h: 22 },
+        { x: 691, y: 224, w: 24, h: 20 },
+        FARM_MONUMENT_BLOCKER
+    ];
+    const FOREST_BLOCKERS = [
+        { x: 48, y: 40, w: 32, h: 32 },
+        { x: 144, y: 40, w: 32, h: 32 },
+        { x: 272, y: 40, w: 32, h: 32 },
+        { x: 480, y: 40, w: 32, h: 32 },
+        { x: 640, y: 40, w: 32, h: 32 },
+        { x: 64, y: 344, w: 32, h: 32 },
+        { x: 192, y: 344, w: 32, h: 32 },
+        { x: 496, y: 344, w: 32, h: 32 },
+        { x: 624, y: 344, w: 32, h: 32 },
+        { x: 208, y: 208, w: 32, h: 32 },
+        { x: 528, y: 208, w: 32, h: 32 },
+        { x: 568, y: 272, w: 32, h: 32 }
+    ];
+    const FISHING_SPOT = { x: 582, y: 302 };
+    const FISH_DEFINITIONS = [
+        { id: 'pescado_carpa', name: 'Carpa', sell: 8 },
+        { id: 'pescado_trucha', name: 'Trucha', sell: 12 },
+        { id: 'pescado_luna', name: 'Pez luna', sell: 18 }
+    ];
+    const MAIL_ITEMS = [
+        { id: 'carta_granjero', name: 'Carta para el granjero' },
+        { id: 'carta_guardia', name: 'Carta para la guardia' },
+        { id: 'carta_pescador', name: 'Carta para el pescador' }
+    ];
+    const MAIL_ROUTE = [
+        { questId: 'correo_granjero', itemId: 'carta_granjero', recipientId: 'granjero', recipientName: 'granjero' },
+        { questId: 'correo_guardia', itemId: 'carta_guardia', recipientId: 'guardia', recipientName: 'guardia' },
+        { questId: 'correo_pescador', itemId: 'carta_pescador', recipientId: 'pescador', recipientName: 'pescador' }
+    ];
+    const RIVER_DEBRIS = [
+        { id: 'botella_ribera', name: 'botella', x: 576, y: 230 },
+        { id: 'envoltorio_ribera', name: 'envoltorio', x: 718, y: 235 },
+        { id: 'lata_ribera', name: 'lata', x: 718, y: 352 }
+    ];
+    const RIVER_RESTORATION_REWARD = 30;
+    const WILD_RESOURCE_DEFINITIONS = [
+        { id: 'bayas_silvestres', name: 'Bayas silvestres', sell: 6, respawnDays: 3, x: 470, y: 160 },
+        { id: 'hierba_aromatica', name: 'Hierba aromática', sell: 8, respawnDays: 2, x: 500, y: 382 },
+        { id: 'seta_del_prado', name: 'Seta del prado', sell: 10, respawnDays: 4, x: 434, y: 252 }
+    ];
+    const QUALITY_HERB_PATCHES = [
+        { location: 'farm', x: 390, y: 223 },
+        { location: 'meadow', x: 360, y: 258 }
+    ];
+    const HARVEST_QUALITIES = [
+        { id: 'normal', name: 'Normal', minScore: 0, priceMultiplier: 1 },
+        { id: 'buena', name: 'Buena', minScore: 1, priceMultiplier: 1.5 },
+        { id: 'excepcional', name: 'Excepcional', minScore: 3, priceMultiplier: 2 }
+    ];
+    const COOKING_RECIPES = [
+        {
+            id: 'ensalada_campesina',
+            name: 'Ensalada campesina',
+            ingredients: { lechuga: 1, tomate: 1 },
+            product: { id: 'ensalada_campesina', name: 'Ensalada campesina', sell: 38 }
+        },
+        {
+            id: 'sopa_del_huerto',
+            name: 'Sopa del huerto',
+            ingredients: { zanahoria: 1, patata: 1 },
+            product: { id: 'sopa_del_huerto', name: 'Sopa del huerto', sell: 32 }
+        },
+        {
+            id: 'compost_basico',
+            name: 'Compost casero',
+            ingredients: { lechuga: 1, zanahoria: 1 },
+            product: { id: 'compost', name: 'Compost', sell: 0, sellable: false }
+        }
+    ];
+    const ACHIEVEMENT_DEFINITIONS = [
+        { id: 'first-harvest', name: 'Primera cosecha', description: 'Cosecha tu primer cultivo.', progressKey: 'harvests', goal: 1 },
+        { id: 'three-orders', name: 'Manos al pueblo', description: 'Completa tres encargos del tablón.', progressKey: 'ordersCompleted', goal: 3 },
+        { id: 'three-varieties', name: 'Huerto diverso', description: 'Cultiva tres variedades distintas.', progressKey: 'varieties', goal: 3 }
+    ];
+    const OUTFIT_DEFINITIONS = [
+        { id: 'tradicional', name: 'Ropa de granja', color: null, unlockAchievement: null, unlockHint: 'Disponible desde el inicio.' },
+        { id: 'cosecha', name: 'Aventurero', color: '#4b90ad', unlockAchievement: 'first-harvest', unlockHint: 'Cosecha tu primer cultivo.' },
+        { id: 'celebracion', name: 'Fiesta del valle', color: '#d97447', unlockAchievement: 'three-orders', unlockHint: 'Completa tres encargos.' },
+        { id: 'botanico', name: 'Botánico', color: '#8663a8', unlockAchievement: 'three-varieties', unlockHint: 'Cultiva tres variedades.' }
+    ];
+    const MAP_CONNECTIONS = {
+        farm: {
+            village: { x: 20, y: 380 },
+            meadow: { x: 680, y: 205 }
+        },
+        village: {
+            farm: { x: 432, y: 380 },
+            meadow: { x: 352, y: 48 },
+            'grandma-house': { x: 352, y: 320 }
+        },
+        meadow: {
+            farm: { x: 48, y: 270 },
+            village: { x: 352, y: 48 },
+            forest: { x: 48, y: 150 }
+        },
+        forest: {
+            meadow: { x: 680, y: 150 }
+        },
+        'grandma-house': {
+            village: { x: 214, y: 136 }
+        }
+    };
+    const MAP_EXITS = {
+        farm: [
+            { x: 448, y: 420, destination: 'village', label: 'Pueblo' },
+            { x: 16, y: 284, destination: 'meadow', label: 'Prado' }
+        ],
+        village: [
+            { x: 32, y: 420, destination: 'farm', label: 'Granja' },
+            { x: 384, y: 24, destination: 'meadow', label: 'Prado' }
+        ],
+        meadow: [
+            { x: 748, y: 284, destination: 'farm', label: 'Granja' },
+            { x: 384, y: 420, destination: 'village', label: 'Pueblo' },
+            { x: 748, y: 164, destination: 'forest', label: 'Bosque' }
+        ],
+        forest: [
+            { x: 20, y: 164, destination: 'meadow', label: 'Prado' }
+        ]
+    };
+    const NPC_LAYOUT = [
+        { id: 'guia_bosque', location: 'forest', x: 352, y: 212 },
+        { id: 'granjero', location: 'farm', x: 172, y: 143 },
+        { id: 'tendero', location: 'village', x: 590, y: 166 },
+        { id: 'granjera', location: 'meadow', x: 536, y: 175 },
+        { id: 'alcalde', location: 'village', x: 432, y: 164 },
+        { id: 'herrera', location: 'village', x: 501, y: 270 },
+        { id: 'anciana', location: 'grandma-house', x: 550, y: 302 },
+        { id: 'nina', location: 'village', x: 80, y: 245 },
+        { id: 'nino', location: 'village', x: 220, y: 318 },
+        { id: 'medica', location: 'village', x: 311, y: 267 },
+        { id: 'pescador', location: 'village', x: 448, y: 350 },
+        { id: 'panadero', location: 'village', x: 561, y: 350 },
+        { id: 'maestro', location: 'village', x: 680, y: 250 },
+        { id: 'guardia', location: 'village', x: 78, y: 365 },
+        { id: 'posadera', location: 'village', x: 277, y: 365 }
+    ];
+    const MAX_FRIENDSHIP = 3;
+    const NPC_DAILY_ROUTINES = {
+        granjero: [
+            { location: 'farm', x: 172, y: 143 },
+            { location: 'farm', x: 194, y: 160 },
+            { location: 'farm', x: 156, y: 178 }
+        ],
+        tendero: [
+            { location: 'village', x: 590, y: 166 },
+            { location: 'village', x: 614, y: 203 },
+            { location: 'village', x: 582, y: 224 }
+        ],
+        granjera: [
+            { location: 'meadow', x: 536, y: 175 },
+            { location: 'village', x: 508, y: 222 },
+            { location: 'meadow', x: 556, y: 218 }
+        ],
+        alcalde: [
+            { location: 'village', x: 432, y: 164 },
+            { location: 'village', x: 466, y: 201 },
+            { location: 'village', x: 432, y: 222 }
+        ],
+        herrera: [
+            { location: 'village', x: 501, y: 270 },
+            { location: 'village', x: 528, y: 304 },
+            { location: 'village', x: 494, y: 324 }
+        ],
+        anciana: [
+            { location: 'grandma-house', x: 550, y: 302 },
+            { location: 'village', x: 178, y: 169 },
+            { location: 'grandma-house', x: 550, y: 302 }
+        ],
+        nina: [
+            { location: 'village', x: 80, y: 245 },
+            { location: 'village', x: 106, y: 277 },
+            { location: 'village', x: 112, y: 243 }
+        ],
+        nino: [
+            { location: 'village', x: 220, y: 318 },
+            { location: 'village', x: 254, y: 342 },
+            { location: 'village', x: 224, y: 362 }
+        ],
+        medica: [
+            { location: 'village', x: 311, y: 267 },
+            { location: 'village', x: 338, y: 289 },
+            { location: 'village', x: 302, y: 310 }
+        ],
+        pescador: [
+            { location: 'village', x: 448, y: 350 },
+            { location: 'meadow', x: 536, y: 212 },
+            { location: 'village', x: 484, y: 350 }
+        ],
+        panadero: [
+            { location: 'village', x: 561, y: 350 },
+            { location: 'village', x: 600, y: 350 },
+            { location: 'village', x: 565, y: 324 }
+        ],
+        maestro: [
+            { location: 'village', x: 680, y: 250 },
+            { location: 'village', x: 700, y: 288 },
+            { location: 'village', x: 652, y: 278 }
+        ],
+        guardia: [
+            { location: 'village', x: 78, y: 365 },
+            { location: 'village', x: 85, y: 386 },
+            { location: 'village', x: 110, y: 383 }
+        ],
+        posadera: [
+            { location: 'village', x: 277, y: 365 },
+            { location: 'village', x: 314, y: 382 },
+            { location: 'village', x: 260, y: 389 }
+        ],
+        guia_bosque: [
+            { location: 'forest', x: 352, y: 212 },
+            { location: 'forest', x: 376, y: 212 },
+            { location: 'forest', x: 352, y: 212 }
+        ]
+    };
+    const FOREST_GUIDE = {
+        id: 'guia_bosque',
+        name: { es: 'Lira', en: 'Lira' },
+        dialogues: [{
+            id: 'sendero-del-bosque',
+            priority: 0,
+            conditions: [],
+            lines: [{
+                speaker: { es: 'Lira', en: 'Lira' },
+                text: {
+                    es: 'Soy Lira, la guía del bosque. Sigue el sendero hasta el manantial y vuelve al Prado por el camino del este.',
+                    en: 'I am Lira, the forest guide. Follow the trail to the spring, then return to the Meadow along the eastern path.'
+                }
+            }],
+            actions: []
+        }]
+    };
+    const NPC_SPONTANEOUS_CONVERSATIONS = [
+        {
+            id: 'plaza-tarde',
+            startHour: 12,
+            endHour: 18,
+            location: 'village',
+            participantIds: ['granjera', 'alcalde'],
+            lines: ['La plaza está tranquila después del mercado.', 'Así podemos escuchar a todo el pueblo.']
+        },
+        {
+            id: 'historias-del-rio',
+            startHour: 18,
+            endHour: 24,
+            location: 'village',
+            participantIds: ['herrera', 'pescador'],
+            lines: ['¿Trajiste alguna historia del río?', 'Una carpa saltó más alto que mi sombrero.']
+        }
+    ];
+
+    function getNpcLayout(hour) {
+        const currentHour = Number.isFinite(hour) ? hour : 7;
+        const period = currentHour >= 18 ? 2 : currentHour >= 12 ? 1 : 0;
+        return NPC_LAYOUT.map((npc) => ({ ...npc, ...NPC_DAILY_ROUTINES[npc.id][period] }));
+    }
+
+    function getSpontaneousConversations(npcs, hour, location, playerCenterX, playerCenterY) {
+        if (!Array.isArray(npcs) || !Number.isFinite(hour) || hour < 0 || hour >= 24 ||
+            !Number.isFinite(playerCenterX) || !Number.isFinite(playerCenterY)) {
+            return [];
+        }
+
+        return NPC_SPONTANEOUS_CONVERSATIONS
+            .filter((conversation) => conversation.location === location &&
+                hour >= conversation.startHour && hour < conversation.endHour)
+            .map((conversation) => {
+                const participants = conversation.participantIds.map((id) =>
+                    npcs.find((npc) => npc.id === id && npc.location === location)
+                );
+                if (participants.some((npc) => !npc || !Number.isFinite(npc.x) || !Number.isFinite(npc.y))) {
+                    return null;
+                }
+
+                const [first, second] = participants;
+                const firstX = first.x + 16;
+                const firstY = first.y + 24;
+                const secondX = second.x + 16;
+                const secondY = second.y + 24;
+                if (Math.hypot(firstX - secondX, firstY - secondY) > 64) {
+                    return null;
+                }
+
+                const meetingX = (firstX + secondX) / 2;
+                const meetingY = (firstY + secondY) / 2;
+                if (Math.hypot(playerCenterX - meetingX, playerCenterY - meetingY) > 150) {
+                    return null;
+                }
+
+                return { ...conversation, participants };
+            })
+            .filter(Boolean);
+    }
+
+    function findNearbyNpc(npcs, location, playerCenterX, playerCenterY) {
+        let nearestNpc = null;
+        let nearestDistance = 48;
+        for (const npc of npcs) {
+            if (npc.location !== location) {
+                continue;
+            }
+            const distance = Math.hypot(playerCenterX - (npc.x + 16), playerCenterY - (npc.y + 24));
+            if (distance < nearestDistance) {
+                nearestNpc = npc;
+                nearestDistance = distance;
+            }
+        }
+        return nearestNpc;
+    }
+
+    function emptyPlot() {
+        return { cropId: null, growthHours: 0, wateredDay: -1, wateringStreak: 0, lastWateredDay: -1 };
+    }
+
+    function emptyCropQualityCounts() {
+        return Object.fromEntries(HARVEST_QUALITIES.map((quality) => [quality.id, 0]));
+    }
+
+    function normalizeCropQualityCounts(rawCounts, inventoryCount) {
+        const total = Number.isFinite(inventoryCount) ? Math.max(0, Math.floor(inventoryCount)) : 0;
+        const counts = Object.fromEntries(HARVEST_QUALITIES.map((quality) => {
+            const count = rawCounts && rawCounts[quality.id];
+            return [quality.id, Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0];
+        }));
+        let counted = HARVEST_QUALITIES.reduce((sum, quality) => sum + counts[quality.id], 0);
+        if (counted > total) {
+            let excess = counted - total;
+            for (const quality of HARVEST_QUALITIES) {
+                const removed = Math.min(counts[quality.id], excess);
+                counts[quality.id] -= removed;
+                excess -= removed;
+            }
+            counted = total;
+        }
+        counts.normal += total - counted;
+        return counts;
+    }
+
+    function ensureCropQualityInventory(state, productId) {
+        if (!state.cropQualityInventory || typeof state.cropQualityInventory !== 'object' || Array.isArray(state.cropQualityInventory)) {
+            state.cropQualityInventory = {};
+        }
+        const inventoryCount = state.inventory && state.inventory[productId];
+        const counts = normalizeCropQualityCounts(state.cropQualityInventory[productId], inventoryCount);
+        state.cropQualityInventory[productId] = counts;
+        return counts;
+    }
+
+    function getCropQualityInventory(state, productId) {
+        if (!state || !state.cropQualityInventory || !Object.hasOwn(state.cropQualityInventory, productId)) {
+            return null;
+        }
+        return ensureCropQualityInventory(state, productId);
+    }
+
+    function consumeCropQualityInventory(state, productId, quantity) {
+        if (!state.cropQualityInventory || !Object.hasOwn(state.cropQualityInventory, productId)) {
+            return;
+        }
+        const counts = ensureCropQualityInventory(state, productId);
+        let remaining = Number.isFinite(quantity) ? Math.max(0, Math.floor(quantity)) : 0;
+        for (const quality of HARVEST_QUALITIES) {
+            const consumed = Math.min(counts[quality.id], remaining);
+            counts[quality.id] -= consumed;
+            remaining -= consumed;
+        }
+    }
+
+    function notePlotWatered(plot, day) {
+        const previousStreak = Number.isInteger(plot.wateringStreak) ? Math.max(0, plot.wateringStreak) : 0;
+        plot.wateringStreak = plot.lastWateredDay === day - 1 ? previousStreak + 1 : 1;
+        plot.lastWateredDay = day;
+    }
+
+    function getHarvestQuality(state, plotIndex, plot) {
+        const position = ALL_PLOT_POSITIONS[plotIndex];
+        const wateringStreak = plot && Number.isInteger(plot.wateringStreak) ? plot.wateringStreak : 0;
+        const nearHerb = position && QUALITY_HERB_PATCHES.some((patch) =>
+            patch.location === position.location && Math.hypot(position.x + 16 - patch.x, position.y + 16 - patch.y) <= 56
+        );
+        let score = wateringStreak > 0 ? 1 : 0;
+        if (wateringStreak >= 3) {
+            score += 1;
+        }
+        if (state.weather === 'rainy') {
+            score += 1;
+        }
+        if (nearHerb) {
+            score += 1;
+        }
+        return [...HARVEST_QUALITIES].reverse().find((quality) => score >= quality.minScore) || HARVEST_QUALITIES[0];
+    }
+
+    function getHarvestQualityPrice(product, qualityId) {
+        const quality = HARVEST_QUALITIES.find((item) => item.id === qualityId) || HARVEST_QUALITIES[0];
+        const basePrice = product && Number.isFinite(product.sell) ? Math.max(0, product.sell) : 0;
+        return Math.ceil(basePrice * quality.priceMultiplier);
+    }
+
+    function discoverCrop(state, cropId) {
+        if (!Array.isArray(state.discoveredCrops)) {
+            state.discoveredCrops = [];
+        }
+        if (!state.discoveredCrops.includes(cropId)) {
+            state.discoveredCrops.push(cropId);
+        }
+    }
+
+    function discoverCreature(state, speciesId) {
+        if (!Array.isArray(state.discoveredCreatures)) {
+            state.discoveredCreatures = [];
+        }
+        if (!state.discoveredCreatures.includes(speciesId)) {
+            state.discoveredCreatures.push(speciesId);
+        }
+    }
+
+    function weatherForDay(day) {
+        return day % 3 === 0 ? 'rainy' : 'sunny';
+    }
+
+    function createDailyOrders(day, crops) {
+        const availableCrops = Array.isArray(crops) ? crops : [];
+        const orderCount = Math.min(3, availableCrops.length);
+        const start = availableCrops.length ? (day - 1) % availableCrops.length : 0;
+        const orders = [];
+
+        for (let index = 0; index < orderCount; index += 1) {
+            const crop = availableCrops[(start + index) % availableCrops.length];
+            const quantity = 1 + ((day + index) % 2);
+            const value = crop.product.sell * quantity;
+            orders.push({
+                id: `${day}-${crop.id}`,
+                cropId: crop.id,
+                quantity,
+                reward: value + Math.max(5, Math.ceil(value * 0.25)),
+                status: 'active'
+            });
+        }
+
+        return { day, orders };
+    }
+
+    function normalizeDailyOrders(rawOrders, day, crops) {
+        const dailyOrders = createDailyOrders(day, crops);
+        if (!rawOrders || rawOrders.day !== day || !Array.isArray(rawOrders.orders)) {
+            return dailyOrders;
+        }
+
+        const completedIds = new Set(rawOrders.orders
+            .filter((order) => order && order.status === 'completed')
+            .map((order) => order.id));
+        for (const order of dailyOrders.orders) {
+            if (completedIds.has(order.id)) {
+                order.status = 'completed';
+            }
+        }
+        return dailyOrders;
+    }
+
+    function dialogueConditionIsMet(state, condition) {
+        if (condition.type === 'flag') {
+            return Boolean(state.flags[condition.key]) === Boolean(condition.value);
+        }
+        if (condition.type === 'has_item') {
+            return (state.inventory[condition.key] || 0) >= condition.value;
+        }
+        if (condition.type === 'day_min') {
+            return state.day >= condition.value;
+        }
+        if (condition.type === 'quest') {
+            return (state.quests[condition.key] || 'none') === condition.value;
+        }
+        if (condition.type === 'friendship') {
+            return (state.friendship[condition.key] || 0) >= condition.value;
+        }
+        return false;
+    }
+
+    function selectDialogue(npc, state) {
+        const dialogues = npc && Array.isArray(npc.dialogues) ? npc.dialogues : [];
+        const candidates = dialogues
+            .filter((entry) => entry.conditions.every((condition) => dialogueConditionIsMet(state, condition)))
+            .sort((left, right) => right.priority - left.priority);
+        return candidates[0] || dialogues.find((entry) => entry.conditions.length === 0);
+    }
+
+    function addFriendship(state, npcId, amount) {
+        if (!state.friendship || !Object.hasOwn(state.friendship, npcId)) {
+            return { ok: false, code: 'invalid-npc', friendship: 0 };
+        }
+        const points = Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
+        const current = state.friendship[npcId];
+        state.friendship[npcId] = Math.min(MAX_FRIENDSHIP, current + points);
+        return { ok: true, code: state.friendship[npcId] > current ? 'increased' : 'maxed', friendship: state.friendship[npcId] };
+    }
+
+    function earnFriendshipByTalking(state, npcId) {
+        if (!state.friendship || !Object.hasOwn(state.friendship, npcId)) {
+            return { ok: false, code: 'invalid-npc', friendship: 0 };
+        }
+        if (!state.friendshipTalkedDay) {
+            state.friendshipTalkedDay = {};
+        }
+        if (state.friendshipTalkedDay[npcId] === state.day) {
+            return { ok: true, code: 'already-earned', friendship: state.friendship[npcId] };
+        }
+
+        state.friendshipTalkedDay[npcId] = state.day;
+        return addFriendship(state, npcId, 1);
+    }
+
+    function applyDialogueActionsToState(state, actions) {
+        const effects = [];
+        for (const action of actions) {
+            if (action.type === 'set_flag') {
+                state.flags[action.key] = action.value;
+            } else if (action.type === 'give_item') {
+                state.inventory[action.key] = (state.inventory[action.key] || 0) + action.value;
+            } else if (action.type === 'remove_item') {
+                const quantity = Number.isFinite(action.value) ? Math.max(0, Math.floor(action.value)) : 1;
+                consumeCropQualityInventory(state, action.key, quantity);
+                state.inventory[action.key] = Math.max(0, (state.inventory[action.key] || 0) - quantity);
+            } else if (action.type === 'give_coins') {
+                state.coins += action.value;
+            } else if (action.type === 'gain_friendship') {
+                addFriendship(state, action.key, action.value);
+            } else if (action.type === 'start_quest') {
+                state.quests[action.key] = 'active';
+            } else if (action.type === 'complete_quest' && state.quests[action.key] === 'active') {
+                state.quests[action.key] = 'done';
+            } else if (action.type === 'open_shop' || action.type === 'sleep') {
+                effects.push(action);
+            }
+        }
+        return effects;
+    }
+
+    function getAchievementProgress(state) {
+        const stats = state.achievementStats || {};
+        const discoveredCrops = Array.isArray(state.discoveredCrops) ? state.discoveredCrops : [];
+        const unlocked = new Set(Array.isArray(state.achievements) ? state.achievements : []);
+        return ACHIEVEMENT_DEFINITIONS.map((achievement) => {
+            const value = achievement.progressKey === 'varieties'
+                ? new Set(discoveredCrops).size
+                : stats[achievement.progressKey];
+            const current = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+            return { ...achievement, current: Math.min(achievement.goal, current), unlocked: unlocked.has(achievement.id) };
+        });
+    }
+
+    function updateAchievements(state) {
+        const achievementIds = new Set(ACHIEVEMENT_DEFINITIONS.map((achievement) => achievement.id));
+        const unlocked = new Set(
+            Array.isArray(state.achievements)
+                ? state.achievements.filter((achievementId) => achievementIds.has(achievementId))
+                : []
+        );
+        const newlyUnlocked = [];
+        for (const achievement of getAchievementProgress(state)) {
+            if (achievement.current >= achievement.goal && !unlocked.has(achievement.id)) {
+                unlocked.add(achievement.id);
+                newlyUnlocked.push(achievement.id);
+            }
+        }
+        state.achievements = [...unlocked];
+        return newlyUnlocked;
+    }
+
+    function isOutfitUnlocked(state, outfit) {
+        return !outfit.unlockAchievement || (Array.isArray(state.achievements) && state.achievements.includes(outfit.unlockAchievement));
+    }
+
+    function getOutfitProgress(state) {
+        return OUTFIT_DEFINITIONS.map((outfit) => ({
+            ...outfit,
+            unlocked: isOutfitUnlocked(state, outfit),
+            selected: outfit.id === state.selectedOutfitId
+        }));
+    }
+
+    function selectOutfit(state, outfitId) {
+        const outfit = OUTFIT_DEFINITIONS.find((item) => item.id === outfitId);
+        if (!outfit) {
+            return { ok: false, code: 'invalid-outfit' };
+        }
+        if (!isOutfitUnlocked(state, outfit)) {
+            return { ok: false, code: 'locked', outfit };
+        }
+
+        state.selectedOutfitId = outfit.id;
+        return { ok: true, code: 'selected', outfit };
+    }
+
+    function incrementAchievementStat(state, stat) {
+        if (!state.achievementStats || typeof state.achievementStats !== 'object') {
+            state.achievementStats = { harvests: 0, ordersCompleted: 0 };
+        }
+        const current = Number.isFinite(state.achievementStats[stat])
+            ? Math.max(0, Math.floor(state.achievementStats[stat]))
+            : 0;
+        state.achievementStats[stat] = current + 1;
+    }
+
+    function getCommercialReputation(sales) {
+        const totalSales = Number.isFinite(sales) ? Math.max(0, Math.floor(sales)) : 0;
+        const level = COMMERCIAL_REPUTATION_TIERS.filter((tier) => totalSales >= tier.sales).length;
+        const currentTier = COMMERCIAL_REPUTATION_TIERS[level - 1];
+        const nextTier = COMMERCIAL_REPUTATION_TIERS[level];
+        return {
+            sales: totalSales,
+            level,
+            bonusPercent: currentTier ? currentTier.bonusPercent : 0,
+            nextAt: nextTier ? nextTier.sales : null
+        };
+    }
+
+    function recordCommercialSale(state, quantity, total) {
+        const reputationBeforeSale = getCommercialReputation(state.commercialSales);
+        const soldQuantity = Number.isFinite(quantity) ? Math.max(0, Math.floor(quantity)) : 0;
+        if (soldQuantity < 1) {
+            return { ok: false, code: 'no-sale', level: reputationBeforeSale.level, bonus: 0, levelUp: false };
+        }
+
+        state.commercialSales = reputationBeforeSale.sales + soldQuantity;
+        const reputation = getCommercialReputation(state.commercialSales);
+        const saleTotal = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
+        const bonus = Math.floor(saleTotal * reputation.bonusPercent / 100);
+        state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + bonus;
+        return {
+            ok: true,
+            code: 'sale-recorded',
+            sales: reputation.sales,
+            previousLevel: reputationBeforeSale.level,
+            level: reputation.level,
+            bonus,
+            levelUp: reputation.level > reputationBeforeSale.level
+        };
+    }
+
+    function createInitialState(crops) {
+        return {
+            version: 1,
+            day: 1,
+            hour: 7,
+            weather: weatherForDay(1),
+            coins: 24,
+            commercialSales: 0,
+            inventory: {
+                semilla_lechuga: 0,
+                ...Object.fromEntries(FISH_DEFINITIONS.map((fish) => [fish.id, 0])),
+                ...Object.fromEntries(MAIL_ITEMS.map((item) => [item.id, 0])),
+                ...Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 0])),
+                ...Object.fromEntries(COOKING_RECIPES.map((recipe) => [recipe.product.id, 0])),
+                ...Object.fromEntries(DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0]))
+            },
+            cropQualityInventory: Object.fromEntries((Array.isArray(crops) ? crops : []).map((crop) => [
+                crop.product.id,
+                emptyCropQualityCounts()
+            ])),
+            wildResourceReadyDays: Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 1])),
+            riverDebrisCollected: [],
+            riverRestorationRewarded: false,
+            flags: {},
+            quests: {},
+            achievementStats: { harvests: 0, ordersCompleted: 0 },
+            achievements: [],
+            friendship: Object.fromEntries(NPC_LAYOUT.map((npc) => [npc.id, 0])),
+            friendshipTalkedDay: {},
+            upgrades: { wateringCan: false },
+            farmExpansionLevel: 0,
+            farmMonumentStage: 0,
+            discoveredCrops: [],
+            dailyOrders: createDailyOrders(1, crops),
+            plots: ALL_PLOT_POSITIONS.map(emptyPlot),
+            location: 'farm',
+            player: { x: 157, y: 170 },
+            selectedSeed: 'lechuga',
+            selectedDecorationId: null,
+            selectedOutfitId: 'tradicional',
+            decorations: [],
+            discoveredCreatures: ['brota'],
+            companion: { species: 'brota', days: 0, task: 'none' }
+        };
+    }
+
+    function isFarmPlotUnlocked(state, plotIndex) {
+        const position = ALL_PLOT_POSITIONS[plotIndex];
+        return Boolean(position && (!position.expansionLevel ||
+            (Number.isInteger(state && state.farmExpansionLevel) && state.farmExpansionLevel >= position.expansionLevel)));
+    }
+
+    function getGrowthStage(plot, crop) {
+        if (!plot || !crop || !crop.growth) {
+            return -1;
+        }
+
+        const stages = crop.growth.stage_hours || [];
+        let stage = 0;
+        for (let index = 0; index < stages.length; index += 1) {
+            if (plot.growthHours >= stages[index]) {
+                stage = index;
+            }
+        }
+        return Math.min(stage, (crop.growth.stages || stages.length) - 1);
+    }
+
+    function isReadyToHarvest(plot, crop) {
+        return Boolean(plot && crop && getGrowthStage(plot, crop) >= crop.growth.stages - 1);
+    }
+
+    function getCompanionEvolutionStage(state, evolutions) {
+        if (!state || !state.companion || !state.companion.species) {
+            return 0;
+        }
+        if (state.companion.species === 'brota') {
+            return 1;
+        }
+
+        const evolutionData = Array.isArray(evolutions) ? evolutions : [];
+        const visited = new Set([state.companion.species]);
+        let species = state.companion.species;
+        let stage = 1;
+        while (species !== 'brota') {
+            const previousEvolution = evolutionData.find((evolution) => evolution.to === species);
+            if (!previousEvolution || visited.has(previousEvolution.from)) {
+                return 0;
+            }
+            species = previousEvolution.from;
+            visited.add(species);
+            stage += 1;
+        }
+        return stage;
+    }
+
+    function isCompanionTaskUnlocked(state, task, evolutions) {
+        if (task === 'none') {
+            return true;
+        }
+        const requiredStage = COMPANION_TASK_REQUIRED_STAGE[task];
+        return Number.isInteger(requiredStage) && getCompanionEvolutionStage(state, evolutions) >= requiredStage;
+    }
+
+    function setCompanionTask(state, task, evolutions) {
+        if (!state || !state.companion || !isCompanionTaskUnlocked(state, task, evolutions)) {
+            return { ok: false, code: task === 'water' || task === 'harvest' ? 'locked' : 'invalid-task' };
+        }
+        state.companion.task = task;
+        return { ok: true, code: 'task-set', task };
+    }
+
+    function getCompanionReaction(state, cropsById) {
+        if (!state || !state.player || !Number.isFinite(state.player.x) || !Number.isFinite(state.player.y)) {
+            return null;
+        }
+
+        const playerCenterX = state.player.x + 16;
+        const playerCenterY = state.player.y + 24;
+        const distanceTo = (x, y) => Math.hypot(playerCenterX - x, playerCenterY - y);
+        if (state.location === 'house') {
+            return null;
+        }
+        if (state.location === 'grandma-house' && distanceTo(GRANDMA_HOUSE_EXIT.x, GRANDMA_HOUSE_EXIT.y) < 44) {
+            return null;
+        }
+
+        const nearbyNpc = findNearbyNpc(getNpcLayout(state.hour), state.location, playerCenterX, playerCenterY);
+        if (nearbyNpc) {
+            return state.friendship && state.friendship[nearbyNpc.id] > 0 ? 'friend' : null;
+        }
+        if (state.location === 'farm' && distanceTo(184, 224) < 34) {
+            return null;
+        }
+        if (state.location === 'meadow' && distanceTo(FISHING_SPOT.x, FISHING_SPOT.y) < 52) {
+            return 'fishing';
+        }
+
+        let nearestPlot = -1;
+        let nearestPlotDistance = Infinity;
+        for (let index = 0; index < ALL_PLOT_POSITIONS.length; index += 1) {
+            const position = ALL_PLOT_POSITIONS[index];
+            if (position.location !== state.location || !isFarmPlotUnlocked(state, index)) {
+                continue;
+            }
+            const distance = distanceTo(position.x + 16, position.y + 16);
+            if (distance < 43 && distance < nearestPlotDistance) {
+                nearestPlot = index;
+                nearestPlotDistance = distance;
+            }
+        }
+        if (nearestPlot < 0) {
+            return null;
+        }
+
+        const plot = state.plots[nearestPlot];
+        const crop = plot && cropsById && cropsById[plot.cropId];
+        if (!crop) {
+            return null;
+        }
+        if (isReadyToHarvest(plot, crop)) {
+            return 'harvest';
+        }
+        return plot.wateredDay === state.day ? null : 'water';
+    }
+
+    function plantSeed(state, plotIndex, cropId, cropsById) {
+        const plot = state.plots[plotIndex];
+        const crop = cropsById[cropId];
+        if (!plot || !crop || !ALL_PLOT_POSITIONS[plotIndex]) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if (!isFarmPlotUnlocked(state, plotIndex)) {
+            return { ok: false, code: 'locked' };
+        }
+        if (plot.cropId) {
+            return { ok: false, code: 'occupied' };
+        }
+
+        const seedId = crop.seed.id;
+        if ((state.inventory[seedId] || 0) < 1) {
+            return { ok: false, code: 'no-seeds' };
+        }
+
+        state.inventory[seedId] -= 1;
+        plot.cropId = cropId;
+        plot.growthHours = 0;
+        plot.wateredDay = -1;
+        plot.wateringStreak = 0;
+        plot.lastWateredDay = -1;
+        discoverCrop(state, cropId);
+        return { ok: true, code: 'planted', crop, newlyUnlockedAchievements: updateAchievements(state) };
+    }
+
+    function selectSeed(state, cropId, cropsById) {
+        const crop = cropsById[cropId];
+        if (!crop) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if ((state.inventory[crop.seed.id] || 0) < 1) {
+            return { ok: false, code: 'no-seeds', crop };
+        }
+
+        state.selectedSeed = cropId;
+        return { ok: true, code: 'selected', crop };
+    }
+
+    function waterPlot(state, plotIndex, cropsById) {
+        const plot = state.plots[plotIndex];
+        const crop = plot && cropsById[plot.cropId];
+        if (plot && !isFarmPlotUnlocked(state, plotIndex)) {
+            return { ok: false, code: 'locked' };
+        }
+        if (!plot || !crop) {
+            return { ok: false, code: 'empty' };
+        }
+        if (isReadyToHarvest(plot, crop)) {
+            return { ok: false, code: 'ready' };
+        }
+        if (plot.wateredDay === state.day) {
+            return { ok: false, code: 'already-watered' };
+        }
+
+        const position = ALL_PLOT_POSITIONS[plotIndex];
+        const candidateIndices = state.upgrades && state.upgrades.wateringCan
+            ? state.plots.map((_, index) => index).filter((index) => {
+                const candidate = ALL_PLOT_POSITIONS[index];
+                if (!candidate || candidate.location !== position.location || !isFarmPlotUnlocked(state, index)) {
+                    return false;
+                }
+                const sameRow = candidate.y === position.y && Math.abs(candidate.x - position.x) <= 50;
+                const sameColumn = candidate.x === position.x && Math.abs(candidate.y - position.y) <= 50;
+                return sameRow || sameColumn;
+            })
+            : [plotIndex];
+        let wateredCount = 0;
+        for (const index of candidateIndices) {
+            const candidatePlot = state.plots[index];
+            const candidateCrop = candidatePlot && cropsById[candidatePlot.cropId];
+            if (candidateCrop && candidatePlot.wateredDay !== state.day && !isReadyToHarvest(candidatePlot, candidateCrop)) {
+                candidatePlot.wateredDay = state.day;
+                notePlotWatered(candidatePlot, state.day);
+                wateredCount += 1;
+            }
+        }
+        return { ok: true, code: 'watered', crop, wateredCount };
+    }
+
+    function applyCompost(state, plotIndex, cropsById) {
+        if (!Number.isInteger(plotIndex) || plotIndex < 0 || plotIndex >= state.plots.length) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        const plot = state.plots[plotIndex];
+        if (plot && !isFarmPlotUnlocked(state, plotIndex)) {
+            return { ok: false, code: 'locked' };
+        }
+        const crop = plot && cropsById[plot.cropId];
+        if (!plot || !crop) {
+            return { ok: false, code: 'empty' };
+        }
+        if (isReadyToHarvest(plot, crop)) {
+            return { ok: false, code: 'ready', crop };
+        }
+        if ((state.inventory.compost || 0) < 1) {
+            return { ok: false, code: 'no-compost' };
+        }
+
+        const growthHours = Number.isFinite(plot.growthHours)
+            ? Math.max(0, Math.min(crop.growth.hours, plot.growthHours))
+            : 0;
+        const hoursApplied = Math.min(COMPOST_GROWTH_HOURS, crop.growth.hours - growthHours);
+        plot.growthHours = growthHours + hoursApplied;
+        state.inventory.compost -= 1;
+        return { ok: true, code: 'composted', crop, hoursApplied };
+    }
+
+    function harvestPlot(state, plotIndex, cropsById) {
+        const plot = state.plots[plotIndex];
+        if (plot && !isFarmPlotUnlocked(state, plotIndex)) {
+            return { ok: false, code: 'locked' };
+        }
+        const crop = plot && cropsById[plot.cropId];
+        if (!plot || !crop) {
+            return { ok: false, code: 'empty' };
+        }
+        if (!isReadyToHarvest(plot, crop)) {
+            return { ok: false, code: 'not-ready', crop };
+        }
+
+        const quantity = crop.growth.yield;
+        const quality = getHarvestQuality(state, plotIndex, plot);
+        const qualityCounts = ensureCropQualityInventory(state, crop.product.id);
+        state.inventory[crop.product.id] = (state.inventory[crop.product.id] || 0) + quantity;
+        qualityCounts[quality.id] += quantity;
+        discoverCrop(state, crop.id);
+        incrementAchievementStat(state, 'harvests');
+        if (crop.growth.regrow_hours === null || crop.growth.regrow_hours === undefined) {
+            state.plots[plotIndex] = emptyPlot();
+        } else {
+            plot.growthHours = Math.max(0, crop.growth.hours - crop.growth.regrow_hours);
+            plot.wateredDay = -1;
+        }
+        return { ok: true, code: 'harvested', crop, quantity, quality, newlyUnlockedAchievements: updateAchievements(state) };
+    }
+
+    function buySeed(state, crop, quantity) {
+        const amount = Math.max(1, Math.floor(quantity || 1));
+        const cost = getSeedPrice(state, crop, amount);
+        if (state.coins < cost) {
+            return { ok: false, code: 'not-enough-coins', cost };
+        }
+
+        state.coins -= cost;
+        state.inventory[crop.seed.id] = (state.inventory[crop.seed.id] || 0) + amount;
+        return { ok: true, code: 'bought', cost, quantity: amount };
+    }
+
+    function getFarmMonumentProgress(state) {
+        const stage = Number.isInteger(state && state.farmMonumentStage)
+            ? Math.max(0, Math.min(FARM_MONUMENT_STAGES.length, state.farmMonumentStage))
+            : 0;
+        const nextStage = FARM_MONUMENT_STAGES[stage] || null;
+        const inventory = state && state.inventory || {};
+        const missingMaterials = nextStage
+            ? Object.entries(nextStage.materials)
+                .filter(([itemId, quantity]) => (inventory[itemId] || 0) < quantity)
+                .map(([itemId, quantity]) => ({ itemId, quantity, available: inventory[itemId] || 0 }))
+            : [];
+        const bonusPercent = stage > 0 ? FARM_MONUMENT_STAGES[stage - 1].bonusPercent : 0;
+        return {
+            stage,
+            maxStage: FARM_MONUMENT_STAGES.length,
+            bonusPercent,
+            nextStage,
+            missingMaterials,
+            canBuild: Boolean(nextStage && state && state.location === 'farm' &&
+                state.coins >= nextStage.cost && missingMaterials.length === 0)
+        };
+    }
+
+    function getSeedPrice(state, crop, quantity) {
+        const amount = Math.max(1, Math.floor(quantity || 1));
+        const discountPercent = getFarmMonumentProgress(state).bonusPercent;
+        return Math.max(1, Math.floor(crop.seed.buy * amount * (100 - discountPercent) / 100));
+    }
+
+    function upgradeFarmMonument(state) {
+        if (!state || state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const progress = getFarmMonumentProgress(state);
+        const nextStage = progress.nextStage;
+        if (!nextStage) {
+            return { ok: false, code: 'max-stage' };
+        }
+        if (state.coins < nextStage.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: nextStage.cost };
+        }
+        if (progress.missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials: progress.missingMaterials };
+        }
+
+        state.coins -= nextStage.cost;
+        for (const [itemId, quantity] of Object.entries(nextStage.materials)) {
+            state.inventory[itemId] -= quantity;
+        }
+        state.farmMonumentStage = nextStage.stage;
+        return {
+            ok: true,
+            code: 'built',
+            stage: nextStage.stage,
+            bonusPercent: nextStage.bonusPercent,
+            cost: nextStage.cost,
+            materials: nextStage.materials
+        };
+    }
+
+    function buyUpgrade(state, upgradeId) {
+        const upgrade = UPGRADE_DEFINITIONS[upgradeId];
+        if (!upgrade) {
+            return { ok: false, code: 'invalid-upgrade' };
+        }
+        if (state.upgrades && state.upgrades[upgradeId]) {
+            return { ok: false, code: 'already-owned', upgrade };
+        }
+        if (state.coins < upgrade.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: upgrade.cost, upgrade };
+        }
+
+        state.coins -= upgrade.cost;
+        state.upgrades = { ...state.upgrades, [upgradeId]: true };
+        return { ok: true, code: 'bought', cost: upgrade.cost, upgrade };
+    }
+
+    function getFarmExpansionProgress(state) {
+        const level = Number.isInteger(state && state.farmExpansionLevel)
+            ? Math.max(0, Math.min(MAX_FARM_EXPANSION_LEVEL, state.farmExpansionLevel))
+            : 0;
+        return FARM_EXPANSION_DEFINITIONS.map((expansion) => {
+            const missingMaterials = Object.entries(expansion.materials)
+                .filter(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity)
+                .map(([itemId, quantity]) => ({
+                    itemId,
+                    quantity,
+                    available: state.inventory[itemId] || 0
+                }));
+            const owned = level >= expansion.level;
+            const available = level === expansion.level - 1;
+            return {
+                ...expansion,
+                owned,
+                available,
+                missingMaterials,
+                canBuy: available && state.coins >= expansion.cost && missingMaterials.length === 0
+            };
+        });
+    }
+
+    function buyFarmExpansion(state, expansionId) {
+        const expansion = FARM_EXPANSION_DEFINITIONS.find((item) => item.id === expansionId);
+        if (!expansion) {
+            return { ok: false, code: 'invalid-expansion' };
+        }
+        const progress = getFarmExpansionProgress(state).find((item) => item.id === expansionId);
+        if (progress.owned) {
+            return { ok: false, code: 'already-owned', expansion };
+        }
+        if (!progress.available) {
+            return { ok: false, code: 'locked', expansion };
+        }
+        if (state.coins < expansion.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: expansion.cost, expansion };
+        }
+        if (progress.missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', expansion, missingMaterials: progress.missingMaterials };
+        }
+
+        const relocatedDecorations = getExpansionDecorationLayout(state, expansion);
+        if (!relocatedDecorations) {
+            return { ok: false, code: 'no-free-space', expansion };
+        }
+        const relocatedDecorationCount = (state.decorations || []).filter((decoration, index) => {
+            const relocated = relocatedDecorations[index];
+            return relocated && (decoration.x !== relocated.x || decoration.y !== relocated.y);
+        }).length;
+        state.coins -= expansion.cost;
+        for (const [itemId, quantity] of Object.entries(expansion.materials)) {
+            state.inventory[itemId] -= quantity;
+        }
+        state.farmExpansionLevel = expansion.level;
+        state.decorations = relocatedDecorations;
+        return { ok: true, code: 'bought', cost: expansion.cost, expansion, relocatedDecorationCount };
+    }
+
+    function buyDecoration(state, decorationId) {
+        const decoration = DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
+        if (!decoration) {
+            return { ok: false, code: 'invalid-decoration' };
+        }
+        if (state.coins < decoration.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: decoration.cost, decoration };
+        }
+
+        state.coins -= decoration.cost;
+        state.inventory[decoration.inventoryId] = (state.inventory[decoration.inventoryId] || 0) + 1;
+        return { ok: true, code: 'bought', cost: decoration.cost, decoration };
+    }
+
+    function selectDecoration(state, decorationId) {
+        const decoration = DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
+        if (!decoration) {
+            return { ok: false, code: 'invalid-decoration' };
+        }
+        if ((state.inventory[decoration.inventoryId] || 0) < 1) {
+            return { ok: false, code: 'no-decoration', decoration };
+        }
+
+        state.selectedDecorationId = decoration.id;
+        return { ok: true, code: 'selected', decoration };
+    }
+
+    function rectanglesOverlap(left, right) {
+        return left.x < right.x + right.w && left.x + left.w > right.x &&
+            left.y < right.y + right.h && left.y + left.h > right.y;
+    }
+
+    function isPlayerBlockedBy(x, y, blockers) {
+        const feet = { x: x + 8, y: y + 22, w: 16, h: 9 };
+        return blockers.some((blocker) => rectanglesOverlap(feet, blocker));
+    }
+
+    function decorationPositionError(state, position) {
+        if (!position || !Number.isInteger(position.x) || !Number.isInteger(position.y) ||
+            position.x % WORLD.tile !== 0 || position.y % WORLD.tile !== 0 ||
+            position.x < 0 || position.y < 0 ||
+            position.x > WORLD.width - WORLD.tile || position.y > WORLD.height - WORLD.tile) {
+            return 'invalid-position';
+        }
+
+        const candidate = { x: position.x, y: position.y, w: WORLD.tile, h: WORLD.tile };
+        const playerBlockers = state.location === 'farm' && state.player
+            ? [{ x: state.player.x + 8, y: state.player.y + 22, w: 16, h: 9 }]
+            : [];
+        const obstacles = FARM_STATIC_BLOCKERS
+            .concat(FARM_STATIC_DECORATIONS.map((item) => ({ ...item, w: WORLD.tile, h: WORLD.tile })))
+            .concat(ALL_PLOT_POSITIONS
+                .filter((item) => item.location === 'farm' &&
+                    (!item.expansionLevel || item.expansionLevel <= (state.farmExpansionLevel || 0)))
+                .map((item) => ({ ...item, w: 34, h: 34 })))
+            .concat([6, 12, 18].flatMap((hour) => getNpcLayout(hour)
+                .filter((npc) => npc.location === 'farm')
+                .map((npc) => ({ x: npc.x, y: npc.y, w: WORLD.tile, h: WORLD.tile }))))
+            .concat(MAP_EXITS.farm.map((exit) => ({ x: exit.x - 16, y: exit.y - 20, w: 32, h: 20 })))
+            .concat(playerBlockers)
+            .concat((state.decorations || []).map((item) => ({ ...item, w: WORLD.tile, h: WORLD.tile })));
+        return obstacles.some((obstacle) => rectanglesOverlap(candidate, obstacle)) ? 'occupied' : null;
+    }
+
+    function findAvailableDecorationPosition(state, preferredPosition) {
+        const candidates = [];
+        for (let x = 0; x <= WORLD.width - WORLD.tile; x += WORLD.tile) {
+            for (let y = 0; y <= WORLD.height - WORLD.tile; y += WORLD.tile) {
+                candidates.push({ x, y });
+            }
+        }
+        candidates.sort((left, right) =>
+            Math.hypot(left.x - preferredPosition.x, left.y - preferredPosition.y) -
+            Math.hypot(right.x - preferredPosition.x, right.y - preferredPosition.y)
+        );
+        return candidates.find((position) => decorationPositionError(state, position) === null) || null;
+    }
+
+    function getExpansionDecorationLayout(state, expansion) {
+        const decorations = (state.decorations || []).map((decoration) => ({ ...decoration }));
+        const nextState = { ...state, decorations, farmExpansionLevel: expansion.level };
+        const newPlots = FARM_EXPANSION_PLOT_POSITIONS
+            .filter((position) => position.expansionLevel === expansion.level)
+            .map((position) => ({ ...position, w: 34, h: 34 }));
+
+        for (const decoration of decorations) {
+            const footprint = { x: decoration.x, y: decoration.y, w: WORLD.tile, h: WORLD.tile };
+            if (!newPlots.some((plot) => rectanglesOverlap(footprint, plot))) {
+                continue;
+            }
+            nextState.decorations = decorations.filter((item) => item !== decoration);
+            const position = findAvailableDecorationPosition(nextState, decoration);
+            if (!position) {
+                return null;
+            }
+            decoration.x = position.x;
+            decoration.y = position.y;
+            nextState.decorations.push(decoration);
+        }
+        return decorations;
+    }
+
+    function isDecorationPositionAvailable(state, position) {
+        return decorationPositionError(state, position) === null;
+    }
+
+    function placeDecoration(state, decorationId, position) {
+        const decoration = DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
+        if (!decoration) {
+            return { ok: false, code: 'invalid-decoration' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if ((state.inventory[decoration.inventoryId] || 0) < 1) {
+            return { ok: false, code: 'no-decoration' };
+        }
+
+        const positionError = decorationPositionError(state, position);
+        if (positionError) {
+            return { ok: false, code: positionError };
+        }
+
+        const placed = { id: decoration.id, x: position.x, y: position.y };
+        state.inventory[decoration.inventoryId] -= 1;
+        state.decorations.push(placed);
+        return { ok: true, code: 'placed', decoration, position: placed };
+    }
+
+    function catchFish(state) {
+        const player = state.player;
+        const nearWater = player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - FISHING_SPOT.x, player.y + 24 - FISHING_SPOT.y) < 52;
+        if (state.location !== 'meadow' || !nearWater) {
+            return { ok: false, code: 'not-at-water' };
+        }
+
+        const fish = state.hour >= 6 && state.hour < 12
+            ? FISH_DEFINITIONS[0]
+            : state.hour >= 12 && state.hour < 18
+                ? FISH_DEFINITIONS[1]
+                : FISH_DEFINITIONS[2];
+        state.inventory[fish.id] = (state.inventory[fish.id] || 0) + 1;
+        return { ok: true, code: 'caught', fish, quantity: 1 };
+    }
+
+    function gatherWildResource(state, resourceId) {
+        const resource = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === resourceId);
+        if (!resource) {
+            return { ok: false, code: 'invalid-resource' };
+        }
+        const player = state.player;
+        const nearResource = player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - resource.x, player.y + 24 - resource.y) < 44;
+        if (state.location !== 'meadow' || !nearResource) {
+            return { ok: false, code: 'not-at-resource', resource };
+        }
+        if (!state.wildResourceReadyDays || typeof state.wildResourceReadyDays !== 'object') {
+            state.wildResourceReadyDays = {};
+        }
+        const readyDay = Number.isInteger(state.wildResourceReadyDays[resource.id])
+            ? state.wildResourceReadyDays[resource.id]
+            : 1;
+        if (readyDay > state.day) {
+            return { ok: false, code: 'not-ready', resource, nextAvailableDay: readyDay };
+        }
+
+        state.inventory[resource.id] = (state.inventory[resource.id] || 0) + 1;
+        const nextAvailableDay = state.day + resource.respawnDays;
+        state.wildResourceReadyDays[resource.id] = nextAvailableDay;
+        return { ok: true, code: 'gathered', resource, quantity: 1, nextAvailableDay };
+    }
+
+    function collectRiverDebris(state, debrisId) {
+        const debris = RIVER_DEBRIS.find((item) => item.id === debrisId);
+        if (!debris) {
+            return { ok: false, code: 'invalid-debris' };
+        }
+        const collected = Array.isArray(state.riverDebrisCollected) ? state.riverDebrisCollected : [];
+        if (collected.includes(debris.id)) {
+            return { ok: false, code: 'already-collected', debris };
+        }
+        const player = state.player;
+        const nearDebris = player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - debris.x, player.y + 24 - debris.y) < 44;
+        if (state.location !== 'meadow' || !nearDebris) {
+            return { ok: false, code: 'not-at-river', debris };
+        }
+
+        state.riverDebrisCollected = [...collected, debris.id];
+        const completed = RIVER_DEBRIS.every((item) => state.riverDebrisCollected.includes(item.id));
+        let reward = 0;
+        if (completed && state.riverRestorationRewarded !== true) {
+            reward = RIVER_RESTORATION_REWARD;
+            state.coins += reward;
+            state.riverRestorationRewarded = true;
+        }
+        return { ok: true, code: 'collected', debris, completed, reward };
+    }
+
+    function cookRecipe(state, recipeId) {
+        if (state.location !== 'house') {
+            return { ok: false, code: 'not-in-kitchen' };
+        }
+        const recipe = COOKING_RECIPES.find((item) => item.id === recipeId);
+        if (!recipe) {
+            return { ok: false, code: 'invalid-recipe' };
+        }
+
+        const missingIngredients = Object.entries(recipe.ingredients)
+            .filter(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                required: quantity,
+                available: state.inventory[itemId] || 0
+            }));
+        if (missingIngredients.length > 0) {
+            return { ok: false, code: 'not-enough-ingredients', recipe, missingIngredients };
+        }
+
+        for (const [itemId, quantity] of Object.entries(recipe.ingredients)) {
+            consumeCropQualityInventory(state, itemId, quantity);
+            state.inventory[itemId] -= quantity;
+        }
+        state.inventory[recipe.product.id] = (state.inventory[recipe.product.id] || 0) + 1;
+        return { ok: true, code: 'cooked', recipe, product: recipe.product, quantity: 1 };
+    }
+
+    function sellProduce(state, crops) {
+        let total = 0;
+        let quantity = 0;
+        const cropProductIds = new Set(crops.map((crop) => crop.product.id));
+        const products = crops.map((crop) => crop.product)
+            .concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, COOKING_RECIPES.map((recipe) => recipe.product));
+        for (const product of products) {
+            if (product.sellable === false) {
+                continue;
+            }
+            const count = state.inventory[product.id] || 0;
+            if (count > 0) {
+                quantity += count;
+                if (cropProductIds.has(product.id)) {
+                    const qualityCounts = ensureCropQualityInventory(state, product.id);
+                    for (const quality of HARVEST_QUALITIES) {
+                        total += qualityCounts[quality.id] * getHarvestQualityPrice(product, quality.id);
+                        qualityCounts[quality.id] = 0;
+                    }
+                } else {
+                    total += count * product.sell;
+                }
+                state.inventory[product.id] = 0;
+            }
+        }
+        state.coins += total;
+        return { total, quantity };
+    }
+
+    function deliverOrder(state, orderId, cropsById) {
+        const dailyOrders = state.dailyOrders;
+        if (!dailyOrders || dailyOrders.day !== state.day || !Array.isArray(dailyOrders.orders)) {
+            return { ok: false, code: 'expired' };
+        }
+
+        const order = dailyOrders.orders.find((item) => item.id === orderId);
+        if (!order) {
+            return { ok: false, code: 'invalid-order' };
+        }
+        if (order.status === 'completed') {
+            return { ok: false, code: 'already-completed', order };
+        }
+
+        const crop = cropsById[order.cropId];
+        if (!crop) {
+            return { ok: false, code: 'invalid-order' };
+        }
+        const available = state.inventory[crop.product.id] || 0;
+        if (available < order.quantity) {
+            return { ok: false, code: 'not-enough-items', order, crop, available };
+        }
+
+        consumeCropQualityInventory(state, crop.product.id, order.quantity);
+        state.inventory[crop.product.id] = available - order.quantity;
+        state.coins += order.reward;
+        order.status = 'completed';
+        incrementAchievementStat(state, 'ordersCompleted');
+        return {
+            ok: true,
+            code: 'delivered',
+            order,
+            crop,
+            quantity: order.quantity,
+            reward: order.reward,
+            newlyUnlockedAchievements: updateAchievements(state)
+        };
+    }
+
+    function canSleep(state) {
+        return state.hour >= 20;
+    }
+
+    function applyEvolution(state, evolutions, events) {
+        const companion = state.companion;
+        const evolution = evolutions.find((candidate) =>
+            candidate.from === companion.species &&
+            candidate.condition &&
+            candidate.condition.kind === 'days' &&
+            companion.days >= candidate.condition.value
+        );
+        if (!evolution) {
+            return;
+        }
+
+        companion.species = evolution.to;
+        companion.days = 0;
+        discoverCreature(state, evolution.to);
+        events.push({ type: 'evolution', species: evolution.to, name: evolution.name_es });
+    }
+
+    function applyCompanionTask(state, cropsById, evolutions, events) {
+        const task = state.companion && state.companion.task;
+        if (!isCompanionTaskUnlocked(state, task, evolutions)) {
+            return;
+        }
+
+        if (task === 'water') {
+            if (state.weather === 'rainy') {
+                return;
+            }
+            const plotIndex = state.plots.findIndex((plot) => {
+                const crop = plot && cropsById[plot.cropId];
+                return crop && plot.wateredDay !== state.day && !isReadyToHarvest(plot, crop);
+            });
+            if (plotIndex < 0) {
+                return;
+            }
+            state.plots[plotIndex].wateredDay = state.day;
+            events.push({ type: 'companion-task', task, action: 'watered', plotIndex });
+            return;
+        }
+
+        if (task === 'harvest') {
+            const plotIndex = state.plots.findIndex((plot) => {
+                const crop = plot && cropsById[plot.cropId];
+                return crop && isReadyToHarvest(plot, crop);
+            });
+            if (plotIndex < 0) {
+                return;
+            }
+            const result = harvestPlot(state, plotIndex, cropsById);
+            if (result.ok) {
+                events.push({
+                    type: 'companion-task',
+                    task,
+                    action: 'harvested',
+                    cropId: result.crop.id,
+                    quantity: result.quantity
+                });
+            }
+        }
+    }
+
+    function advanceHours(state, hours, cropsById, evolutions) {
+        let remaining = Math.max(0, Number(hours) || 0);
+        const events = [];
+        const evolutionData = evolutions || [];
+
+        while (remaining > 0.000001) {
+            const hoursUntilMidnight = 24 - state.hour;
+            const elapsed = Math.min(remaining, hoursUntilMidnight);
+            for (const plot of state.plots) {
+                const crop = plot.cropId && cropsById[plot.cropId];
+                if (crop && plot.wateredDay === state.day) {
+                    plot.growthHours = Math.min(crop.growth.hours, plot.growthHours + elapsed);
+                }
+            }
+
+            state.hour += elapsed;
+            remaining -= elapsed;
+            if (state.hour >= 23.999999) {
+                const previousDay = state.day;
+                state.day += 1;
+                state.hour = 6;
+                state.weather = weatherForDay(state.day);
+                state.companion.days += 1;
+                for (const plot of state.plots) {
+                    const wateredPreviousDay = plot.wateredDay === previousDay;
+                    if (wateredPreviousDay && plot.lastWateredDay !== previousDay) {
+                        notePlotWatered(plot, previousDay);
+                    } else if (!wateredPreviousDay) {
+                        plot.wateringStreak = 0;
+                    }
+                    plot.wateredDay = -1;
+                    const crop = plot.cropId && cropsById[plot.cropId];
+                    if (state.weather === 'rainy' && crop && !isReadyToHarvest(plot, crop)) {
+                        notePlotWatered(plot, state.day);
+                        plot.wateredDay = state.day;
+                    }
+                }
+                state.dailyOrders = createDailyOrders(state.day, Object.values(cropsById));
+                events.push({ type: 'new-day', day: state.day });
+                applyCompanionTask(state, cropsById, evolutionData, events);
+                applyEvolution(state, evolutionData, events);
+            }
+        }
+
+        return events;
+    }
+
+    function sleep(state, cropsById, evolutions) {
+        if (!canSleep(state)) {
+            return { ok: false, code: 'too-early', events: [] };
+        }
+        const events = advanceHours(state, 24 - state.hour, cropsById, evolutions);
+        return { ok: true, code: 'slept', events };
+    }
+
+    function travelToLocation(state, destination) {
+        const entry = MAP_CONNECTIONS[state.location] && MAP_CONNECTIONS[state.location][destination];
+        if (!entry) {
+            return { ok: false, code: 'unavailable' };
+        }
+        state.location = destination;
+        state.player = { ...state.player, ...entry, direction: 0, walking: false };
+        return { ok: true, code: 'travelled', destination };
+    }
+
+    function enterHouse(state) {
+        if (state.location !== 'farm') {
+            return false;
+        }
+        state.location = 'house';
+        state.player.x = 352;
+        state.player.y = 320;
+        state.player.direction = 0;
+        state.player.walking = false;
+        return true;
+    }
+
+    function leaveHouse(state) {
+        if (state.location !== 'house') {
+            return false;
+        }
+        state.location = 'farm';
+        state.player.x = 97;
+        state.player.y = 137;
+        state.player.direction = 0;
+        state.player.walking = false;
+        return true;
+    }
+
+    function normalizeState(raw, crops, evolutions, dialogues) {
+        if (!raw || typeof raw !== 'object' || raw.version !== 1) {
+            return createInitialState(crops);
+        }
+
+        const state = createInitialState(crops);
+        const cropIds = new Set(crops.map((crop) => crop.id));
+        const inventoryIds = new Set();
+        for (const crop of crops) {
+            inventoryIds.add(crop.seed.id);
+            inventoryIds.add(crop.product.id);
+        }
+        for (const fish of FISH_DEFINITIONS) {
+            inventoryIds.add(fish.id);
+        }
+        for (const item of MAIL_ITEMS) {
+            inventoryIds.add(item.id);
+        }
+        for (const resource of WILD_RESOURCE_DEFINITIONS) {
+            inventoryIds.add(resource.id);
+        }
+        for (const recipe of COOKING_RECIPES) {
+            inventoryIds.add(recipe.product.id);
+        }
+        for (const decoration of DECORATION_DEFINITIONS) {
+            inventoryIds.add(decoration.inventoryId);
+        }
+        for (const npc of dialogues ? dialogues.npcs : []) {
+            for (const entry of npc.dialogues) {
+                for (const condition of entry.conditions) {
+                    if (condition.type === 'has_item') {
+                        inventoryIds.add(condition.key);
+                    }
+                }
+                for (const action of entry.actions) {
+                    if (action.type === 'give_item' || action.type === 'remove_item') {
+                        inventoryIds.add(action.key);
+                    }
+                }
+            }
+        }
+
+        state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
+        state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
+        state.weather = weatherForDay(state.day);
+        state.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : state.coins;
+        state.farmExpansionLevel = Number.isInteger(raw.farmExpansionLevel)
+            ? Math.max(0, Math.min(MAX_FARM_EXPANSION_LEVEL, raw.farmExpansionLevel))
+            : 0;
+        state.farmMonumentStage = Number.isInteger(raw.farmMonumentStage)
+            ? Math.max(0, Math.min(FARM_MONUMENT_STAGES.length, raw.farmMonumentStage))
+            : 0;
+        state.commercialSales = Number.isFinite(raw.commercialSales)
+            ? Math.max(0, Math.floor(raw.commercialSales))
+            : 0;
+        state.inventory = {};
+        for (const itemId of inventoryIds) {
+            const count = raw.inventory && raw.inventory[itemId];
+            state.inventory[itemId] = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+        }
+        const rawCropQualityInventory = raw.cropQualityInventory && typeof raw.cropQualityInventory === 'object' &&
+            !Array.isArray(raw.cropQualityInventory)
+            ? raw.cropQualityInventory
+            : {};
+        state.cropQualityInventory = Object.fromEntries(crops.map((crop) => [
+            crop.product.id,
+            normalizeCropQualityCounts(rawCropQualityInventory[crop.product.id], state.inventory[crop.product.id])
+        ]));
+        const rawWildResourceReadyDays = raw.wildResourceReadyDays && typeof raw.wildResourceReadyDays === 'object' &&
+            !Array.isArray(raw.wildResourceReadyDays)
+            ? raw.wildResourceReadyDays
+            : {};
+        state.wildResourceReadyDays = Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => {
+            const readyDay = rawWildResourceReadyDays[resource.id];
+            return [resource.id, Number.isInteger(readyDay) && readyDay > 0 ? readyDay : 1];
+        }));
+        const riverDebrisIds = new Set(RIVER_DEBRIS.map((debris) => debris.id));
+        state.riverDebrisCollected = Array.isArray(raw.riverDebrisCollected)
+            ? [...new Set(raw.riverDebrisCollected.filter((debrisId) => riverDebrisIds.has(debrisId)))]
+            : [];
+        state.riverRestorationRewarded = RIVER_DEBRIS.every((debris) => state.riverDebrisCollected.includes(debris.id));
+
+        if (Array.isArray(raw.plots)) {
+            state.plots = ALL_PLOT_POSITIONS.map((_, index) => {
+                const source = raw.plots[index];
+                if (!source || !cropIds.has(source.cropId) || !isFarmPlotUnlocked(state, index)) {
+                    return emptyPlot();
+                }
+                const crop = crops.find((item) => item.id === source.cropId);
+                return {
+                    cropId: source.cropId,
+                    growthHours: Number.isFinite(source.growthHours)
+                        ? Math.max(0, Math.min(crop.growth.hours, source.growthHours))
+                        : 0,
+                    wateredDay: source.wateredDay === state.day ? state.day : -1,
+                    wateringStreak: Number.isInteger(source.wateringStreak) && Number.isInteger(source.lastWateredDay) &&
+                        source.lastWateredDay > 0 && source.lastWateredDay <= state.day
+                        ? Math.max(0, Math.min(365, source.wateringStreak))
+                        : 0,
+                    lastWateredDay: Number.isInteger(source.lastWateredDay) && source.lastWateredDay > 0 && source.lastWateredDay <= state.day
+                        ? source.lastWateredDay
+                        : source.wateredDay === state.day ? state.day : -1
+                };
+            });
+        }
+        const discoveredCrops = new Set(
+            Array.isArray(raw.discoveredCrops)
+                ? raw.discoveredCrops.filter((cropId) => cropIds.has(cropId))
+                : []
+        );
+        for (const plot of state.plots) {
+            if (plot.cropId) {
+                discoveredCrops.add(plot.cropId);
+            }
+        }
+        for (const crop of crops) {
+            if (state.inventory[crop.product.id] > 0) {
+                discoveredCrops.add(crop.id);
+            }
+        }
+        state.discoveredCrops = [...discoveredCrops];
+
+        if (raw.player && Number.isFinite(raw.player.x) && Number.isFinite(raw.player.y)) {
+            state.player = {
+                x: Math.max(0, Math.min(WORLD.width - 32, raw.player.x)),
+                y: Math.max(0, Math.min(WORLD.height - 32, raw.player.y))
+            };
+        }
+        state.location = Object.hasOwn(LOCATION_NAMES, raw.location) ? raw.location : 'farm';
+        state.selectedSeed = cropIds.has(raw.selectedSeed) ? raw.selectedSeed : state.selectedSeed;
+        state.decorations = [];
+        if (Array.isArray(raw.decorations)) {
+            for (const decoration of raw.decorations) {
+                if (!decoration || typeof decoration !== 'object' ||
+                    !DECORATION_DEFINITIONS.some((item) => item.id === decoration.id) ||
+                    decorationPositionError(state, decoration)) {
+                    continue;
+                }
+                state.decorations.push({ id: decoration.id, x: decoration.x, y: decoration.y });
+            }
+        }
+        const selectedDecoration = DECORATION_DEFINITIONS.find((item) => item.id === raw.selectedDecorationId);
+        state.selectedDecorationId = selectedDecoration && state.inventory[selectedDecoration.inventoryId] > 0
+            ? selectedDecoration.id
+            : null;
+        if (raw.flags && typeof raw.flags === 'object' && !Array.isArray(raw.flags)) {
+            state.flags = raw.flags;
+        }
+        if (raw.quests && typeof raw.quests === 'object' && !Array.isArray(raw.quests)) {
+            state.quests = raw.quests;
+        }
+        const rawFriendship = raw.friendship && typeof raw.friendship === 'object' && !Array.isArray(raw.friendship)
+            ? raw.friendship
+            : {};
+        const rawFriendshipTalkedDay = raw.friendshipTalkedDay && typeof raw.friendshipTalkedDay === 'object' && !Array.isArray(raw.friendshipTalkedDay)
+            ? raw.friendshipTalkedDay
+            : {};
+        for (const npc of NPC_LAYOUT) {
+            const friendship = rawFriendship[npc.id];
+            state.friendship[npc.id] = Number.isFinite(friendship)
+                ? Math.max(0, Math.min(MAX_FRIENDSHIP, Math.floor(friendship)))
+                : 0;
+            const talkedDay = rawFriendshipTalkedDay[npc.id];
+            if (Number.isInteger(talkedDay) && talkedDay > 0 && talkedDay <= state.day) {
+                state.friendshipTalkedDay[npc.id] = talkedDay;
+            }
+        }
+        state.upgrades = {
+            wateringCan: Boolean(raw.upgrades && raw.upgrades.wateringCan === true)
+        };
+        state.dailyOrders = normalizeDailyOrders(raw.dailyOrders, state.day, crops);
+
+        const evolutionData = Array.isArray(evolutions) ? evolutions : [];
+        const speciesIds = new Set(['brota']);
+        for (const evolution of evolutionData) {
+            speciesIds.add(evolution.from);
+            speciesIds.add(evolution.to);
+        }
+        if (raw.companion && speciesIds.has(raw.companion.species)) {
+            state.companion = {
+                species: raw.companion.species,
+                days: Number.isInteger(raw.companion.days) ? Math.max(0, raw.companion.days) : 0,
+                task: 'none'
+            };
+        }
+        const savedCompanionTask = raw.companion && raw.companion.task;
+        state.companion.task = isCompanionTaskUnlocked(state, savedCompanionTask, evolutionData)
+            ? savedCompanionTask
+            : 'none';
+        state.discoveredCreatures = Array.isArray(raw.discoveredCreatures)
+            ? [...new Set(raw.discoveredCreatures.filter((speciesId) => speciesIds.has(speciesId)))]
+            : [];
+        const speciesLineage = [];
+        let speciesId = state.companion.species;
+        while (speciesId && !speciesLineage.includes(speciesId)) {
+            speciesLineage.unshift(speciesId);
+            const previousEvolution = evolutionData.find((evolution) => evolution.to === speciesId);
+            if (!previousEvolution) {
+                break;
+            }
+            speciesId = previousEvolution.from;
+        }
+        for (const discoveredSpeciesId of speciesLineage) {
+            discoverCreature(state, discoveredSpeciesId);
+        }
+        const rawAchievementStats = raw.achievementStats && typeof raw.achievementStats === 'object' && !Array.isArray(raw.achievementStats)
+            ? raw.achievementStats
+            : {};
+        state.achievementStats = {
+            harvests: Number.isFinite(rawAchievementStats.harvests) ? Math.max(0, Math.floor(rawAchievementStats.harvests)) : 0,
+            ordersCompleted: Number.isFinite(rawAchievementStats.ordersCompleted)
+                ? Math.max(0, Math.floor(rawAchievementStats.ordersCompleted))
+                : 0
+        };
+        const achievementIds = new Set(ACHIEVEMENT_DEFINITIONS.map((achievement) => achievement.id));
+        state.achievements = Array.isArray(raw.achievements)
+            ? [...new Set(raw.achievements.filter((achievementId) => achievementIds.has(achievementId)))]
+            : [];
+        updateAchievements(state);
+        const savedOutfit = OUTFIT_DEFINITIONS.find((outfit) => outfit.id === raw.selectedOutfitId);
+        state.selectedOutfitId = savedOutfit && isOutfitUnlocked(state, savedOutfit) ? savedOutfit.id : 'tradicional';
+        return state;
+    }
+
+    const rules = {
+        ALL_PLOT_POSITIONS,
+        ACHIEVEMENT_DEFINITIONS,
+        COOKING_RECIPES,
+        DECORATION_DEFINITIONS,
+        FISH_DEFINITIONS,
+        FISHING_SPOT,
+        FARM_EXPANSION_DEFINITIONS,
+        FARM_EXPANSION_PLOT_POSITIONS,
+        FARM_MONUMENT_BLOCKER,
+        FARM_MONUMENT_POSITION,
+        FARM_MONUMENT_STAGES,
+        FARM_STATIC_BLOCKERS,
+        FARM_STATIC_DECORATIONS,
+        FOREST_BLOCKERS,
+        FOREST_GUIDE,
+        MAIL_ITEMS,
+        MAIL_ROUTE,
+        LOCATION_NAMES,
+        MAP_CONNECTIONS,
+        MAP_EXITS,
+        MAX_FRIENDSHIP,
+        NPC_LAYOUT,
+        NPC_SPONTANEOUS_CONVERSATIONS,
+        OUTFIT_DEFINITIONS,
+        PLOT_POSITIONS,
+        RIVER_DEBRIS,
+        RIVER_RESTORATION_REWARD,
+        HARVEST_QUALITIES,
+        UPGRADE_DEFINITIONS,
+        WILD_RESOURCE_DEFINITIONS,
+        WORLD,
+        applyDialogueActions: applyDialogueActionsToState,
+        applyCompost,
+        advanceHours,
+        buyDecoration,
+        buyFarmExpansion,
+        buySeed,
+        buyUpgrade,
+        catchFish,
+        canSleep,
+        createInitialState,
+        collectRiverDebris,
+        cookRecipe,
+        deliverOrder,
+        enterHouse,
+        earnFriendshipByTalking,
+        findNearbyNpc,
+        getNpcLayout,
+        getSpontaneousConversations,
+        getAchievementProgress,
+        getCommercialReputation,
+        getCropQualityInventory,
+        getFarmExpansionProgress,
+        getFarmMonumentProgress,
+        getSeedPrice,
+        getHarvestQualityPrice,
+        getOutfitProgress,
+        gatherWildResource,
+        getCompanionReaction,
+        isCompanionTaskUnlocked,
+        getGrowthStage,
+        isPlayerBlockedBy,
+        isFarmPlotUnlocked,
+        isDecorationPositionAvailable,
+        harvestPlot,
+        isReadyToHarvest,
+        leaveHouse,
+        normalizeState,
+        plantSeed,
+        recordCommercialSale,
+        placeDecoration,
+        selectDecoration,
+        selectOutfit,
+        selectDialogue,
+        setCompanionTask,
+        selectSeed,
+        sellProduce,
+        sleep,
+        travelToLocation,
+        upgradeFarmMonument,
+        waterPlot
+    };
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = rules;
+    }
+    global.FarmRules = rules;
+
+    if (typeof document === 'undefined') {
+        return;
+    }
+
+    const canvas = document.getElementById('game-canvas');
+    if (!canvas) {
+        return;
+    }
+
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    const audio = global.FarmAudio && typeof global.FarmAudio.createAudioManager === 'function'
+        ? global.FarmAudio.createAudioManager()
+        : null;
+    const ui = {
+        audioToggle: document.getElementById('audio-toggle'),
+        dayTime: document.getElementById('day-time'),
+        weather: document.getElementById('weather'),
+        coins: document.getElementById('coins'),
+        companionName: document.getElementById('companion-name'),
+        companionTask: document.getElementById('companion-task'),
+        companionTaskHint: document.getElementById('companion-task-hint'),
+        locationName: document.getElementById('location-name'),
+        prompt: document.getElementById('interaction-prompt'),
+        objective: document.getElementById('objective'),
+        objectiveDetail: document.getElementById('objective-detail'),
+        seedActive: document.getElementById('seed-active'),
+        seedCount: document.getElementById('seed-count'),
+        compostUseButton: document.getElementById('compost-use-button'),
+        seedMenu: document.getElementById('seed-panel'),
+        seedMenuList: document.getElementById('seed-menu-list'),
+        seedMenuOpenButton: document.getElementById('seed-menu-open'),
+        seedMenuCloseButton: document.getElementById('seed-menu-close'),
+        decorationMenu: document.getElementById('decoration-panel'),
+        decorationMenuList: document.getElementById('decoration-list'),
+        decorationMenuOpenButton: document.getElementById('decoration-menu-open'),
+        decorationMenuCloseButton: document.getElementById('decoration-menu-close'),
+        outfitMenu: document.getElementById('outfit-panel'),
+        outfitMenuList: document.getElementById('outfit-list'),
+        outfitMenuOpenButton: document.getElementById('outfit-menu-open'),
+        outfitMenuCloseButton: document.getElementById('outfit-menu-close'),
+        ordersPanel: document.getElementById('orders-panel'),
+        ordersSummary: document.getElementById('orders-summary'),
+        ordersList: document.getElementById('orders-list'),
+        ordersMessage: document.getElementById('orders-message'),
+        ordersCloseButton: document.getElementById('orders-close'),
+        almanacPanel: document.getElementById('almanac-panel'),
+        almanacSummary: document.getElementById('almanac-summary'),
+        almanacList: document.getElementById('almanac-list'),
+        almanacOpenButton: document.getElementById('almanac-open'),
+        almanacCloseButton: document.getElementById('almanac-close'),
+        achievementPanel: document.getElementById('achievement-panel'),
+        achievementSummary: document.getElementById('achievement-summary'),
+        achievementList: document.getElementById('achievement-list'),
+        achievementOpenButton: document.getElementById('achievement-open'),
+        achievementCloseButton: document.getElementById('achievement-close'),
+        creatureAlbumPanel: document.getElementById('creature-album-panel'),
+        creatureAlbumSummary: document.getElementById('creature-album-summary'),
+        creatureAlbumList: document.getElementById('creature-album-list'),
+        creatureAlbumOpenButton: document.getElementById('creature-album-open'),
+        creatureAlbumCloseButton: document.getElementById('creature-album-close'),
+        cookingPanel: document.getElementById('cooking-panel'),
+        cookingSummary: document.getElementById('cooking-summary'),
+        cookingList: document.getElementById('cooking-list'),
+        cookingMessage: document.getElementById('cooking-message'),
+        cookingCloseButton: document.getElementById('cooking-close'),
+        productList: document.getElementById('product-list'),
+        saveStatus: document.getElementById('save-status'),
+        toast: document.getElementById('toast'),
+        dialoguePanel: document.getElementById('dialogue-panel'),
+        dialogueSpeaker: document.getElementById('dialogue-speaker'),
+        dialogueText: document.getElementById('dialogue-text'),
+        dialogueFriendship: document.getElementById('dialogue-friendship'),
+        shopPanel: document.getElementById('shop-panel'),
+        shopList: document.getElementById('shop-list'),
+        commercialReputation: document.getElementById('commercial-reputation'),
+        farmMonumentSummary: document.getElementById('farm-monument-summary'),
+        decorationShopList: document.getElementById('decoration-shop-list'),
+        upgradeList: document.getElementById('upgrade-list'),
+        farmExpansionList: document.getElementById('farm-expansion-list'),
+        shopMessage: document.getElementById('shop-message')
+    };
+
+    function playAudio(effect) {
+        if (audio) {
+            audio.play(effect);
+        }
+    }
+
+    function updateAudioToggle() {
+        if (!audio || !ui.audioToggle) {
+            return;
+        }
+        const enabled = audio.isEnabled();
+        ui.audioToggle.textContent = enabled ? '♪ Audio activado' : '♪ Audio silenciado';
+        ui.audioToggle.setAttribute('aria-pressed', String(enabled));
+    }
+
+    function toggleAudio() {
+        if (audio) {
+            audio.setEnabled(!audio.isEnabled());
+            updateAudioToggle();
+        }
+    }
+
+    const DECORATIONS = FARM_STATIC_DECORATIONS;
+    const LOCATION_DECORATIONS = {
+        village: [
+            { id: 'arbusto', x: 460, y: 78 },
+            { id: 'caja', x: 663, y: 180 },
+            { id: 'barril', x: 530, y: 183 }
+        ],
+        meadow: [
+            { id: 'arbol', x: 44, y: 166 },
+            { id: 'arbol', x: 694, y: 54 },
+            { id: 'arbusto', x: 146, y: 91 },
+            { id: 'roca', x: 650, y: 360 },
+            { id: 'pozo', x: 442, y: 304 },
+            { id: 'espantapajaros', x: 347, y: 187 }
+        ],
+        forest: [
+            { id: 'arbol', x: 48, y: 40 },
+            { id: 'arbol', x: 144, y: 40 },
+            { id: 'arbol', x: 272, y: 40 },
+            { id: 'arbol', x: 480, y: 40 },
+            { id: 'arbol', x: 640, y: 40 },
+            { id: 'arbol', x: 64, y: 344 },
+            { id: 'arbol', x: 192, y: 344 },
+            { id: 'arbol', x: 496, y: 344 },
+            { id: 'arbol', x: 624, y: 344 },
+            { id: 'arbusto', x: 208, y: 208 },
+            { id: 'arbusto', x: 528, y: 208 },
+            { id: 'roca', x: 568, y: 272 }
+        ]
+    };
+    const BLOCKERS = FARM_STATIC_BLOCKERS;
+    const LOCATION_BLOCKERS = {
+        village: [
+            { x: 55, y: 63, w: 100, h: 57 },
+            { x: 190, y: 63, w: 80, h: 62 },
+            { x: 305, y: 63, w: 104, h: 57 },
+            { x: 566, y: 63, w: 112, h: 57 },
+            { x: 55, y: 310, w: 98, h: 54 }
+        ],
+        meadow: [
+            { x: 37, y: 75, w: 116, h: 64 },
+            { x: 580, y: 250, w: 122, h: 91 },
+            { x: 41, y: 165, w: 24, h: 25 },
+            { x: 691, y: 53, w: 24, h: 25 }
+        ],
+        forest: FOREST_BLOCKERS
+    };
+    const HOUSE_BLOCKERS = [
+        { x: 28, y: 0, w: 712, h: 44 },
+        { x: 0, y: 0, w: 28, h: WORLD.height },
+        { x: 740, y: 0, w: 28, h: WORLD.height },
+        { x: 0, y: 408, w: 344, h: 40 },
+        { x: 424, y: 408, w: 344, h: 40 },
+        { x: 66, y: 74, w: 138, h: 58 },
+        { x: 292, y: 130, w: 152, h: 80 },
+        { x: 516, y: 84, w: 168, h: 88 },
+        { x: 556, y: 244, w: 148, h: 38 },
+        { x: 100, y: 202, w: 96, h: 48 }
+    ];
+    const GRANDMA_HOUSE_BLOCKERS = [
+        { x: 28, y: 0, w: 712, h: 44 },
+        { x: 0, y: 0, w: 28, h: WORLD.height },
+        { x: 740, y: 0, w: 28, h: WORLD.height },
+        { x: 0, y: 408, w: 344, h: 40 },
+        { x: 424, y: 408, w: 344, h: 40 },
+        { x: 64, y: 74, w: 142, h: 62 },
+        { x: 280, y: 148, w: 172, h: 76 },
+        { x: 522, y: 74, w: 174, h: 60 }
+    ];
+
+    const keys = new Set();
+    let data;
+    let cropsById;
+    let state;
+    let assets;
+    let dialogue = null;
+    let shopOpen = false;
+    let seedMenuOpen = false;
+    let decorationMenuOpen = false;
+    let outfitMenuOpen = false;
+    let decorationPlacementMode = false;
+    let compostMode = false;
+    let ordersOpen = false;
+    let almanacOpen = false;
+    let achievementOpen = false;
+    let creatureAlbumOpen = false;
+    let cookingOpen = false;
+    let lastTimestamp = 0;
+    let saveElapsed = 0;
+    let toastTimer = 0;
+    let animationTime = 0;
+    let follower = { x: 130, y: 200 };
+    let companionReactionDismissed = false;
+    let initialized = false;
+
+    function loadJson(path) {
+        return fetch(path).then((response) => {
+            if (!response.ok) {
+                throw new Error(`No se pudo cargar ${path} (${response.status})`);
+            }
+            return response.json();
+        });
+    }
+
+    function loadImage(path, colorKey) {
+        return new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => {
+                if (!colorKey) {
+                    resolve(image);
+                    return;
+                }
+
+                const bitmap = document.createElement('canvas');
+                bitmap.width = image.naturalWidth;
+                bitmap.height = image.naturalHeight;
+                const bitmapContext = bitmap.getContext('2d', { willReadFrequently: true });
+                bitmapContext.drawImage(image, 0, 0);
+                try {
+                    const pixels = bitmapContext.getImageData(0, 0, bitmap.width, bitmap.height);
+                    for (let index = 0; index < pixels.data.length; index += 4) {
+                        if (pixels.data[index] > 248 && pixels.data[index + 1] < 8 && pixels.data[index + 2] > 248) {
+                            pixels.data[index + 3] = 0;
+                        }
+                    }
+                    bitmapContext.putImageData(pixels, 0, 0);
+                    resolve(bitmap);
+                } catch (error) {
+                    console.warn(`No se pudo aplicar la transparencia a ${path}`, error);
+                    resolve(image);
+                }
+            };
+            image.onerror = () => reject(new Error(`No se pudo cargar la imagen ${path}`));
+            image.src = path;
+        });
+    }
+
+    function optionalBitmap(path) {
+        return loadImage(path, true).catch((error) => {
+            console.warn(error.message);
+            return null;
+        });
+    }
+
+    async function loadAssets() {
+        const cropEntries = await Promise.all(data.crops.map(async (crop) => [
+            crop.id,
+            await optionalBitmap(`../${crop.sprite}`)
+        ]));
+        const npcEntries = await Promise.all(NPC_LAYOUT.map(async (npc) => [
+            npc.id,
+            await optionalBitmap(`../personajes/walk/${npc.id}.bmp`)
+        ]));
+        const propIds = [...new Set(DECORATIONS.map((prop) => prop.id))];
+        const propEntries = await Promise.all(propIds.map(async (id) => [
+            id,
+            await optionalBitmap(`../props/${id}.bmp`)
+        ]));
+        const speciesIds = new Set(['brota']);
+        for (const evolution of data.evolutions.evolutions) {
+            speciesIds.add(evolution.to);
+        }
+        const creatureEntries = await Promise.all([...speciesIds].map(async (species) => {
+            const path = species === 'brota'
+                ? '../criaturas_originales/brota_idle.bmp'
+                : `../criaturas_originales/evoluciones/${species}_idle.bmp`;
+            return [species, await optionalBitmap(path)];
+        }));
+
+        return {
+            crops: Object.fromEntries(cropEntries),
+            npcs: Object.fromEntries(npcEntries),
+            props: Object.fromEntries(propEntries),
+            creatures: Object.fromEntries(creatureEntries),
+            player: await optionalBitmap('../personajes/walk/nino.bmp')
+        };
+    }
+
+    function showToast(message) {
+        ui.toast.textContent = message;
+        ui.toast.classList.add('visible');
+        toastTimer = 2.8;
+    }
+
+    function saveGame() {
+        try {
+            localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+            ui.saveStatus.textContent = 'Partida guardada';
+        } catch (error) {
+            ui.saveStatus.textContent = 'Guardado no disponible';
+            console.warn('No se pudo guardar la partida', error);
+        }
+    }
+
+    function loadGame() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
+            if (raw) {
+                ui.saveStatus.textContent = 'Partida cargada';
+            }
+            return rules.normalizeState(raw, data.crops, data.evolutions.evolutions, data.dialogues);
+        } catch (error) {
+            console.warn('La partida guardada no se pudo leer; se iniciará una nueva.', error);
+            return rules.createInitialState(data.crops);
+        }
+    }
+
+    function cropById(id) {
+        return cropsById[id];
+    }
+
+    function updateHud() {
+        if (!initialized) {
+            return;
+        }
+        const crop = cropById(state.selectedSeed) || data.crops[0];
+        ui.dayTime.textContent = `Día ${state.day} · ${String(Math.floor(state.hour)).padStart(2, '0')}:00`;
+        ui.weather.textContent = state.weather === 'rainy' ? 'Lluvia' : 'Soleado';
+        ui.weather.dataset.weather = state.weather;
+        ui.coins.textContent = `${state.coins} monedas`;
+        ui.locationName.textContent = LOCATION_NAMES[state.location] || LOCATION_NAMES.farm;
+        const companionEvolution = data.evolutions.evolutions.find((item) => item.to === state.companion.species);
+        ui.companionName.textContent = state.companion.species === 'brota'
+            ? 'Brota'
+            : companionEvolution ? companionEvolution.name_es : state.companion.species;
+        ui.companionTask.value = state.companion.task || 'none';
+        const harvestTaskOption = ui.companionTask.querySelector('option[value="harvest"]');
+        harvestTaskOption.disabled = !rules.isCompanionTaskUnlocked(state, 'harvest', data.evolutions.evolutions);
+        ui.companionTaskHint.textContent = state.companion.task === 'water'
+            ? 'Brota regará una casilla plantada cada mañana sin lluvia.'
+            : state.companion.task === 'harvest'
+                ? 'Brotón recogerá un cultivo maduro cada mañana.'
+                : harvestTaskOption.disabled
+                    ? 'El riego está disponible; cosechar se desbloquea al evolucionar a Brotón.'
+                    : 'Elige una tarea para que tu compañero ayude cada mañana.';
+        ui.seedActive.textContent = crop.name;
+        ui.seedCount.textContent = `${state.inventory[crop.seed.id] || 0} disponibles`;
+        const compostCount = state.inventory.compost || 0;
+        ui.compostUseButton.disabled = compostCount < 1;
+        ui.compostUseButton.textContent = compostMode
+            ? `Cancelar compost · ${compostCount}`
+            : `Aplicar compost · ${compostCount}`;
+        ui.compostUseButton.setAttribute('aria-pressed', String(compostMode));
+
+        const products = data.crops.map((item) => item.product)
+            .concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, COOKING_RECIPES.map((recipe) => recipe.product))
+            .filter((item) => (state.inventory[item.id] || 0) > 0);
+        ui.productList.replaceChildren();
+        if (products.length === 0) {
+            const empty = document.createElement('li');
+            empty.textContent = 'Aún no hay cosecha';
+            ui.productList.append(empty);
+        } else {
+            for (const item of products) {
+                const qualityCounts = rules.getCropQualityInventory(state, item.id);
+                const qualities = qualityCounts
+                    ? HARVEST_QUALITIES.filter((quality) => qualityCounts[quality.id] > 0)
+                    : [null];
+                for (const quality of qualities) {
+                    const row = document.createElement('li');
+                    const name = document.createElement('span');
+                    const count = document.createElement('strong');
+                    name.textContent = quality ? `${item.name} · ${quality.name.toLowerCase()}` : item.name;
+                    count.textContent = String(quality ? qualityCounts[quality.id] : state.inventory[item.id]);
+                    row.append(name, count);
+                    ui.productList.append(row);
+                }
+            }
+        }
+
+        const activeMail = MAIL_ROUTE.find((mail) => state.quests[mail.questId] === 'active');
+        const activeMailRecipient = activeMail && rules.getNpcLayout(state.hour)
+            .find((npc) => npc.id === activeMail.recipientId);
+        const hasStartedMail = MAIL_ROUTE.some((mail) => state.quests[mail.questId] === 'done');
+        const nextMail = MAIL_ROUTE.find((mail) => state.quests[mail.questId] !== 'done');
+        if (!state.flags.primera_charla) {
+            ui.objective.textContent = 'Conoce al granjero';
+            ui.objectiveDetail.textContent = 'Acércate y pulsa E para recibir tus primeros consejos.';
+        } else if (!state.flags.tienda_abierta) {
+            ui.objective.textContent = 'Pasa por la tienda';
+            ui.objectiveDetail.textContent = 'El tendero tiene semillas de regalo para empezar.';
+        } else if (state.quests.molino === 'active') {
+            ui.objective.textContent = 'Habla con la herrera';
+            ui.objectiveDetail.textContent = 'La herrera puede reparar el molino del pueblo.';
+        } else if (state.quests.molino === 'done' && !state.flags.recompensa_molino) {
+            ui.objective.textContent = 'Vuelve con el alcalde';
+            ui.objectiveDetail.textContent = 'El molino ya funciona; el alcalde quiere darte las gracias.';
+        } else if (activeMail) {
+            ui.objective.textContent = 'Entrega la carta';
+            const locationName = activeMailRecipient ? LOCATION_NAMES[activeMailRecipient.location] : 'el valle';
+            ui.objectiveDetail.textContent = `Llévala al ${activeMail.recipientName} en ${locationName}.`;
+        } else if (hasStartedMail && nextMail) {
+            ui.objective.textContent = 'Vuelve a la posada';
+            ui.objectiveDetail.textContent = 'La posadera tiene otra carta para entregar.';
+        } else if (products.length === 0) {
+            ui.objective.textContent = 'Cuida tus cultivos';
+            ui.objectiveDetail.textContent = 'Planta una semilla, riégala cada día y espera a que madure.';
+        } else {
+            ui.objective.textContent = 'Vende la cosecha';
+            ui.objectiveDetail.textContent = 'Visita la tienda para vender productos y comprar más semillas.';
+        }
+    }
+
+    function setPrompt() {
+        if (dialogue) {
+            ui.prompt.textContent = 'Pulsa E para continuar la conversación.';
+            return;
+        }
+        if (shopOpen) {
+            ui.prompt.textContent = 'La tienda está abierta.';
+            return;
+        }
+        if (seedMenuOpen) {
+            ui.prompt.textContent = 'Elige qué semilla quieres plantar.';
+            return;
+        }
+        if (decorationMenuOpen) {
+            ui.prompt.textContent = 'Elige una decoración para tu granja.';
+            return;
+        }
+        if (decorationPlacementMode) {
+            const decoration = DECORATION_DEFINITIONS.find((item) => item.id === state.selectedDecorationId);
+            ui.prompt.textContent = decoration
+                ? `E · Colocar ${decoration.name.toLowerCase()} delante de ti`
+                : 'Elige una decoración en la mochila.';
+            return;
+        }
+        if (ordersOpen) {
+            ui.prompt.textContent = 'Revisa los encargos y entrega lo necesario.';
+            return;
+        }
+        if (almanacOpen) {
+            ui.prompt.textContent = 'Consulta las etapas y valores de los cultivos descubiertos.';
+            return;
+        }
+        if (achievementOpen) {
+            ui.prompt.textContent = 'Revisa los hitos y el progreso de tu granja.';
+            return;
+        }
+        if (creatureAlbumOpen) {
+            ui.prompt.textContent = 'Consulta las formas de Brota que has descubierto.';
+            return;
+        }
+        if (cookingOpen) {
+            ui.prompt.textContent = 'Elige una receta para prepararla con tus cultivos.';
+            return;
+        }
+        if (compostMode) {
+            ui.prompt.textContent = `Compost activo · acércate a un cultivo y pulsa E (${state.inventory.compost || 0} disponibles).`;
+            return;
+        }
+
+        const target = findInteractionTarget();
+        if (!target) {
+            ui.prompt.textContent = state.location === 'house'
+                ? 'Explora la casa y acércate a la puerta o la cama.'
+                : state.location === 'grandma-house'
+                    ? 'Explora la casa de la anciana y acércate a la puerta o a ella.'
+                : `Explora ${LOCATION_NAMES[state.location] || 'la zona'} y acércate a una parcela, salida, vecino u orilla.`;
+            return;
+        }
+        if (target.type === 'npc') {
+            const npc = findNpcData(target.id);
+            ui.prompt.textContent = `E · Hablar con ${npc ? npc.name.es.toLowerCase() : 'tu vecino'}`;
+        } else if (target.type === 'farm-monument') {
+            const progress = rules.getFarmMonumentProgress(state);
+            if (progress.nextStage) {
+                const materials = Object.entries(progress.nextStage.materials)
+                    .map(([itemId, quantity]) => {
+                        const resource = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === itemId);
+                        return `${quantity} ${resource ? resource.name.toLowerCase() : itemId}`;
+                    })
+                    .join(' + ');
+                ui.prompt.textContent = `E · Mejorar monumento · ${progress.nextStage.cost} monedas + ${materials}`;
+            } else {
+                ui.prompt.textContent = `Monumento completo · ${progress.bonusPercent}% de descuento en semillas`;
+            }
+        } else if (target.type === 'orders-board') {
+            ui.prompt.textContent = 'E · Consultar encargos del día';
+        } else if (target.type === 'river-debris') {
+            const debris = RIVER_DEBRIS.find((item) => item.id === target.id);
+            ui.prompt.textContent = `E · Recoger ${debris.name}`;
+        } else if (target.type === 'fishing-spot') {
+            ui.prompt.textContent = 'E · Pescar junto al río';
+        } else if (target.type === 'wild-resource') {
+            const resource = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === target.id);
+            const readyDay = state.wildResourceReadyDays[target.id];
+            ui.prompt.textContent = readyDay <= state.day
+                ? `E · Recoger ${resource.name.toLowerCase()}`
+                : `${resource.name} · disponible el día ${readyDay}`;
+        } else if (target.type === 'cooking-station') {
+            ui.prompt.textContent = 'E · Cocinar en casa';
+        } else if (target.type === 'house-door') {
+            ui.prompt.textContent = 'E · Entrar en casa';
+        } else if (target.type === 'neighbor-house-door') {
+            ui.prompt.textContent = 'E · Entrar en casa de la anciana';
+        } else if (target.type === 'house-exit') {
+            ui.prompt.textContent = 'E · Salir al jardín';
+        } else if (target.type === 'neighbor-house-exit') {
+            ui.prompt.textContent = 'E · Salir a Villa Semilla';
+        } else if (target.type === 'map-exit') {
+            ui.prompt.textContent = `E · Viajar a ${target.label}`;
+        } else if (target.type === 'plot') {
+            const plot = state.plots[target.index];
+            const crop = plot.cropId && cropById(plot.cropId);
+            if (!crop) {
+                ui.prompt.textContent = `E · Plantar ${cropById(state.selectedSeed).name.toLowerCase()}`;
+            } else if (rules.isReadyToHarvest(plot, crop)) {
+                ui.prompt.textContent = `E · Cosechar ${crop.name.toLowerCase()}`;
+            } else if (plot.wateredDay === state.day) {
+                ui.prompt.textContent = `${crop.name} · regada hoy`;
+            } else {
+                ui.prompt.textContent = `E · Regar ${crop.name.toLowerCase()}`;
+            }
+        } else if (target.type === 'bed') {
+            ui.prompt.textContent = state.hour >= 20 ? 'E · Dormir y comenzar un nuevo día' : 'La casa · vuelve cuando anochezca para dormir.';
+        }
+    }
+
+    function findNpcData(id) {
+        return data.dialogues.npcs.find((npc) => npc.id === id) || (id === FOREST_GUIDE.id ? FOREST_GUIDE : null);
+    }
+
+    function distanceTo(x, y) {
+        const playerCenterX = state.player.x + 16;
+        const playerCenterY = state.player.y + 24;
+        return Math.hypot(playerCenterX - x, playerCenterY - y);
+    }
+
+    function findInteractionTarget() {
+        if (state.location === 'house') {
+            if (distanceTo(HOUSE_EXIT.x, HOUSE_EXIT.y) < 44) {
+                return { type: 'house-exit' };
+            }
+            if (distanceTo(HOUSE_STOVE.x, HOUSE_STOVE.y) < 52) {
+                return { type: 'cooking-station' };
+            }
+            if (distanceTo(HOUSE_BED.x, HOUSE_BED.y) < 52) {
+                return { type: 'bed' };
+            }
+            return null;
+        }
+        if (state.location === 'grandma-house' && distanceTo(GRANDMA_HOUSE_EXIT.x, GRANDMA_HOUSE_EXIT.y) < 44) {
+            return { type: 'neighbor-house-exit' };
+        }
+
+        const nearestNpc = findNearbyNpc(
+            getNpcLayout(state.hour),
+            state.location,
+            state.player.x + 16,
+            state.player.y + 24
+        );
+        if (nearestNpc) {
+            return { type: 'npc', id: nearestNpc.id };
+        }
+
+        if (state.location === 'farm' && distanceTo(FARM_MONUMENT_POSITION.x + 24, FARM_MONUMENT_POSITION.y + 32) < 58) {
+            return { type: 'farm-monument' };
+        }
+
+        if (state.location === 'farm' && distanceTo(184, 224) < 34) {
+            return { type: 'orders-board' };
+        }
+
+        const collectedRiverDebris = new Set(state.riverDebrisCollected || []);
+        const nearbyRiverDebris = RIVER_DEBRIS.find((debris) =>
+            !collectedRiverDebris.has(debris.id) && distanceTo(debris.x, debris.y) < 44
+        );
+        if (state.location === 'meadow' && nearbyRiverDebris) {
+            return { type: 'river-debris', id: nearbyRiverDebris.id };
+        }
+        if (state.location === 'meadow' && distanceTo(FISHING_SPOT.x, FISHING_SPOT.y) < 52) {
+            return { type: 'fishing-spot' };
+        }
+        const nearbyWildResource = WILD_RESOURCE_DEFINITIONS.find((resource) =>
+            distanceTo(resource.x, resource.y) < 44
+        );
+        if (state.location === 'meadow' && nearbyWildResource) {
+            return { type: 'wild-resource', id: nearbyWildResource.id };
+        }
+
+        let nearestPlot = -1;
+        let nearestPlotDistance = Infinity;
+        for (let index = 0; index < ALL_PLOT_POSITIONS.length; index += 1) {
+            const position = ALL_PLOT_POSITIONS[index];
+            if (position.location !== state.location || !rules.isFarmPlotUnlocked(state, index)) {
+                continue;
+            }
+            const distance = distanceTo(position.x + 16, position.y + 16);
+            if (distance < 43 && distance < nearestPlotDistance) {
+                nearestPlot = index;
+                nearestPlotDistance = distance;
+            }
+        }
+        if (nearestPlot >= 0) {
+            return { type: 'plot', index: nearestPlot };
+        }
+
+        const nearbyExit = (MAP_EXITS[state.location] || []).find((exit) =>
+            distanceTo(exit.x, exit.y) < 40
+        );
+        if (nearbyExit) {
+            return { type: 'map-exit', destination: nearbyExit.destination, label: nearbyExit.label };
+        }
+
+        if (state.location === 'village' && distanceTo(GRANDMA_HOUSE_ENTRANCE.x, GRANDMA_HOUSE_ENTRANCE.y) < 44) {
+            return { type: 'neighbor-house-door' };
+        }
+
+        if (state.location === 'farm' && distanceTo(HOUSE_ENTRANCE.x, HOUSE_ENTRANCE.y) < 44) {
+            return { type: 'house-door' };
+        }
+        return null;
+    }
+
+    function startDialogue(npcId) {
+        const npc = findNpcData(npcId);
+        if (!npc) {
+            showToast('No hay diálogo para este vecino todavía.');
+            return;
+        }
+        rules.earnFriendshipByTalking(state, npcId);
+        const selected = rules.selectDialogue(npc, state);
+        if (!selected) {
+            showToast('Este vecino no tiene nada que decir ahora.');
+            return;
+        }
+        dialogue = { npc, selected, index: 0 };
+        playAudio('dialogue');
+        keys.clear();
+        ui.dialoguePanel.hidden = false;
+        renderDialogueLine();
+    }
+
+    function renderDialogueLine() {
+        if (!dialogue) {
+            return;
+        }
+        const line = dialogue.selected.lines[dialogue.index];
+        const language = 'es';
+        ui.dialogueSpeaker.textContent = line.speaker[language] || dialogue.npc.name[language];
+        ui.dialogueText.textContent = line.text[language] || line.text.en || '';
+        ui.dialogueFriendship.textContent = `Amistad: ${state.friendship[dialogue.npc.id] || 0}/${rules.MAX_FRIENDSHIP}`;
+    }
+
+    function applyDialogueEffects(actions) {
+        const effects = rules.applyDialogueActions(state, actions);
+        let shouldOpenShop = false;
+        for (const effect of effects) {
+            if (effect.type === 'open_shop') {
+                shouldOpenShop = true;
+            } else if (effect.type === 'sleep') {
+                const result = rules.sleep(state, cropsById, data.evolutions.evolutions);
+                if (result.ok) {
+                    processEvents(result.events);
+                } else {
+                    showToast('Solo puedes dormir cuando anochezca.');
+                }
+            }
+        }
+        return shouldOpenShop;
+    }
+
+    function advanceDialogue() {
+        if (!dialogue) {
+            return;
+        }
+        playAudio('confirm');
+        dialogue.index += 1;
+        if (dialogue.index < dialogue.selected.lines.length) {
+            renderDialogueLine();
+            return;
+        }
+
+        const shouldOpenShop = applyDialogueEffects(dialogue.selected.actions);
+        dialogue = null;
+        ui.dialoguePanel.hidden = true;
+        updateHud();
+        saveGame();
+        if (shouldOpenShop) {
+            openShop();
+        }
+    }
+
+    function openShop() {
+        shopOpen = true;
+        playAudio('menu');
+        keys.clear();
+        ui.shopPanel.hidden = false;
+        ui.shopMessage.textContent = 'Compra semillas o vende lo que has cosechado.';
+        renderShop();
+    }
+
+    function closeShop() {
+        shopOpen = false;
+        ui.shopPanel.hidden = true;
+    }
+
+    function renderDailyOrders() {
+        const dailyOrders = state.dailyOrders;
+        ui.ordersSummary.textContent = `Día ${state.day} · Los encargos se renuevan al amanecer.`;
+        ui.ordersMessage.textContent = '';
+        ui.ordersList.replaceChildren();
+
+        for (const order of dailyOrders.orders) {
+            const crop = cropById(order.cropId);
+            const available = state.inventory[crop.product.id] || 0;
+            const card = document.createElement('article');
+            card.className = 'order-card';
+            const details = document.createElement('div');
+            details.className = 'order-details';
+            const title = document.createElement('h3');
+            title.textContent = `Entrega ${order.quantity} · ${crop.product.name}`;
+            const note = document.createElement('p');
+            note.textContent = `En mochila: ${available} · Recompensa: ${order.reward} monedas`;
+            details.append(title, note);
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'order-deliver-button';
+            button.textContent = order.status === 'completed' ? 'Entregado' : 'Entregar';
+            button.disabled = order.status === 'completed' || available < order.quantity;
+            button.addEventListener('click', () => {
+                const result = rules.deliverOrder(state, order.id, cropsById);
+                if (result.ok) {
+                    playAudio('reward');
+                    announceAchievementUnlocks(result.newlyUnlockedAchievements);
+                    updateHud();
+                    saveGame();
+                    renderDailyOrders();
+                    ui.ordersMessage.textContent = `¡Pedido entregado! Recibiste ${result.reward} monedas.`;
+                } else if (result.code === 'not-enough-items') {
+                    ui.ordersMessage.textContent = `Necesitas ${order.quantity} ${crop.product.name.toLowerCase()}.`;
+                }
+            });
+            card.append(details, button);
+            ui.ordersList.append(card);
+        }
+    }
+
+    function openOrders() {
+        if (dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+        ordersOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderDailyOrders();
+        ui.ordersPanel.hidden = false;
+        ui.ordersCloseButton.focus();
+    }
+
+    function closeOrders() {
+        ordersOpen = false;
+        keys.clear();
+        ui.ordersPanel.hidden = true;
+        canvas.focus();
+    }
+
+    function renderAlmanac() {
+        const discovered = new Set(state.discoveredCrops);
+        ui.almanacSummary.textContent = `${discovered.size} de ${data.crops.length} cultivos descubiertos. Planta una variedad para añadirla al libro.`;
+        ui.almanacList.replaceChildren();
+
+        for (const crop of data.crops) {
+            const isDiscovered = discovered.has(crop.id);
+            const card = document.createElement('article');
+            card.className = isDiscovered ? 'crop-card' : 'crop-card undiscovered';
+            const title = document.createElement('h3');
+            title.textContent = isDiscovered ? crop.name : '???';
+            card.append(title);
+
+            if (isDiscovered) {
+                const stages = document.createElement('p');
+                stages.textContent = `Etapas: ${crop.growth.stage_names.join(' → ')}`;
+                const growth = document.createElement('p');
+                growth.textContent = `Crecimiento: ${crop.growth.hours} h · Rendimiento: ${crop.growth.yield}`;
+                const value = document.createElement('p');
+                value.textContent = `Venta: ${crop.product.sell} monedas`;
+                card.append(stages, growth, value);
+            } else {
+                const hint = document.createElement('p');
+                hint.textContent = 'Variedad por descubrir';
+                card.append(hint);
+            }
+            ui.almanacList.append(card);
+        }
+    }
+
+    function openAlmanac() {
+        if (dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+        almanacOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderAlmanac();
+        ui.almanacPanel.hidden = false;
+        ui.almanacCloseButton.focus();
+    }
+
+    function closeAlmanac() {
+        almanacOpen = false;
+        keys.clear();
+        ui.almanacPanel.hidden = true;
+        ui.almanacOpenButton.focus();
+    }
+
+    function renderAchievements() {
+        const achievements = rules.getAchievementProgress(state);
+        const unlockedCount = achievements.filter((achievement) => achievement.unlocked).length;
+        ui.achievementSummary.textContent = `${unlockedCount} de ${achievements.length} logros desbloqueados.`;
+        ui.achievementList.replaceChildren();
+
+        for (const achievement of achievements) {
+            const card = document.createElement('article');
+            card.className = achievement.unlocked ? 'achievement-card unlocked' : 'achievement-card';
+            const title = document.createElement('h3');
+            title.textContent = achievement.name;
+            const description = document.createElement('p');
+            description.textContent = achievement.description;
+            const progress = document.createElement('p');
+            progress.textContent = achievement.unlocked
+                ? `Desbloqueado · ${achievement.current}/${achievement.goal}`
+                : `Progreso: ${achievement.current}/${achievement.goal}`;
+            card.append(title, description, progress);
+            ui.achievementList.append(card);
+        }
+    }
+
+    function openAchievements() {
+        if (dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+        achievementOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderAchievements();
+        ui.achievementPanel.hidden = false;
+        ui.achievementCloseButton.focus();
+    }
+
+    function closeAchievements() {
+        achievementOpen = false;
+        keys.clear();
+        ui.achievementPanel.hidden = true;
+        canvas.focus();
+    }
+
+    function renderCreatureAlbum() {
+        const evolutions = data.evolutions.evolutions;
+        const species = ['brota'];
+        for (let index = 0; index < species.length; index += 1) {
+            const nextEvolution = evolutions.find((evolution) => evolution.from === species[index]);
+            if (nextEvolution && !species.includes(nextEvolution.to)) {
+                species.push(nextEvolution.to);
+            }
+        }
+        const discovered = new Set(state.discoveredCreatures);
+        const discoveredCount = species.filter((speciesId) => discovered.has(speciesId)).length;
+        ui.creatureAlbumSummary.textContent = `${discoveredCount} de ${species.length} formas descubiertas. Acompaña a Brota para conocer su evolución.`;
+        ui.creatureAlbumList.replaceChildren();
+
+        for (const [index, speciesId] of species.entries()) {
+            const isDiscovered = discovered.has(speciesId);
+            const incomingEvolution = evolutions.find((evolution) => evolution.to === speciesId);
+            const nextEvolution = evolutions.find((evolution) => evolution.from === speciesId);
+            const name = speciesId === 'brota' ? 'Brota' : incomingEvolution ? incomingEvolution.name_es : speciesId;
+            const card = document.createElement('article');
+            card.className = isDiscovered ? 'creature-card' : 'creature-card undiscovered';
+            const title = document.createElement('h3');
+            title.textContent = isDiscovered ? name : '???';
+            if (isDiscovered && assets.creatures[speciesId]) {
+                const portrait = document.createElement('canvas');
+                portrait.className = 'creature-portrait';
+                portrait.width = 48;
+                portrait.height = 48;
+                portrait.setAttribute('aria-hidden', 'true');
+                portrait.getContext('2d').drawImage(assets.creatures[speciesId], 0, 0, 48, 48);
+                card.append(portrait);
+            }
+            card.append(title);
+
+            const detail = document.createElement('p');
+            detail.textContent = isDiscovered
+                ? speciesId === state.companion.species ? 'Tu compañero actual.' : `Forma ${index + 1} descubierta.`
+                : 'Forma por descubrir.';
+            card.append(detail);
+
+            const hint = document.createElement('p');
+            if (!isDiscovered) {
+                hint.textContent = 'Pista: acompaña a Brota mientras exploras el valle.';
+            } else if (nextEvolution) {
+                const requiredDays = nextEvolution.condition && nextEvolution.condition.kind === 'days'
+                    ? nextEvolution.condition.value
+                    : null;
+                const daysRemaining = speciesId === state.companion.species && requiredDays !== null
+                    ? Math.max(0, requiredDays - state.companion.days)
+                    : requiredDays;
+                hint.textContent = requiredDays === null
+                    ? 'Acompaña a tu compañero para descubrir su siguiente forma.'
+                    : `La siguiente forma llega tras ${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'}.`;
+            } else {
+                hint.textContent = 'Última forma conocida de esta línea.';
+            }
+            card.append(hint);
+            ui.creatureAlbumList.append(card);
+        }
+    }
+
+    function openCreatureAlbum() {
+        if (dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+        creatureAlbumOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderCreatureAlbum();
+        ui.creatureAlbumPanel.hidden = false;
+        ui.creatureAlbumCloseButton.focus();
+    }
+
+    function closeCreatureAlbum() {
+        creatureAlbumOpen = false;
+        keys.clear();
+        ui.creatureAlbumPanel.hidden = true;
+        ui.creatureAlbumOpenButton.focus();
+    }
+
+    function announceAchievementUnlocks(achievementIds) {
+        const achievement = rules.ACHIEVEMENT_DEFINITIONS.find((item) => achievementIds && achievementIds.includes(item.id));
+        if (achievement) {
+            showToast(`¡Logro desbloqueado: ${achievement.name}!`);
+        }
+    }
+
+    function renderCooking() {
+        ui.cookingSummary.textContent = 'Prepara platos para vender o compost para acelerar tus cultivos.';
+        ui.cookingMessage.textContent = '';
+        ui.cookingList.replaceChildren();
+
+        for (const recipe of COOKING_RECIPES) {
+            const missingIngredients = Object.entries(recipe.ingredients)
+                .filter(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity);
+            const card = document.createElement('article');
+            card.className = 'recipe-card';
+            const details = document.createElement('div');
+            details.className = 'recipe-details';
+            const title = document.createElement('h3');
+            title.textContent = recipe.name;
+            const note = document.createElement('p');
+            const ingredients = Object.entries(recipe.ingredients).map(([itemId, quantity]) => {
+                const crop = data.crops.find((item) => item.product.id === itemId);
+                return `${quantity} ${crop ? crop.product.name.toLowerCase() : itemId} (${state.inventory[itemId] || 0}/${quantity})`;
+            });
+            const use = recipe.product.sellable === false
+                ? 'Acelera un cultivo hasta 4 horas'
+                : `Venta: ${recipe.product.sell} monedas`;
+            note.textContent = `Ingredientes: ${ingredients.join(' · ')} · ${use}`;
+            details.append(title, note);
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'recipe-cook-button';
+            button.textContent = missingIngredients.length > 0
+                ? 'Faltan ingredientes'
+                : recipe.product.sellable === false ? 'Preparar compost' : 'Cocinar';
+            button.disabled = missingIngredients.length > 0;
+            button.addEventListener('click', () => {
+                const result = rules.cookRecipe(state, recipe.id);
+                if (result.ok) {
+                    playAudio('cook');
+                    updateHud();
+                    saveGame();
+                }
+                renderCooking();
+                ui.cookingMessage.textContent = result.ok
+                    ? recipe.product.sellable === false ? 'Preparaste compost para tus cultivos.' : `Preparaste ${recipe.name.toLowerCase()}.`
+                    : 'Te faltan ingredientes para esa receta.';
+            });
+            card.append(details, button);
+            ui.cookingList.append(card);
+        }
+    }
+
+    function openCooking() {
+        if (state.location !== 'house' || dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+        cookingOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderCooking();
+        ui.cookingPanel.hidden = false;
+        ui.cookingCloseButton.focus();
+    }
+
+    function closeCooking() {
+        cookingOpen = false;
+        keys.clear();
+        ui.cookingPanel.hidden = true;
+        canvas.focus();
+    }
+
+    function renderSeedMenu() {
+        ui.seedMenuList.replaceChildren();
+        for (const crop of data.crops) {
+            const count = state.inventory[crop.seed.id] || 0;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'seed-choice';
+            button.disabled = count < 1;
+            button.setAttribute('aria-pressed', String(crop.id === state.selectedSeed));
+            button.setAttribute('aria-label', `${crop.name}, ${count} semillas${crop.id === state.selectedSeed ? ', seleccionada' : ''}`);
+
+            const name = document.createElement('span');
+            name.className = 'seed-choice-name';
+            const title = document.createElement('strong');
+            title.textContent = crop.name;
+            const detail = document.createElement('small');
+            detail.textContent = crop.id === state.selectedSeed ? 'Semilla activa' : 'Lista para plantar';
+            name.append(title, detail);
+
+            const amount = document.createElement('span');
+            amount.className = 'seed-choice-count';
+            amount.textContent = `× ${count}`;
+            button.append(name, amount);
+            button.addEventListener('click', () => {
+                const result = rules.selectSeed(state, crop.id, cropsById);
+                if (!result.ok) {
+                    showToast(`No tienes semillas de ${crop.name.toLowerCase()}.`);
+                    return;
+                }
+                updateHud();
+                saveGame();
+                closeSeedMenu();
+                showToast(`Semilla seleccionada: ${crop.name.toLowerCase()}.`);
+            });
+            ui.seedMenuList.append(button);
+        }
+    }
+
+    function openSeedMenu() {
+        if (dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+        seedMenuOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderSeedMenu();
+        ui.seedMenu.hidden = false;
+        ui.seedMenuCloseButton.focus();
+    }
+
+    function closeSeedMenu() {
+        seedMenuOpen = false;
+        keys.clear();
+        ui.seedMenu.hidden = true;
+        ui.seedMenuOpenButton.focus();
+    }
+
+    function renderDecorationMenu() {
+        ui.decorationMenuList.replaceChildren();
+        for (const decoration of DECORATION_DEFINITIONS) {
+            const count = state.inventory[decoration.inventoryId] || 0;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'decoration-choice';
+            button.disabled = count < 1;
+            button.setAttribute('aria-pressed', String(decoration.id === state.selectedDecorationId));
+            button.setAttribute('aria-label', `${decoration.name}, ${count} disponibles`);
+
+            const name = document.createElement('span');
+            name.className = 'seed-choice-name';
+            const title = document.createElement('strong');
+            title.textContent = decoration.name;
+            const detail = document.createElement('small');
+            detail.textContent = decoration.id === state.selectedDecorationId ? 'Seleccionada para colocar' : 'Lista para colocar';
+            name.append(title, detail);
+
+            const amount = document.createElement('span');
+            amount.className = 'seed-choice-count';
+            amount.textContent = `× ${count}`;
+            button.append(name, amount);
+            button.addEventListener('click', () => {
+                const result = rules.selectDecoration(state, decoration.id);
+                if (!result.ok) {
+                    showToast(`No tienes ${decoration.name.toLowerCase()}.`);
+                    return;
+                }
+                decorationPlacementMode = true;
+                playAudio('confirm');
+                updateHud();
+                saveGame();
+                closeDecorationMenu();
+                showToast(`Seleccionaste ${decoration.name.toLowerCase()}. Pulsa E para colocarla.`);
+            });
+            ui.decorationMenuList.append(button);
+        }
+    }
+
+    function openDecorationMenu() {
+        if (state.location !== 'farm') {
+            showToast('Solo puedes decorar la granja.');
+            return;
+        }
+        if (dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+        decorationPlacementMode = false;
+        decorationMenuOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderDecorationMenu();
+        ui.decorationMenu.hidden = false;
+        ui.decorationMenuCloseButton.focus();
+    }
+
+    function closeDecorationMenu() {
+        decorationMenuOpen = false;
+        keys.clear();
+        ui.decorationMenu.hidden = true;
+        canvas.focus();
+    }
+
+    function renderOutfitMenu() {
+        ui.outfitMenuList.replaceChildren();
+        for (const outfit of rules.getOutfitProgress(state)) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'outfit-choice';
+            button.disabled = !outfit.unlocked;
+            button.setAttribute('aria-pressed', String(outfit.selected));
+            button.setAttribute('aria-label', `${outfit.name}, ${outfit.unlocked ? outfit.selected ? 'seleccionado' : 'disponible' : `bloqueado: ${outfit.unlockHint}`}`);
+
+            const name = document.createElement('span');
+            name.className = 'seed-choice-name';
+            const title = document.createElement('strong');
+            title.textContent = outfit.name;
+            const detail = document.createElement('small');
+            detail.textContent = outfit.unlocked
+                ? outfit.selected ? 'Atuendo activo' : 'Disponible'
+                : `Se desbloquea: ${outfit.unlockHint}`;
+            name.append(title, detail);
+
+            const swatch = document.createElement('span');
+            swatch.className = 'outfit-swatch';
+            swatch.style.backgroundColor = outfit.color || '#d6ad70';
+            swatch.setAttribute('aria-hidden', 'true');
+            button.append(name, swatch);
+            button.addEventListener('click', () => {
+                const result = rules.selectOutfit(state, outfit.id);
+                if (!result.ok) {
+                    showToast(result.code === 'locked' ? `Completa este hito: ${outfit.unlockHint}` : 'Ese atuendo no existe.');
+                    return;
+                }
+                playAudio('confirm');
+                saveGame();
+                closeOutfitMenu();
+                showToast(`Atuendo seleccionado: ${outfit.name.toLowerCase()}.`);
+            });
+            ui.outfitMenuList.append(button);
+        }
+    }
+
+    function openOutfitMenu() {
+        if (dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
+            outfitMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen) {
+            return;
+        }
+        outfitMenuOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderOutfitMenu();
+        ui.outfitMenu.hidden = false;
+        ui.outfitMenuCloseButton.focus();
+    }
+
+    function closeOutfitMenu() {
+        outfitMenuOpen = false;
+        keys.clear();
+        ui.outfitMenu.hidden = true;
+        ui.outfitMenuOpenButton.focus();
+    }
+
+    function getDecorationPlacementPosition() {
+        const x = Math.floor((state.player.x + WORLD.tile / 2) / WORLD.tile) * WORLD.tile;
+        const y = Math.floor((state.player.y + WORLD.tile / 2) / WORLD.tile) * WORLD.tile;
+        const direction = state.player.direction || 0;
+        const stepX = direction === 1 ? -WORLD.tile : direction === 3 ? WORLD.tile : 0;
+        const stepY = direction === 2 ? -WORLD.tile : direction === 0 ? WORLD.tile : 0;
+        let nearestPosition;
+        for (let distance = 2; distance <= 4; distance += 1) {
+            const position = { x: x + stepX * distance, y: y + stepY * distance };
+            if (distance === 2) {
+                nearestPosition = position;
+            }
+            if (rules.isDecorationPositionAvailable(state, position)) {
+                return position;
+            }
+        }
+        return nearestPosition;
+    }
+
+    function renderShop() {
+        ui.shopList.replaceChildren();
+        const reputation = rules.getCommercialReputation(state.commercialSales);
+        const nextTier = reputation.nextAt
+            ? ` · ${reputation.nextAt - reputation.sales} para nivel ${reputation.level + 1}`
+            : ' · Nivel máximo';
+        ui.commercialReputation.textContent = `Reputación ${reputation.level}/3 · +${reputation.bonusPercent}% por venta · ${reputation.sales} productos vendidos${nextTier}`;
+        const monument = rules.getFarmMonumentProgress(state);
+        ui.farmMonumentSummary.textContent = `Monumento ${monument.stage}/${monument.maxStage} · ${monument.bonusPercent}% de descuento en semillas`;
+        for (const crop of data.crops) {
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            const details = document.createElement('span');
+            details.textContent = crop.name;
+            const note = document.createElement('small');
+            const qualityPrices = HARVEST_QUALITIES.map((quality) =>
+                `${quality.name.toLowerCase()} ${rules.getHarvestQualityPrice(crop.product, quality.id)}`
+            ).join(' · ');
+            note.textContent = `Semilla base ${crop.seed.buy} · venta ${qualityPrices} monedas`;
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            const seedPrice = rules.getSeedPrice(state, crop, 1);
+            button.textContent = `Comprar · ${seedPrice}`;
+            button.disabled = state.coins < seedPrice;
+            button.addEventListener('click', () => {
+                const result = rules.buySeed(state, crop, 1);
+                if (result.ok) {
+                    playAudio('buy');
+                }
+                ui.shopMessage.textContent = result.ok
+                    ? `Compraste una semilla de ${crop.name.toLowerCase()}.`
+                    : 'No tienes monedas suficientes.';
+                if (result.ok) {
+                    state.selectedSeed = crop.id;
+                    updateHud();
+                    saveGame();
+                    renderShop();
+                }
+            });
+            row.append(details, button);
+            ui.shopList.append(row);
+        }
+        ui.decorationShopList.replaceChildren();
+        for (const decoration of DECORATION_DEFINITIONS) {
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            const details = document.createElement('span');
+            details.textContent = decoration.name;
+            const note = document.createElement('small');
+            note.textContent = `En mochila: ${state.inventory[decoration.inventoryId] || 0}`;
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = `Comprar · ${decoration.cost}`;
+            button.disabled = state.coins < decoration.cost;
+            button.addEventListener('click', () => {
+                const result = rules.buyDecoration(state, decoration.id);
+                if (result.ok) {
+                    playAudio('buy');
+                }
+                ui.shopMessage.textContent = result.ok
+                    ? `Compraste ${decoration.name.toLowerCase()}.`
+                    : 'No tienes monedas suficientes.';
+                if (result.ok) {
+                    updateHud();
+                    saveGame();
+                    renderShop();
+                }
+            });
+            row.append(details, button);
+            ui.decorationShopList.append(row);
+        }
+        ui.upgradeList.replaceChildren();
+        for (const [upgradeId, upgrade] of Object.entries(UPGRADE_DEFINITIONS)) {
+            const owned = state.upgrades[upgradeId];
+            const row = document.createElement('div');
+            row.className = 'shop-item upgrade-item';
+            const details = document.createElement('span');
+            details.textContent = upgrade.name;
+            const note = document.createElement('small');
+            note.textContent = owned ? 'Riega las parcelas contiguas.' : 'Riega también las parcelas contiguas.';
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = owned ? 'Comprada' : `Comprar · ${upgrade.cost}`;
+            button.disabled = owned || state.coins < upgrade.cost;
+            button.addEventListener('click', () => {
+                const result = rules.buyUpgrade(state, upgradeId);
+                if (result.ok) {
+                    playAudio('buy');
+                }
+                ui.shopMessage.textContent = result.ok
+                    ? `Compraste ${upgrade.name.toLowerCase()}.`
+                    : result.code === 'already-owned' ? 'Ya tienes esta mejora.' : 'No tienes monedas suficientes.';
+                if (result.ok) {
+                    updateHud();
+                    saveGame();
+                    renderShop();
+                }
+            });
+            row.append(details, button);
+            ui.upgradeList.append(row);
+        }
+        ui.farmExpansionList.replaceChildren();
+        const materialNames = Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, resource.name]));
+        for (const expansion of rules.getFarmExpansionProgress(state)) {
+            const row = document.createElement('div');
+            row.className = 'shop-item upgrade-item';
+            const details = document.createElement('span');
+            details.textContent = expansion.name;
+            const note = document.createElement('small');
+            if (expansion.owned) {
+                note.textContent = 'Cuatro parcelas permanentes disponibles.';
+            } else if (!expansion.available) {
+                note.textContent = 'Completa el bancal anterior para desbloquearlo.';
+            } else {
+                const materials = Object.entries(expansion.materials).map(([itemId, quantity]) =>
+                    `${quantity} ${materialNames[itemId] || itemId} (${state.inventory[itemId] || 0}/${quantity})`
+                );
+                note.textContent = `${expansion.cost} monedas · ${materials.join(' · ')}`;
+            }
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = expansion.owned
+                ? 'Comprado'
+                : expansion.available ? `Ampliar · ${expansion.cost}` : 'Bloqueado';
+            button.disabled = !expansion.canBuy;
+            button.addEventListener('click', () => {
+                const result = rules.buyFarmExpansion(state, expansion.id);
+                if (result.ok) {
+                    playAudio('buy');
+                    const movedDecorationNote = result.relocatedDecorationCount > 0
+                        ? ` Se reubicaron ${result.relocatedDecorationCount} adornos del terreno.`
+                        : '';
+                    ui.shopMessage.textContent = `Desbloqueaste cuatro parcelas en ${expansion.name.toLowerCase()}.${movedDecorationNote}`;
+                    updateHud();
+                    saveGame();
+                    renderShop();
+                } else {
+                    ui.shopMessage.textContent = result.code === 'not-enough-materials'
+                        ? 'Te faltan materiales silvestres para esta ampliación.'
+                        : result.code === 'no-free-space'
+                            ? 'No hay espacio libre para reubicar los adornos del terreno.'
+                            : 'No tienes monedas suficientes para esta ampliación.';
+                }
+            });
+            row.append(details, button);
+            ui.farmExpansionList.append(row);
+        }
+    }
+
+    function transitionLocation(destination, message) {
+        const result = rules.travelToLocation(state, destination);
+        if (!result.ok) {
+            return false;
+        }
+        follower = { x: state.player.x - 28, y: state.player.y + 5 };
+        playAudio('travel');
+        showToast(message || `Llegaste a ${LOCATION_NAMES[destination]}.`);
+        updateHud();
+        saveGame();
+        return true;
+    }
+
+    function transitionHouse(entering) {
+        const changed = entering ? rules.enterHouse(state) : rules.leaveHouse(state);
+        if (!changed) {
+            return;
+        }
+        follower = { x: state.player.x - 26, y: state.player.y + 4 };
+        playAudio('door');
+        showToast(entering ? 'Entraste en casa.' : 'Saliste al jardín.');
+        saveGame();
+    }
+
+    function performAction() {
+        if (dialogue) {
+            advanceDialogue();
+            return;
+        }
+        if (decorationPlacementMode) {
+            const decoration = DECORATION_DEFINITIONS.find((item) => item.id === state.selectedDecorationId);
+            if (!decoration) {
+                decorationPlacementMode = false;
+                showToast('Elige una decoración en la mochila.');
+                return;
+            }
+            const result = rules.placeDecoration(state, decoration.id, getDecorationPlacementPosition());
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'occupied'
+                    ? 'Ese espacio está ocupado. Busca un lugar libre.'
+                    : result.code === 'no-decoration'
+                        ? 'Ya no te quedan unidades de esa decoración.'
+                        : 'Las decoraciones solo se colocan en la granja.');
+                return;
+            }
+            playAudio('decorate');
+            showToast(`Colocaste ${decoration.name.toLowerCase()}.`);
+            if (state.inventory[decoration.inventoryId] < 1) {
+                decorationPlacementMode = false;
+                state.selectedDecorationId = null;
+            }
+            updateHud();
+            saveGame();
+            return;
+        }
+        if (shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+
+        const reaction = rules.getCompanionReaction(state, cropsById);
+        if (reaction) {
+            companionReactionDismissed = true;
+        }
+        const target = findInteractionTarget();
+        if (!target) {
+            showToast(state.location === 'house'
+                ? 'Acércate a la puerta o a la cama.'
+                : 'Acércate a una parcela, a un vecino, a la casa o a la orilla del río.');
+            return;
+        }
+        if (target.type === 'npc') {
+            startDialogue(target.id);
+            return;
+        }
+        if (target.type === 'farm-monument') {
+            const result = rules.upgradeFarmMonument(state);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Monumento en etapa ${result.stage}/3: semillas con ${result.bonusPercent}% de descuento.`);
+                updateHud();
+                saveGame();
+            } else if (result.code === 'not-enough-coins') {
+                showToast(`Necesitas ${result.cost} monedas para mejorar el monumento.`);
+            } else if (result.code === 'not-enough-materials') {
+                showToast('Te faltan materiales; revisa el aporte indicado en pantalla.');
+            } else if (result.code === 'max-stage') {
+                showToast('El monumento ya está completo.');
+            }
+            return;
+        }
+        if (target.type === 'orders-board') {
+            openOrders();
+            return;
+        }
+        if (target.type === 'cooking-station') {
+            openCooking();
+            return;
+        }
+        if (target.type === 'river-debris') {
+            const result = rules.collectRiverDebris(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(result.completed
+                    ? `Ribera restaurada. Recibiste ${result.reward} monedas.`
+                    : `Recogiste el ${result.debris.name}.`);
+                updateHud();
+                saveGame();
+            }
+            return;
+        }
+        if (target.type === 'fishing-spot') {
+            const result = rules.catchFish(state);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Pescaste: ${result.fish.name.toLowerCase()}.`);
+                updateHud();
+                saveGame();
+            }
+            return;
+        }
+        if (target.type === 'wild-resource') {
+            const result = rules.gatherWildResource(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Recogiste ${result.resource.name.toLowerCase()}.`);
+                updateHud();
+                saveGame();
+            } else if (result.code === 'not-ready') {
+                showToast(`Volverá a crecer el día ${result.nextAvailableDay}.`);
+            }
+            return;
+        }
+        if (target.type === 'house-door') {
+            transitionHouse(true);
+            return;
+        }
+        if (target.type === 'neighbor-house-door') {
+            transitionLocation('grandma-house', 'Entraste en casa de la anciana.');
+            return;
+        }
+        if (target.type === 'house-exit') {
+            transitionHouse(false);
+            return;
+        }
+        if (target.type === 'neighbor-house-exit') {
+            transitionLocation('village', 'Saliste a Villa Semilla.');
+            return;
+        }
+        if (target.type === 'map-exit') {
+            transitionLocation(target.destination);
+            return;
+        }
+        if (target.type === 'plot') {
+            const plot = state.plots[target.index];
+            if (compostMode) {
+                const result = rules.applyCompost(state, target.index, cropsById);
+                if (result.ok) {
+                    playAudio('plant');
+                    showToast(`El compost aceleró ${result.crop.name.toLowerCase()} ${result.hoursApplied} ${result.hoursApplied === 1 ? 'hora' : 'horas'}.`);
+                    if (state.inventory.compost < 1) {
+                        compostMode = false;
+                    }
+                    saveGame();
+                } else {
+                    playAudio('error');
+                    showToast(result.code === 'ready'
+                        ? 'Ese cultivo ya está listo para cosechar.'
+                        : result.code === 'empty'
+                            ? 'Elige una parcela con un cultivo en crecimiento.'
+                            : 'No tienes compost en la mochila.');
+                }
+                updateHud();
+                return;
+            }
+            if (!plot.cropId) {
+                const crop = cropById(state.selectedSeed);
+                const result = rules.plantSeed(state, target.index, crop.id, cropsById);
+                playAudio(result.ok ? 'plant' : 'error');
+                showToast(result.ok
+                    ? `Plantaste ${crop.name.toLowerCase()}. Ahora riégala.`
+                    : result.code === 'no-seeds' ? 'No tienes esa semilla. Cómprala en la tienda.' : 'La parcela ya está ocupada.');
+                if (result.ok) {
+                    announceAchievementUnlocks(result.newlyUnlockedAchievements);
+                }
+            } else {
+                const crop = cropById(plot.cropId);
+                const result = rules.isReadyToHarvest(plot, crop)
+                    ? rules.harvestPlot(state, target.index, cropsById)
+                    : rules.waterPlot(state, target.index, cropsById);
+                if (result.code === 'harvested') {
+                    playAudio('harvest');
+                    showToast(`Cosechaste ${result.quantity} ${crop.product.name.toLowerCase()} de calidad ${result.quality.name.toLowerCase()}.`);
+                    announceAchievementUnlocks(result.newlyUnlockedAchievements);
+                } else if (result.code === 'watered') {
+                    playAudio('water');
+                    showToast(result.wateredCount > 1
+                        ? `Regaste ${result.wateredCount} parcelas.`
+                        : `Regaste ${crop.name.toLowerCase()}.`);
+                } else if (result.code === 'already-watered') {
+                    showToast('Esta parcela ya recibió agua hoy.');
+                } else if (result.code === 'ready') {
+                    showToast('¡La cosecha está lista!');
+                } else {
+                    showToast('Todavía no está lista. Riégala cada día.');
+                }
+            }
+            updateHud();
+            saveGame();
+            return;
+        }
+
+        const result = rules.sleep(state, cropsById, data.evolutions.evolutions);
+        if (!result.ok) {
+            playAudio('error');
+            showToast('Todavía hay luz. Vuelve cuando sean las 20:00.');
+            return;
+        }
+        playAudio('sleep');
+        processEvents(result.events);
+        showToast(`Comienza el día ${state.day}.`);
+        updateHud();
+        saveGame();
+    }
+
+    function processEvents(events) {
+        for (const event of events) {
+            if (event.type === 'new-day') {
+                showToast(state.weather === 'rainy'
+                    ? `¡Día ${event.day}! La lluvia ha regado los cultivos.`
+                    : `¡Día ${event.day}! Las parcelas vuelven a necesitar agua.`);
+            } else if (event.type === 'evolution') {
+                playAudio('evolve');
+                showToast(`¡Brota ha evolucionado a ${event.name}!`);
+            } else if (event.type === 'companion-task') {
+                if (event.action === 'watered') {
+                    showToast('¡Brota regó una casilla plantada!');
+                } else {
+                    const crop = cropById(event.cropId);
+                    showToast(`¡Brotón recogió ${event.quantity} ${crop ? crop.product.name.toLowerCase() : 'productos'}!`);
+                }
+            }
+        }
+    }
+
+    function moveInput() {
+        const horizontal = Number(keys.has('right')) - Number(keys.has('left'));
+        const vertical = Number(keys.has('down')) - Number(keys.has('up'));
+        const length = Math.hypot(horizontal, vertical) || 1;
+        return { x: horizontal / length, y: vertical / length };
+    }
+
+    function collidesAt(x, y) {
+        const feet = { x: x + 8, y: y + 22, w: 16, h: 9 };
+        const npcBlockers = getNpcLayout(state.hour)
+            .filter((npc) => npc.location === state.location)
+            .map((npc) => ({ x: npc.x + 8, y: npc.y + 18, w: 16, h: 10 }));
+        const decorationBlockers = state.location === 'farm'
+            ? state.decorations.map((decoration) => ({ ...decoration, w: WORLD.tile, h: WORLD.tile }))
+            : [];
+        const sceneBlockers = state.location === 'house'
+            ? HOUSE_BLOCKERS
+            : state.location === 'grandma-house'
+                ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
+                : (LOCATION_BLOCKERS[state.location] || BLOCKERS).concat(npcBlockers, decorationBlockers);
+        return isPlayerBlockedBy(x, y, sceneBlockers);
+    }
+
+    function updatePlayer(delta) {
+        if (dialogue || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen) {
+            return;
+        }
+        const movement = moveInput();
+        const player = state.player;
+        if (movement.x < 0) {
+            player.direction = 1;
+        } else if (movement.x > 0) {
+            player.direction = 3;
+        }
+        if (movement.y < 0) {
+            player.direction = 2;
+        } else if (movement.y > 0) {
+            player.direction = 0;
+        }
+
+        const speed = 112;
+        const nextX = Math.max(0, Math.min(WORLD.width - 32, player.x + movement.x * speed * delta));
+        const nextY = Math.max(0, Math.min(WORLD.height - 32, player.y + movement.y * speed * delta));
+        if (!collidesAt(nextX, player.y)) {
+            player.x = nextX;
+        }
+        if (!collidesAt(player.x, nextY)) {
+            player.y = nextY;
+        }
+
+        if (Math.hypot(movement.x, movement.y) > 0) {
+            player.walking = true;
+            if (Math.floor(animationTime / 0.34) !== Math.floor((animationTime - delta) / 0.34)) {
+                playAudio('step');
+            }
+        } else {
+            player.walking = false;
+        }
+    }
+
+    function updateFollower(delta) {
+        const player = state.player;
+        let targetX = player.x - 26;
+        let targetY = player.y + 4;
+        if (player.direction === 1) {
+            targetX = player.x + 25;
+        } else if (player.direction === 2) {
+            targetY = player.y + 30;
+        } else if (player.direction === 3) {
+            targetX = player.x - 25;
+        }
+        const blend = Math.min(1, delta * 4.5);
+        follower.x += (targetX - follower.x) * blend;
+        follower.y += (targetY - follower.y) * blend;
+    }
+
+    function update(delta) {
+        animationTime += delta;
+        if (!dialogue && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !cookingOpen && !outfitMenuOpen) {
+            updatePlayer(delta);
+            const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
+            if (events.length > 0) {
+                processEvents(events);
+                updateHud();
+                saveGame();
+            }
+        }
+        updateFollower(delta);
+        if (toastTimer > 0) {
+            toastTimer -= delta;
+            if (toastTimer <= 0) {
+                ui.toast.classList.remove('visible');
+            }
+        }
+        saveElapsed += delta;
+        if (saveElapsed >= 5) {
+            saveElapsed = 0;
+            saveGame();
+        }
+        setPrompt();
+    }
+
+    function drawGround() {
+        for (let y = 0; y < WORLD.height; y += WORLD.tile) {
+            for (let x = 0; x < WORLD.width; x += WORLD.tile) {
+                const variation = ((x / WORLD.tile) * 7 + (y / WORLD.tile) * 11) % 4;
+                ctx.fillStyle = ['#8ebc6d', '#91bf70', '#89b568', '#95c174'][variation];
+                ctx.fillRect(x, y, WORLD.tile, WORLD.tile);
+                if (((x + y) / WORLD.tile) % 3 === 0) {
+                    ctx.fillStyle = '#a4cc79';
+                    ctx.fillRect(x + 5, y + 8, 3, 2);
+                    ctx.fillRect(x + 23, y + 24, 2, 3);
+                    ctx.fillStyle = '#7da85e';
+                    ctx.fillRect(x + 14, y + 18, 2, 2);
+                }
+            }
+        }
+
+        if (state.location === 'farm') {
+            ctx.fillStyle = '#d7bd80';
+            ctx.fillRect(90, 133, 28, 93);
+            ctx.fillRect(105, 190, 342, 25);
+            ctx.fillRect(432, 189, 27, 259);
+            ctx.fillRect(0, 272, 105, 28);
+            drawPathDetails(90, 133, 28, 93, false);
+            drawPathDetails(105, 190, 342, 25, true);
+            drawPathDetails(432, 189, 27, 259, false);
+            drawPathDetails(0, 272, 105, 28, true);
+        } else if (state.location === 'village') {
+            ctx.fillStyle = '#d7bd80';
+            ctx.fillRect(0, 196, WORLD.width, 48);
+            ctx.fillRect(360, 0, 48, WORLD.height);
+            ctx.fillRect(16, 236, 36, WORLD.height - 236);
+            drawPathDetails(0, 196, WORLD.width, 48, true);
+            drawPathDetails(360, 0, 48, WORLD.height, false);
+            drawPathDetails(16, 236, 36, WORLD.height - 236, false);
+            ctx.fillStyle = '#b7a982';
+            ctx.fillRect(290, 157, 184, 104);
+            ctx.fillStyle = '#c8b994';
+            ctx.fillRect(298, 165, 168, 88);
+            ctx.fillStyle = '#d8c99e';
+            ctx.fillRect(306, 173, 152, 72);
+            ctx.strokeStyle = '#b2a57f';
+            ctx.lineWidth = 1;
+            for (let x = 322; x < 458; x += 24) {
+                ctx.beginPath();
+                ctx.moveTo(x, 174);
+                ctx.lineTo(x, 244);
+                ctx.stroke();
+            }
+            for (let y = 189; y < 245; y += 18) {
+                ctx.beginPath();
+                ctx.moveTo(307, y);
+                ctx.lineTo(457, y);
+                ctx.stroke();
+            }
+            ctx.fillStyle = '#8bb5a0';
+            ctx.fillRect(356, 185, 56, 48);
+            ctx.fillStyle = '#719b89';
+            ctx.fillRect(360, 189, 48, 40);
+            ctx.fillStyle = '#9dc6ae';
+            ctx.fillRect(366, 195, 36, 4);
+            ctx.fillRect(372, 213, 24, 3);
+        } else if (state.location === 'meadow') {
+            ctx.fillStyle = '#d4c38d';
+            ctx.fillRect(574, 231, 164, 128);
+            ctx.fillStyle = '#c6b47e';
+            ctx.fillRect(580, 237, 152, 116);
+            ctx.fillStyle = '#75b9bc';
+            ctx.beginPath();
+            ctx.moveTo(590, 242);
+            ctx.lineTo(608, 238);
+            ctx.lineTo(624, 242);
+            ctx.lineTo(646, 237);
+            ctx.lineTo(670, 241);
+            ctx.lineTo(698, 238);
+            ctx.lineTo(727, 245);
+            ctx.lineTo(731, 332);
+            ctx.lineTo(715, 346);
+            ctx.lineTo(693, 342);
+            ctx.lineTo(674, 349);
+            ctx.lineTo(651, 344);
+            ctx.lineTo(630, 350);
+            ctx.lineTo(608, 343);
+            ctx.lineTo(590, 348);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#a4d6c6';
+            ctx.fillRect(593, 251, 8, 68);
+            ctx.fillRect(608, 244, 30, 3);
+            ctx.fillStyle = '#d6eee0';
+            ctx.fillRect(623, 258, 22, 3);
+            ctx.fillRect(665, 276, 19, 3);
+            ctx.fillRect(630, 317, 28, 3);
+            ctx.fillStyle = '#a6a17b';
+            ctx.fillRect(578, 244, 5, 9);
+            ctx.fillRect(713, 253, 7, 5);
+            ctx.fillRect(600, 337, 6, 4);
+            ctx.fillRect(719, 331, 6, 8);
+            ctx.fillStyle = '#638c57';
+            ctx.fillRect(606, 224, 2, 12);
+            ctx.fillRect(611, 220, 2, 16);
+            ctx.fillRect(614, 226, 2, 10);
+            ctx.fillRect(705, 230, 2, 11);
+            ctx.fillRect(710, 224, 2, 17);
+            ctx.fillStyle = '#d7bd80';
+            ctx.fillRect(0, 260, 120, 32);
+            ctx.fillRect(350, 280, 36, 168);
+            ctx.fillRect(350, 0, 36, 178);
+            ctx.fillRect(350, 152, 418, 30);
+            drawPathDetails(0, 260, 120, 32, true);
+            drawPathDetails(350, 280, 36, 168, false);
+            drawPathDetails(350, 0, 36, 178, false);
+            drawPathDetails(350, 152, 418, 30, true);
+            drawRiverbankDetails();
+        } else if (state.location === 'forest') {
+            ctx.fillStyle = 'rgba(45, 78, 47, 0.18)';
+            ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+            ctx.fillStyle = '#b99561';
+            ctx.fillRect(0, 146, WORLD.width, 32);
+            ctx.fillRect(352, 146, 32, 128);
+            ctx.fillRect(224, 248, 368, 28);
+            ctx.fillRect(544, 160, 32, 104);
+            drawPathDetails(0, 146, WORLD.width, 32, true);
+            drawPathDetails(352, 146, 32, 128, false);
+            drawPathDetails(224, 248, 368, 28, true);
+            drawPathDetails(544, 160, 32, 104, false);
+        }
+    }
+
+    function drawRiverbankDetails() {
+        const collected = new Set(state.riverDebrisCollected || []);
+        if (RIVER_DEBRIS.every((debris) => collected.has(debris.id))) {
+            for (const debris of RIVER_DEBRIS) {
+                ctx.fillStyle = '#638c57';
+                ctx.fillRect(debris.x - 1, debris.y - 7, 2, 10);
+                ctx.fillRect(debris.x - 5, debris.y - 3, 5, 2);
+                ctx.fillRect(debris.x + 1, debris.y - 5, 5, 2);
+                ctx.fillStyle = '#f0d98a';
+                ctx.fillRect(debris.x - 5, debris.y - 6, 2, 2);
+                ctx.fillRect(debris.x + 4, debris.y - 1, 2, 2);
+            }
+            return;
+        }
+
+        for (const debris of RIVER_DEBRIS) {
+            if (collected.has(debris.id)) {
+                continue;
+            }
+            ctx.fillStyle = '#5c5649';
+            ctx.fillRect(debris.x - 5, debris.y + 4, 11, 2);
+            if (debris.id === 'botella_ribera') {
+                ctx.fillStyle = '#4f8990';
+                ctx.fillRect(debris.x - 3, debris.y - 4, 7, 9);
+                ctx.fillRect(debris.x - 1, debris.y - 7, 3, 3);
+                ctx.fillStyle = '#9fd1c5';
+                ctx.fillRect(debris.x - 1, debris.y - 2, 2, 5);
+            } else if (debris.id === 'envoltorio_ribera') {
+                ctx.fillStyle = '#d5a74e';
+                ctx.fillRect(debris.x - 5, debris.y - 3, 10, 7);
+                ctx.fillStyle = '#f0d47a';
+                ctx.fillRect(debris.x - 3, debris.y - 2, 5, 2);
+                ctx.fillRect(debris.x + 3, debris.y + 1, 2, 2);
+            } else {
+                ctx.fillStyle = '#9b6650';
+                ctx.fillRect(debris.x - 4, debris.y - 4, 8, 9);
+                ctx.fillStyle = '#d9a276';
+                ctx.fillRect(debris.x - 2, debris.y - 2, 4, 2);
+                ctx.fillRect(debris.x - 3, debris.y + 3, 6, 1);
+            }
+        }
+    }
+
+    function drawPathDetails(x, y, width, height, horizontal) {
+        ctx.strokeStyle = '#c2a66f';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+        ctx.fillStyle = '#c9aa6e';
+        if (horizontal) {
+            for (let tileX = x + 12; tileX < x + width - 4; tileX += 24) {
+                ctx.fillRect(tileX, y + 3, 1, height - 6);
+            }
+            for (let tileX = x + 5; tileX < x + width - 5; tileX += 31) {
+                ctx.fillRect(tileX, y + Math.floor(height / 2), 5, 2);
+            }
+        } else {
+            for (let tileY = y + 12; tileY < y + height - 4; tileY += 24) {
+                ctx.fillRect(x + 3, tileY, width - 6, 1);
+            }
+            for (let tileY = y + 5; tileY < y + height - 5; tileY += 31) {
+                ctx.fillRect(x + Math.floor(width / 2), tileY, 2, 5);
+            }
+        }
+    }
+
+    function drawHouseInterior() {
+        ctx.fillStyle = '#d8b27a';
+        ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+        ctx.fillStyle = '#c99a61';
+        for (let y = 48; y < 408; y += 32) {
+            const offset = (y / 32) % 2 ? 0 : 16;
+            for (let x = 28 + offset; x < 740; x += 32) {
+                ctx.fillRect(x, y, 2, 32);
+            }
+            ctx.fillRect(28, y, 712, 2);
+        }
+
+        ctx.fillStyle = '#8b5e43';
+        ctx.fillRect(0, 0, WORLD.width, 40);
+        ctx.fillRect(0, 40, 28, WORLD.height - 40);
+        ctx.fillRect(740, 40, 28, WORLD.height - 40);
+        ctx.fillRect(0, 408, 344, 40);
+        ctx.fillRect(424, 408, WORLD.width - 424, 40);
+        ctx.fillStyle = '#d8bd8b';
+        ctx.fillRect(312, 0, 144, 30);
+        ctx.fillStyle = '#6f9ca0';
+        ctx.fillRect(348, 8, 72, 22);
+        ctx.fillStyle = '#f1daa2';
+        ctx.fillRect(382, 8, 4, 22);
+        ctx.fillRect(348, 18, 72, 3);
+
+        ctx.fillStyle = '#79523b';
+        ctx.fillRect(226, 52, 30, 22);
+        ctx.fillRect(486, 52, 30, 22);
+        ctx.fillStyle = '#e6d3a6';
+        ctx.fillRect(229, 55, 24, 16);
+        ctx.fillRect(489, 55, 24, 16);
+        ctx.fillStyle = '#6f9c68';
+        ctx.fillRect(232, 60, 8, 8);
+        ctx.fillStyle = '#d1883d';
+        ctx.fillRect(242, 58, 8, 10);
+        ctx.fillStyle = '#7fa9a2';
+        ctx.fillRect(492, 58, 18, 10);
+        ctx.fillStyle = '#e9d39e';
+        ctx.fillRect(494, 60, 14, 2);
+
+        ctx.fillStyle = '#8b5e43';
+        ctx.fillRect(220, 280, 286, 72);
+        ctx.fillStyle = '#c86e4e';
+        ctx.fillRect(226, 286, 274, 60);
+        ctx.fillStyle = '#e3b16b';
+        ctx.fillRect(236, 296, 254, 40);
+        ctx.fillStyle = '#f0d7a4';
+        ctx.fillRect(248, 304, 230, 2);
+        ctx.fillRect(248, 326, 230, 2);
+        ctx.fillStyle = '#a94f3c';
+        ctx.fillRect(358, 296, 10, 40);
+
+        ctx.fillStyle = '#b67b50';
+        ctx.fillRect(70, 78, 130, 52);
+        ctx.fillStyle = '#ddbd88';
+        ctx.fillRect(78, 86, 114, 38);
+        ctx.fillStyle = '#996b48';
+        ctx.fillRect(80, 90, 110, 8);
+        ctx.fillStyle = '#f0d7a4';
+        ctx.fillRect(84, 100, 102, 20);
+
+        ctx.fillStyle = '#8f6246';
+        ctx.fillRect(516, 80, 172, 96);
+        ctx.fillStyle = '#f0e2c2';
+        ctx.fillRect(520, 84, 164, 88);
+        ctx.fillStyle = '#71936a';
+        ctx.fillRect(524, 116, 156, 52);
+        ctx.fillStyle = '#c9bb9a';
+        ctx.fillRect(526, 88, 46, 28);
+        ctx.fillStyle = '#fff4d8';
+        ctx.fillRect(531, 92, 36, 20);
+        ctx.fillStyle = '#d7c59f';
+        ctx.fillRect(520, 168, 164, 8);
+
+        ctx.fillStyle = '#9b6a48';
+        ctx.fillRect(294, 134, 148, 72);
+        ctx.fillStyle = '#d5a56e';
+        ctx.fillRect(300, 128, 136, 62);
+        ctx.fillStyle = '#704d37';
+        ctx.fillRect(312, 192, 8, 22);
+        ctx.fillRect(416, 192, 8, 22);
+        ctx.fillStyle = '#a87550';
+        ctx.fillRect(560, 246, 140, 34);
+        ctx.fillStyle = '#d9bc8d';
+        ctx.fillRect(566, 252, 128, 22);
+
+        ctx.fillStyle = '#74513b';
+        ctx.fillRect(98, 198, 100, 58);
+        ctx.fillStyle = '#b88957';
+        ctx.fillRect(104, 202, 88, 44);
+        ctx.fillStyle = '#e3d3a6';
+        ctx.fillRect(110, 206, 76, 15);
+        ctx.fillStyle = '#51473d';
+        ctx.fillRect(118, 222, 22, 20);
+        ctx.fillStyle = '#975c3f';
+        ctx.fillRect(121, 225, 16, 14);
+        ctx.fillStyle = '#55544c';
+        ctx.fillRect(154, 212, 29, 25);
+        ctx.fillStyle = '#cbb68a';
+        ctx.fillRect(159, 216, 19, 15);
+        ctx.fillStyle = '#624331';
+        ctx.fillRect(163, 219, 11, 10);
+
+        ctx.fillStyle = '#9d704b';
+        ctx.fillRect(332, 396, 104, 12);
+        ctx.fillStyle = '#d7af72';
+        ctx.fillRect(346, 386, 76, 20);
+        ctx.fillStyle = '#6e4a35';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('FOGÓN', HOUSE_STOVE.x, 194);
+        ctx.fillText('JARDÍN', HOUSE_EXIT.x, 383);
+    }
+
+    function drawGrandmaHouseInterior() {
+        ctx.fillStyle = '#d7c79d';
+        ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+        ctx.fillStyle = '#bda879';
+        for (let y = 48; y < 408; y += 32) {
+            const offset = (y / 32) % 2 ? 0 : 16;
+            for (let x = 28 + offset; x < 740; x += 32) {
+                ctx.fillRect(x, y, 2, 32);
+            }
+            ctx.fillRect(28, y, 712, 2);
+        }
+
+        ctx.fillStyle = '#69714e';
+        ctx.fillRect(0, 0, WORLD.width, 40);
+        ctx.fillRect(0, 40, 28, WORLD.height - 40);
+        ctx.fillRect(740, 40, 28, WORLD.height - 40);
+        ctx.fillRect(0, 408, 344, 40);
+        ctx.fillRect(424, 408, WORLD.width - 424, 40);
+        ctx.fillStyle = '#c9bd91';
+        ctx.fillRect(322, 0, 124, 30);
+        ctx.fillStyle = '#829b9a';
+        ctx.fillRect(348, 8, 72, 22);
+        ctx.fillStyle = '#e6d9ac';
+        ctx.fillRect(382, 8, 4, 22);
+        ctx.fillRect(348, 18, 72, 3);
+
+        ctx.fillStyle = '#5c6846';
+        ctx.fillRect(226, 52, 34, 24);
+        ctx.fillStyle = '#ded0a6';
+        ctx.fillRect(230, 56, 26, 16);
+        ctx.fillStyle = '#9b624c';
+        ctx.fillRect(233, 59, 8, 10);
+        ctx.fillStyle = '#73865a';
+        ctx.fillRect(244, 59, 9, 10);
+        ctx.fillStyle = '#5c6846';
+        ctx.fillRect(482, 52, 34, 24);
+        ctx.fillStyle = '#ded0a6';
+        ctx.fillRect(486, 56, 26, 16);
+        ctx.fillStyle = '#d5a74e';
+        ctx.fillRect(489, 59, 20, 10);
+
+        ctx.fillStyle = '#8b7352';
+        ctx.fillRect(220, 252, 300, 88);
+        ctx.fillStyle = '#a84f4a';
+        ctx.fillRect(226, 258, 288, 76);
+        ctx.fillStyle = '#ddc991';
+        ctx.fillRect(236, 268, 268, 56);
+        ctx.fillStyle = '#79916a';
+        ctx.fillRect(244, 276, 252, 2);
+        ctx.fillRect(244, 314, 252, 2);
+        ctx.fillStyle = '#d6a64f';
+        ctx.fillRect(358, 268, 4, 56);
+
+        ctx.fillStyle = '#73533c';
+        ctx.fillRect(70, 76, 130, 58);
+        ctx.fillStyle = '#a7784e';
+        ctx.fillRect(76, 82, 118, 46);
+        ctx.fillStyle = '#e1c98d';
+        ctx.fillRect(78, 96, 114, 4);
+        ctx.fillRect(78, 113, 114, 4);
+        ctx.fillStyle = '#a94f3c';
+        ctx.fillRect(86, 85, 10, 10);
+        ctx.fillRect(108, 85, 8, 10);
+        ctx.fillStyle = '#628259';
+        ctx.fillRect(132, 85, 11, 10);
+        ctx.fillStyle = '#d7b85f';
+        ctx.fillRect(158, 85, 9, 10);
+        ctx.fillStyle = '#7b5b43';
+        ctx.fillRect(178, 85, 8, 10);
+
+        ctx.fillStyle = '#8b6246';
+        ctx.fillRect(526, 76, 166, 58);
+        ctx.fillStyle = '#d1b988';
+        ctx.fillRect(532, 82, 154, 46);
+        ctx.fillStyle = '#8a6847';
+        ctx.fillRect(538, 88, 42, 34);
+        ctx.fillRect(586, 88, 42, 34);
+        ctx.fillRect(634, 88, 42, 34);
+        ctx.fillStyle = '#d7c69a';
+        ctx.fillRect(543, 93, 32, 24);
+        ctx.fillRect(591, 93, 32, 24);
+        ctx.fillRect(639, 93, 32, 24);
+
+        ctx.fillStyle = '#a67b50';
+        ctx.fillRect(286, 154, 156, 62);
+        ctx.fillStyle = '#e1cb9c';
+        ctx.fillRect(294, 160, 140, 50);
+        ctx.fillStyle = '#b85f50';
+        ctx.fillRect(300, 176, 128, 28);
+        ctx.fillStyle = '#d8a56e';
+        ctx.fillRect(304, 180, 34, 20);
+        ctx.fillRect(344, 180, 38, 20);
+        ctx.fillRect(388, 180, 36, 20);
+        ctx.fillStyle = '#f0dfb8';
+        ctx.fillRect(304, 164, 34, 10);
+        ctx.fillStyle = '#8b6246';
+        ctx.fillRect(300, 210, 8, 18);
+        ctx.fillRect(420, 210, 8, 18);
+
+        ctx.fillStyle = '#a08c64';
+        ctx.fillRect(252, 256, 258, 104);
+        ctx.fillStyle = '#d4c38f';
+        ctx.fillRect(260, 264, 242, 88);
+        ctx.fillStyle = '#8c7954';
+        ctx.fillRect(272, 276, 218, 4);
+        ctx.fillRect(272, 336, 218, 4);
+        ctx.fillRect(280, 284, 4, 44);
+        ctx.fillRect(478, 284, 4, 44);
+
+        ctx.fillStyle = '#9d704b';
+        ctx.fillRect(332, 396, 104, 12);
+        ctx.fillStyle = '#d7c08a';
+        ctx.fillRect(346, 386, 76, 20);
+        ctx.fillStyle = '#6e4a35';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('VILLA', GRANDMA_HOUSE_EXIT.x, 383);
+        ctx.fillStyle = '#f2e5bf';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('CASA DE LA ABUELA', 384, 58);
+    }
+
+    function drawBuilding(x, y, width, bodyHeight, roofColor, wallColor, label) {
+        ctx.fillStyle = '#684c37';
+        ctx.fillRect(x + 9, y + 18, width - 18, bodyHeight);
+        ctx.fillStyle = wallColor;
+        ctx.fillRect(x + 12, y + 22, width - 24, bodyHeight - 4);
+        ctx.fillStyle = '#f0d7a4';
+        ctx.fillRect(x + 15, y + bodyHeight + 13, width - 30, 3);
+        ctx.fillStyle = roofColor;
+        ctx.beginPath();
+        ctx.moveTo(x, y + 28);
+        ctx.lineTo(x + width / 2, y);
+        ctx.lineTo(x + width, y + 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(58, 45, 44, 0.18)';
+        for (let offset = 8; offset < 25; offset += 8) {
+            ctx.fillRect(x + offset, y + offset, width - offset * 2, 2);
+        }
+
+        const windowY = y + 38;
+        const windowWidth = width >= 110 ? 18 : 12;
+        const windowXs = width >= 110
+            ? [x + 22, x + width - 40]
+            : [x + 16, x + width - 28];
+        for (const windowX of windowXs) {
+            ctx.fillStyle = '#715443';
+            ctx.fillRect(windowX - 2, windowY - 2, windowWidth + 4, 20);
+            ctx.fillStyle = '#91b5ae';
+            ctx.fillRect(windowX, windowY, windowWidth, 14);
+            ctx.fillStyle = '#d7e4c5';
+            ctx.fillRect(windowX + 2, windowY + 2, Math.max(4, windowWidth / 3), 4);
+            ctx.fillStyle = '#6e7865';
+            ctx.fillRect(windowX + Math.floor(windowWidth / 2), windowY, 2, 14);
+            ctx.fillRect(windowX, windowY + 6, windowWidth, 2);
+            ctx.fillStyle = '#8b6345';
+            ctx.fillRect(windowX - 2, windowY + 15, windowWidth + 4, 3);
+        }
+
+        ctx.fillStyle = '#624333';
+        ctx.fillRect(x + width / 2 - 11, y + bodyHeight - 5, 22, 38);
+        ctx.fillStyle = '#9b6b47';
+        ctx.fillRect(x + width / 2 - 7, y + bodyHeight - 1, 14, 29);
+        ctx.fillStyle = '#d9c996';
+        ctx.fillRect(x + width / 2 - 5, y + bodyHeight + 10, 3, 3);
+        ctx.fillStyle = '#5d5547';
+        ctx.fillRect(x + width / 2 + 15, y + bodyHeight + 3, 4, 12);
+        ctx.fillStyle = '#e5c777';
+        ctx.fillRect(x + width / 2 + 14, y + bodyHeight + 2, 6, 4);
+        ctx.fillStyle = '#37583d';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x + width / 2, y - 5);
+    }
+
+    function drawFarmMonument() {
+        const stage = rules.getFarmMonumentProgress(state).stage;
+        const { x, y } = FARM_MONUMENT_POSITION;
+        ctx.fillStyle = '#6e604a';
+        ctx.fillRect(x + 2, y + 46, 44, 8);
+        ctx.fillStyle = stage >= 1 ? '#c1ae81' : '#928573';
+        ctx.fillRect(x + 6, y + 37, 36, 9);
+        if (stage === 0) {
+            ctx.fillStyle = '#89816e';
+            ctx.fillRect(x + 10, y + 28, 12, 9);
+            ctx.fillRect(x + 24, y + 32, 13, 5);
+        } else {
+            ctx.fillStyle = stage >= 2 ? '#829987' : '#a89a7d';
+            ctx.fillRect(x + 12, y + 24, 32, 13);
+            ctx.fillStyle = '#d7c99f';
+            ctx.fillRect(x + 17, y + 27, 22, 3);
+            if (stage >= 2) {
+                ctx.fillStyle = '#657d73';
+                ctx.fillRect(x + 17, y + 11, 22, 13);
+                ctx.fillStyle = '#c9d6ad';
+                ctx.fillRect(x + 22, y + 15, 12, 3);
+            }
+            if (stage >= 3) {
+                ctx.fillStyle = '#e6c76d';
+                ctx.fillRect(x + 24, y + 2, 8, 9);
+                ctx.fillRect(x + 21, y + 5, 14, 3);
+            }
+        }
+        ctx.fillStyle = '#f6e8c1';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('MONUMENTO', x + 24, y - 2);
+    }
+
+    function drawBuildings() {
+        if (state.location === 'farm') {
+            drawBuilding(31, 31, 132, 82, '#a94f3c', '#e6c997', 'CASA');
+            drawBuilding(521, 44, 136, 76, '#c58a43', '#ead6a6', 'TIENDA');
+            drawFarmMonument();
+            ctx.fillStyle = '#6f8e4d';
+            ctx.fillRect(92, 113, 28, 12);
+        } else if (state.location === 'village') {
+            drawBuilding(29, 40, 150, 90, '#805b69', '#e3c9a8', 'HERRERÍA');
+            drawBuilding(184, 40, 92, 86, '#b4774e', '#e4d1aa', 'CASA');
+            drawBuilding(280, 40, 150, 90, '#a94f3c', '#e6c997', 'AYUNTAMIENTO');
+            drawBuilding(540, 40, 165, 90, '#c58a43', '#ead6a6', 'TIENDA');
+            drawBuilding(29, 286, 150, 80, '#657d85', '#e4d1ad', 'POSADA');
+            ctx.fillStyle = '#d8c99e';
+            ctx.fillRect(626, 277, 92, 54);
+            ctx.fillStyle = '#9b6143';
+            ctx.fillRect(634, 285, 76, 38);
+            ctx.fillStyle = '#e6bb65';
+            ctx.fillRect(634, 285, 76, 8);
+            ctx.fillStyle = '#f6e1a3';
+            ctx.fillRect(642, 285, 8, 8);
+            ctx.fillRect(658, 285, 8, 8);
+            ctx.fillRect(674, 285, 8, 8);
+            ctx.fillRect(690, 285, 8, 8);
+            ctx.fillStyle = '#f4d8a0';
+            ctx.fillRect(642, 298, 20, 17);
+            ctx.fillRect(682, 298, 20, 17);
+            ctx.fillStyle = '#7b9b91';
+            ctx.fillRect(645, 301, 14, 11);
+            ctx.fillRect(685, 301, 14, 11);
+            ctx.fillStyle = '#fff0c8';
+            ctx.font = 'bold 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('PANADERÍA', 672, 307);
+        } else if (state.location === 'meadow') {
+            drawBuilding(32, 40, 128, 88, '#92724a', '#dbc694', 'COBERTIZO');
+            ctx.fillStyle = '#d7bd80';
+            ctx.fillRect(46, 135, 100, 8);
+            ctx.fillStyle = '#a37b4c';
+            ctx.fillRect(180, 174, 206, 3);
+            ctx.fillRect(180, 174, 3, 130);
+            ctx.fillRect(383, 174, 3, 130);
+            ctx.fillRect(180, 301, 206, 3);
+        } else if (state.location === 'forest') {
+            ctx.fillStyle = '#65714c';
+            ctx.fillRect(530, 218, 112, 6);
+            ctx.fillRect(542, 230, 88, 6);
+            ctx.fillRect(554, 242, 64, 6);
+            ctx.fillStyle = '#8eb8a1';
+            ctx.fillRect(560, 224, 56, 20);
+            ctx.fillStyle = '#b7dbc1';
+            ctx.fillRect(568, 228, 40, 3);
+            ctx.fillRect(576, 236, 24, 2);
+            ctx.fillStyle = '#f3e7c1';
+            ctx.font = 'bold 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('MANANTIAL', 588, 210);
+        }
+    }
+
+    function drawSprite(image, x, y, sourceX, sourceY, sourceWidth, sourceHeight, width, height) {
+        if (!image) {
+            return false;
+        }
+        ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
+        return true;
+    }
+
+    function drawDecorations() {
+        const decorations = state.location === 'farm'
+            ? DECORATIONS.concat(state.decorations || [])
+            : LOCATION_DECORATIONS[state.location] || [];
+        for (const prop of decorations) {
+            const image = assets.props[prop.id];
+            if (image) {
+                ctx.drawImage(image, prop.x, prop.y, 32, 32);
+                if (prop.id === 'letrero') {
+                    ctx.fillStyle = '#f6e8b8';
+                    ctx.fillRect(prop.x + 5, prop.y + 5, 22, 10);
+                    ctx.fillStyle = '#775337';
+                    ctx.font = 'bold 5px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('PEDIDOS', prop.x + 16, prop.y + 12);
+                }
+            }
+        }
+    }
+
+    function drawWildResources() {
+        if (state.location !== 'meadow') {
+            return;
+        }
+        const target = findInteractionTarget();
+        for (const resource of WILD_RESOURCE_DEFINITIONS) {
+            const ready = state.wildResourceReadyDays[resource.id] <= state.day;
+            const x = resource.x;
+            const y = resource.y;
+            ctx.fillStyle = ready ? '#547b48' : '#87927b';
+            ctx.fillRect(x - 9, y + 3, 5, 3);
+            ctx.fillRect(x - 4, y - 1, 5, 3);
+            ctx.fillRect(x + 2, y + 2, 6, 3);
+            ctx.fillRect(x - 2, y + 5, 4, 3);
+            if (ready && resource.id === 'bayas_silvestres') {
+                ctx.fillStyle = '#c84e5a';
+                ctx.fillRect(x - 5, y - 1, 3, 3);
+                ctx.fillRect(x + 1, y + 1, 3, 3);
+                ctx.fillRect(x - 1, y + 5, 3, 3);
+            } else if (ready && resource.id === 'hierba_aromatica') {
+                ctx.fillStyle = '#e6cc69';
+                ctx.fillRect(x - 4, y - 4, 3, 3);
+                ctx.fillRect(x + 3, y - 2, 3, 3);
+            } else if (ready) {
+                ctx.fillStyle = '#e8d9b7';
+                ctx.fillRect(x - 2, y - 2, 5, 6);
+                ctx.fillStyle = '#a87a55';
+                ctx.fillRect(x - 4, y - 5, 9, 4);
+            }
+            if (target && target.type === 'wild-resource' && target.id === resource.id) {
+                ctx.strokeStyle = '#ffed91';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x - 12, y - 9, 24, 21);
+            }
+        }
+    }
+
+    function drawDecorationPreview() {
+        if (!decorationPlacementMode || state.location !== 'farm') {
+            return;
+        }
+        const decoration = DECORATION_DEFINITIONS.find((item) => item.id === state.selectedDecorationId);
+        if (!decoration) {
+            return;
+        }
+        const position = getDecorationPlacementPosition();
+        const available = rules.isDecorationPositionAvailable(state, position);
+        const image = assets.props[decoration.id];
+        ctx.globalAlpha = 0.55;
+        if (image) {
+            ctx.drawImage(image, position.x, position.y, WORLD.tile, WORLD.tile);
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = available ? '#b9eb88' : '#f07b68';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(position.x + 1, position.y + 1, WORLD.tile - 2, WORLD.tile - 2);
+    }
+
+    function drawPlots() {
+        const target = findInteractionTarget();
+        for (let index = 0; index < ALL_PLOT_POSITIONS.length; index += 1) {
+            const position = ALL_PLOT_POSITIONS[index];
+            if (position.location !== state.location || !rules.isFarmPlotUnlocked(state, index)) {
+                continue;
+            }
+            const plot = state.plots[index];
+            ctx.fillStyle = '#5c432e';
+            ctx.fillRect(position.x, position.y, 34, 34);
+            ctx.fillStyle = plot.wateredDay === state.day ? '#654b38' : '#75543a';
+            ctx.fillRect(position.x + 2, position.y + 2, 30, 30);
+            ctx.fillStyle = plot.wateredDay === state.day ? '#80644b' : '#966c46';
+            ctx.fillRect(position.x + 4, position.y + 5, 25, 2);
+            ctx.fillRect(position.x + 4, position.y + 27, 25, 2);
+            ctx.fillStyle = '#503c2f';
+            ctx.fillRect(position.x + 5, position.y + 12, 2, 11);
+            ctx.fillRect(position.x + 27, position.y + 12, 2, 11);
+            if (plot.wateredDay === state.day) {
+                ctx.fillStyle = 'rgba(177, 225, 222, 0.65)';
+                ctx.fillRect(position.x + 5, position.y + 29, 5, 1);
+                ctx.fillRect(position.x + 24, position.y + 6, 4, 1);
+            }
+
+            if (plot.cropId) {
+                const crop = cropById(plot.cropId);
+                const image = assets.crops[plot.cropId];
+                const stage = rules.getGrowthStage(plot, crop);
+                if (!drawSprite(image, position.x + 1, position.y - 1, stage * 32, 0, 32, 32, 32, 32)) {
+                    drawFallbackCrop(position.x, position.y, stage);
+                }
+                if (plot.wateredDay === state.day && !rules.isReadyToHarvest(plot, crop)) {
+                    ctx.fillStyle = '#9bdef0';
+                    ctx.fillRect(position.x + 26, position.y + 3, 4, 6);
+                    ctx.fillRect(position.x + 27, position.y + 8, 3, 3);
+                }
+            }
+
+            if (target && target.type === 'plot' && target.index === index) {
+                ctx.strokeStyle = '#ffed91';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(position.x - 2, position.y - 2, 38, 38);
+            }
+        }
+    }
+
+    function drawQualityHerbPatches() {
+        for (const patch of QUALITY_HERB_PATCHES.filter((item) => item.location === state.location)) {
+            ctx.fillStyle = '#4d8142';
+            ctx.fillRect(patch.x - 7, patch.y, 3, 7);
+            ctx.fillRect(patch.x - 2, patch.y - 3, 3, 9);
+            ctx.fillRect(patch.x + 3, patch.y - 1, 3, 7);
+            ctx.fillStyle = '#a8cf63';
+            ctx.fillRect(patch.x - 8, patch.y - 2, 4, 3);
+            ctx.fillRect(patch.x + 2, patch.y - 5, 4, 3);
+            ctx.fillStyle = '#ead16e';
+            ctx.fillRect(patch.x - 1, patch.y - 6, 3, 3);
+        }
+    }
+
+    function drawMapExits() {
+        for (const exit of MAP_EXITS[state.location] || []) {
+            ctx.fillStyle = '#765338';
+            ctx.fillRect(exit.x - 15, exit.y - 20, 30, 18);
+            ctx.fillStyle = '#f5e5b7';
+            ctx.fillRect(exit.x - 13, exit.y - 18, 26, 14);
+            ctx.fillStyle = '#61472f';
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(exit.label.toUpperCase(), exit.x, exit.y - 9);
+        }
+    }
+
+    function drawFallbackCrop(x, y, stage) {
+        const size = 5 + stage * 3;
+        ctx.fillStyle = '#43804b';
+        ctx.fillRect(x + 16 - size / 2, y + 26 - size, size, size);
+        ctx.fillStyle = stage >= 3 ? '#f0d552' : '#9dd269';
+        ctx.fillRect(x + 10, y + 20 - stage, 5, 4);
+        ctx.fillRect(x + 19, y + 19 - stage, 5, 4);
+    }
+
+    function drawCharacter(image, x, y, direction, walking) {
+        const frame = (direction || 0) + (walking ? 4 : 0);
+        if (!drawSprite(image, x, y, frame * 16, 0, 16, 16, 32, 32)) {
+            ctx.fillStyle = '#bd7650';
+            ctx.fillRect(x + 8, y + 7, 16, 22);
+            ctx.fillStyle = '#f2d2aa';
+            ctx.fillRect(x + 9, y + 2, 14, 14);
+        }
+    }
+
+    function drawPlayerOutfit() {
+        const outfit = OUTFIT_DEFINITIONS.find((item) => item.id === state.selectedOutfitId);
+        if (!outfit || !outfit.color) {
+            return;
+        }
+        ctx.fillStyle = outfit.color;
+        ctx.fillRect(state.player.x + 11, state.player.y + 18, 10, 4);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.fillRect(state.player.x + 13, state.player.y + 18, 3, 1);
+    }
+
+    function drawNpc(npc) {
+        const dataForNpc = findNpcData(npc.id);
+        const image = assets.npcs[npc.id];
+        drawCharacter(image, npc.x, npc.y, 0, false);
+        ctx.fillStyle = '#f8f2d8';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(dataForNpc ? dataForNpc.name.es : npc.id, npc.x + 16, npc.y - 2);
+    }
+
+    function drawSpeechBubble(text, anchorX, top) {
+        ctx.font = 'bold 8px sans-serif';
+        const maxTextWidth = 136;
+        const lines = [];
+        let line = '';
+        for (const word of text.split(' ')) {
+            const candidate = line ? `${line} ${word}` : word;
+            if (line && ctx.measureText(candidate).width > maxTextWidth) {
+                lines.push(line);
+                line = word;
+            } else {
+                line = candidate;
+            }
+        }
+        if (line) {
+            lines.push(line);
+        }
+
+        const textWidth = Math.ceil(Math.max(...lines.map((item) => ctx.measureText(item).width)));
+        const width = Math.min(maxTextWidth + 12, Math.max(42, textWidth + 12));
+        const height = lines.length * 10 + 8;
+        const x = Math.max(4, Math.min(WORLD.width - width - 4, anchorX - width / 2));
+        const y = Math.max(4, top);
+        const tailX = Math.max(x + 6, Math.min(x + width - 6, anchorX));
+
+        ctx.fillStyle = '#fff8df';
+        ctx.strokeStyle = '#536247';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.rect(x, y, width, height);
+        ctx.moveTo(tailX - 4, y + height - 1);
+        ctx.lineTo(anchorX, y + height + 5);
+        ctx.lineTo(tailX + 4, y + height - 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#3e5944';
+        ctx.textAlign = 'center';
+        lines.forEach((item, index) => ctx.fillText(item, x + width / 2, y + 11 + index * 10));
+    }
+
+    function drawNpcConversation(conversation) {
+        const top = Math.min(...conversation.participants.map((npc) => npc.y)) - 40;
+        conversation.participants.forEach((npc, index) => {
+            drawSpeechBubble(conversation.lines[index], npc.x + 16, top - index * 36);
+        });
+    }
+
+    function drawCompanion() {
+        const image = assets.creatures[state.companion.species];
+        if (image) {
+            const frame = Math.floor(animationTime * 2) % 2;
+            drawSprite(image, follower.x, follower.y, frame * 32, 0, 32, 32, 32, 32);
+        } else {
+            ctx.fillStyle = '#76bd5a';
+            ctx.beginPath();
+            ctx.arc(follower.x + 16, follower.y + 17, 11, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        const reaction = rules.getCompanionReaction(state, cropsById);
+        if (!reaction) {
+            companionReactionDismissed = false;
+        }
+        drawCompanionReaction(companionReactionDismissed ? null : reaction);
+    }
+
+    function drawCompanionReaction(reaction) {
+        const pixels = {
+            water: { color: '#58a8d1', rows: ['...#...', '..###..', '.#####.', '.#####.', '..###..', '...#...'] },
+            friend: { color: '#e56575', rows: ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'] },
+            harvest: { color: '#e29b36', rows: ['...##..', '...##..', '...##..', '...##..', '.......', '...##..'] },
+            fishing: { color: '#7f70bf', rows: ['....##.', '....##.', '....##.', '..####.', '.##..##', '.####..'] }
+        }[reaction];
+        if (!pixels) {
+            return;
+        }
+
+        const x = Math.round(follower.x + 8);
+        const y = Math.round(follower.y - 12);
+        ctx.fillStyle = '#fff8dc';
+        ctx.fillRect(x, y, 16, 16);
+        ctx.strokeStyle = '#496447';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, 15, 15);
+        ctx.fillStyle = pixels.color;
+        pixels.rows.forEach((row, rowIndex) => {
+            for (let column = 0; column < row.length; column += 1) {
+                if (row[column] === '#') {
+                    ctx.fillRect(x + 1 + column * 2, y + 2 + rowIndex * 2, 2, 2);
+                }
+            }
+        });
+    }
+
+    function drawTimeOverlay() {
+        let tint = null;
+        if (state.hour >= 20) {
+            tint = `rgba(27, 42, 75, ${Math.min(0.32, 0.12 + (state.hour - 20) * 0.06)})`;
+        } else if (state.hour < 6) {
+            tint = 'rgba(27, 42, 75, 0.2)';
+        } else if (state.hour < 10) {
+            tint = 'rgba(188, 220, 222, 0.08)';
+        } else if (state.hour >= 16) {
+            tint = 'rgba(229, 164, 94, 0.07)';
+        }
+        if (tint) {
+            ctx.fillStyle = tint;
+            ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+        }
+    }
+
+    function drawWeatherOverlay() {
+        if (state.weather !== 'rainy' || state.location === 'house' || state.location === 'grandma-house') {
+            return;
+        }
+
+        ctx.fillStyle = 'rgba(63, 107, 145, 0.1)';
+        ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+        const puddles = state.location === 'farm'
+            ? [[176, 326], [475, 255]]
+            : state.location === 'village'
+                ? [[244, 276], [510, 146]]
+                : [[147, 226], [425, 218]];
+        for (const [x, y] of puddles) {
+            ctx.fillStyle = 'rgba(74, 133, 158, 0.24)';
+            ctx.fillRect(x, y, 18, 6);
+            ctx.fillRect(x + 4, y - 2, 10, 2);
+            ctx.fillStyle = 'rgba(205, 235, 231, 0.45)';
+            ctx.fillRect(x + 4, y + 1, 7, 1);
+        }
+
+        ctx.strokeStyle = 'rgba(224, 240, 248, 0.72)';
+        ctx.lineWidth = 1;
+        for (let index = 0; index < 48; index += 1) {
+            const x = (index * 59 + animationTime * 28) % WORLD.width;
+            const y = (index * 97 + animationTime * 190) % (WORLD.height + 16) - 8;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x - 3, y + 8);
+            ctx.stroke();
+        }
+    }
+
+    function drawNightLights() {
+        if ((state.hour < 20 && state.hour >= 6) || state.location === 'house' || state.location === 'grandma-house') {
+            return;
+        }
+
+        const windows = state.location === 'farm'
+            ? [[53, 69], [123, 69], [543, 82], [617, 82]]
+            : state.location === 'village'
+                ? [[51, 78], [139, 78], [200, 78], [248, 78], [302, 78], [390, 78], [562, 78], [665, 78], [51, 324], [139, 324], [642, 298], [682, 298]]
+                : [[54, 78], [120, 78]];
+        for (const [x, y] of windows) {
+            ctx.fillStyle = 'rgba(255, 195, 97, 0.18)';
+            ctx.fillRect(x - 4, y - 4, 26, 22);
+            ctx.fillStyle = '#e9b957';
+            ctx.fillRect(x, y, 18, 14);
+            ctx.fillStyle = '#ffe4a0';
+            ctx.fillRect(x + 2, y + 2, 6, 4);
+            ctx.fillStyle = '#a77743';
+            ctx.fillRect(x + 8, y, 2, 14);
+            ctx.fillRect(x, y + 6, 18, 2);
+        }
+
+        const lanterns = state.location === 'farm'
+            ? [[112, 116], [604, 123]]
+            : state.location === 'village'
+                ? [[119, 133], [245, 129], [370, 133], [637, 133], [119, 369]]
+                : [[111, 131]];
+        for (const [x, y] of lanterns) {
+            ctx.fillStyle = 'rgba(255, 205, 112, 0.22)';
+            ctx.fillRect(x - 4, y - 5, 12, 20);
+            ctx.fillStyle = '#f3d37e';
+            ctx.fillRect(x, y, 4, 8);
+            ctx.fillStyle = '#fff0bd';
+            ctx.fillRect(x + 1, y + 2, 2, 3);
+        }
+    }
+
+    function drawAmbientDetails() {
+        if (state.location === 'meadow') {
+            const shimmer = Math.floor(animationTime * 3) % 4;
+            ctx.fillStyle = 'rgba(218, 247, 232, 0.72)';
+            ctx.fillRect(600 + shimmer, 268, 14, 1);
+            ctx.fillRect(652 - shimmer, 306, 10, 1);
+            ctx.fillRect(618 + shimmer, 329, 12, 1);
+            ctx.fillStyle = 'rgba(244, 249, 218, 0.8)';
+            ctx.fillRect(586, 298, 4, 2);
+            if (state.weather === 'rainy') {
+                ctx.fillStyle = 'rgba(222, 244, 235, 0.72)';
+                ctx.fillRect(592, 288, 10, 1);
+                ctx.fillRect(597, 291, 7, 1);
+            }
+        }
+
+        if (state.location === 'house' || state.location === 'grandma-house' || state.hour < 6 || state.hour >= 10) {
+            return;
+        }
+
+        const dew = state.location === 'farm'
+            ? [[164, 159], [478, 145], [168, 337]]
+            : state.location === 'village'
+                ? [[248, 278], [520, 286], [692, 194]]
+                : [[160, 350], [520, 365], [405, 235]];
+        ctx.fillStyle = 'rgba(215, 245, 226, 0.82)';
+        for (const [x, y] of dew) {
+            ctx.fillRect(x, y, 2, 2);
+            ctx.fillRect(x + 5, y + 3, 2, 1);
+        }
+    }
+
+    function render() {
+        ctx.clearRect(0, 0, WORLD.width, WORLD.height);
+        if (state.location === 'house') {
+            drawHouseInterior();
+        } else if (state.location === 'grandma-house') {
+            drawGrandmaHouseInterior();
+        } else {
+            drawGround();
+            drawQualityHerbPatches();
+            drawBuildings();
+            drawPlots();
+            drawDecorations();
+            drawWildResources();
+            drawDecorationPreview();
+            drawMapExits();
+        }
+        drawTimeOverlay();
+        drawWeatherOverlay();
+        drawNightLights();
+        drawAmbientDetails();
+        const npcLayout = getNpcLayout(state.hour);
+        for (const npc of npcLayout.filter((item) => item.location === state.location)) {
+            drawNpc(npc);
+        }
+        const conversations = rules.getSpontaneousConversations(
+            npcLayout, state.hour, state.location, state.player.x + 16, state.player.y + 24
+        );
+        for (const conversation of conversations) {
+            drawNpcConversation(conversation);
+        }
+        drawCompanion();
+        drawCharacter(assets.player, state.player.x, state.player.y, state.player.direction || 0, state.player.walking);
+        drawPlayerOutfit();
+    }
+
+    function gameLoop(timestamp) {
+        if (!lastTimestamp) {
+            lastTimestamp = timestamp;
+        }
+        const delta = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+        lastTimestamp = timestamp;
+        update(delta);
+        render();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function directionForCode(code) {
+        const directions = {
+            ArrowUp: 'up', KeyW: 'up',
+            ArrowDown: 'down', KeyS: 'down',
+            ArrowLeft: 'left', KeyA: 'left',
+            ArrowRight: 'right', KeyD: 'right'
+        };
+        return directions[code];
+    }
+
+    function onKeyDown(event) {
+        const targetTag = event.target && event.target.tagName;
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(targetTag) && event.code !== 'Escape') {
+            return;
+        }
+        if (targetTag === 'BUTTON' && event.code !== 'Escape' && event.code !== 'KeyQ' &&
+            event.code !== 'KeyP' && event.code !== 'KeyO' && !/^Digit[1-4]$/.test(event.code)) {
+            return;
+        }
+        if (audio) {
+            audio.start();
+        }
+        const direction = directionForCode(event.code);
+        if (direction) {
+            event.preventDefault();
+            keys.add(direction);
+            return;
+        }
+
+        if (event.repeat) {
+            return;
+        }
+        if (event.code === 'KeyE' || event.code === 'Space') {
+            event.preventDefault();
+            performAction();
+        } else if (event.code === 'Escape') {
+            if (decorationMenuOpen) {
+                closeDecorationMenu();
+            } else if (outfitMenuOpen) {
+                closeOutfitMenu();
+            } else if (decorationPlacementMode) {
+                decorationPlacementMode = false;
+                showToast('Colocación cancelada.');
+            } else if (shopOpen) {
+                closeShop();
+            } else if (dialogue) {
+                dialogue = null;
+                ui.dialoguePanel.hidden = true;
+            } else if (seedMenuOpen) {
+                closeSeedMenu();
+            } else if (ordersOpen) {
+                closeOrders();
+            } else if (almanacOpen) {
+                closeAlmanac();
+            } else if (achievementOpen) {
+                closeAchievements();
+            } else if (creatureAlbumOpen) {
+                closeCreatureAlbum();
+            } else if (cookingOpen) {
+                closeCooking();
+            } else if (compostMode) {
+                compostMode = false;
+                updateHud();
+                showToast('Uso de compost cancelado.');
+            }
+        } else if (event.code === 'KeyQ') {
+            if (seedMenuOpen) {
+                closeSeedMenu();
+            } else {
+                openSeedMenu();
+            }
+        } else if (event.code === 'KeyP') {
+            if (decorationMenuOpen) {
+                closeDecorationMenu();
+            } else {
+                openDecorationMenu();
+            }
+        } else if (event.code === 'KeyO') {
+            if (outfitMenuOpen) {
+                closeOutfitMenu();
+            } else {
+                openOutfitMenu();
+            }
+        } else if (/^Digit[1-4]$/.test(event.code)) {
+            const crop = data.crops.filter((item) => item.tier === 1)[Number(event.code.slice(-1)) - 1];
+            if (crop) {
+                const result = rules.selectSeed(state, crop.id, cropsById);
+                if (result.ok) {
+                    updateHud();
+                    saveGame();
+                    if (seedMenuOpen) {
+                        renderSeedMenu();
+                    }
+                    showToast(`Semilla seleccionada: ${crop.name.toLowerCase()}.`);
+                } else {
+                    showToast(`No tienes semillas de ${crop.name.toLowerCase()}.`);
+                }
+            }
+        }
+    }
+
+    function bindControls() {
+        window.addEventListener('keydown', onKeyDown);
+        document.addEventListener('pointerdown', () => {
+            if (audio) {
+                audio.start();
+            }
+        }, { once: true });
+        window.addEventListener('keyup', (event) => {
+            const direction = directionForCode(event.code);
+            if (direction) {
+                keys.delete(direction);
+            }
+        });
+        window.addEventListener('blur', () => {
+            keys.clear();
+            if (audio) {
+                audio.pause();
+            }
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                keys.clear();
+                saveGame();
+                if (audio) {
+                    audio.pause();
+                }
+            } else if (audio && audio.isEnabled()) {
+                audio.start();
+            }
+        });
+        window.addEventListener('beforeunload', saveGame);
+
+        if (ui.audioToggle) {
+            ui.audioToggle.addEventListener('click', toggleAudio);
+            updateAudioToggle();
+        }
+        ui.companionTask.addEventListener('change', () => {
+            const result = rules.setCompanionTask(state, ui.companionTask.value, data.evolutions.evolutions);
+            if (!result.ok) {
+                ui.companionTask.value = state.companion.task;
+                showToast(result.code === 'locked'
+                    ? 'Esa tarea se desbloquea al evolucionar a Brotón.'
+                    : 'Esa tarea no está disponible.');
+                return;
+            }
+            updateHud();
+            saveGame();
+            showToast(result.task === 'none'
+                ? 'Brota descansará de sus tareas.'
+                : `Tarea diaria asignada: ${result.task === 'water' ? 'regar' : 'recoger'}.`);
+        });
+        document.getElementById('action-button').addEventListener('click', performAction);
+        document.getElementById('touch-action').addEventListener('click', performAction);
+        document.getElementById('dialogue-next').addEventListener('click', advanceDialogue);
+        document.getElementById('shop-close').addEventListener('click', closeShop);
+        ui.ordersCloseButton.addEventListener('click', closeOrders);
+        ui.almanacOpenButton.addEventListener('click', openAlmanac);
+        ui.almanacCloseButton.addEventListener('click', closeAlmanac);
+        ui.achievementOpenButton.addEventListener('click', openAchievements);
+        ui.achievementCloseButton.addEventListener('click', closeAchievements);
+        ui.creatureAlbumOpenButton.addEventListener('click', openCreatureAlbum);
+        ui.creatureAlbumCloseButton.addEventListener('click', closeCreatureAlbum);
+        ui.compostUseButton.addEventListener('click', () => {
+            if (state.inventory.compost < 1) {
+                return;
+            }
+            compostMode = !compostMode;
+            keys.clear();
+            updateHud();
+            setPrompt();
+            showToast(compostMode
+                ? 'Compost listo: acércate a un cultivo y pulsa E.'
+                : 'Uso de compost cancelado.');
+            canvas.focus();
+        });
+        ui.cookingCloseButton.addEventListener('click', closeCooking);
+        ui.seedMenuOpenButton.addEventListener('click', openSeedMenu);
+        ui.seedMenuCloseButton.addEventListener('click', closeSeedMenu);
+        ui.decorationMenuOpenButton.addEventListener('click', openDecorationMenu);
+        ui.decorationMenuCloseButton.addEventListener('click', closeDecorationMenu);
+        ui.outfitMenuOpenButton.addEventListener('click', openOutfitMenu);
+        ui.outfitMenuCloseButton.addEventListener('click', closeOutfitMenu);
+        document.getElementById('sell-button').addEventListener('click', () => {
+            const result = rules.sellProduce(state, data.crops);
+            let reputationResult = null;
+            if (result.quantity > 0) {
+                playAudio('reward');
+                reputationResult = rules.recordCommercialSale(state, result.quantity, result.total);
+            }
+            if (result.quantity > 0) {
+                const totalReceived = result.total + reputationResult.bonus;
+                const bonusMessage = reputationResult.bonus > 0
+                    ? ` Incluye ${reputationResult.bonus} monedas de reputación.`
+                    : '';
+                const levelMessage = reputationResult.levelUp
+                    ? ` ¡Reputación nivel ${reputationResult.level}/3!`
+                    : '';
+                ui.shopMessage.textContent = `Vendiste ${result.quantity} productos por ${totalReceived} monedas.${bonusMessage}${levelMessage}`;
+            } else {
+                ui.shopMessage.textContent = 'Aún no tienes cosecha para vender.';
+            }
+            updateHud();
+            saveGame();
+            renderShop();
+        });
+        document.getElementById('new-game').addEventListener('click', () => {
+            if (!window.confirm('¿Empezar una partida nueva? Se borrará el progreso guardado.')) {
+                return;
+            }
+            state = rules.createInitialState(data.crops);
+            follower = { x: 130, y: 200 };
+            dialogue = null;
+            decorationPlacementMode = false;
+            compostMode = false;
+            closeShop();
+            if (decorationMenuOpen) {
+                closeDecorationMenu();
+            }
+            if (outfitMenuOpen) {
+                closeOutfitMenu();
+            }
+            if (seedMenuOpen) {
+                closeSeedMenu();
+            }
+            if (ordersOpen) {
+                closeOrders();
+            }
+            if (almanacOpen) {
+                closeAlmanac();
+            }
+            if (achievementOpen) {
+                closeAchievements();
+            }
+            if (creatureAlbumOpen) {
+                closeCreatureAlbum();
+            }
+            if (cookingOpen) {
+                closeCooking();
+            }
+            ui.dialoguePanel.hidden = true;
+            updateHud();
+            saveGame();
+            showToast('¡Bienvenido a la granja!');
+        });
+
+        for (const button of document.querySelectorAll('[data-move]')) {
+            const direction = button.dataset.move;
+            button.addEventListener('pointerdown', (event) => {
+                event.preventDefault();
+                keys.add(direction);
+                button.setPointerCapture(event.pointerId);
+            });
+            const release = () => keys.delete(direction);
+            button.addEventListener('pointerup', release);
+            button.addEventListener('pointercancel', release);
+            button.addEventListener('lostpointercapture', release);
+        }
+    }
+
+    async function boot() {
+        try {
+            const [catalog, dialogues, evolutions] = await Promise.all([
+                loadJson('../catalogo.json'),
+                loadJson('../dialogos.json'),
+                loadJson('../criaturas_originales/evoluciones.json')
+            ]);
+            data = { ...catalog, dialogues, evolutions };
+            cropsById = Object.fromEntries(data.crops.map((crop) => [crop.id, crop]));
+            state = loadGame();
+            assets = await loadAssets();
+            follower = { x: state.player.x - 28, y: state.player.y + 5 };
+            initialized = true;
+            updateHud();
+            bindControls();
+            ui.prompt.textContent = 'Explora la granja y habla con el granjero.';
+            requestAnimationFrame(gameLoop);
+        } catch (error) {
+            console.error(error);
+            ui.prompt.textContent = `No se pudo iniciar el juego: ${error.message}`;
+            ui.objective.textContent = 'No se pudieron cargar los datos';
+            ui.objectiveDetail.textContent = 'Ejecuta un servidor web desde la carpeta poke-farm-original.';
+        }
+    }
+
+    boot();
+})(typeof globalThis !== 'undefined' ? globalThis : this);

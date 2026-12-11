@@ -320,6 +320,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** dos parcelas del mismo cultivo con distinto cuidado producen calidades distintas y la tienda paga cantidades diferentes por cada una.
 - **Resultado:** calidades normal, buena y excepcional según la racha de riego, la lluvia y hierbas visibles junto a algunas parcelas; cada lote se guarda por calidad, aparece separado en la mochila y se vende a precio propio. Encargos, recetas y diálogos consumen primero los lotes de menor calidad; los guardados antiguos se convierten a calidad normal.
 - **Verificación:** pruebas de calidad, riego, persistencia, precios y entregas; suite completa `77/77`, `node --check .\juego\game.js` y `git diff --check`.
+- **Informe:** [PF-025](docs/agentes/PF-025-calidad-cosecha.md)
 
 ### PF-026 — Reputación comercial
 - **Estado:** Disponible
@@ -333,12 +334,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Nota:** reserva liberada a petición; la implementación existente se conserva en el árbol de trabajo.
 
 ### PF-027 — Expansión del terreno
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF027
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** comprar parcelas adicionales de la granja con monedas y materiales, desbloqueando espacio permanente para cultivar y decorar.
 - **Listo cuando:** tras comprar una ampliación las nuevas parcelas son utilizables, no se solapan con obstáculos y siguen ahí al cargar.
+- **Resultado:** dos bancales secuenciales cuestan monedas y recursos silvestres, añaden cuatro parcelas cada uno y guardan el progreso; si una parcela ya tenía decoración, se reubica al comprar (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** suites `game.test.js`, `audio.test.js` y `house.test.js` (79/79), `node --check .\juego\game.js` y `git diff --check` correctos.
+- **Informe:** [PF-027](docs/agentes/PF-027-expansion-terreno.md)
 
 ### PF-028 — Especialización agrícola
 - **Estado:** Disponible
@@ -357,12 +361,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el calendario muestra el visitante y su lista, venderle en la fecha indicada paga el precio anunciado y el calendario avanza solo al cambiar de semana.
 
 ### PF-030 — Monumento de la granja
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-Cooperativo
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir por etapas un monumento central aportando dinero y materiales; cada etapa terminada activa una bonificación global (rendimiento, precios o crecimiento).
 - **Listo cuando:** completar una etapa cambia el sprite del monumento, aplica su bonificación y no permite volver a cobrarla.
+- **Resultado:** monumento interactivo de tres etapas en la granja; cada mejora consume monedas y recursos una sola vez, cambia el sprite y reduce permanentemente hasta 15% el precio de semillas. La etapa queda guardada y validada al cargar (`juego/game.js`, `juego/index.html`, `juego/README.md`).
+- **Verificación:** suite completa `game.test.js` + `house.test.js` + `audio.test.js` (79/79), `node --check .\juego\game.js` y `git diff --check` correctos.
 
 ### PF-031 — Museo de productos
 - **Estado:** Disponible
@@ -405,6 +411,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** con la tarea de riego activa, al empezar un día sin lluvia hay al menos una casilla plantada regada sin intervención del jugador.
 - **Resultado:** selector persistente de tarea; Brota riega una parcela plantada al amanecer soleado y Brotón desbloquea la recolección automática de una cosecha madura (`juego/game.js`, `juego/index.html`, `juego/style.css`). La lluvia mantiene su riego habitual.
 - **Verificación:** pruebas de compañero 6/6 y `node --check .\juego\game.js` correctos. La suite completa quedó en 65/73 por ocho fallos ajenos: tres de `PF-025`, dos de `PF-027` y tres aserciones de NPC afectadas por la guía del bosque de `PF-050`, que siguen en curso en otros carriles.
+- **Informe:** [PF-035](docs/agentes/PF-035-brota-ayudante.md)
 
 ### PF-036 — Criaturas con afinidad al clima
 - **Estado:** Disponible
@@ -471,6 +478,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** al coincidir a la hora programada se dibujan ambas burbujas sobre el lienzo sin bloquear el movimiento ni el resto de interacciones.
 - **Resultado:** conversaciones ambientales de dos turnos entre la granjera y el alcalde por la tarde, y la herrera y el pescador por la noche; aparecen al acercarse y no alteran las interacciones (`juego/game.js`).
 - **Verificación:** prueba enfocada de charlas y `node --check .\juego\game.js` aprobados; suite completa `65/68`, con tres fallos en las pruebas de calidad de cosecha de PF-025, que sigue en curso en el carril 1.
+- **Informe:** [PF-043](docs/agentes/PF-043-charlas-espontaneas-vecinos.md)
 
 ### PF-044 — Reacciones de Brota
 - **Estado:** Hecha
@@ -529,6 +537,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** se puede viajar desde y hacia el bosque, hablar con su personaje y recorrer el escenario sin atravesar obstáculos; la ubicación se conserva al guardar y cargar.
 - **Resultado:** nueva zona forestal conectada al Prado del Río, con senderos, manantial y Lira, guía con diálogo y rutina; la ubicación se guarda y restaura (`juego/game.js`, `juego/index.html`, `juego/README.md`).
 - **Verificación:** pruebas de viaje bidireccional, guardado, diálogo y colisiones; suite `game.test.js`, `house.test.js` y `audio.test.js`: 78/78, y `node --check .\juego\game.js` aprobado.
+- **Informe:** [PF-050](docs/agentes/PF-050-bosque-susurros.md)
 
 ### PF-051 — Controles configurables
 - **Estado:** Disponible

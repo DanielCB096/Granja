@@ -25,6 +25,38 @@
           ]
         },
         {
+          "id": "entrega_granjero",
+          "priority": 12,
+          "conditions": [
+            { "type": "quest", "key": "correo_granjero", "value": "active" },
+            { "type": "has_item", "key": "carta_granjero", "value": 1 }
+          ],
+          "lines": [
+            { "speaker": { "es": "Granjero", "en": "Farmer" }, "text": { "es": "¡Una carta de Villa Semilla! Gracias por traerla hasta la granja.", "en": "A letter from Seedling Village! Thanks for bringing it all the way to the farm." } },
+            { "speaker": { "es": "Granjero", "en": "Farmer" }, "text": { "es": "Toma estas monedas por ayudar con el reparto.", "en": "Take these coins for helping with the deliveries." } }
+          ],
+          "actions": [
+            { "type": "complete_quest", "key": "correo_granjero" },
+            { "type": "remove_item", "key": "carta_granjero", "value": 1 },
+            { "type": "give_coins", "value": 15 },
+            { "type": "gain_friendship", "key": "granjero", "value": 1 }
+          ]
+        },
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "granjero", "value": 3 },
+            { "type": "flag", "key": "amistad_granjero", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Granjero", "en": "Farmer" }, "text": { "es": "Ya no eres solo alguien de paso: confío en ti como en un buen vecino.", "en": "You're more than a passerby now; I trust you like a good neighbor." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_granjero", "value": true }
+          ]
+        },
+        {
           "id": "saludo",
           "priority": 0,
           "conditions": [],
@@ -53,6 +85,20 @@
             { "speaker": { "es": "Granjera", "en": "Farmer" }, "text": { "es": "Vuelven a dar fruto tras la cosecha.", "en": "They regrow after harvest." } }
           ],
           "actions": []
+        },
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "granjera", "value": 3 },
+            { "type": "flag", "key": "amistad_granjera", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Granjera", "en": "Farmer" }, "text": { "es": "Me alegra compartir contigo mis secretos del huerto.", "en": "I'm glad to share my garden secrets with you." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_granjera", "value": true }
+          ]
         },
         {
           "id": "saludo",
@@ -88,6 +134,20 @@
           ]
         },
         {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "tendero", "value": 3 },
+            { "type": "flag", "key": "amistad_tendero", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Tendero", "en": "Shopkeeper" }, "text": { "es": "Con amigos como tú, el mercado siempre está animado.", "en": "With a friend like you, the market is always lively." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_tendero", "value": true }
+          ]
+        },
+        {
           "id": "tienda",
           "priority": 0,
           "conditions": [],
@@ -114,10 +174,27 @@
             { "type": "quest", "key": "molino", "value": "active" }
           ],
           "lines": [
-            { "speaker": { "es": "Herrera", "en": "Blacksmith" }, "text": { "es": "El molino necesita una pieza nueva.", "en": "The mill needs a new part." } },
-            { "speaker": { "es": "Herrera", "en": "Blacksmith" }, "text": { "es": "Habla con el alcalde.", "en": "Talk to the mayor." } }
+            { "speaker": { "es": "Herrera", "en": "Blacksmith" }, "text": { "es": "Ya tengo la pieza que necesita el molino.", "en": "I have the part the mill needs." } },
+            { "speaker": { "es": "Herrera", "en": "Blacksmith" }, "text": { "es": "Volverá a funcionar en cuanto la coloque.", "en": "It will work again as soon as I install it." } }
           ],
-          "actions": []
+          "actions": [
+            { "type": "complete_quest", "key": "molino" },
+            { "type": "gain_friendship", "key": "herrera", "value": 1 }
+          ]
+        },
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "herrera", "value": 3 },
+            { "type": "flag", "key": "amistad_herrera", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Herrera", "en": "Blacksmith" }, "text": { "es": "Me alegra poder contar contigo cuando el pueblo necesita ayuda.", "en": "I'm glad I can count on you when the village needs help." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_herrera", "value": true }
+          ]
         },
         {
           "id": "saludo",
@@ -145,7 +222,7 @@
           ],
           "lines": [
             { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "El molino está parado.", "en": "The mill is stopped." } },
-            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "Busca a Bulbasaur al sur del campo.", "en": "Find Bulbasaur south of the field." } }
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "Pide ayuda a la herrera para repararlo.", "en": "Ask the blacksmith to repair it." } }
           ],
           "actions": [
             { "type": "start_quest", "key": "molino" }
@@ -158,7 +235,7 @@
             { "type": "quest", "key": "molino", "value": "active" }
           ],
           "lines": [
-            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "¿Ya encontraste a Bulbasaur?", "en": "Did you find Bulbasaur?" } }
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "La herrera puede arreglar el molino.", "en": "The blacksmith can repair the mill." } }
           ],
           "actions": []
         },
@@ -176,6 +253,20 @@
           "actions": [
             { "type": "give_coins", "value": 50 },
             { "type": "set_flag", "key": "recompensa_molino", "value": true }
+          ]
+        },
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "alcalde", "value": 3 },
+            { "type": "flag", "key": "amistad_alcalde", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Alcalde", "en": "Mayor" }, "text": { "es": "El pueblo se siente más unido desde que estás aquí.", "en": "The village feels closer-knit since you arrived." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_alcalde", "value": true }
           ]
         },
         {
@@ -208,6 +299,20 @@
           "actions": []
         },
         {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "anciana", "value": 3 },
+            { "type": "flag", "key": "amistad_anciana", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Anciana", "en": "Elder" }, "text": { "es": "Te has ganado un lugar en mis historias y en mi corazón.", "en": "You've earned a place in my stories and my heart." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_anciana", "value": true }
+          ]
+        },
+        {
           "id": "saludo",
           "priority": 0,
           "conditions": [],
@@ -225,6 +330,20 @@
       "portrait": "personajes/retratos/nina.bmp",
       "role": "child",
       "dialogues": [
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "nina", "value": 3 },
+            { "type": "flag", "key": "amistad_nina", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Niña", "en": "Girl" }, "text": { "es": "¡Ahora eres parte de mis amigos de aventuras!", "en": "You're one of my adventure friends now!" } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_nina", "value": true }
+          ]
+        },
         {
           "id": "saludo",
           "priority": 0,
@@ -245,6 +364,20 @@
       "role": "child",
       "dialogues": [
         {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "nino", "value": 3 },
+            { "type": "flag", "key": "amistad_nino", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Niño", "en": "Boy" }, "text": { "es": "¡Ya eres de mi equipo para las aventuras!", "en": "You're on my adventure team now!" } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_nino", "value": true }
+          ]
+        },
+        {
           "id": "saludo",
           "priority": 0,
           "conditions": [],
@@ -264,16 +397,28 @@
       "role": "doctor",
       "dialogues": [
         {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "medica", "value": 3 },
+            { "type": "flag", "key": "amistad_medica", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Médica", "en": "Doctor" }, "text": { "es": "Me alegra saber que puedo contar con alguien tan atento.", "en": "I'm glad to know I can count on someone so considerate." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_medica", "value": true }
+          ]
+        },
+        {
           "id": "curar",
           "priority": 0,
           "conditions": [],
           "lines": [
-            { "speaker": { "es": "Médica", "en": "Doctor" }, "text": { "es": "¿Necesitas curarte?", "en": "Do you need healing?" } },
-            { "speaker": { "es": "Médica", "en": "Doctor" }, "text": { "es": "Un momento, ya está.", "en": "One moment, all done." } }
+            { "speaker": { "es": "Médica", "en": "Doctor" }, "text": { "es": "Recuerda descansar después de una jornada larga.", "en": "Remember to rest after a long day." } },
+            { "speaker": { "es": "Médica", "en": "Doctor" }, "text": { "es": "Dormir bien también es cuidar de tu salud.", "en": "A good night's sleep is part of staying healthy." } }
           ],
-          "actions": [
-            { "type": "heal" }
-          ]
+          "actions": []
         }
       ]
     },
@@ -284,6 +429,38 @@
       "portrait": "personajes/retratos/pescador.bmp",
       "role": "fisher",
       "dialogues": [
+        {
+          "id": "entrega_pescador",
+          "priority": 12,
+          "conditions": [
+            { "type": "quest", "key": "correo_pescador", "value": "active" },
+            { "type": "has_item", "key": "carta_pescador", "value": 1 }
+          ],
+          "lines": [
+            { "speaker": { "es": "Pescador", "en": "Fisher" }, "text": { "es": "¡Justo a tiempo! Esta carta me recuerda que tengo visita junto al río.", "en": "Right on time! This letter reminds me I have a visitor by the river." } },
+            { "speaker": { "es": "Pescador", "en": "Fisher" }, "text": { "es": "Gracias por encontrarme. Aquí tienes una propina por el viaje.", "en": "Thanks for finding me. Here's a tip for the trip." } }
+          ],
+          "actions": [
+            { "type": "complete_quest", "key": "correo_pescador" },
+            { "type": "remove_item", "key": "carta_pescador", "value": 1 },
+            { "type": "give_coins", "value": 15 },
+            { "type": "gain_friendship", "key": "pescador", "value": 1 }
+          ]
+        },
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "pescador", "value": 3 },
+            { "type": "flag", "key": "amistad_pescador", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Pescador", "en": "Fisher" }, "text": { "es": "Pronto te enseñaré mis mejores trucos junto al río.", "en": "Soon I'll teach you my best tricks by the river." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_pescador", "value": true }
+          ]
+        },
         {
           "id": "saludo",
           "priority": 0,
@@ -303,6 +480,20 @@
       "portrait": "personajes/retratos/panadero.bmp",
       "role": "baker",
       "dialogues": [
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "panadero", "value": 3 },
+            { "type": "flag", "key": "amistad_panadero", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Panadero", "en": "Baker" }, "text": { "es": "La próxima hogaza del horno llevará tu nombre.", "en": "The next loaf from the oven will have your name on it." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_panadero", "value": true }
+          ]
+        },
         {
           "id": "saludo",
           "priority": 0,
@@ -337,6 +528,20 @@
           ]
         },
         {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "maestro", "value": 3 },
+            { "type": "flag", "key": "amistad_maestro", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Maestro", "en": "Teacher" }, "text": { "es": "Tu constancia demuestra que también cultivas buenos vínculos.", "en": "Your consistency shows you're growing strong friendships too." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_maestro", "value": true }
+          ]
+        },
+        {
           "id": "saludo",
           "priority": 0,
           "conditions": [],
@@ -355,6 +560,24 @@
       "role": "guard",
       "dialogues": [
         {
+          "id": "entrega_guardia",
+          "priority": 12,
+          "conditions": [
+            { "type": "quest", "key": "correo_guardia", "value": "active" },
+            { "type": "has_item", "key": "carta_guardia", "value": 1 }
+          ],
+          "lines": [
+            { "speaker": { "es": "Guardia", "en": "Guard" }, "text": { "es": "Es una nota de la posadera. Gracias por traerla; el camino está vigilado.", "en": "A note from the innkeeper. Thanks for bringing it; the road is safe." } },
+            { "speaker": { "es": "Guardia", "en": "Guard" }, "text": { "es": "Acepta estas monedas por tu ayuda.", "en": "Please accept these coins for your help." } }
+          ],
+          "actions": [
+            { "type": "complete_quest", "key": "correo_guardia" },
+            { "type": "remove_item", "key": "carta_guardia", "value": 1 },
+            { "type": "give_coins", "value": 15 },
+            { "type": "gain_friendship", "key": "guardia", "value": 1 }
+          ]
+        },
+        {
           "id": "pista_molino",
           "priority": 5,
           "conditions": [
@@ -364,6 +587,20 @@
             { "speaker": { "es": "Guardia", "en": "Guard" }, "text": { "es": "Vi a Bulbasaur al sur del campo.", "en": "I saw Bulbasaur south of the field." } }
           ],
           "actions": []
+        },
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "guardia", "value": 3 },
+            { "type": "flag", "key": "amistad_guardia", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Guardia", "en": "Guard" }, "text": { "es": "Puedes contar conmigo si necesitas orientación por el valle.", "en": "You can count on me if you need directions around the valley." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_guardia", "value": true }
+          ]
         },
         {
           "id": "saludo",
@@ -383,6 +620,64 @@
       "portrait": "personajes/retratos/posadera.bmp",
       "role": "innkeeper",
       "dialogues": [
+        {
+          "id": "correo_granjero",
+          "priority": 12,
+          "conditions": [
+            { "type": "quest", "key": "correo_granjero", "value": "none" }
+          ],
+          "lines": [
+            { "speaker": { "es": "Posadera", "en": "Innkeeper" }, "text": { "es": "¿Podrías llevar esta carta al granjero de la granja? Te daré una recompensa cuando la entregue.", "en": "Could you take this letter to the farmer at the farm? I'll reward you when it's delivered." } }
+          ],
+          "actions": [
+            { "type": "start_quest", "key": "correo_granjero" },
+            { "type": "give_item", "key": "carta_granjero", "value": 1 }
+          ]
+        },
+        {
+          "id": "correo_guardia",
+          "priority": 12,
+          "conditions": [
+            { "type": "quest", "key": "correo_granjero", "value": "done" },
+            { "type": "quest", "key": "correo_guardia", "value": "none" }
+          ],
+          "lines": [
+            { "speaker": { "es": "Posadera", "en": "Innkeeper" }, "text": { "es": "La guardia necesita esta nota en Villa Semilla. Aquí la tienes; gracias por ayudarme.", "en": "The guard needs this note in Seedling Village. Here it is; thank you for helping me." } }
+          ],
+          "actions": [
+            { "type": "start_quest", "key": "correo_guardia" },
+            { "type": "give_item", "key": "carta_guardia", "value": 1 }
+          ]
+        },
+        {
+          "id": "correo_pescador",
+          "priority": 12,
+          "conditions": [
+            { "type": "quest", "key": "correo_guardia", "value": "done" },
+            { "type": "quest", "key": "correo_pescador", "value": "none" }
+          ],
+          "lines": [
+            { "speaker": { "es": "Posadera", "en": "Innkeeper" }, "text": { "es": "El pescador espera noticias junto al río o en Villa Semilla. ¿Le llevarías esta última carta?", "en": "The fisher is waiting for news by the river or in Seedling Village. Would you deliver this last letter?" } }
+          ],
+          "actions": [
+            { "type": "start_quest", "key": "correo_pescador" },
+            { "type": "give_item", "key": "carta_pescador", "value": 1 }
+          ]
+        },
+        {
+          "id": "amistad",
+          "priority": 4,
+          "conditions": [
+            { "type": "friendship", "key": "posadera", "value": 3 },
+            { "type": "flag", "key": "amistad_posadera", "value": false }
+          ],
+          "lines": [
+            { "speaker": { "es": "Posadera", "en": "Innkeeper" }, "text": { "es": "Siempre tendrás un lugar cálido en esta posada.", "en": "You'll always have a warm place at this inn." } }
+          ],
+          "actions": [
+            { "type": "set_flag", "key": "amistad_posadera", "value": true }
+          ]
+        },
         {
           "id": "descansar",
           "priority": 0,

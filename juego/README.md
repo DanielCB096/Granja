@@ -1,0 +1,79 @@
+# Pequeña Granja — prototipo 2D
+
+Juego web top-down creado con Canvas 2D y los recursos originales de este proyecto. La carpeta se mantiene independiente del prototipo GBA que no está incluido aquí.
+
+## Jugar
+
+Desde la carpeta `poke-farm-original`, inicia un servidor estático:
+
+```powershell
+python -m http.server 8000
+```
+
+Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario para que el navegador permita cargar los catálogos JSON y sprites locales.
+
+## Controles
+
+- `WASD` o flechas: moverse por la granja, Villa Semilla, el Prado del Río y el Bosque de los Susurros.
+- `E` o espacio: hablar, plantar, regar, cosechar o dormir según lo que tengas cerca.
+- Botón `♪ Audio`: activar o silenciar la música y los efectos.
+- Los vecinos siguen rutinas de mañana, tarde y noche; algunos cambian de zona y puedes hablar con ellos donde estén.
+- En Villa Semilla, acércate a la plaza entre las 12:00 y las 18:00 para escuchar a la granjera y al alcalde; desde las 18:00, la herrera y el pescador comparten historias del río. Las burbujas no interrumpen tus acciones.
+- Hablar con cada vecino aumenta su amistad una vez al día; al llegar a tres puntos desbloqueas una conversación especial. Ayudar a la herrera con el molino también mejora vuestra relación.
+- Brota muestra un icono pixelado al acercarte a un cultivo que necesita agua o está listo, a un vecino con quien tienes amistad o al punto de pesca.
+- Acércate a los carteles en los caminos y pulsa `E` para viajar entre los mapas.
+- En el Bosque de los Susurros sigue el sendero hasta el manantial y habla con Lira, la guía del bosque.
+- `Q`: abrir el menú de semillas y elegir una que tengas en la mochila.
+- En la tienda compra decoraciones; en la granja pulsa `P` para elegir una y `E` para colocarla delante de ti. `Escape` cancela; los edificios, parcelas, vecinos y objetos ocupados no se pueden tapar.
+- Pulsa `O` para abrir el armario y cambiar entre los atuendos desbloqueados al cosechar, completar encargos o cultivar variedades; la selección se guarda.
+- `1`–`4`: seleccionar rápidamente una de las cuatro semillas comunes disponibles.
+- Acércate al tablón junto al huerto y pulsa `E` para consultar los encargos; entrégalos desde tu mochila a cambio de monedas.
+- Habla con la posadera para recoger cartas y entrégalas al vecino indicado; el recorrido conecta la granja, Villa Semilla y el Prado del Río.
+- En la orilla del río del Prado, pulsa `E` para pescar; las especies dependen de la hora y puedes venderlas en la tienda.
+- Recoge con `E` tres residuos de la ribera del Prado; al completar la limpieza aparecen nuevas plantas, recibes 30 monedas y el progreso se guarda.
+- En el Prado del Río recoge bayas, hierbas y setas con `E`; cada punto vuelve a estar disponible tras varios días y los recursos se venden en la tienda.
+- En la tienda, compra semillas, vende la cosecha y mejora la regadera por 90 monedas para regar parcelas contiguas.
+- Aporta monedas y recursos silvestres al monumento central de la granja en tres etapas; su descuento permanente reduce hasta un 15% el precio de las semillas.
+- Las cosechas son normales, buenas o excepcionales según el riego seguido, el clima y la hierba silvestre cercana; la mochila separa las calidades y cada una tiene su precio de venta.
+- En la tienda amplía la granja en dos etapas: cada bancal cuesta monedas y recursos silvestres, y añade cuatro parcelas que se conservan al cargar la partida.
+- Las ventas acumulan reputación comercial: tras vender 5, 15 y 30 productos obtienes hasta un 15% extra por venta; el nivel y el progreso se guardan.
+- Abre el almanaque desde la mochila para consultar etapas, tiempos de crecimiento, rendimiento y precio de los cultivos descubiertos; planta variedades nuevas para revelar sus datos.
+- Consulta los logros desde la mochila para seguir hitos de cosecha, encargos y variedades; el progreso y los desbloqueos se guardan en la partida.
+- Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución.
+- En Villa Semilla encontrarás vecinos, la tienda, la herrería, el ayuntamiento y la posada; el Prado del Río tiene ocho parcelas y conecta con el Bosque de los Susurros.
+- Consulta el clima en la barra superior: cada tercer día llueve y se riegan automáticamente los cultivos que todavía están creciendo.
+- En la cocina de casa, pulsa `E` frente al fogón para preparar platos con cultivos; sus ingredientes se consumen y los platos se pueden vender.
+- En el fogón también puedes combinar una lechuga y una zanahoria para preparar compost; selecciónalo desde la mochila y pulsa `E` junto a un cultivo para adelantar hasta cuatro horas de crecimiento.
+- En la casa, duerme al anochecer para cerrar el día; las plantas regadas crecen con las horas.
+- El compañero Brota sigue al jugador y evoluciona según `criaturas_originales/evoluciones.json`.
+- En «Tarea diaria» asigna a Brota el riego de una parcela al amanecer; al evolucionar a Brotón también puede recoger un cultivo maduro. Las tareas se guardan y la lluvia conserva su efecto normal.
+
+El progreso se guarda en `localStorage` del navegador. «Nueva partida» lo reinicia.
+
+## Música y sonidos
+
+La banda sonora chiptune y los efectos se sintetizan en el navegador con Web Audio: empiezan tras la primera interacción, no requieren archivos ni descargas y pueden silenciarse desde la cabecera. La melodía y los sonidos son originales, con inspiración en la energía melódica de las aventuras portátiles clásicas.
+
+## Alcance del prototipo
+
+- Bucle 2D con actualización y render separados, movimiento con delta de tiempo, colisiones y mapas conectados para la granja, el pueblo, el prado y el bosque.
+- Pixel art nítido mediante `CanvasRenderingContext2D.imageSmoothingEnabled = false`; el magenta de los BMP se convierte en transparencia al cargar.
+- Caminos y fachadas diferenciados por zona, un sendero forestal con manantial, interiores decorados y detalles de hora/clima dibujados en Canvas, sin alterar rutas ni añadir sprites externos.
+- Crecimiento, etapas, rendimiento, precios y rebrote tomados de `catalogo.json`.
+- Diálogos bilingües, amistad y rutinas horarias de NPC, condiciones y acciones leídos desde `dialogos.json`; la evolución del compañero procede de `criaturas_originales/evoluciones.json`.
+- Tienda, venta, mejora de regadera, mochila, ciclo día/noche, guardado local y controles táctiles básicos.
+- Música chiptune original y efectos sintetizados para caminar, cultivar, cocinar, viajar, comprar y recibir recompensas.
+
+Se eligió Canvas 2D sin framework para que el juego arranque sin instalar un motor, usando el formato pixel art ya existente. El ciclo de animación sigue las recomendaciones de MDN para limpiar y redibujar el lienzo con `requestAnimationFrame`; la propiedad `imageSmoothingEnabled` desactiva el suavizado al escalar sprites.
+
+Referencias:
+- [MDN: Basic animations (Canvas API)](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Basic_animations)
+- [MDN: `imageSmoothingEnabled`](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/imageSmoothingEnabled)
+
+## Verificar la lógica
+
+Con Node.js 18 o posterior:
+
+```powershell
+node --test .\juego\game.test.js .\juego\audio.test.js
+```

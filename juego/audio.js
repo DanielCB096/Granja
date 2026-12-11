@@ -1,0 +1,206 @@
+(function (global) {
+    'use strict';
+
+    const MELODY = [
+        72, 76, 79, 84, 79, 76, 72, 76,
+        77, 81, 84, 89, 84, 81, 77, null,
+        76, 79, 84, 88, 84, 79, 76, 79,
+        74, 79, 83, 86, 83, 79, 74, null
+    ];
+    const ARPEGGIOS = [
+        [48, 55, 60, 64, 67, 64, 60, 55],
+        [41, 48, 53, 57, 60, 57, 53, 48],
+        [45, 52, 57, 60, 64, 60, 57, 52],
+        [43, 50, 55, 59, 62, 59, 55, 50]
+    ];
+    const BASS_NOTES = [48, 41, 45, 43];
+    const STEP_DURATION = 60 / 112 / 2;
+    const EFFECTS = {
+        confirm: { notes: [79, 84], interval: 0.07, duration: 0.09, wave: 'square', volume: 0.07 },
+        dialogue: { notes: [76, 81], interval: 0.08, duration: 0.1, wave: 'square', volume: 0.055 },
+        menu: { notes: [72, 79], interval: 0.06, duration: 0.1, wave: 'triangle', volume: 0.065 },
+        plant: { notes: [60, 64, 67, 72], interval: 0.055, duration: 0.12, wave: 'triangle', volume: 0.08 },
+        water: { notes: [84, 79, 76], interval: 0.085, duration: 0.11, wave: 'sine', volume: 0.07 },
+        harvest: { notes: [72, 76, 79, 84], interval: 0.07, duration: 0.14, wave: 'square', volume: 0.08 },
+        reward: { notes: [76, 81, 84, 88], interval: 0.065, duration: 0.13, wave: 'square', volume: 0.075 },
+        buy: { notes: [67, 76, 84], interval: 0.08, duration: 0.12, wave: 'triangle', volume: 0.075 },
+        cook: { notes: [67, 72, 76, 79], interval: 0.07, duration: 0.14, wave: 'triangle', volume: 0.075 },
+        decorate: { notes: [60, 67, 76], interval: 0.075, duration: 0.12, wave: 'triangle', volume: 0.07 },
+        travel: { notes: [72, 79, 84, 91], interval: 0.08, duration: 0.15, wave: 'square', volume: 0.07 },
+        door: { notes: [55, 60], interval: 0.1, duration: 0.12, wave: 'triangle', volume: 0.065 },
+        sleep: { notes: [72, 67, 64], interval: 0.16, duration: 0.28, wave: 'triangle', volume: 0.065 },
+        evolve: { notes: [72, 79, 84, 91, 96], interval: 0.075, duration: 0.16, wave: 'square', volume: 0.08 },
+        step: { notes: [48], interval: 0.04, duration: 0.045, wave: 'triangle', volume: 0.022 },
+        error: { notes: [62, 58], interval: 0.12, duration: 0.16, wave: 'square', volume: 0.045 }
+    };
+
+    function frequencyForMidi(note) {
+        return 440 * Math.pow(2, (note - 69) / 12);
+    }
+
+    function createAudioManager(AudioContextConstructor) {
+        const AudioContextClass = AudioContextConstructor || global.AudioContext || global.webkitAudioContext;
+        let context = null;
+        let masterGain = null;
+        let musicGain = null;
+        let effectsGain = null;
+        let timer = null;
+        let enabled = true;
+        let started = false;
+        let musicStep = 0;
+        let nextNoteTime = 0;
+
+        function ensureContext() {
+            if (!AudioContextClass) {
+                return false;
+            }
+            if (context) {
+                return true;
+            }
+
+            try {
+                context = new AudioContextClass();
+                masterGain = context.createGain();
+                musicGain = context.createGain();
+                effectsGain = context.createGain();
+                masterGain.gain.value = 0;
+                musicGain.gain.value = 0.18;
+                effectsGain.gain.value = 0.8;
+                musicGain.connect(masterGain);
+                effectsGain.connect(masterGain);
+                masterGain.connect(context.destination);
+                return true;
+            } catch (error) {
+                context = null;
+                return false;
+            }
+        }
+
+        function rampGain(parameter, value, time) {
+            parameter.cancelScheduledValues(time);
+            parameter.setTargetAtTime(value, time, 0.045);
+        }
+
+        function playTone(note, time, duration, wave, volume, destination) {
+            const oscillator = context.createOscillator();
+            const envelope = context.createGain();
+            const endTime = time + duration;
+            oscillator.type = wave;
+            oscillator.frequency.setValueAtTime(frequencyForMidi(note), time);
+            envelope.gain.setValueAtTime(0.0001, time);
+            envelope.gain.linearRampToValueAtTime(volume, time + Math.min(0.012, duration / 4));
+            envelope.gain.setValueAtTime(volume, time + duration * 0.65);
+            envelope.gain.exponentialRampToValueAtTime(0.0001, endTime);
+            oscillator.connect(envelope);
+            envelope.connect(destination);
+            oscillator.start(time);
+            oscillator.stop(endTime + 0.015);
+        }
+
+        function scheduleMusicStep(index, time) {
+            const bar = Math.floor(index / 8);
+            const beat = index % 8;
+            const melodyNote = MELODY[index];
+            if (melodyNote !== null) {
+                playTone(melodyNote, time, STEP_DURATION * 0.72, 'square', 0.12, musicGain);
+            }
+            playTone(ARPEGGIOS[bar][beat], time, STEP_DURATION * 0.62, 'triangle', 0.045, musicGain);
+            if (beat === 0 || beat === 4) {
+                playTone(BASS_NOTES[bar] - 12, time, STEP_DURATION * 1.65, 'triangle', 0.11, musicGain);
+            }
+        }
+
+        function scheduleMusic() {
+            if (!enabled || !context) {
+                timer = null;
+                return;
+            }
+            const horizon = context.currentTime + 0.12;
+            while (nextNoteTime < horizon) {
+                scheduleMusicStep(musicStep, nextNoteTime);
+                nextNoteTime += STEP_DURATION;
+                musicStep = (musicStep + 1) % MELODY.length;
+            }
+            timer = global.setTimeout(scheduleMusic, 25);
+        }
+
+        function start() {
+            if (!enabled || !ensureContext()) {
+                return false;
+            }
+            if (context.state === 'suspended') {
+                Promise.resolve(context.resume()).catch(() => {});
+            }
+            if (timer === null) {
+                rampGain(masterGain.gain, 0.66, context.currentTime);
+                if (!started) {
+                    nextNoteTime = context.currentTime + 0.05;
+                    started = true;
+                }
+                scheduleMusic();
+            }
+            return true;
+        }
+
+        function play(effectName) {
+            const effect = EFFECTS[effectName];
+            if (!enabled || !effect || !start()) {
+                return false;
+            }
+            const startTime = context.currentTime + 0.015;
+            effect.notes.forEach((note, index) => {
+                playTone(
+                    note,
+                    startTime + index * effect.interval,
+                    effect.duration,
+                    effect.wave,
+                    effect.volume,
+                    effectsGain
+                );
+            });
+            return true;
+        }
+
+        function setEnabled(value) {
+            enabled = Boolean(value);
+            if (!enabled) {
+                if (timer !== null) {
+                    global.clearTimeout(timer);
+                    timer = null;
+                }
+                if (context) {
+                    rampGain(masterGain.gain, 0, context.currentTime);
+                }
+            } else {
+                start();
+            }
+            return enabled;
+        }
+
+        function pause() {
+            if (timer !== null) {
+                global.clearTimeout(timer);
+                timer = null;
+            }
+            if (context && context.state === 'running') {
+                Promise.resolve(context.suspend()).catch(() => {});
+            }
+        }
+
+        function destroy() {
+            pause();
+            if (context) {
+                Promise.resolve(context.close()).catch(() => {});
+                context = null;
+            }
+        }
+
+        return { destroy, isEnabled: () => enabled, pause, play, setEnabled, start };
+    }
+
+    const api = { createAudioManager };
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = api;
+    }
+    global.FarmAudio = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
