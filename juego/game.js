@@ -3135,6 +3135,7 @@
     let cookingOpen = false;
     let pocketMapOpen = false;
     let sharedMealOpen = false;
+    let sharedMealDialogue = null;
     let storageChestOpen = false;
     let lastTimestamp = 0;
     let saveElapsed = 0;
@@ -3442,7 +3443,7 @@
         keys.clear();
         ui.pocketMapPanel.hidden = true;
         ui.pocketMapOpenButton.setAttribute('aria-expanded', 'false');
-        ui.pocketMapOpenButton.focus();
+        canvas.focus();
     }
 
     function openSavePanel() {
@@ -4040,6 +4041,7 @@
     function closeShop() {
         shopOpen = false;
         ui.shopPanel.hidden = true;
+        canvas.focus();
     }
 
     function renderDailyOrders() {
@@ -4678,7 +4680,7 @@
         seedMenuOpen = false;
         keys.clear();
         ui.seedMenu.hidden = true;
-        ui.seedMenuOpenButton.focus();
+        canvas.focus();
     }
 
     function renderDecorationMenu() {
@@ -5056,6 +5058,7 @@
         follower = { x: state.player.x - 26, y: state.player.y + 4 };
         playAudio('door');
         showToast(entering ? 'Entraste en casa.' : 'Saliste al jardín.');
+        updateHud();
         saveGame();
     }
 
