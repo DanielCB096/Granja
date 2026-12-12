@@ -16,7 +16,7 @@ Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
 Cerrados en esta ola: **PF-009 Feria**, **PF-019 Mina**, **PF-031 Museo**, **PF-033 Rotación**, **PF-040 Aspersores**, **PF-041 Arcoíris**, **PF-048 Trueque**, **PF-049 Exhibición** y **PF-051 Controles**.
 
-No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `Disponible` y aún no tienen carril asignado.
+No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `Disponible` y ya están repartidas en los carriles.
 
 ## Estado actual (2026-12-11)
 
@@ -36,7 +36,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 | 1 Economía | PF-038 Encurtidos y secado |
 | 2 Terreno y edificios | PF-024 Colmenas y miel |
 | 3 Pueblo | PF-042 Pizarra de rumores |
-| 4 Compañero y colección | Sin tareas en el carril; tomar de PF-055 a PF-062 |
+| 4 Compañero y colección | PF-060 Estanque de cría de peces |
 | 5 Mundo | PF-045 Bancas y fogatas |
 | 6 Sistemas | PF-039 Malas hierbas y azada |
 
@@ -47,32 +47,32 @@ Hay seis agentes trabajando a la vez. Cada uno tiene un **carril** con sus propu
 **Cómo usar tu carril:** toma la primera propuesta `Disponible` de tu lista, ponla `En curso` con tu nombre, termínala, márcala `Hecha` y pasa a la siguiente. Si tu carril se queda sin tareas, avisa; no invadas otro.
 
 ### Carril 1 — Economía agrícola
-PF-025 Calidad de cosecha → PF-026 Reputación comercial → PF-037 Precios dinámicos → PF-033 Rotación de cultivos → PF-038 Encurtidos y secado → PF-013 Compost → PF-029 Calendario de visitantes
+PF-025 Calidad de cosecha → PF-026 Reputación comercial → PF-037 Precios dinámicos → PF-033 Rotación de cultivos → PF-038 Encurtidos y secado → PF-013 Compost → PF-029 Calendario de visitantes → PF-059 Estaciones y cultivos de temporada
 
 Toca: cosecha, tienda y precios en `juego/game.js`.
 
 ### Carril 2 — Terreno y edificios
-PF-027 Expansión del terreno → PF-030 Monumento de la granja → PF-028 Especialización agrícola → PF-011 Invernadero comunitario → PF-019 Mina de minerales → PF-024 Colmenas y miel → PF-018 Árboles frutales
+PF-027 Expansión del terreno → PF-030 Monumento de la granja → PF-028 Especialización agrícola → PF-011 Invernadero comunitario → PF-019 Mina de minerales → PF-024 Colmenas y miel → PF-018 Árboles frutales → PF-055 Mejoras de herramientas en la herrería → PF-058 Depósito de agua de lluvia
 
 Toca: parcelas, mapa y desbloqueos en `juego/game.js`.
 
 ### Carril 3 — Pueblo y vida social
-PF-043 Charlas espontáneas → PF-046 Cumpleaños de los vecinos → PF-047 Platos compartidos → PF-048 Rincón de trueque → PF-049 Exhibición de cosecha → PF-042 Pizarra de rumores
+PF-043 Charlas espontáneas → PF-046 Cumpleaños de los vecinos → PF-047 Platos compartidos → PF-048 Rincón de trueque → PF-049 Exhibición de cosecha → PF-042 Pizarra de rumores → PF-061 Muebles para la casa de la granjera
 
 Toca: NPC y diálogos en `juego/game.js` y `dialogos.json`.
 
 ### Carril 4 — Compañero y colección
-PF-035 Brota como ayudante → PF-036 Criaturas con afinidad al clima → PF-053 Cuidado y vínculo con Brota → PF-031 Museo de productos → PF-009 Feria de temporada
+PF-035 Brota como ayudante → PF-036 Criaturas con afinidad al clima → PF-053 Cuidado y vínculo con Brota → PF-031 Museo de productos → PF-009 Feria de temporada → PF-060 Estanque de cría de peces → PF-056 Guía de aves del valle
 
 Toca: compañero, criaturas y colecciones en `juego/game.js` y `criaturas_originales/`.
 
 ### Carril 5 — Mundo y exploración
-PF-050 Bosque de los Susurros → PF-052 Mirador de las constelaciones → PF-022 Mapa de bolsillo → PF-041 Arcoíris tras la lluvia → PF-045 Bancas y fogatas → PF-020 Mercader ambulante
+PF-050 Bosque de los Susurros → PF-052 Mirador de las constelaciones → PF-022 Mapa de bolsillo → PF-041 Arcoíris tras la lluvia → PF-045 Bancas y fogatas → PF-020 Mercader ambulante → PF-057 Marcadores personales en el mapa
 
 Toca: mapas, rutas y escenarios en `juego/game.js` e `juego/index.html`.
 
 ### Carril 6 — Sistemas y comodidad
-PF-016 Ranuras de guardado → PF-017 Cofre de almacenamiento → PF-051 Controles configurables → PF-040 Aspersores de barro → PF-039 Malas hierbas y azada → PF-032 Espantapájaros → PF-034 Cuaderno de clima → PF-054 Resumen de jornada
+PF-016 Ranuras de guardado → PF-017 Cofre de almacenamiento → PF-051 Controles configurables → PF-040 Aspersores de barro → PF-039 Malas hierbas y azada → PF-032 Espantapájaros → PF-034 Cuaderno de clima → PF-054 Resumen de jornada → PF-062 Taller de tintes naturales
 
 Toca: guardado, controles y crecimiento en `juego/game.js`.
 
