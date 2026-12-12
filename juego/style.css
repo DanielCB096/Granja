@@ -149,7 +149,15 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .shop-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
 .commercial-reputation { flex: 0 0 auto; margin: 0 0 8px; color: #657766; font-size: 0.82rem; }
 .seed-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
-.decoration-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.decoration-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
+.dye-workshop { flex: 0 0 auto; margin-top: 12px; border-top: 1px solid #e8ebdf; padding-top: 10px; }
+.dye-workshop h3 { margin: 0 0 5px; color: #536857; font-size: 0.9rem; }
+.dye-workshop label { display: block; margin: 7px 0 4px; color: #657766; font-size: 0.8rem; font-weight: 700; }
+.dye-workshop select { width: 100%; border: 1px solid #d9e2d4; border-radius: 8px; padding: 8px; background: #fffdf6; color: #315640; }
+.dye-recipe-card { flex: 0 0 auto; }
+.dye-swatch { flex: 0 0 auto; width: 22px; height: 22px; border: 1px solid #536857; border-radius: 4px; image-rendering: pixelated; }
+.dye-actions { display: flex; flex: 0 0 auto; gap: 5px; }
+.dye-actions button { padding: 7px 8px; }
 .outfit-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .orders-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .almanac-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }

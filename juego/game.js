@@ -141,10 +141,15 @@
         { sales: 30, bonusPercent: 15 }
     ];
     const DECORATION_DEFINITIONS = [
-        { id: 'arbusto', inventoryId: 'decoracion_arbusto', name: 'Arbusto ornamental', cost: 12 },
-        { id: 'roca', inventoryId: 'decoracion_roca', name: 'Roca decorativa', cost: 10 },
-        { id: 'caja', inventoryId: 'decoracion_caja', name: 'Caja de madera', cost: 8 },
-        { id: 'barril', inventoryId: 'decoracion_barril', name: 'Barril decorativo', cost: 14 }
+        { id: 'arbusto', inventoryId: 'decoracion_arbusto', name: 'Arbusto ornamental', cost: 12, tintable: true },
+        { id: 'roca', inventoryId: 'decoracion_roca', name: 'Roca decorativa', cost: 10, tintable: true },
+        { id: 'caja', inventoryId: 'decoracion_caja', name: 'Caja de madera', cost: 8, tintable: true },
+        { id: 'barril', inventoryId: 'decoracion_barril', name: 'Barril decorativo', cost: 14, tintable: true }
+    ];
+    const DYE_RECIPE_DEFINITIONS = [
+        { id: 'tinte_bayas', inventoryId: 'tinte_bayas', name: 'Tinte de bayas', color: '#c84e5a', ingredients: { bayas_silvestres: 2, flor_silvestre: 1 } },
+        { id: 'tinte_hierbas', inventoryId: 'tinte_hierbas', name: 'Tinte de hierbas', color: '#d3b64c', ingredients: { hierba_aromatica: 2, flor_silvestre: 1 } },
+        { id: 'tinte_setas', inventoryId: 'tinte_setas', name: 'Tinte de setas', color: '#9a6b4b', ingredients: { seta_del_prado: 2, flor_silvestre: 1 } }
     ];
     const FARM_STATIC_DECORATIONS = [
         { id: 'arbol', x: 189, y: 35 },
@@ -249,6 +254,7 @@
         { id: 'bayas_silvestres', name: 'Bayas silvestres', sell: 6, respawnDays: 3, x: 470, y: 160 },
         { id: 'hierba_aromatica', name: 'Hierba aromática', sell: 8, respawnDays: 2, x: 500, y: 382 },
         { id: 'seta_del_prado', name: 'Seta del prado', sell: 10, respawnDays: 4, x: 434, y: 252 },
+        { id: 'flor_silvestre', name: 'Flor silvestre', sell: 0, sellable: false, museumable: false, respawnDays: 2, x: 374, y: 330 },
         { id: 'barro', name: 'Barro', sell: 0, sellable: false, museumable: false, respawnDays: 2, x: 550, y: 358 }
     ];
     const SPRINKLER_DEFINITION = {
@@ -781,9 +787,10 @@
         const cropItems = (Array.isArray(crops) ? crops : []).flatMap((crop) => [crop.seed, crop.product]);
         const cookedItems = COOKING_RECIPES.map((recipe) => recipe.product);
         const decorationItems = DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
+        const dyeItems = DYE_RECIPE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
         const seen = new Set();
         return cropItems.concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            cookedItems, decorationItems, [SPRINKLER_DEFINITION])
+            cookedItems, decorationItems, dyeItems, [SPRINKLER_DEFINITION])
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id));
     }
 
@@ -1325,6 +1332,7 @@
                 ...Object.fromEntries(MINERAL_DEFINITIONS.map((mineral) => [mineral.id, 0])),
                 ...Object.fromEntries(COOKING_RECIPES.map((recipe) => [recipe.product.id, 0])),
                 ...Object.fromEntries(DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
+                ...Object.fromEntries(DYE_RECIPE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 [SPRINKLER_DEFINITION.id]: 0
             },
             cropQualityInventory: Object.fromEntries((Array.isArray(crops) ? crops : []).map((crop) => [
@@ -2062,6 +2070,62 @@
 
         state.selectedDecorationId = decoration.id;
         return { ok: true, code: 'selected', decoration };
+    }
+
+    function craftNaturalDye(state, dyeId) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const recipe = DYE_RECIPE_DEFINITIONS.find((item) => item.id === dyeId);
+        if (!recipe) {
+            return { ok: false, code: 'invalid-dye' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location', recipe };
+        }
+        const missingMaterials = Object.entries(recipe.ingredients)
+            .map(([itemId, quantity]) => ({ itemId, quantity, available: state.inventory[itemId] || 0 }))
+            .filter((material) => material.available < material.quantity);
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', recipe, missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(recipe.ingredients)) {
+            state.inventory[itemId] -= quantity;
+        }
+        state.inventory[recipe.inventoryId] = (state.inventory[recipe.inventoryId] || 0) + 1;
+        return { ok: true, code: 'crafted', recipe, quantity: 1 };
+    }
+
+    function applyNaturalDye(state, dyeId, decorationIndex) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object' || !Array.isArray(state.decorations)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const recipe = DYE_RECIPE_DEFINITIONS.find((item) => item.id === dyeId);
+        if (!recipe) {
+            return { ok: false, code: 'invalid-dye' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location', recipe };
+        }
+        if (!Number.isInteger(decorationIndex) || !state.decorations[decorationIndex]) {
+            return { ok: false, code: 'invalid-decoration-target' };
+        }
+        const decoration = state.decorations[decorationIndex];
+        const definition = DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
+        if (!definition || !definition.tintable) {
+            return { ok: false, code: 'incompatible-decoration' };
+        }
+        if ((state.inventory[recipe.inventoryId] || 0) < 1) {
+            return { ok: false, code: 'no-dye', recipe };
+        }
+        if (decoration.tintId === recipe.id) {
+            return { ok: false, code: 'already-dyed', recipe, decoration };
+        }
+
+        state.inventory[recipe.inventoryId] -= 1;
+        decoration.tintId = recipe.id;
+        return { ok: true, code: 'dyed', recipe, decoration };
     }
 
     function rectanglesOverlap(left, right) {
@@ -2987,6 +3051,9 @@
         for (const decoration of DECORATION_DEFINITIONS) {
             inventoryIds.add(decoration.inventoryId);
         }
+        for (const recipe of DYE_RECIPE_DEFINITIONS) {
+            inventoryIds.add(recipe.inventoryId);
+        }
         for (const npc of dialogues ? dialogues.npcs : []) {
             for (const entry of npc.dialogues) {
                 for (const condition of entry.conditions) {
@@ -3261,7 +3328,13 @@
                     decorationPositionError(state, decoration)) {
                     continue;
                 }
-                state.decorations.push({ id: decoration.id, x: decoration.x, y: decoration.y });
+                const normalizedDecoration = { id: decoration.id, x: decoration.x, y: decoration.y };
+                const dye = DYE_RECIPE_DEFINITIONS.find((item) => item.id === decoration.tintId);
+                const definition = DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
+                if (dye && definition && definition.tintable) {
+                    normalizedDecoration.tintId = dye.id;
+                }
+                state.decorations.push(normalizedDecoration);
             }
         }
         const selectedDecoration = DECORATION_DEFINITIONS.find((item) => item.id === raw.selectedDecorationId);
@@ -3660,6 +3733,7 @@
         CONSTELLATION_DEFINITIONS,
         CONSTELLATION_VIEWPOINT,
         DECORATION_DEFINITIONS,
+        DYE_RECIPE_DEFINITIONS,
         FISH_DEFINITIONS,
         FISHING_SPOT,
         RAINBOW_CREATURE_POSITION,
@@ -3712,6 +3786,7 @@
         applyCompost,
         advanceHours,
         craftSprinkler,
+        craftNaturalDye,
         buyDecoration,
         buyFarmExpansion,
         buySeed,
@@ -3794,6 +3869,7 @@
         recordCommercialSale,
         placeDecoration,
         selectDecoration,
+        applyNaturalDye,
         selectOutfit,
         selectDialogue,
         setCompanionTask,
@@ -3870,6 +3946,8 @@
         seedMenuCloseButton: document.getElementById('seed-menu-close'),
         decorationMenu: document.getElementById('decoration-panel'),
         decorationMenuList: document.getElementById('decoration-list'),
+        dyeTarget: document.getElementById('dye-target'),
+        dyeRecipeList: document.getElementById('dye-recipe-list'),
         decorationMenuOpenButton: document.getElementById('decoration-menu-open'),
         decorationMenuCloseButton: document.getElementById('decoration-menu-close'),
         outfitMenu: document.getElementById('outfit-panel'),
@@ -4087,6 +4165,7 @@
     let saveSlots = [];
     let activeSaveSlotId = null;
     let assets;
+    const tintedDecorationCanvases = new Map();
     let dialogue = null;
     let giftMenuOpen = false;
     let giftMenuNpcId = null;
@@ -4705,7 +4784,8 @@
 
         const products = data.crops.map((item) => item.product)
             .concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-                COOKING_RECIPES.map((recipe) => recipe.product))
+                COOKING_RECIPES.map((recipe) => recipe.product),
+                DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })))
             .filter((item) => (state.inventory[item.id] || 0) > 0);
         ui.productList.replaceChildren();
         if (products.length === 0) {
@@ -6344,6 +6424,98 @@
                 showToast(`Seleccionaste ${decoration.name.toLowerCase()}. Pulsa E para colocarla.`);
             });
             ui.decorationMenuList.append(button);
+        }
+        renderDyeWorkshop();
+    }
+
+    function renderDyeWorkshop() {
+        const selectedIndex = Number(ui.dyeTarget.value);
+        ui.dyeTarget.replaceChildren();
+        if (state.decorations.length === 0) {
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = 'Coloca primero una decoración';
+            ui.dyeTarget.append(option);
+        } else {
+            state.decorations.forEach((decoration, index) => {
+                const definition = DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
+                const dye = DYE_RECIPE_DEFINITIONS.find((item) => item.id === decoration.tintId);
+                const option = document.createElement('option');
+                option.value = String(index);
+                option.textContent = `${definition ? definition.name : decoration.id} · (${decoration.x}, ${decoration.y})${dye ? ` · ${dye.name}` : ''}`;
+                ui.dyeTarget.append(option);
+            });
+            ui.dyeTarget.value = String(Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < state.decorations.length
+                ? selectedIndex
+                : 0);
+        }
+
+        const targetIndex = ui.dyeTarget.value === '' ? -1 : Number(ui.dyeTarget.value);
+        const target = state.decorations[targetIndex];
+        ui.dyeRecipeList.replaceChildren();
+        for (const recipe of DYE_RECIPE_DEFINITIONS) {
+            const row = document.createElement('div');
+            row.className = 'recipe-card dye-recipe-card';
+            const details = document.createElement('div');
+            details.className = 'recipe-details';
+            const title = document.createElement('h3');
+            title.textContent = recipe.name;
+            const materials = Object.entries(recipe.ingredients).map(([itemId, quantity]) => {
+                const item = WILD_RESOURCE_DEFINITIONS.find((resource) => resource.id === itemId);
+                return `${item ? item.name : itemId} ${state.inventory[itemId] || 0}/${quantity}`;
+            }).join(' · ');
+            const note = document.createElement('p');
+            note.textContent = `${materials} · Disponibles: ${state.inventory[recipe.inventoryId] || 0}`;
+            details.append(title, note);
+            const swatch = document.createElement('span');
+            swatch.className = 'dye-swatch';
+            swatch.style.backgroundColor = recipe.color;
+            swatch.setAttribute('aria-label', recipe.name);
+            const actions = document.createElement('div');
+            actions.className = 'dye-actions';
+            const craftButton = document.createElement('button');
+            craftButton.type = 'button';
+            craftButton.className = 'recipe-cook-button';
+            craftButton.textContent = 'Fabricar';
+            craftButton.disabled = Object.entries(recipe.ingredients).some(([itemId, quantity]) =>
+                (state.inventory[itemId] || 0) < quantity);
+            craftButton.addEventListener('click', () => {
+                const result = rules.craftNaturalDye(state, recipe.id);
+                if (!result.ok) {
+                    playAudio('error');
+                    showToast('No tienes los recursos necesarios para fabricar este tinte.');
+                    return;
+                }
+                playAudio('plant');
+                updateHud();
+                saveGame();
+                renderDecorationMenu();
+                showToast(`Fabricaste ${recipe.name.toLowerCase()}.`);
+            });
+            const applyButton = document.createElement('button');
+            applyButton.type = 'button';
+            applyButton.className = 'recipe-cook-button';
+            applyButton.textContent = 'Aplicar';
+            applyButton.disabled = !target || (state.inventory[recipe.inventoryId] || 0) < 1 || target.tintId === recipe.id;
+            applyButton.addEventListener('click', () => {
+                const result = rules.applyNaturalDye(state, recipe.id, targetIndex);
+                if (!result.ok) {
+                    playAudio('error');
+                    showToast(result.code === 'already-dyed'
+                        ? 'La decoración ya tiene ese color.'
+                        : 'Fabrica este tinte y coloca una decoración compatible antes de aplicarlo.');
+                    return;
+                }
+                playAudio('reward');
+                updateHud();
+                saveGame();
+                renderDecorationMenu();
+                const definition = DECORATION_DEFINITIONS.find((item) => item.id === result.decoration.id);
+                showToast(`Teñiste ${definition ? definition.name.toLowerCase() : 'la decoración'} con ${recipe.name.toLowerCase()}.`);
+            });
+            actions.append(craftButton, applyButton);
+            row.append(details, swatch, actions);
+            ui.dyeRecipeList.append(row);
         }
     }
 
@@ -8024,6 +8196,33 @@
         return true;
     }
 
+    function getTintedDecorationImage(image, decoration) {
+        const dye = DYE_RECIPE_DEFINITIONS.find((item) => item.id === decoration.tintId);
+        if (!dye) {
+            return image;
+        }
+        const cacheKey = `${decoration.id}:${dye.id}`;
+        if (tintedDecorationCanvases.has(cacheKey)) {
+            return tintedDecorationCanvases.get(cacheKey);
+        }
+        const tintedImage = document.createElement('canvas');
+        tintedImage.width = WORLD.tile;
+        tintedImage.height = WORLD.tile;
+        const tintContext = tintedImage.getContext('2d');
+        if (!tintContext) {
+            return image;
+        }
+        tintContext.drawImage(image, 0, 0, WORLD.tile, WORLD.tile);
+        tintContext.globalCompositeOperation = 'source-atop';
+        tintContext.globalAlpha = 0.48;
+        tintContext.fillStyle = dye.color;
+        tintContext.fillRect(0, 0, WORLD.tile, WORLD.tile);
+        tintContext.globalAlpha = 1;
+        tintContext.globalCompositeOperation = 'source-over';
+        tintedDecorationCanvases.set(cacheKey, tintedImage);
+        return tintedImage;
+    }
+
     function drawDecorations() {
         const decorations = state.location === 'farm'
             ? DECORATIONS.concat(state.decorations || [])
@@ -8031,7 +8230,7 @@
         for (const prop of decorations) {
             const image = assets.props[prop.id];
             if (image) {
-                ctx.drawImage(image, prop.x, prop.y, 32, 32);
+                ctx.drawImage(getTintedDecorationImage(image, prop), prop.x, prop.y, 32, 32);
                 if (prop.id === 'letrero') {
                     ctx.fillStyle = '#f6e8b8';
                     ctx.fillRect(prop.x + 5, prop.y + 5, 22, 10);
@@ -8073,6 +8272,16 @@
                 ctx.fillStyle = '#e6cc69';
                 ctx.fillRect(x - 4, y - 4, 3, 3);
                 ctx.fillRect(x + 3, y - 2, 3, 3);
+            } else if (ready && resource.id === 'flor_silvestre') {
+                ctx.fillStyle = '#d577a4';
+                ctx.fillRect(x - 5, y - 3, 3, 3);
+                ctx.fillRect(x + 2, y - 3, 3, 3);
+                ctx.fillRect(x - 2, y - 6, 3, 3);
+                ctx.fillRect(x - 2, y, 3, 3);
+                ctx.fillStyle = '#f0d269';
+                ctx.fillRect(x - 2, y - 3, 3, 3);
+                ctx.fillStyle = '#4f8148';
+                ctx.fillRect(x - 1, y + 3, 2, 5);
             } else if (ready) {
                 ctx.fillStyle = '#e8d9b7';
                 ctx.fillRect(x - 2, y - 2, 5, 6);
@@ -8939,6 +9148,7 @@
         ui.seedMenuCloseButton.addEventListener('click', closeSeedMenu);
         ui.decorationMenuOpenButton.addEventListener('click', openDecorationMenu);
         ui.decorationMenuCloseButton.addEventListener('click', closeDecorationMenu);
+        ui.dyeTarget.addEventListener('change', renderDyeWorkshop);
         ui.outfitMenuOpenButton.addEventListener('click', openOutfitMenu);
         ui.outfitMenuCloseButton.addEventListener('click', closeOutfitMenu);
         document.getElementById('sell-button').addEventListener('click', () => {

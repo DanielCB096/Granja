@@ -1255,6 +1255,24 @@ test('la recolección silvestre exige el prado y estar junto al recurso', () => 
     assert.equal(rules.gatherWildResource(state, 'recurso-inexistente').code, 'invalid-resource');
 });
 
+test('la flor silvestre se recoge, reaparece y conserva su disponibilidad al cargar', () => {
+    const state = newState();
+    const flower = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === 'flor_silvestre');
+    state.location = 'meadow';
+    state.player = { x: flower.x - 16, y: flower.y - 24 };
+
+    const result = rules.gatherWildResource(state, flower.id);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(result.ok, true);
+    assert.equal(restored.inventory[flower.id], 1);
+    assert.equal(restored.wildResourceReadyDays[flower.id], result.nextAvailableDay);
+    restored.day = result.nextAvailableDay - 1;
+    assert.equal(rules.gatherWildResource(restored, flower.id).code, 'not-ready');
+    restored.day = result.nextAvailableDay;
+    assert.equal(rules.gatherWildResource(restored, flower.id).code, 'gathered');
+});
+
 test('los recursos silvestres reaparecen según el día y se guardan y venden', () => {
     const state = newState();
     const resource = rules.WILD_RESOURCE_DEFINITIONS[0];
@@ -1447,6 +1465,75 @@ test('la carga descarta decoraciones inválidas o duplicadas sin bloquear la par
     }, catalog.crops, evolutions, dialogues);
 
     assert.deepEqual(restored.decorations, [{ id: decoration.id, x: 32, y: 160 }]);
+});
+
+test('fabricar un tinte natural consume sus materiales y rechaza recetas sin ingredientes', () => {
+    const state = newState();
+    const recipe = rules.DYE_RECIPE_DEFINITIONS[0];
+    const ingredients = Object.entries(recipe.ingredients);
+    for (const [itemId, quantity] of ingredients) {
+        state.inventory[itemId] = quantity;
+    }
+
+    const crafted = rules.craftNaturalDye(state, recipe.id);
+
+    assert.equal(crafted.ok, true);
+    assert.equal(state.inventory[recipe.inventoryId], 1);
+    for (const [itemId] of ingredients) {
+        assert.equal(state.inventory[itemId], 0);
+    }
+    assert.equal(rules.craftNaturalDye(state, recipe.id).code, 'not-enough-materials');
+    assert.equal(rules.craftNaturalDye(state, 'tinte_inexistente').code, 'invalid-dye');
+    assert.equal(state.inventory[recipe.inventoryId], 1);
+    assert.ok(rules.DYE_RECIPE_DEFINITIONS.every((dye) => dye.ingredients.flor_silvestre === 1));
+    const elsewhere = newState();
+    elsewhere.location = 'meadow';
+    assert.equal(rules.craftNaturalDye(elsewhere, recipe.id).code, 'wrong-location');
+});
+
+test('aplicar un tinte consume una unidad y conserva el color de la decoración', () => {
+    const state = newState();
+    const recipe = rules.DYE_RECIPE_DEFINITIONS[0];
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    const secondDecoration = rules.DECORATION_DEFINITIONS[1];
+    state.inventory[decoration.inventoryId] = 1;
+    state.inventory[secondDecoration.inventoryId] = 1;
+    rules.placeDecoration(state, decoration.id, { x: 32, y: 160 });
+    rules.placeDecoration(state, secondDecoration.id, { x: 64, y: 160 });
+    for (const [itemId, quantity] of Object.entries(recipe.ingredients)) {
+        state.inventory[itemId] = quantity;
+    }
+    rules.craftNaturalDye(state, recipe.id);
+
+    const result = rules.applyNaturalDye(state, recipe.id, 1);
+
+    assert.equal(result.ok, true);
+    assert.equal(state.decorations[0].tintId, undefined);
+    assert.equal(state.decorations[1].tintId, recipe.id);
+    assert.equal(state.inventory[recipe.inventoryId], 0);
+    assert.equal(rules.applyNaturalDye(state, recipe.id, 1).code, 'no-dye');
+    assert.equal(rules.applyNaturalDye(state, recipe.id, -1).code, 'invalid-decoration-target');
+    assert.equal(rules.applyNaturalDye({ ...state, location: 'meadow' }, recipe.id, 1).code, 'wrong-location');
+});
+
+test('la carga conserva tintes válidos y descarta colores desconocidos', () => {
+    const state = newState();
+    const recipe = rules.DYE_RECIPE_DEFINITIONS[0];
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    const raw = {
+        ...state,
+        decorations: [
+            { id: decoration.id, x: 32, y: 160, tintId: recipe.id },
+            { id: decoration.id, x: 64, y: 160, tintId: 'tinte_inexistente' }
+        ],
+        inventory: { ...state.inventory, [recipe.inventoryId]: 2 }
+    };
+
+    const restored = rules.normalizeState(raw, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.decorations[0].tintId, recipe.id);
+    assert.deepEqual(restored.decorations[1], { id: decoration.id, x: 64, y: 160 });
+    assert.equal(restored.inventory[recipe.inventoryId], 2);
 });
 
 test('la tienda cobra el precio del catálogo y la venta devuelve monedas', () => {
