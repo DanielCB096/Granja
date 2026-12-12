@@ -117,7 +117,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   box-shadow: 0 12px 35px #172a1e55;
 }
 .dialogue-panel { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; min-height: 142px; }
-.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .cooking-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
+.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .weather-journal-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
@@ -168,6 +168,19 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .achievement-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .creature-album-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .cooking-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.preserving-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.preserving-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
+.preserving-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: end; gap: 8px; margin-bottom: 10px; }
+.preserving-controls label { display: grid; gap: 5px; color: #536857; font-size: 0.8rem; font-weight: 800; }
+.preserving-controls select { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; }
+.preserving-controls button { border: 0; border-radius: 7px; padding: 9px; background: #deebd5; color: #315640; font-weight: 800; }
+.preserving-controls button:disabled { cursor: not-allowed; opacity: 0.5; }
+.preserving-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.preserving-slot { min-height: 70px; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #f5f8ee; }
+.preserving-slot h3 { margin: 0 0 5px; color: #315640; font-size: 0.86rem; }
+.preserving-slot p { margin: 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
+.preserving-slot.occupied { border-color: #b7cf9f; background: #eff6e8; }
+.preserving-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .museum-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .museum-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .museum-list { display: grid; gap: 12px; overflow-y: auto; margin: 2px 0; padding: 2px; }
