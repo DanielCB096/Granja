@@ -37,7 +37,17 @@ node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\j
 1. Escribe la última ejecución de la suite. **Después**, crea `docs/agentes/PF-XXX-<slug>.md` desde `docs/agentes/PLANTILLA-INFORME.md` con: qué se hizo, decisiones, archivos tocados, pruebas con resultado, cómo verificarlo a mano, pendientes y riesgos.
 2. En el tablero: estado `Hecha`, `- **Resultado:**`, `- **Verificación:**` y `- **Informe:** [PF-XXX](docs/agentes/PF-XXX-<slug>.md)`.
 3. No borres las líneas de bloqueo anteriores; si ya no aplican, explica en una línea por qué se cierran.
-4. No hagas commit ni push.
+4. No hagas commit ni push (salvo en modo worktree aislado: allí sí se commitea en la rama privada, nunca push).
+
+## Modo worktree aislado
+
+Si el coordinador te asigna una carpeta y rama propias:
+
+- Trabaja solo dentro de esa carpeta; no toques otros worktrees ni `main`.
+- Al terminar, borra `TAREA.txt`, haz `git add -A` y `git commit` en tu rama. Nunca `push` ni `merge`.
+- No edites `PROPUESTAS_JUEGO.md`: el coordinador consolida estados y propuestas.
+- Deja tu idea nueva en `propuestas/agente-NN.md`.
+- La suite completa debe quedar verde dentro de tu worktree antes del commit.
 
 ## Si te bloqueas
 
