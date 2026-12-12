@@ -495,6 +495,14 @@
     });
     const CALENDAR_DAYS = 28;
     const SEASONAL_FAIR_DAYS = [7, 14, 21, 28];
+    const VISITOR_PRICE_BONUS_PERCENT = 50;
+    const WEEKLY_VISITOR_INTERVAL = 7;
+    const WEEKLY_VISITOR_DEFINITIONS = [
+        { id: 'cocinera_viajera', name: 'Cocinera viajera', productIds: ['lechuga', 'zanahoria'] },
+        { id: 'comerciante_del_rio', name: 'Comerciante del río', productIds: ['patata', 'tomate'] },
+        { id: 'botanica_del_valle', name: 'Botánica del valle', productIds: ['maiz', 'fresa'] },
+        { id: 'repostera_ambulante', name: 'Repostera ambulante', productIds: ['uva', 'patata'] }
+    ];
     const SEASONAL_FAIR_ACTIVITIES = [
         { id: 'harvest', name: 'Concurso de cosecha', description: 'Presenta un cultivo; el premio depende de su valor.' },
         { id: 'tasting', name: 'Merienda de la plaza', description: 'Comparte un plato preparado para recibir un premio.' }
@@ -621,6 +629,44 @@
 
     function getCalendarDay(day) {
         return Number.isInteger(day) && day > 0 ? ((day - 1) % CALENDAR_DAYS) + 1 : null;
+    }
+
+    function getWeeklyVisitor(day, crops) {
+        if (!Number.isInteger(day) || day < 1) {
+            return null;
+        }
+        const weekIndex = Math.floor((day - 1) / WEEKLY_VISITOR_INTERVAL);
+        const definition = WEEKLY_VISITOR_DEFINITIONS[weekIndex % WEEKLY_VISITOR_DEFINITIONS.length];
+        const arrivalDay = (weekIndex + 1) * WEEKLY_VISITOR_INTERVAL;
+        const productsById = new Map((Array.isArray(crops) ? crops : [])
+            .filter((crop) => crop && crop.product && typeof crop.product.id === 'string')
+            .map((crop) => [crop.product.id, crop.product]));
+        return {
+            id: definition.id,
+            name: definition.name,
+            arrivalDay,
+            calendarDay: getCalendarDay(arrivalDay),
+            isToday: day === arrivalDay,
+            productIds: [...definition.productIds],
+            products: definition.productIds.map((productId) => productsById.get(productId)).filter(Boolean)
+        };
+    }
+
+    function getVisitorBonusPercent(state, productId) {
+        const visitor = state && getWeeklyVisitor(state.day);
+        return visitor && visitor.isToday && visitor.productIds.includes(productId)
+            ? VISITOR_PRICE_BONUS_PERCENT
+            : 0;
+    }
+
+    function getVisitorSalePrice(state, product, qualityId = 'normal') {
+        if (!product || typeof product.id !== 'string') {
+            return 0;
+        }
+        const marketPricePercent = getMarketPricePercent(state, product.id);
+        const regularPrice = getHarvestQualityPrice(product, qualityId, marketPricePercent);
+        const visitorBonusPercent = getVisitorBonusPercent(state, product.id);
+        return Math.ceil(regularPrice * (100 + visitorBonusPercent) / 100);
     }
 
     function isSeasonalFairDay(day) {
@@ -2653,6 +2699,7 @@
     function sellProduce(state, crops) {
         let total = 0;
         let quantity = 0;
+        let visitorBonus = 0;
         const cropProductIds = new Set(crops.map((crop) => crop.product.id));
         const products = crops.map((crop) => crop.product)
             .concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS, COOKING_RECIPES.map((recipe) => recipe.product));
@@ -2668,7 +2715,10 @@
                     const marketPricePercent = getMarketPricePercent(state, product.id);
                     recordCropMarketSale(state, product.id, count);
                     for (const quality of HARVEST_QUALITIES) {
-                        total += qualityCounts[quality.id] * getHarvestQualityPrice(product, quality.id, marketPricePercent);
+                        const regularPrice = getHarvestQualityPrice(product, quality.id, marketPricePercent);
+                        const visitorPrice = getVisitorSalePrice(state, product, quality.id);
+                        total += qualityCounts[quality.id] * visitorPrice;
+                        visitorBonus += qualityCounts[quality.id] * (visitorPrice - regularPrice);
                         qualityCounts[quality.id] = 0;
                     }
                 } else {
@@ -2678,7 +2728,7 @@
             }
         }
         state.coins += total;
-        return { total, quantity };
+        return { total, quantity, visitorBonus };
     }
 
     function deliverOrder(state, orderId, cropsById) {
@@ -3737,6 +3787,9 @@
         giveGift,
         findNearbyNpc,
         getCalendarDay,
+        getWeeklyVisitor,
+        getVisitorBonusPercent,
+        getVisitorSalePrice,
         getDailyBarterOffer,
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
@@ -3886,6 +3939,8 @@
         almanacList: document.getElementById('almanac-list'),
         birthdaySummary: document.getElementById('birthday-summary'),
         birthdayList: document.getElementById('birthday-list'),
+        visitorSummary: document.getElementById('visitor-summary'),
+        visitorList: document.getElementById('visitor-list'),
         almanacOpenButton: document.getElementById('almanac-open'),
         almanacCloseButton: document.getElementById('almanac-close'),
         achievementPanel: document.getElementById('achievement-panel'),
@@ -5340,6 +5395,35 @@
             card.append(title, date);
             ui.birthdayList.append(card);
         }
+
+        renderVisitorCalendar();
+    }
+
+    function renderVisitorCalendar() {
+        const visitor = rules.getWeeklyVisitor(state.day, data.crops);
+        const daysUntilVisit = visitor.arrivalDay - state.day;
+        ui.visitorSummary.textContent = visitor.isToday
+            ? `Hoy llega a Villa Semilla · día ${visitor.calendarDay} del ciclo.`
+            : `Próxima visita en ${daysUntilVisit} ${daysUntilVisit === 1 ? 'día' : 'días'} · día ${visitor.calendarDay} del ciclo.`;
+        ui.visitorList.replaceChildren();
+
+        const card = document.createElement('article');
+        card.className = `crop-card visitor-card${visitor.isToday ? ' today' : ''}`;
+        const title = document.createElement('h3');
+        title.textContent = visitor.name;
+        const details = document.createElement('p');
+        details.textContent = `Compra estos productos con un ${VISITOR_PRICE_BONUS_PERCENT}% extra sobre el precio de mercado${visitor.isToday ? ' hoy' : ' en la visita'}.`;
+        const products = document.createElement('ul');
+        products.className = 'visitor-products';
+        for (const product of visitor.products) {
+            const item = document.createElement('li');
+            item.textContent = visitor.isToday
+                ? `${product.name}: ${rules.getVisitorSalePrice(state, product)} monedas por unidad (calidad normal)`
+                : product.name;
+            products.append(item);
+        }
+        card.append(title, details, products);
+        ui.visitorList.append(card);
     }
 
     function openAlmanac() {
@@ -6482,7 +6566,9 @@
             const qualityPrices = HARVEST_QUALITIES.map((quality) =>
                 `${quality.name.toLowerCase()} ${rules.getHarvestQualityPrice(crop.product, quality.id, marketQuote.pricePercent)}`
             ).join(' · ');
-            note.textContent = `Semilla base ${crop.seed.buy} · mercado ${trendArrow} ${marketQuote.pricePercent}% · venta ${qualityPrices} monedas`;
+            const visitorBonusPercent = rules.getVisitorBonusPercent(state, crop.product.id);
+            const visitorNote = visitorBonusPercent > 0 ? ` · visitante especial +${visitorBonusPercent}% hoy` : '';
+            note.textContent = `Semilla base ${crop.seed.buy} · mercado ${trendArrow} ${marketQuote.pricePercent}% · venta ${qualityPrices} monedas${visitorNote}`;
             details.append(note);
             const button = document.createElement('button');
             button.type = 'button';
@@ -8953,10 +9039,13 @@
                 const bonusMessage = reputationResult.bonus > 0
                     ? ` Incluye ${reputationResult.bonus} monedas de reputación.`
                     : '';
+                const visitorMessage = result.visitorBonus > 0
+                    ? ` Incluye ${result.visitorBonus} monedas extra de ${rules.getWeeklyVisitor(state.day, data.crops).name}.`
+                    : '';
                 const levelMessage = reputationResult.levelUp
                     ? ` ¡Reputación nivel ${reputationResult.level}/3!`
                     : '';
-                ui.shopMessage.textContent = `Vendiste ${result.quantity} productos por ${totalReceived} monedas.${bonusMessage}${levelMessage}`;
+                ui.shopMessage.textContent = `Vendiste ${result.quantity} productos por ${totalReceived} monedas.${visitorMessage}${bonusMessage}${levelMessage}`;
             } else {
                 ui.shopMessage.textContent = 'Aún no tienes cosecha para vender.';
             }

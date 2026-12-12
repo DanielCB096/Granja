@@ -51,6 +51,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - Las ventas acumulan reputación comercial: tras vender 5, 15 y 30 productos obtienes hasta un 15% extra por venta; el nivel y el progreso se guardan.
 - Los precios de venta de los cultivos bajan un 10% al vender diez o más unidades en los últimos tres días, y suben un 5% por día sin ventas; oscilan entre el 70% y el 140% y la tienda muestra la tendencia.
 - Abre el almanaque desde la mochila para consultar etapas, tiempos de crecimiento, rendimiento y precio de los cultivos descubiertos, y las fechas de cumpleaños de los vecinos; planta variedades nuevas para revelar sus datos.
+- El calendario del almanaque anuncia al visitante especial de la semana y sus productos preferidos; llega cada siete días y paga un 50% extra sobre el precio de mercado por ellos.
 - Consulta los logros desde la mochila para seguir hitos de cosecha, encargos y variedades; el progreso y los desbloqueos se guardan en la partida.
 - Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución; Marea solo aparece en el Prado durante un arcoíris matutino posterior a la lluvia.
 - En Villa Semilla encontrarás vecinos, la tienda, la herrería, el ayuntamiento y la posada; el Prado del Río tiene ocho parcelas y conecta con el Bosque de los Susurros y el Mirador.

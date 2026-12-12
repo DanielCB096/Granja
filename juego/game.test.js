@@ -1507,6 +1507,53 @@ test('el mercado limita los precios y los recupera tras días sin ventas', () =>
     assert.equal(rules.getCropMarketQuote(legacySave, crop).trend, 'steady');
 });
 
+test('el calendario anuncia un visitante por semana y rota al comenzar la siguiente', () => {
+    const firstWeek = rules.getWeeklyVisitor(6, catalog.crops);
+    const visitDay = rules.getWeeklyVisitor(7, catalog.crops);
+    const nextWeek = rules.getWeeklyVisitor(8, catalog.crops);
+    const restored = rules.normalizeState({ ...newState(), day: 8 }, catalog.crops, evolutions, dialogues);
+
+    assert.equal(firstWeek.id, visitDay.id);
+    assert.equal(firstWeek.arrivalDay, 7);
+    assert.equal(firstWeek.isToday, false);
+    assert.equal(visitDay.isToday, true);
+    assert.deepEqual(firstWeek.products.map((product) => product.id), ['lechuga', 'zanahoria']);
+    assert.equal(nextWeek.arrivalDay, 14);
+    assert.notEqual(nextWeek.id, firstWeek.id);
+    assert.equal(rules.getWeeklyVisitor(restored.day, catalog.crops).id, nextWeek.id);
+    assert.equal(rules.getWeeklyVisitor(29, catalog.crops).id, firstWeek.id);
+    assert.equal(rules.getWeeklyVisitor(0, catalog.crops), null);
+});
+
+test('solo el visitante del día paga la prima anunciada además del precio de mercado', () => {
+    const visitor = rules.getWeeklyVisitor(7, catalog.crops);
+    const targetCrop = catalog.crops.find((crop) => crop.product.id === visitor.products[0].id);
+    const targetBasePrice = rules.getHarvestQualityPrice(targetCrop.product, 'normal', 120);
+    const state = rules.createInitialState(catalog.crops);
+    state.marketPricePercents[targetCrop.product.id] = 120;
+    state.marketPricePercents.tomate = 120;
+    state.inventory[targetCrop.product.id] = 2;
+    state.inventory.tomate = 1;
+
+    state.day = 6;
+    assert.equal(rules.getVisitorBonusPercent(state, targetCrop.product.id), 0);
+    const beforeVisit = rules.sellProduce(state, catalog.crops);
+    assert.equal(beforeVisit.total, targetBasePrice * 2 + rules.getHarvestQualityPrice(cropsById.tomate.product, 'normal', 120));
+
+    state.day = 7;
+    state.inventory[targetCrop.product.id] = 2;
+    state.inventory.tomate = 1;
+    const expectedVisitorPrice = Math.ceil(targetBasePrice * 1.5);
+    assert.equal(rules.getVisitorSalePrice(state, targetCrop.product), expectedVisitorPrice);
+    const visitSale = rules.sellProduce(state, catalog.crops);
+    assert.equal(rules.getVisitorBonusPercent(state, targetCrop.product.id), 50);
+    assert.equal(rules.getVisitorBonusPercent(state, 'tomate'), 0);
+    assert.equal(visitSale.total, expectedVisitorPrice * 2 + rules.getHarvestQualityPrice(cropsById.tomate.product, 'normal', 120));
+    assert.equal(visitSale.visitorBonus, (expectedVisitorPrice - targetBasePrice) * 2);
+    assert.equal(visitSale.quantity, 3);
+    assert.equal(state.inventory[targetCrop.product.id], 0);
+});
+
 test('la reputación comercial mejora el pago por ventas y persiste entre partidas', () => {
     const state = newState();
     const startingCoins = state.coins;

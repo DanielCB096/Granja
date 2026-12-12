@@ -152,7 +152,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .decoration-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .outfit-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .orders-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
-.almanac-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.almanac-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
 .achievement-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .creature-album-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .cooking-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
@@ -217,6 +217,11 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .birthday-section h3 { margin: 0 0 4px; color: #536857; font-size: 0.9rem; }
 .birthday-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; max-height: 150px; margin: 2px 0; padding: 2px; }
 .birthday-card.today { border-color: #e2bb62; background: #fff7df; }
+.visitor-section { flex: 0 0 auto; margin-top: 8px; }
+.visitor-section h3 { margin: 0 0 4px; color: #536857; font-size: 0.9rem; }
+.visitor-list { display: grid; gap: 8px; overflow-y: auto; max-height: 120px; margin: 2px 0; padding: 2px; }
+.visitor-card.today { border-color: #e2bb62; background: #fff7df; }
+.visitor-products { margin: 5px 0 0; padding-left: 18px; color: #657766; font-size: 0.78rem; line-height: 1.4; }
 .crop-card { border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; }
 .crop-card h3 { margin: 0 0 5px; color: #3e5944; font-size: 0.92rem; }
 .crop-card p { margin: 3px 0 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
