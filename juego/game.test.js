@@ -2001,6 +2001,99 @@ test('dormir solo es posible de noche y avanza el cultivo hasta el siguiente dí
     assert.equal(state.plots[0].wateredDay, -1);
 });
 
+test('la jornada registra productos cosechados, encargos y todas las monedas recibidas', () => {
+    const state = newState();
+    const harvestResult = plantAndHarvest(state, 0, 'lechuga');
+
+    assert.equal(state.dayActivity && state.dayActivity.harvestedProducts, harvestResult.quantity);
+
+    state.commercialSales = 15;
+    const sale = rules.sellProduce(state, catalog.crops);
+    const reputation = rules.recordCommercialSale(state, sale.quantity, sale.total);
+    rules.applyDialogueActions(state, [{ type: 'give_coins', value: 5 }]);
+    state.inventory.lechuga = 1;
+    state.dailyOrders = {
+        day: state.day,
+        orders: [{ id: 'pedido-prueba', cropId: 'lechuga', quantity: 1, reward: 7, status: 'open' }]
+    };
+    const delivery = rules.deliverOrder(state, 'pedido-prueba', cropsById);
+
+    assert.equal(delivery.ok, true);
+    assert.equal(state.dayActivity.ordersCompleted, 1);
+    assert.equal(state.dayActivity.coinsEarned, sale.total + reputation.bonus + 5 + delivery.reward);
+    assert.equal(rules.deliverOrder(state, 'pedido-prueba', cropsById).code, 'already-completed');
+    assert.equal(state.dayActivity.ordersCompleted, 1);
+});
+
+test('dormir devuelve una sola vez el resumen de la jornada y reinicia sus contadores', () => {
+    const state = newState();
+    state.hour = 19;
+    state.dayActivity = { harvestedProducts: 4, ordersCompleted: 2, coinsEarned: 53 };
+
+    const earlyResult = rules.sleep(state, cropsById, evolutions);
+
+    assert.equal(earlyResult.code, 'too-early');
+    assert.equal(earlyResult.summary, undefined);
+    assert.deepEqual(state.dayActivity, { harvestedProducts: 4, ordersCompleted: 2, coinsEarned: 53 });
+
+    state.hour = 20;
+    const result = rules.sleep(state, cropsById, evolutions);
+
+    assert.deepEqual(result.summary, {
+        day: 1,
+        harvestedProducts: 4,
+        ordersCompleted: 2,
+        coinsEarned: 53
+    });
+    assert.deepEqual(state.dayActivity, { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 });
+    assert.equal(state.day, 2);
+
+    state.hour = 20;
+    const nextResult = rules.sleep(state, cropsById, evolutions);
+    assert.deepEqual(nextResult.summary, {
+        day: 2,
+        harvestedProducts: 0,
+        ordersCompleted: 0,
+        coinsEarned: 0
+    });
+});
+
+test('el contador diario también se reinicia al cruzar la medianoche sin dormir', () => {
+    const state = newState();
+    state.hour = 23.5;
+    state.dayActivity = { harvestedProducts: 3, ordersCompleted: 1, coinsEarned: 28 };
+
+    rules.advanceHours(state, 0.5, cropsById, evolutions);
+
+    assert.equal(state.day, 2);
+    assert.deepEqual(state.dayActivity, { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 });
+});
+
+test('el resumen no incluye la cosecha automática que ocurre al amanecer siguiente', () => {
+    const state = newState();
+    state.hour = 20;
+    state.plots[0] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours, wateredDay: -1 };
+    state.companion.species = 'broton';
+    state.companion.task = 'harvest';
+
+    const result = rules.sleep(state, cropsById, evolutions);
+
+    assert.equal(result.summary.harvestedProducts, 0);
+    assert.ok(state.dayActivity.harvestedProducts > 0);
+});
+
+test('el resumen diario sanea los contadores de guardados antiguos o inválidos', () => {
+    const state = newState();
+    const oldSave = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    const corruptSave = rules.normalizeState({
+        ...state,
+        dayActivity: { harvestedProducts: 2.8, ordersCompleted: -3, coinsEarned: 'muchas' }
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(oldSave.dayActivity, { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 });
+    assert.deepEqual(corruptSave.dayActivity, { harvestedProducts: 2, ordersCompleted: 0, coinsEarned: 0 });
+});
+
 test('el compañero evoluciona al cumplir los días definidos por el catálogo', () => {
     const state = newState();
     state.companion.days = 5;

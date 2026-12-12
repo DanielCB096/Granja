@@ -117,6 +117,23 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   box-shadow: 0 12px 35px #172a1e55;
 }
 .dialogue-panel { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; min-height: 142px; }
+.day-summary-panel {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  border: 3px solid #e9d8a8;
+  border-radius: 16px;
+  padding: 22px;
+  background: #fffdf6;
+  color: #23392d;
+  box-shadow: 0 12px 35px #172a1e55;
+}
+.day-summary-panel::backdrop { background: #172a1e99; }
+.day-summary-panel h2 { margin: 0 0 5px; color: #2b5139; font-size: 1.25rem; }
+.day-summary-day { margin: 0 0 16px; color: #657766; font-size: 0.88rem; }
+.day-summary-list { display: grid; gap: 9px; margin: 0 0 20px; padding: 0; list-style: none; }
+.day-summary-list li { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid #e8ebdf; padding-bottom: 8px; color: #536857; }
+.day-summary-list strong { color: #315640; }
+.day-summary-panel .action-button { width: 100%; }
 .dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .cooking-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
