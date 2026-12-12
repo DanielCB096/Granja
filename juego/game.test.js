@@ -1175,6 +1175,62 @@ test('el arcoíris solo sale tras la lluvia con una probabilidad del treinta por
     assert.equal(randomCalls, 0);
 });
 
+test('descansar en una banca o junto a la fogata adelanta dos horas y actualiza la rutina del pueblo', () => {
+    const state = newState();
+    const bench = rules.REST_SPOTS.find((spot) => spot.type === 'bench');
+    state.location = bench.location;
+    state.hour = 11;
+    state.player = { x: bench.x - 44, y: bench.y - 24 };
+    const morningNpcs = rules.getNpcLayout(state.hour);
+    assert.equal(rules.isPlayerBlockedBy(state.player.x, state.player.y, [bench.blocker]), false);
+    assert.equal(rules.findNearbyNpc(morningNpcs, state.location, state.player.x + 16, state.player.y + 24), null);
+
+    const rested = rules.restAtSpot(state, bench.id, cropsById, evolutions);
+
+    assert.equal(rested.ok, true);
+    assert.equal(rested.hours, 2);
+    assert.equal(state.hour, 13);
+    assert.equal(state.day, 1);
+    assert.notDeepEqual(rules.getNpcLayout(state.hour), morningNpcs);
+
+    const secondBench = rules.REST_SPOTS.find((spot) => spot.id === 'banca-paseo');
+    state.player = { x: secondBench.x + 24, y: secondBench.y - 20 };
+    assert.equal(rules.isPlayerBlockedBy(state.player.x, state.player.y, [secondBench.blocker]), false);
+    assert.equal(rules.findNearbyNpc(rules.getNpcLayout(state.hour), state.location,
+        state.player.x + 16, state.player.y + 24), null);
+    assert.equal(rules.restAtSpot(state, secondBench.id, cropsById, evolutions).ok, true);
+    assert.equal(state.hour, 15);
+
+    const campfire = rules.REST_SPOTS.find((spot) => spot.type === 'campfire');
+    state.location = campfire.location;
+    state.hour = 17;
+    state.player = { x: campfire.x - 16, y: campfire.y };
+    assert.equal(rules.isPlayerBlockedBy(state.player.x, state.player.y, [campfire.blocker]), false);
+    assert.equal(rules.restAtSpot(state, campfire.id, cropsById, evolutions).ok, true);
+    assert.equal(state.hour, 19);
+    assert.equal(state.day, 1);
+});
+
+test('descansar rechaza otra zona, la distancia excesiva y el bloque que cruzaría medianoche', () => {
+    const state = newState();
+    const bench = rules.REST_SPOTS.find((spot) => spot.type === 'bench');
+    const benchApproach = { x: bench.x - 44, y: bench.y - 24 };
+    state.location = 'meadow';
+    state.player = benchApproach;
+    assert.equal(rules.restAtSpot(state, bench.id, cropsById, evolutions).code, 'wrong-location');
+
+    state.location = bench.location;
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.restAtSpot(state, bench.id, cropsById, evolutions).code, 'too-far');
+
+    state.player = benchApproach;
+    state.hour = 22;
+    const result = rules.restAtSpot(state, bench.id, cropsById, evolutions);
+    assert.equal(result.code, 'too-late');
+    assert.equal(state.hour, 22);
+    assert.equal(state.day, 1);
+});
+
 test('solo el arcoíris puede dar el pez raro y nunca aparece al pescar sin él', () => {
     const state = {
         day: 4,
