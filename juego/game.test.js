@@ -521,6 +521,76 @@ test('el mapa de bolsillo identifica también una ubicación interior', () => {
     assert.equal(pocketMap.areas.some((area) => area.current), false);
 });
 
+test('los marcadores del mapa se añaden con nombre y aparecen en su zona', () => {
+    const state = newState();
+
+    const result = rules.addMapMarker(state, { name: 'Cascada', location: 'meadow' });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.marker, { id: 'marker-1', name: 'Cascada', location: 'meadow' });
+    assert.deepEqual(
+        rules.getPocketMap('meadow', state.mapMarkers).areas.find((area) => area.id === 'meadow').markers,
+        [result.marker]
+    );
+    assert.deepEqual(
+        rules.getPocketMap('meadow', state.mapMarkers).areas.find((area) => area.id === 'forest').markers,
+        []
+    );
+});
+
+test('los marcadores del mapa rechazan nombres o zonas inválidas y el cuarto marcador', () => {
+    const state = newState();
+
+    assert.equal(rules.addMapMarker(state, { name: '   ', location: 'farm' }).code, 'invalid-name');
+    assert.equal(rules.addMapMarker(state, { name: 'Casa', location: 'house' }).code, 'invalid-location');
+    for (let index = 0; index < rules.MAX_MAP_MARKERS; index += 1) {
+        assert.equal(rules.addMapMarker(state, { name: `Lugar ${index + 1}`, location: 'farm' }).ok, true);
+    }
+
+    assert.equal(rules.addMapMarker(state, { name: 'Otro lugar', location: 'forest' }).code, 'limit-reached');
+    assert.equal(state.mapMarkers.length, rules.MAX_MAP_MARKERS);
+});
+
+test('los marcadores del mapa se pueden renombrar, mover y quitar', () => {
+    const state = newState();
+    const { marker } = rules.addMapMarker(state, { name: 'Viejo puente', location: 'meadow' });
+
+    const updated = rules.updateMapMarker(state, marker.id, { name: 'Puente', location: 'forest' });
+
+    assert.equal(updated.ok, true);
+    assert.deepEqual(updated.marker, { id: marker.id, name: 'Puente', location: 'forest' });
+    assert.deepEqual(
+        rules.getPocketMap('farm', state.mapMarkers).areas.find((area) => area.id === 'forest').markers,
+        [updated.marker]
+    );
+    assert.equal(rules.updateMapMarker(state, marker.id, { location: 'house' }).code, 'invalid-location');
+    assert.equal(rules.removeMapMarker(state, marker.id).code, 'removed');
+    assert.equal(rules.removeMapMarker(state, marker.id).code, 'invalid-marker');
+    assert.deepEqual(state.mapMarkers, []);
+});
+
+test('los marcadores del mapa se normalizan y sobreviven al guardar y cargar', () => {
+    const state = newState();
+    state.mapMarkers = [
+        { id: 'marker-1', name: ' Cascada ', location: 'meadow' },
+        { id: 'marker-1', name: 'Duplicado', location: 'farm' },
+        { id: 'marker-2', name: '   ', location: 'forest' },
+        { id: 'marker-3', name: 'Interior', location: 'house' },
+        { id: 'marker-4', name: 'Pueblo', location: 'village' },
+        { id: 'marker-5', name: 'Bosque', location: 'forest' },
+        { id: 'marker-6', name: 'Mirador', location: 'lookout' }
+    ];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.mapMarkers, [
+        { id: 'marker-1', name: 'Cascada', location: 'meadow' },
+        { id: 'marker-4', name: 'Pueblo', location: 'village' },
+        { id: 'marker-5', name: 'Bosque', location: 'forest' }
+    ]);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).mapMarkers, []);
+});
+
 test('las constelaciones solo se observan en su horario y una vez cada una', () => {
     const state = newState();
     state.location = 'lookout';

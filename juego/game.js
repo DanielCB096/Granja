@@ -23,6 +23,8 @@
     });
     const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'];
     const WORLD = { width: 768, height: 448, tile: 32 };
+    const MAX_MAP_MARKERS = 3;
+    const MAX_MAP_MARKER_NAME_LENGTH = 40;
     const LOCATION_NAMES = {
         farm: 'Granja Brisa',
         house: 'Casa',
@@ -489,8 +491,88 @@
             { x: 20, y: 352, destination: 'meadow', label: 'Prado' }
         ]
     };
+    function normalizeMapMarkers(rawMarkers) {
+        if (!Array.isArray(rawMarkers)) {
+            return [];
+        }
+        const ids = new Set();
+        const markers = [];
+        for (const marker of rawMarkers) {
+            const name = marker && typeof marker.name === 'string' ? marker.name.trim() : '';
+            if (!marker || typeof marker !== 'object' || Array.isArray(marker) ||
+                typeof marker.id !== 'string' || !/^marker-[1-9]\d*$/.test(marker.id) || ids.has(marker.id) ||
+                !name || name.length > MAX_MAP_MARKER_NAME_LENGTH || !Object.hasOwn(MAP_EXITS, marker.location)) {
+                continue;
+            }
+            ids.add(marker.id);
+            markers.push({ id: marker.id, name, location: marker.location });
+            if (markers.length >= MAX_MAP_MARKERS) {
+                break;
+            }
+        }
+        return markers;
+    }
 
-    function getPocketMap(currentLocation) {
+    function addMapMarker(state, markerData) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!Array.isArray(state.mapMarkers)) {
+            state.mapMarkers = [];
+        }
+        if (state.mapMarkers.length >= MAX_MAP_MARKERS) {
+            return { ok: false, code: 'limit-reached' };
+        }
+        const name = markerData && typeof markerData.name === 'string' ? markerData.name.trim() : '';
+        if (!name || name.length > MAX_MAP_MARKER_NAME_LENGTH) {
+            return { ok: false, code: 'invalid-name' };
+        }
+        if (!markerData || !Object.hasOwn(MAP_EXITS, markerData.location)) {
+            return { ok: false, code: 'invalid-location' };
+        }
+        const usedIds = new Set(state.mapMarkers.map((marker) => marker && marker.id));
+        let nextId = 1;
+        while (usedIds.has(`marker-${nextId}`)) {
+            nextId += 1;
+        }
+        const marker = { id: `marker-${nextId}`, name, location: markerData.location };
+        state.mapMarkers.push(marker);
+        return { ok: true, code: 'added', marker };
+    }
+
+    function updateMapMarker(state, markerId, updates) {
+        const marker = state && Array.isArray(state.mapMarkers)
+            ? state.mapMarkers.find((item) => item.id === markerId)
+            : null;
+        if (!marker) {
+            return { ok: false, code: 'invalid-marker' };
+        }
+        const name = updates && Object.hasOwn(updates, 'name')
+            ? typeof updates.name === 'string' ? updates.name.trim() : ''
+            : marker.name;
+        const location = updates && Object.hasOwn(updates, 'location') ? updates.location : marker.location;
+        if (!name || name.length > MAX_MAP_MARKER_NAME_LENGTH) {
+            return { ok: false, code: 'invalid-name' };
+        }
+        if (!Object.hasOwn(MAP_EXITS, location)) {
+            return { ok: false, code: 'invalid-location' };
+        }
+        marker.name = name;
+        marker.location = location;
+        return { ok: true, code: 'updated', marker };
+    }
+
+    function removeMapMarker(state, markerId) {
+        const markers = state && Array.isArray(state.mapMarkers) ? state.mapMarkers : null;
+        const index = markers ? markers.findIndex((marker) => marker.id === markerId) : -1;
+        if (index < 0) {
+            return { ok: false, code: 'invalid-marker' };
+        }
+        markers.splice(index, 1);
+        return { ok: true, code: 'removed' };
+    }
+
+    function getPocketMap(currentLocation, markers = []) {
         const location = Object.hasOwn(LOCATION_NAMES, currentLocation) ? currentLocation : 'farm';
         return {
             currentLocation: location,
@@ -499,6 +581,7 @@
                 id,
                 name: LOCATION_NAMES[id],
                 current: id === location,
+                markers: Array.isArray(markers) ? markers.filter((marker) => marker.location === id) : [],
                 exits: exits.map((exit) => ({
                     destination: exit.destination,
                     label: exit.label,
@@ -1622,6 +1705,7 @@
             discoveredCrops: [],
             museumDonations: [],
             dailyOrders: createDailyOrders(1, cropDefinitions),
+            mapMarkers: [],
             observedConstellations: [],
             plots: ALL_PLOT_POSITIONS.map(() => emptyPlot()),
             sprinklers: [],
@@ -3605,6 +3689,7 @@
         }
         state.location = Object.hasOwn(LOCATION_NAMES, raw.location) &&
             (raw.location !== 'greenhouse' || state.greenhouseBuilt) ? raw.location : 'farm';
+        state.mapMarkers = normalizeMapMarkers(raw.mapMarkers);
         state.barterCompletedDay = Number.isInteger(raw.barterCompletedDay) &&
             raw.barterCompletedDay > 0 && raw.barterCompletedDay <= state.day ? raw.barterCompletedDay : 0;
         const rawHarvestShowcase = raw.harvestShowcase && typeof raw.harvestShowcase === 'object' &&
@@ -4132,6 +4217,7 @@
         MAP_CONNECTIONS,
         MAP_EXITS,
         MAX_FRIENDSHIP,
+        MAX_MAP_MARKERS,
         NPC_BIRTHDAYS,
         NPC_LAYOUT,
         NPC_SPONTANEOUS_CONVERSATIONS,
@@ -4161,6 +4247,7 @@
         CONTROL_SPEED_MAX,
         CONTROL_SPEED_MIN,
         applyDialogueActions: applyDialogueActionsToState,
+        addMapMarker,
         applyCompost,
         advanceHours,
         craftSprinkler,
@@ -4249,6 +4336,7 @@
         rebindControlKey,
         writeControlSettings,
         migrateLegacySave,
+        removeMapMarker,
         deleteSaveSlot,
         plantSeed,
         placeSprinkler,
@@ -4267,6 +4355,7 @@
         submitSeasonalFairEntry,
         sleep,
         travelToLocation,
+        updateMapMarker,
         withdrawFromStorageChest,
         upgradeFarmMonument,
         waterPlot
@@ -4306,6 +4395,12 @@
         pocketMapPanel: document.getElementById('pocket-map-panel'),
         pocketMapCurrent: document.getElementById('pocket-map-current'),
         pocketMapAreas: document.getElementById('pocket-map-areas'),
+        pocketMapMarkerForm: document.getElementById('pocket-map-marker-form'),
+        pocketMapMarkerName: document.getElementById('pocket-map-marker-name'),
+        pocketMapMarkerLocation: document.getElementById('pocket-map-marker-location'),
+        pocketMapMarkerSaveButton: document.getElementById('pocket-map-marker-save'),
+        pocketMapMarkerCancelButton: document.getElementById('pocket-map-marker-cancel'),
+        pocketMapMarkerMessage: document.getElementById('pocket-map-marker-message'),
         pocketMapCloseButton: document.getElementById('pocket-map-close'),
         weatherJournalOpenButton: document.getElementById('weather-journal-open'),
         weatherJournalPanel: document.getElementById('weather-journal-panel'),
@@ -4588,6 +4683,7 @@
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
+    let editingMapMarkerId = null;
     let sharedMealOpen = false;
     let sharedMealDialogue = null;
     let museumOpen = false;
@@ -4877,9 +4973,10 @@
     }
 
     function renderPocketMap() {
-        const pocketMap = rules.getPocketMap(state.location);
+        const pocketMap = rules.getPocketMap(state.location, state.mapMarkers);
         ui.pocketMapCurrent.textContent = `Ubicación actual: ${pocketMap.currentName}.`;
         ui.pocketMapAreas.replaceChildren();
+        renderPocketMapMarkerForm();
 
         for (const area of pocketMap.areas) {
             const card = document.createElement('article');
@@ -4905,9 +5002,105 @@
                 exits.append(item);
             }
 
-            card.append(name, status, exits);
+            const markerHeading = document.createElement('p');
+            markerHeading.className = 'pocket-map-markers-title';
+            markerHeading.textContent = 'Señales personales';
+            const markerList = document.createElement('ul');
+            markerList.className = 'pocket-map-marker-list';
+            if (area.markers.length === 0) {
+                const emptyMarker = document.createElement('li');
+                emptyMarker.className = 'pocket-map-marker-empty';
+                emptyMarker.textContent = 'Sin señales';
+                markerList.append(emptyMarker);
+            }
+            for (const marker of area.markers) {
+                const markerItem = document.createElement('li');
+                markerItem.className = 'pocket-map-marker';
+                const markerName = document.createElement('span');
+                markerName.textContent = `● ${marker.name}`;
+                const markerActions = document.createElement('div');
+                markerActions.className = 'pocket-map-marker-actions';
+                const editButton = document.createElement('button');
+                editButton.type = 'button';
+                editButton.textContent = 'Editar';
+                editButton.setAttribute('aria-label', `Editar señal ${marker.name}`);
+                editButton.addEventListener('click', () => editPocketMapMarker(marker));
+                const removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.textContent = 'Quitar';
+                removeButton.setAttribute('aria-label', `Quitar señal ${marker.name}`);
+                removeButton.addEventListener('click', () => removePocketMapMarker(marker.id));
+                markerActions.append(editButton, removeButton);
+                markerItem.append(markerName, markerActions);
+                markerList.append(markerItem);
+            }
+
+            card.append(name, status, exits, markerHeading, markerList);
             ui.pocketMapAreas.append(card);
         }
+    }
+
+    function renderPocketMapMarkerForm() {
+        const editing = editingMapMarkerId !== null;
+        ui.pocketMapMarkerSaveButton.textContent = editing ? 'Guardar señal' : 'Añadir señal';
+        ui.pocketMapMarkerSaveButton.disabled = !editing && state.mapMarkers.length >= MAX_MAP_MARKERS;
+        ui.pocketMapMarkerCancelButton.hidden = !editing;
+    }
+
+    function editPocketMapMarker(marker) {
+        editingMapMarkerId = marker.id;
+        ui.pocketMapMarkerName.value = marker.name;
+        ui.pocketMapMarkerLocation.value = marker.location;
+        ui.pocketMapMarkerMessage.textContent = `Editando «${marker.name}»: cambia el nombre o la zona y guarda.`;
+        renderPocketMapMarkerForm();
+        ui.pocketMapMarkerName.focus();
+    }
+
+    function resetPocketMapMarkerForm(message = '') {
+        editingMapMarkerId = null;
+        ui.pocketMapMarkerForm.reset();
+        ui.pocketMapMarkerMessage.textContent = message;
+        renderPocketMapMarkerForm();
+    }
+
+    function savePocketMapMarker(event) {
+        event.preventDefault();
+        const markerData = {
+            name: ui.pocketMapMarkerName.value,
+            location: ui.pocketMapMarkerLocation.value
+        };
+        const result = editingMapMarkerId
+            ? rules.updateMapMarker(state, editingMapMarkerId, markerData)
+            : rules.addMapMarker(state, markerData);
+        if (!result.ok) {
+            const messages = {
+                'invalid-name': 'Escribe un nombre de hasta 40 caracteres.',
+                'invalid-location': 'Elige una zona válida del mapa.',
+                'limit-reached': 'Ya tienes las tres señales disponibles.',
+                'invalid-marker': 'Esa señal ya no está disponible.'
+            };
+            ui.pocketMapMarkerMessage.textContent = messages[result.code] || 'No se pudo guardar la señal.';
+            return;
+        }
+        const message = result.code === 'added' ? `Señal «${result.marker.name}» añadida.` :
+            `Señal «${result.marker.name}» actualizada.`;
+        saveGame();
+        resetPocketMapMarkerForm(message);
+        renderPocketMap();
+    }
+
+    function removePocketMapMarker(markerId) {
+        const result = rules.removeMapMarker(state, markerId);
+        if (!result.ok) {
+            ui.pocketMapMarkerMessage.textContent = 'Esa señal ya no está disponible.';
+            return;
+        }
+        if (editingMapMarkerId === markerId) {
+            resetPocketMapMarkerForm();
+        }
+        saveGame();
+        ui.pocketMapMarkerMessage.textContent = 'Señal quitada.';
+        renderPocketMap();
     }
 
     function openPocketMap() {
@@ -9736,6 +9929,8 @@
         ui.pocketMapCloseButton.addEventListener('click', closePocketMap);
         ui.weatherJournalOpenButton.addEventListener('click', openWeatherJournal);
         ui.weatherJournalCloseButton.addEventListener('click', closeWeatherJournal);
+        ui.pocketMapMarkerForm.addEventListener('submit', savePocketMapMarker);
+        ui.pocketMapMarkerCancelButton.addEventListener('click', () => resetPocketMapMarkerForm('Edición cancelada.'));
         ui.sprinklerCraftButton.addEventListener('click', () => {
             const result = rules.craftSprinkler(state);
             if (!result.ok) {

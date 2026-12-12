@@ -154,6 +154,14 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .controls-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; }
 .controls-message { min-height: 1.3em; margin: 0; color: #657766; font-size: 0.84rem; }
 .pocket-map-current { flex: 0 0 auto; margin: 0; color: #536857; font-size: 0.9rem; font-weight: 800; }
+.pocket-map-marker-form { flex: 0 0 auto; display: grid; gap: 8px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #fbfcf5; }
+.pocket-map-marker-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.pocket-map-marker-fields label { display: grid; gap: 4px; color: #536857; font-size: 0.78rem; font-weight: 800; }
+.pocket-map-marker-fields input, .pocket-map-marker-fields select { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
+.pocket-map-marker-form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pocket-map-marker-form-actions button { padding: 7px 10px; font-size: 0.78rem; }
+.pocket-map-marker-form-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
+.pocket-map-marker-message { min-height: 1.2em; margin: 0; color: #657766; font-size: 0.78rem; }
 .pocket-map-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; overflow-y: auto; padding: 2px; }
 .pocket-map-area { min-width: 0; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #f5f8ee; }
 .pocket-map-area.current { border-color: #9ab88e; background: #edf5e6; box-shadow: inset 0 0 0 1px #9ab88e; }
@@ -161,6 +169,16 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .pocket-map-area-status { margin: 0 0 5px; color: #7d8c7c; font-size: 0.72rem; font-weight: 800; }
 .pocket-map-area ul { display: grid; gap: 3px; margin: 0; padding: 0; color: #536857; font-size: 0.78rem; list-style: none; }
 .pocket-map-area li::before { content: "↗ "; color: #6b8c5a; font-weight: 800; }
+.pocket-map-markers-title { margin: 8px 0 3px; color: #315640; font-size: 0.75rem; font-weight: 800; }
+.pocket-map-marker-list { gap: 5px !important; }
+.pocket-map-marker-list li::before { content: none; }
+.pocket-map-marker, .pocket-map-marker-actions { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.pocket-map-marker { flex-wrap: wrap; }
+.pocket-map-marker > span { min-width: 0; overflow-wrap: anywhere; color: #4a5949; font-size: 0.76rem; font-weight: 700; }
+.pocket-map-marker-actions { flex: 0 0 auto; }
+.pocket-map-marker-actions button { border: 0; border-radius: 6px; padding: 5px 7px; background: #deebd5; color: #315640; font-size: 0.68rem; font-weight: 800; }
+.pocket-map-marker-actions button:last-child { background: #f3e5db; color: #86553b; }
+.pocket-map-marker-empty { color: #899184; font-size: 0.74rem; }
 .pocket-map-help { flex: 0 0 auto; margin: 0; color: #7d8c7c; font-size: 0.76rem; }
 .dialogue-panel p:not(.panel-kicker):not(.dialogue-friendship) { max-width: 58ch; margin: 0; color: #4a5949; line-height: 1.5; }
 .dialogue-friendship { margin: 6px 0 0; color: #78866d; font-size: 0.78rem; font-weight: 700; }
