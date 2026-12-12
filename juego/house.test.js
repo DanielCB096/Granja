@@ -48,3 +48,75 @@ test('la casa de la anciana solo conecta con el pueblo y conserva la visita', ()
     assert.equal(rules.travelToLocation(state, 'village').ok, true);
     assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 214, y: 136 });
 });
+
+test('los muebles de casa se compran con monedas y rechazan muebles o fondos inválidos', () => {
+    const state = rules.createInitialState();
+    const furniture = rules.HOUSE_FURNITURE_DEFINITIONS[0];
+    state.coins = furniture.cost - 1;
+
+    assert.equal(rules.buyHouseFurniture(state, 'desconocido').code, 'invalid-furniture');
+    assert.equal(rules.selectHouseFurniture(state, furniture.id).code, 'no-furniture');
+    assert.equal(rules.buyHouseFurniture(state, furniture.id).code, 'not-enough-coins');
+    assert.equal(state.inventory[furniture.inventoryId], 0);
+
+    state.coins = furniture.cost;
+    const result = rules.buyHouseFurniture(state, furniture.id);
+    assert.equal(result.ok, true);
+    assert.equal(state.coins, 0);
+    assert.equal(state.inventory[furniture.inventoryId], 1);
+    assert.equal(rules.selectHouseFurniture(state, furniture.id).ok, true);
+    assert.equal(state.selectedFurnitureId, furniture.id);
+});
+
+test('los muebles solo se colocan en posiciones libres de la casa y no bloquean sus interacciones', () => {
+    const state = rules.createInitialState();
+    const furniture = rules.HOUSE_FURNITURE_DEFINITIONS[0];
+    state.location = 'house';
+    state.inventory[furniture.inventoryId] = 2;
+
+    assert.equal(rules.placeHouseFurniture(state, furniture.id, { x: 224, y: 224 }).ok, true);
+    assert.deepEqual(state.houseFurniture, [{ id: furniture.id, x: 224, y: 224 }]);
+    assert.equal(state.inventory[furniture.inventoryId], 1);
+    assert.equal(rules.placeHouseFurniture(state, furniture.id, { x: 224, y: 224 }).code, 'occupied');
+    state.player.x = 242;
+    state.player.y = 200;
+    assert.equal(rules.isHouseFurniturePositionAvailable(state, { x: 256, y: 224 }), false);
+    state.player.x = 352;
+    state.player.y = 320;
+    assert.equal(rules.placeHouseFurniture(state, furniture.id, { x: 96, y: 64 }).code, 'occupied');
+    assert.equal(rules.placeHouseFurniture(state, furniture.id, { x: 128, y: 224 }).code, 'occupied');
+    assert.equal(rules.placeHouseFurniture(state, furniture.id, { x: 544, y: 128 }).code, 'occupied');
+    assert.equal(rules.placeHouseFurniture(state, furniture.id, { x: 352, y: 352 }).code, 'occupied');
+    assert.equal(rules.placeHouseFurniture(state, furniture.id, { x: 225, y: 256 }).code, 'invalid-position');
+    assert.equal(rules.placeHouseFurniture(state, 'desconocido', { x: 256, y: 256 }).code, 'invalid-furniture');
+    assert.equal(state.inventory[furniture.inventoryId], 1);
+
+    state.location = 'farm';
+    assert.equal(rules.placeHouseFurniture(state, furniture.id, { x: 256, y: 256 }).code, 'wrong-location');
+});
+
+test('los muebles de casa se conservan al cargar y se descartan ubicaciones inválidas o duplicadas', () => {
+    const state = rules.createInitialState();
+    const furniture = rules.HOUSE_FURNITURE_DEFINITIONS[0];
+    const raw = {
+        ...state,
+        location: 'house',
+        inventory: { ...state.inventory, [furniture.inventoryId]: 1 },
+        selectedFurnitureId: furniture.id,
+        houseFurniture: [
+            { id: furniture.id, x: 224, y: 224 },
+            { id: furniture.id, x: 224, y: 224 },
+            { id: furniture.id, x: 96, y: 64 },
+            { id: 'desconocido', x: 256, y: 256 },
+            { id: furniture.id, x: 225, y: 256 }
+        ]
+    };
+
+    const restored = rules.normalizeState(raw, []);
+    assert.deepEqual(restored.houseFurniture, [{ id: furniture.id, x: 224, y: 224 }]);
+    assert.equal(restored.selectedFurnitureId, furniture.id);
+    assert.equal(rules.isHouseFurniturePositionAvailable(restored, { x: 224, y: 224 }), false);
+
+    delete raw.houseFurniture;
+    assert.deepEqual(rules.normalizeState(raw, []).houseFurniture, []);
+});

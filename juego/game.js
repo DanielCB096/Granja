@@ -37,6 +37,18 @@
     const HOUSE_EXIT = { x: 384, y: 394 };
     const HOUSE_BED = { x: 600, y: 136 };
     const HOUSE_STOVE = { x: 148, y: 226 };
+    const HOUSE_BLOCKERS = [
+        { x: 28, y: 0, w: 712, h: 44 },
+        { x: 0, y: 0, w: 28, h: WORLD.height },
+        { x: 740, y: 0, w: 28, h: WORLD.height },
+        { x: 0, y: 408, w: 344, h: 40 },
+        { x: 424, y: 408, w: 344, h: 40 },
+        { x: 66, y: 74, w: 138, h: 58 },
+        { x: 292, y: 130, w: 152, h: 80 },
+        { x: 516, y: 84, w: 168, h: 88 },
+        { x: 556, y: 244, w: 148, h: 38 },
+        { x: 100, y: 202, w: 96, h: 48 }
+    ];
     const FARM_MONUMENT_POSITION = { x: 370, y: 110 };
     const FARM_MONUMENT_BLOCKER = { x: 370, y: 110, w: 48, h: 56 };
     const GREENHOUSE_BUILD_SITE = { x: 480, y: 165 };
@@ -191,6 +203,12 @@
         { id: 'tinte_bayas', inventoryId: 'tinte_bayas', name: 'Tinte de bayas', color: '#c84e5a', ingredients: { bayas_silvestres: 2, flor_silvestre: 1 } },
         { id: 'tinte_hierbas', inventoryId: 'tinte_hierbas', name: 'Tinte de hierbas', color: '#d3b64c', ingredients: { hierba_aromatica: 2, flor_silvestre: 1 } },
         { id: 'tinte_setas', inventoryId: 'tinte_setas', name: 'Tinte de setas', color: '#9a6b4b', ingredients: { seta_del_prado: 2, flor_silvestre: 1 } }
+    ];
+    const HOUSE_FURNITURE_DEFINITIONS = [
+        { id: 'sillon', inventoryId: 'mueble_sillon', name: 'Sillón de lino', cost: 28, style: 'seat' },
+        { id: 'estanteria', inventoryId: 'mueble_estanteria', name: 'Estantería', cost: 34, style: 'shelf' },
+        { id: 'mesa_auxiliar', inventoryId: 'mueble_mesa_auxiliar', name: 'Mesa auxiliar', cost: 22, style: 'table' },
+        { id: 'maceta', inventoryId: 'mueble_maceta', name: 'Maceta de geranios', cost: 12, style: 'plant' }
     ];
     const FARM_STATIC_DECORATIONS = [
         { id: 'arbol', x: 189, y: 35 },
@@ -1490,6 +1508,7 @@
                 ...Object.fromEntries(COOKING_RECIPES.map((recipe) => [recipe.product.id, 0])),
                 ...Object.fromEntries(DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(DYE_RECIPE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
+                ...Object.fromEntries(HOUSE_FURNITURE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 [SPRINKLER_DEFINITION.id]: 0
             },
             cropQualityInventory: Object.fromEntries(cropDefinitions.map((crop) => [
@@ -1534,8 +1553,10 @@
             player: { x: 157, y: 170 },
             selectedSeed: 'lechuga',
             selectedDecorationId: null,
+            selectedFurnitureId: null,
             selectedOutfitId: 'tradicional',
             decorations: [],
+            houseFurniture: [],
             discoveredCreatures: ['brota'],
             companion: {
                 species: 'brota',
@@ -2325,6 +2346,78 @@
         state.inventory[recipe.inventoryId] -= 1;
         decoration.tintId = recipe.id;
         return { ok: true, code: 'dyed', recipe, decoration };
+    }
+
+    function buyHouseFurniture(state, furnitureId) {
+        const furniture = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furnitureId);
+        if (!furniture) {
+            return { ok: false, code: 'invalid-furniture' };
+        }
+        if (state.coins < furniture.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: furniture.cost, furniture };
+        }
+
+        state.coins -= furniture.cost;
+        state.inventory[furniture.inventoryId] = (state.inventory[furniture.inventoryId] || 0) + 1;
+        return { ok: true, code: 'bought', cost: furniture.cost, furniture };
+    }
+
+    function selectHouseFurniture(state, furnitureId) {
+        const furniture = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furnitureId);
+        if (!furniture) {
+            return { ok: false, code: 'invalid-furniture' };
+        }
+        if ((state.inventory[furniture.inventoryId] || 0) < 1) {
+            return { ok: false, code: 'no-furniture', furniture };
+        }
+
+        state.selectedFurnitureId = furniture.id;
+        return { ok: true, code: 'selected', furniture };
+    }
+
+    function houseFurniturePositionError(state, position) {
+        if (!position || !Number.isInteger(position.x) || !Number.isInteger(position.y) ||
+            position.x % WORLD.tile !== 0 || position.y % WORLD.tile !== 0 ||
+            position.x < 28 || position.y < 44 || position.x + WORLD.tile > WORLD.width - 28 ||
+            position.y + WORLD.tile > WORLD.height - 40) {
+            return 'invalid-position';
+        }
+
+        const candidate = { x: position.x, y: position.y, w: WORLD.tile, h: WORLD.tile };
+        const exitAccess = { x: HOUSE_EXIT.x - 40, y: 288, w: 80, h: 120 };
+        const playerBlockers = state.location === 'house' && state.player
+            ? [{ x: state.player.x + 8, y: state.player.y + 22, w: 16, h: 9 }]
+            : [];
+        const obstacles = HOUSE_BLOCKERS.concat(exitAccess, playerBlockers,
+            (state.houseFurniture || []).map((item) => ({ ...item, w: WORLD.tile, h: WORLD.tile })));
+        return obstacles.some((obstacle) => rectanglesOverlap(candidate, obstacle)) ? 'occupied' : null;
+    }
+
+    function isHouseFurniturePositionAvailable(state, position) {
+        return houseFurniturePositionError(state, position) === null;
+    }
+
+    function placeHouseFurniture(state, furnitureId, position) {
+        const furniture = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furnitureId);
+        if (!furniture) {
+            return { ok: false, code: 'invalid-furniture' };
+        }
+        if (state.location !== 'house') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if ((state.inventory[furniture.inventoryId] || 0) < 1) {
+            return { ok: false, code: 'no-furniture' };
+        }
+
+        const positionError = houseFurniturePositionError(state, position);
+        if (positionError) {
+            return { ok: false, code: positionError };
+        }
+
+        const placed = { id: furniture.id, x: position.x, y: position.y };
+        state.inventory[furniture.inventoryId] -= 1;
+        state.houseFurniture.push(placed);
+        return { ok: true, code: 'placed', furniture, position: placed };
     }
 
     function rectanglesOverlap(left, right) {
@@ -3288,6 +3381,9 @@
         for (const recipe of DYE_RECIPE_DEFINITIONS) {
             inventoryIds.add(recipe.inventoryId);
         }
+        for (const furniture of HOUSE_FURNITURE_DEFINITIONS) {
+            inventoryIds.add(furniture.inventoryId);
+        }
         for (const npc of dialogues ? dialogues.npcs : []) {
             for (const entry of npc.dialogues) {
                 for (const condition of entry.conditions) {
@@ -3581,9 +3677,24 @@
                 state.decorations.push(normalizedDecoration);
             }
         }
+        state.houseFurniture = [];
+        if (Array.isArray(raw.houseFurniture)) {
+            for (const furniture of raw.houseFurniture) {
+                if (!furniture || typeof furniture !== 'object' ||
+                    !HOUSE_FURNITURE_DEFINITIONS.some((item) => item.id === furniture.id) ||
+                    houseFurniturePositionError(state, furniture)) {
+                    continue;
+                }
+                state.houseFurniture.push({ id: furniture.id, x: furniture.x, y: furniture.y });
+            }
+        }
         const selectedDecoration = DECORATION_DEFINITIONS.find((item) => item.id === raw.selectedDecorationId);
         state.selectedDecorationId = selectedDecoration && state.inventory[selectedDecoration.inventoryId] > 0
             ? selectedDecoration.id
+            : null;
+        const selectedFurniture = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === raw.selectedFurnitureId);
+        state.selectedFurnitureId = selectedFurniture && state.inventory[selectedFurniture.inventoryId] > 0
+            ? selectedFurniture.id
             : null;
         if (raw.flags && typeof raw.flags === 'object' && !Array.isArray(raw.flags)) {
             state.flags = raw.flags;
@@ -3979,6 +4090,7 @@
         CONSTELLATION_VIEWPOINT,
         DECORATION_DEFINITIONS,
         DYE_RECIPE_DEFINITIONS,
+        HOUSE_FURNITURE_DEFINITIONS,
         FISH_DEFINITIONS,
         FISHING_SPOT,
         RAINBOW_CREATURE_POSITION,
@@ -4035,6 +4147,7 @@
         craftSprinkler,
         craftNaturalDye,
         buyDecoration,
+        buyHouseFurniture,
         buyFarmExpansion,
         buySeed,
         buyUpgrade,
@@ -4100,6 +4213,7 @@
         isPlayerBlockedBy,
         isFarmPlotUnlocked,
         isDecorationPositionAvailable,
+        isHouseFurniturePositionAvailable,
         harvestPlot,
         isReadyToHarvest,
         leaveHouse,
@@ -4121,8 +4235,10 @@
         recordCommercialSale,
         restAtSpot,
         placeDecoration,
+        placeHouseFurniture,
         selectDecoration,
         applyNaturalDye,
+        selectHouseFurniture,
         selectOutfit,
         selectDialogue,
         setCompanionTask,
@@ -4203,6 +4319,8 @@
         seedMenuOpenButton: document.getElementById('seed-menu-open'),
         seedMenuCloseButton: document.getElementById('seed-menu-close'),
         decorationMenu: document.getElementById('decoration-panel'),
+        decorationMenuTitle: document.getElementById('decoration-menu-title'),
+        decorationMenuHelp: document.getElementById('decoration-menu-help'),
         decorationMenuList: document.getElementById('decoration-list'),
         dyeTarget: document.getElementById('dye-target'),
         dyeRecipeList: document.getElementById('dye-recipe-list'),
@@ -4296,6 +4414,7 @@
         commercialReputation: document.getElementById('commercial-reputation'),
         farmMonumentSummary: document.getElementById('farm-monument-summary'),
         decorationShopList: document.getElementById('decoration-shop-list'),
+        houseFurnitureShopList: document.getElementById('house-furniture-shop-list'),
         upgradeList: document.getElementById('upgrade-list'),
         farmExpansionList: document.getElementById('farm-expansion-list'),
         farmSpecializationSummary: document.getElementById('farm-specialization-summary'),
@@ -4388,18 +4507,6 @@
         lookout: LOOKOUT_BLOCKERS,
         greenhouse: GREENHOUSE_BLOCKERS
     };
-    const HOUSE_BLOCKERS = [
-        { x: 28, y: 0, w: 712, h: 44 },
-        { x: 0, y: 0, w: 28, h: WORLD.height },
-        { x: 740, y: 0, w: 28, h: WORLD.height },
-        { x: 0, y: 408, w: 344, h: 40 },
-        { x: 424, y: 408, w: 344, h: 40 },
-        { x: 66, y: 74, w: 138, h: 58 },
-        { x: 292, y: 130, w: 152, h: 80 },
-        { x: 516, y: 84, w: 168, h: 88 },
-        { x: 556, y: 244, w: 148, h: 38 },
-        { x: 100, y: 202, w: 96, h: 48 }
-    ];
     const GRANDMA_HOUSE_BLOCKERS = [
         { x: 28, y: 0, w: 712, h: 44 },
         { x: 0, y: 0, w: 28, h: WORLD.height },
@@ -5177,7 +5284,9 @@
             return;
         }
         if (decorationMenuOpen) {
-            ui.prompt.textContent = 'Elige una decoración para tu granja.';
+            ui.prompt.textContent = state.location === 'house'
+                ? 'Elige un mueble para tu casa.'
+                : 'Elige una decoración para tu granja.';
             return;
         }
         if (sprinklerPlacementMode) {
@@ -5187,10 +5296,13 @@
             return;
         }
         if (decorationPlacementMode) {
-            const decoration = DECORATION_DEFINITIONS.find((item) => item.id === state.selectedDecorationId);
+            const inHouse = state.location === 'house';
+            const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : DECORATION_DEFINITIONS;
+            const selectedId = inHouse ? state.selectedFurnitureId : state.selectedDecorationId;
+            const decoration = choices.find((item) => item.id === selectedId);
             ui.prompt.textContent = decoration
                 ? `E · Colocar ${decoration.name.toLowerCase()} delante de ti`
-                : 'Elige una decoración en la mochila.';
+                : inHouse ? 'Elige un mueble de casa en la mochila.' : 'Elige una decoración en la mochila.';
             return;
         }
         if (ordersOpen) {
@@ -6743,13 +6855,16 @@
 
     function renderDecorationMenu() {
         ui.decorationMenuList.replaceChildren();
-        for (const decoration of DECORATION_DEFINITIONS) {
+        const inHouse = state.location === 'house';
+        const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : DECORATION_DEFINITIONS;
+        const selectedId = inHouse ? state.selectedFurnitureId : state.selectedDecorationId;
+        for (const decoration of choices) {
             const count = state.inventory[decoration.inventoryId] || 0;
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'decoration-choice';
             button.disabled = count < 1;
-            button.setAttribute('aria-pressed', String(decoration.id === state.selectedDecorationId));
+            button.setAttribute('aria-pressed', String(decoration.id === selectedId));
             button.setAttribute('aria-label', `${decoration.name}, ${count} disponibles`);
 
             const name = document.createElement('span');
@@ -6757,7 +6872,7 @@
             const title = document.createElement('strong');
             title.textContent = decoration.name;
             const detail = document.createElement('small');
-            detail.textContent = decoration.id === state.selectedDecorationId ? 'Seleccionada para colocar' : 'Lista para colocar';
+            detail.textContent = decoration.id === selectedId ? 'Seleccionada para colocar' : 'Lista para colocar';
             name.append(title, detail);
 
             const amount = document.createElement('span');
@@ -6765,7 +6880,9 @@
             amount.textContent = `× ${count}`;
             button.append(name, amount);
             button.addEventListener('click', () => {
-                const result = rules.selectDecoration(state, decoration.id);
+                const result = inHouse
+                    ? rules.selectHouseFurniture(state, decoration.id)
+                    : rules.selectDecoration(state, decoration.id);
                 if (!result.ok) {
                     showToast(`No tienes ${decoration.name.toLowerCase()}.`);
                     return;
@@ -6775,7 +6892,7 @@
                 updateHud();
                 saveGame();
                 closeDecorationMenu();
-                showToast(`Seleccionaste ${decoration.name.toLowerCase()}. Pulsa E para colocarla.`);
+                showToast(`Seleccionaste ${decoration.name.toLowerCase()}. Pulsa E para colocar${inHouse ? 'lo' : 'la'}.`);
             });
             ui.decorationMenuList.append(button);
         }
@@ -6880,8 +6997,8 @@
         if (storageChestOpen) {
             return;
         }
-        if (state.location !== 'farm') {
-            showToast('Solo puedes decorar la granja.');
+        if (state.location !== 'farm' && state.location !== 'house') {
+            showToast('Solo puedes decorar la granja o amueblar tu casa.');
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen || !ui.savePanel.hidden) {
@@ -6889,6 +7006,11 @@
         }
         decorationPlacementMode = false;
         decorationMenuOpen = true;
+        const inHouse = state.location === 'house';
+        ui.decorationMenuTitle.textContent = inHouse ? 'Amuebla tu casa' : 'Decora tu granja';
+        ui.decorationMenuHelp.textContent = inHouse
+            ? 'Selecciona un mueble y pulsa E para colocarlo delante de ti. Escape cancela.'
+            : 'Selecciona una pieza y pulsa E para colocarla delante de ti. Escape cancela.';
         playAudio('menu');
         keys.clear();
         renderDecorationMenu();
@@ -6978,7 +7100,10 @@
             if (distance === 2) {
                 nearestPosition = position;
             }
-            if (rules.isDecorationPositionAvailable(state, position)) {
+            const available = state.location === 'house'
+                ? rules.isHouseFurniturePositionAvailable(state, position)
+                : rules.isDecorationPositionAvailable(state, position);
+            if (available) {
                 return position;
             }
         }
@@ -7066,6 +7191,36 @@
             });
             row.append(details, button);
             ui.decorationShopList.append(row);
+        }
+        ui.houseFurnitureShopList.replaceChildren();
+        for (const furniture of HOUSE_FURNITURE_DEFINITIONS) {
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            const details = document.createElement('span');
+            details.textContent = furniture.name;
+            const note = document.createElement('small');
+            note.textContent = `En mochila: ${state.inventory[furniture.inventoryId] || 0}`;
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = `Comprar · ${furniture.cost}`;
+            button.disabled = state.coins < furniture.cost;
+            button.addEventListener('click', () => {
+                const result = rules.buyHouseFurniture(state, furniture.id);
+                if (result.ok) {
+                    playAudio('buy');
+                }
+                ui.shopMessage.textContent = result.ok
+                    ? `Compraste ${furniture.name.toLowerCase()}.`
+                    : 'No tienes monedas suficientes.';
+                if (result.ok) {
+                    updateHud();
+                    saveGame();
+                    renderShop();
+                }
+            });
+            row.append(details, button);
+            ui.houseFurnitureShopList.append(row);
         }
         ui.upgradeList.replaceChildren();
         for (const [upgradeId, upgrade] of Object.entries(UPGRADE_DEFINITIONS)) {
@@ -7231,27 +7386,36 @@
             return;
         }
         if (decorationPlacementMode) {
-            const decoration = DECORATION_DEFINITIONS.find((item) => item.id === state.selectedDecorationId);
+            const inHouse = state.location === 'house';
+            const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : DECORATION_DEFINITIONS;
+            const selectedId = inHouse ? state.selectedFurnitureId : state.selectedDecorationId;
+            const decoration = choices.find((item) => item.id === selectedId);
             if (!decoration) {
                 decorationPlacementMode = false;
-                showToast('Elige una decoración en la mochila.');
+                showToast(inHouse ? 'Elige un mueble de casa en la mochila.' : 'Elige una decoración en la mochila.');
                 return;
             }
-            const result = rules.placeDecoration(state, decoration.id, getDecorationPlacementPosition());
+            const result = inHouse
+                ? rules.placeHouseFurniture(state, decoration.id, getDecorationPlacementPosition())
+                : rules.placeDecoration(state, decoration.id, getDecorationPlacementPosition());
             if (!result.ok) {
                 playAudio('error');
                 showToast(result.code === 'occupied'
                     ? 'Ese espacio está ocupado. Busca un lugar libre.'
-                    : result.code === 'no-decoration'
-                        ? 'Ya no te quedan unidades de esa decoración.'
-                        : 'Las decoraciones solo se colocan en la granja.');
+                    : result.code === 'no-decoration' || result.code === 'no-furniture'
+                        ? `Ya no te quedan ${inHouse ? 'muebles' : 'unidades de esa decoración'}.`
+                        : inHouse ? 'Los muebles solo se colocan en casa.' : 'Las decoraciones solo se colocan en la granja.');
                 return;
             }
             playAudio('decorate');
             showToast(`Colocaste ${decoration.name.toLowerCase()}.`);
             if (state.inventory[decoration.inventoryId] < 1) {
                 decorationPlacementMode = false;
-                state.selectedDecorationId = null;
+                if (inHouse) {
+                    state.selectedFurnitureId = null;
+                } else {
+                    state.selectedDecorationId = null;
+                }
             }
             updateHud();
             saveGame();
@@ -7617,8 +7781,11 @@
             ? [SEASONAL_FAIR_STALL_BLOCKER].filter((blocker) =>
                 !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
+        const houseFurnitureBlockers = state.location === 'house'
+            ? (state.houseFurniture || []).map((item) => ({ ...item, w: WORLD.tile, h: WORLD.tile }))
+            : [];
         const sceneBlockers = state.location === 'house'
-            ? HOUSE_BLOCKERS
+            ? HOUSE_BLOCKERS.concat(houseFurnitureBlockers)
             : state.location === 'grandma-house'
                 ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
                 : (LOCATION_BLOCKERS[state.location] || BLOCKERS).concat(fairBlockers, npcBlockers, decorationBlockers);
@@ -8092,6 +8259,8 @@
         ctx.textAlign = 'center';
         ctx.fillText('FOGÓN', HOUSE_STOVE.x, 194);
         ctx.fillText('JARDÍN', HOUSE_EXIT.x, 383);
+        drawHouseFurniture();
+        drawDecorationPreview();
     }
 
     function drawGrandmaHouseInterior() {
@@ -8771,22 +8940,93 @@
         }
     }
 
+    function drawHouseFurnitureItem(furniture, position) {
+        const { x, y } = position;
+        if (furniture.style === 'seat') {
+            ctx.fillStyle = '#65483c';
+            ctx.fillRect(x + 4, y + 8, 24, 21);
+            ctx.fillStyle = '#b75f53';
+            ctx.fillRect(x + 7, y + 6, 18, 14);
+            ctx.fillStyle = '#e2a577';
+            ctx.fillRect(x + 10, y + 9, 12, 8);
+            ctx.fillStyle = '#65483c';
+            ctx.fillRect(x + 5, y + 24, 4, 5);
+            ctx.fillRect(x + 23, y + 24, 4, 5);
+        } else if (furniture.style === 'shelf') {
+            ctx.fillStyle = '#714a35';
+            ctx.fillRect(x + 4, y + 3, 24, 27);
+            ctx.fillStyle = '#c28a55';
+            ctx.fillRect(x + 7, y + 6, 18, 3);
+            ctx.fillRect(x + 7, y + 15, 18, 3);
+            ctx.fillRect(x + 7, y + 24, 18, 3);
+            ctx.fillStyle = '#8f6e8c';
+            ctx.fillRect(x + 9, y + 9, 5, 6);
+            ctx.fillStyle = '#71936a';
+            ctx.fillRect(x + 17, y + 9, 6, 6);
+            ctx.fillStyle = '#d9bb76';
+            ctx.fillRect(x + 10, y + 18, 4, 6);
+            ctx.fillRect(x + 17, y + 18, 6, 6);
+        } else if (furniture.style === 'table') {
+            ctx.fillStyle = '#76513a';
+            ctx.fillRect(x + 5, y + 10, 22, 6);
+            ctx.fillStyle = '#bd8957';
+            ctx.fillRect(x + 7, y + 8, 18, 6);
+            ctx.fillStyle = '#684934';
+            ctx.fillRect(x + 8, y + 14, 3, 14);
+            ctx.fillRect(x + 21, y + 14, 3, 14);
+            ctx.fillStyle = '#e7d09e';
+            ctx.fillRect(x + 15, y + 5, 3, 3);
+        } else {
+            ctx.fillStyle = '#8c513d';
+            ctx.fillRect(x + 8, y + 18, 16, 11);
+            ctx.fillStyle = '#d58a55';
+            ctx.fillRect(x + 7, y + 16, 18, 4);
+            ctx.fillStyle = '#477d4c';
+            ctx.fillRect(x + 12, y + 8, 3, 9);
+            ctx.fillRect(x + 17, y + 5, 3, 12);
+            ctx.fillStyle = '#83b35b';
+            ctx.fillRect(x + 8, y + 8, 7, 5);
+            ctx.fillRect(x + 17, y + 4, 8, 6);
+        }
+    }
+
+    function drawHouseFurniture() {
+        for (const furniture of state.houseFurniture || []) {
+            const definition = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furniture.id);
+            if (definition) {
+                drawHouseFurnitureItem(definition, furniture);
+            }
+        }
+    }
+
     function drawDecorationPreview() {
-        if (!decorationPlacementMode || state.location !== 'farm') {
+        if (!decorationPlacementMode || (state.location !== 'farm' && state.location !== 'house')) {
             return;
         }
-        const decoration = DECORATION_DEFINITIONS.find((item) => item.id === state.selectedDecorationId);
+        const inHouse = state.location === 'house';
+        const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : DECORATION_DEFINITIONS;
+        const selectedId = inHouse ? state.selectedFurnitureId : state.selectedDecorationId;
+        const decoration = choices.find((item) => item.id === selectedId);
         if (!decoration) {
             return;
         }
         const position = getDecorationPlacementPosition();
-        const available = rules.isDecorationPositionAvailable(state, position);
-        const image = assets.props[decoration.id];
-        ctx.globalAlpha = 0.55;
-        if (image) {
-            ctx.drawImage(image, position.x, position.y, WORLD.tile, WORLD.tile);
+        const available = inHouse
+            ? rules.isHouseFurniturePositionAvailable(state, position)
+            : rules.isDecorationPositionAvailable(state, position);
+        if (inHouse) {
+            ctx.save();
+            ctx.globalAlpha = 0.55;
+            drawHouseFurnitureItem(decoration, position);
+            ctx.restore();
+        } else {
+            const image = assets.props[decoration.id];
+            ctx.globalAlpha = 0.55;
+            if (image) {
+                ctx.drawImage(image, position.x, position.y, WORLD.tile, WORLD.tile);
+            }
+            ctx.globalAlpha = 1;
         }
-        ctx.globalAlpha = 1;
         ctx.strokeStyle = available ? '#b9eb88' : '#f07b68';
         ctx.lineWidth = 2;
         ctx.strokeRect(position.x + 1, position.y + 1, WORLD.tile - 2, WORLD.tile - 2);
