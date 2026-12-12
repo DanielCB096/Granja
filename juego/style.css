@@ -138,7 +138,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .day-summary-list li { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid #e8ebdf; padding-bottom: 8px; color: #536857; }
 .day-summary-list strong { color: #315640; }
 .day-summary-panel .action-button { width: 100%; }
-.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .bird-guide-panel[hidden], .cooking-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
+.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .bird-guide-panel[hidden], .cooking-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .weather-journal-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
@@ -203,6 +203,12 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .dye-actions button { padding: 7px 8px; }
 .outfit-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .orders-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.rumor-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.rumor-summary, .rumor-progress { margin: 0; color: #657766; font-size: 0.86rem; }
+.rumor-card { border: 1px solid #e2e8db; border-radius: 10px; padding: 12px; background: #f5f8ee; }
+.rumor-card h3 { margin: 0 0 5px; color: #315640; font-size: 0.9rem; }
+.rumor-card p { margin: 0; color: #536857; font-size: 0.84rem; line-height: 1.45; }
+.rumor-progress { margin-top: auto; font-weight: 700; }
 .almanac-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
 .achievement-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .creature-album-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
