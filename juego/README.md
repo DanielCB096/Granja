@@ -19,7 +19,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - `K` o botón «Controles»: reasignar movimiento e interacción y ajustar la velocidad entre 70 y 180 px/s; las preferencias se guardan en este navegador, independientemente de las partidas. Los atajos esenciales de menús no se pueden reasignar y «Restablecer» recupera los valores predeterminados.
 - En la granja, acércate al cofre junto a la casa y pulsa `E` para guardar o retirar semillas, cosechas y objetos; las cantidades se validan y el contenido se conserva al recargar.
 - `G` o botón «Regalar»: ofrecer un cultivo, pescado, recurso silvestre o plato al vecino cercano; cada vecino acepta uno al día.
-- `M` o botón «Mapa»: consultar tu ubicación y las salidas de la granja, Villa Semilla, Prado del Río, bosque y mirador; el ciclo del juego continúa mientras está abierto. `Escape` o «Cerrar» lo oculta sin modificar la partida.
+- `M` o botón «Mapa»: consultar tu ubicación y las salidas de la granja, Villa Semilla, Prado del Río, bosque y mirador; puedes guardar hasta tres señales con nombre, moverlas entre zonas, editarlas o quitarlas. Las señales se conservan en cada partida; el ciclo del juego continúa mientras el mapa está abierto.
 - Botón `♪ Audio`: activar o silenciar la música y los efectos.
 - Los vecinos siguen rutinas de mañana, tarde y noche; algunos cambian de zona y puedes hablar con ellos donde estén.
 - En Villa Semilla, acércate a la plaza entre las 12:00 y las 18:00 para escuchar a la granjera y al alcalde; desde las 18:00, la herrera y el pescador comparten historias del río. Las burbujas no interrumpen tus acciones.

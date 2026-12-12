@@ -328,8 +328,29 @@
             <button id="pocket-map-close" class="quiet-button" type="button" aria-label="Cerrar mapa">Cerrar</button>
           </div>
           <p id="pocket-map-current" class="pocket-map-current" aria-live="polite"></p>
+          <form id="pocket-map-marker-form" class="pocket-map-marker-form" aria-label="Gestionar señales personales">
+            <div class="pocket-map-marker-fields">
+              <label for="pocket-map-marker-name">Nombre de la señal
+                <input id="pocket-map-marker-name" type="text" maxlength="40" required autocomplete="off">
+              </label>
+              <label for="pocket-map-marker-location">Zona
+                <select id="pocket-map-marker-location">
+                  <option value="farm">Granja Brisa</option>
+                  <option value="village">Villa Semilla</option>
+                  <option value="meadow">Prado del Río</option>
+                  <option value="forest">Bosque de los Susurros</option>
+                  <option value="lookout">Mirador de las constelaciones</option>
+                </select>
+              </label>
+            </div>
+            <div class="pocket-map-marker-form-actions">
+              <button id="pocket-map-marker-save" class="action-button" type="submit">Añadir señal</button>
+              <button id="pocket-map-marker-cancel" class="quiet-button" type="button" hidden>Cancelar edición</button>
+            </div>
+            <p id="pocket-map-marker-message" class="pocket-map-marker-message" aria-live="polite"></p>
+          </form>
           <div id="pocket-map-areas" class="pocket-map-areas" aria-label="Zonas y salidas"></div>
-          <p class="pocket-map-help">El mundo sigue su curso mientras consultas el mapa.</p>
+          <p class="pocket-map-help">Hasta tres señales personales. El mundo sigue su curso mientras consultas el mapa.</p>
         </section>
 
         <section id="controls-panel" class="overlay-panel controls-panel" hidden aria-labelledby="controls-title">
