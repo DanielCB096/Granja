@@ -1106,6 +1106,63 @@ test('el clima se reconstruye desde el día y conserva el riego lluvioso al carg
     assert.equal(drySave.plots[0].wateredDay, -1);
 });
 
+test('el cuaderno registra clima y cosecha al terminar el día', () => {
+    const state = newState();
+    const harvest = plantAndHarvest(state, 0, 'lechuga');
+
+    assert.equal(state.dailyHarvestYield, harvest.quantity);
+    state.hour = 23.5;
+    rules.advanceHours(state, 0.5, cropsById, evolutions);
+
+    assert.deepEqual(state.weatherJournal, [{ day: 1, weather: 'sunny', yield: harvest.quantity }]);
+    assert.equal(state.dailyHarvestYield, 0);
+    assert.equal(state.day, 2);
+});
+
+test('el cuaderno predice el día siguiente tras seis registros y acierta', () => {
+    const state = newState();
+    for (let day = 0; day < 6; day += 1) {
+        rules.advanceHours(state, 24 - state.hour, cropsById, evolutions);
+    }
+
+    const journal = rules.getWeatherJournal(state);
+    assert.equal(journal.entries.length, 6);
+    assert.deepEqual(journal.forecast, { day: 8, weather: 'sunny' });
+
+    rules.advanceHours(state, 24 - state.hour, cropsById, evolutions);
+    assert.equal(state.day, journal.forecast.day);
+    assert.equal(state.weather, journal.forecast.weather);
+});
+
+test('el cuaderno persiste registros válidos y consultarlo no duplica el crecimiento', () => {
+    const state = newState();
+    state.day = 4;
+    state.weatherJournal = [
+        { day: 1, weather: 'sunny', yield: 2 },
+        { day: 1, weather: 'rainy', yield: 8 },
+        { day: 2, weather: 'cloudy', yield: 3 },
+        { day: 3, weather: 'rainy', yield: 1 },
+        { day: 4, weather: 'sunny', yield: 5 }
+    ];
+    state.dailyHarvestYield = 5;
+    state.inventory.semilla_lechuga = 1;
+    rules.plantSeed(state, 0, 'lechuga', cropsById);
+    rules.waterPlot(state, 0, cropsById);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.weatherJournal, [
+        { day: 1, weather: 'sunny', yield: 2 },
+        { day: 3, weather: 'rainy', yield: 1 }
+    ]);
+    assert.equal(restored.dailyHarvestYield, 5);
+
+    const growthBeforeReading = restored.plots[0].growthHours;
+    rules.getWeatherJournal(restored);
+    assert.equal(restored.plots[0].growthHours, growthBeforeReading);
+    rules.advanceHours(restored, 1, cropsById, evolutions);
+    assert.equal(restored.plots[0].growthHours, growthBeforeReading + 1);
+});
+
 test('solo se puede pescar junto al río y las especies dependen de la hora', () => {
     const state = newState();
     assert.equal(rules.catchFish(state).code, 'not-at-water');

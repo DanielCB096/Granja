@@ -20,6 +20,7 @@
       <div class="topbar-actions">
         <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="true">♪ Audio activado</button>
         <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
+        <button id="weather-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="weather-journal-panel">Cuaderno del clima</button>
         <button id="controls-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="controls-panel">Controles <kbd>K</kbd></button>
         <button id="new-game" class="quiet-button" type="button">Partidas</button>
       </div>
@@ -341,6 +342,18 @@
             <p id="controls-message" class="controls-message" aria-live="polite"></p>
             <button id="controls-reset" class="quiet-button" type="button">Restablecer</button>
           </div>
+        </section>
+
+        <section id="weather-journal-panel" class="overlay-panel weather-journal-panel" hidden aria-labelledby="weather-journal-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">CLIMA Y COSECHA</p>
+              <h2 id="weather-journal-title">Cuaderno del clima</h2>
+            </div>
+            <button id="weather-journal-close" class="quiet-button" type="button" aria-label="Cerrar cuaderno del clima">Cerrar</button>
+          </div>
+          <p id="weather-journal-summary" class="weather-journal-summary" aria-live="polite"></p>
+          <ol id="weather-journal-list" class="weather-journal-list" aria-label="Clima y cosecha de días anteriores"></ol>
         </section>
 
         <p id="toast" class="toast" role="status" aria-live="polite"></p>
