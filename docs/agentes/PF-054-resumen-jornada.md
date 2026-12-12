@@ -3,7 +3,7 @@
 - **Agente:** agente-30
 - **Fecha:** 2026-12-12
 - **Estado final:** Hecha
-- **Commit:** Pendiente de registrar tras el commit de esta rama
+- **Commit:** `3b9fc9f`
 - **Carril:** 6
 
 ## Qué se hizo
