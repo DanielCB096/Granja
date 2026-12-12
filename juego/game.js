@@ -39,6 +39,7 @@
     const HOUSE_STOVE = { x: 148, y: 226 };
     const FARM_MONUMENT_POSITION = { x: 370, y: 110 };
     const FARM_MONUMENT_BLOCKER = { x: 370, y: 110, w: 48, h: 56 };
+    const RAINWATER_TANK_POSITION = { x: 392, y: 278 };
     const GREENHOUSE_BUILD_SITE = { x: 480, y: 165 };
     const GREENHOUSE_DOOR = { x: 590, y: 160 };
     const GREENHOUSE_EXIT = { x: 384, y: 420 };
@@ -169,6 +170,9 @@
         wateringCan: { cost: 90, name: 'Regadera mejorada' }
     };
     const COMPOST_GROWTH_HOURS = 4;
+    const RAINWATER_TANK_COST = 50;
+    const RAINWATER_TANK_CAPACITY = 6;
+    const RAINWATER_PER_RAINY_DAY = 3;
     const FARM_MONUMENT_STAGES = [
         { stage: 1, cost: 50, materials: { hierba_aromatica: 2 }, bonusPercent: 5 },
         { stage: 2, cost: 100, materials: { seta_del_prado: 3, mineral_cobre: 1 }, bonusPercent: 10 },
@@ -1520,6 +1524,7 @@
             farmMonumentStage: 0,
             farmSpecializationId: null,
             greenhouseBuilt: false,
+            rainwaterTank: { built: false, water: 0, lastCollectedDay: null },
             greenhouseContributors: [],
             discoveredCrops: [],
             museumDonations: [],
@@ -1846,18 +1851,75 @@
                 return sameRow || sameColumn;
             })
             : [plotIndex];
-        let wateredCount = 0;
-        for (const index of candidateIndices) {
+        const plotsToWater = candidateIndices.filter((index) => {
             const candidatePlot = state.plots[index];
             const candidateCrop = candidatePlot && cropsById[candidatePlot.cropId];
-            if (candidateCrop && !candidateCrop.fruitTree && candidatePlot.wateredDay !== state.day &&
-                !isReadyToHarvest(candidatePlot, candidateCrop)) {
-                candidatePlot.wateredDay = state.day;
-                notePlotWatered(candidatePlot, state.day);
-                wateredCount += 1;
-            }
+            return candidateCrop && !candidateCrop.fruitTree && candidatePlot.wateredDay !== state.day &&
+                !isReadyToHarvest(candidatePlot, candidateCrop);
+        });
+        const tank = state.rainwaterTank;
+        const usesTankWater = Boolean(tank && tank.built && state.weather !== 'rainy');
+        if (usesTankWater && tank.water < plotsToWater.length) {
+            return { ok: false, code: 'no-water', crop };
         }
-        return { ok: true, code: 'watered', crop, wateredCount };
+        if (usesTankWater) {
+            tank.water -= plotsToWater.length;
+        }
+        for (const index of plotsToWater) {
+            const candidatePlot = state.plots[index];
+            candidatePlot.wateredDay = state.day;
+            notePlotWatered(candidatePlot, state.day);
+        }
+        return { ok: true, code: 'watered', crop, wateredCount: plotsToWater.length };
+    }
+
+    function getRainwaterTankProgress(state) {
+        const tank = state && state.rainwaterTank;
+        const built = Boolean(tank && tank.built === true);
+        const water = built && Number.isFinite(tank.water)
+            ? Math.max(0, Math.min(RAINWATER_TANK_CAPACITY, Math.floor(tank.water)))
+            : 0;
+        return {
+            built,
+            water,
+            capacity: RAINWATER_TANK_CAPACITY,
+            cost: RAINWATER_TANK_COST,
+            canBuild: Boolean(state && state.location === 'farm' && !built && state.coins >= RAINWATER_TANK_COST)
+        };
+    }
+
+    function collectRainwater(state) {
+        const tank = state && state.rainwaterTank;
+        if (!tank || !tank.built || state.weather !== 'rainy' || tank.lastCollectedDay === state.day) {
+            return { amount: 0, water: getRainwaterTankProgress(state).water };
+        }
+        const currentWater = Number.isFinite(tank.water)
+            ? Math.max(0, Math.min(RAINWATER_TANK_CAPACITY, Math.floor(tank.water)))
+            : 0;
+        const amount = Math.min(RAINWATER_PER_RAINY_DAY, RAINWATER_TANK_CAPACITY - currentWater);
+        tank.water = currentWater + amount;
+        tank.lastCollectedDay = state.day;
+        return { amount, water: tank.water };
+    }
+
+    function buildRainwaterTank(state) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (state.rainwaterTank && state.rainwaterTank.built) {
+            return { ok: false, code: 'already-built' };
+        }
+        if (state.coins < RAINWATER_TANK_COST) {
+            return { ok: false, code: 'not-enough-coins', cost: RAINWATER_TANK_COST };
+        }
+
+        state.coins -= RAINWATER_TANK_COST;
+        state.rainwaterTank = { built: true, water: 0, lastCollectedDay: null };
+        const collection = collectRainwater(state);
+        return { ok: true, code: 'built', cost: RAINWATER_TANK_COST, ...collection };
     }
 
     function craftSprinkler(state) {
@@ -1947,12 +2009,20 @@
 
     function applySprinklers(state, cropsById) {
         let wateredCount = 0;
+        const tank = state.rainwaterTank;
+        const usesTankWater = Boolean(tank && tank.built && state.weather !== 'rainy');
         for (const sprinkler of Array.isArray(state.sprinklers) ? state.sprinklers : []) {
             for (const index of getSprinklerCoveredPlotIndices(state, sprinkler.plotIndex)) {
                 const plot = state.plots[index];
                 const crop = plot && cropsById[plot.cropId];
                 if (!plot || plot.wateredDay === state.day || (crop && crop.fruitTree)) {
                     continue;
+                }
+                if (usesTankWater && tank.water < 1) {
+                    return wateredCount;
+                }
+                if (usesTankWater) {
+                    tank.water -= 1;
                 }
                 plot.wateredDay = state.day;
                 if (crop && !isReadyToHarvest(plot, crop)) {
@@ -3052,6 +3122,13 @@
             if (plotIndex < 0) {
                 return;
             }
+            const tank = state.rainwaterTank;
+            if (tank && tank.built && tank.water < 1) {
+                return;
+            }
+            if (tank && tank.built) {
+                tank.water -= 1;
+            }
             state.plots[plotIndex].wateredDay = state.day;
             events.push({ type: 'companion-task', task, action: 'watered', plotIndex });
             return;
@@ -3144,6 +3221,15 @@
                     }
                 }
                 events.push({ type: 'new-day', day: state.day });
+                const rainwaterCollection = collectRainwater(state);
+                if (rainwaterCollection.amount > 0) {
+                    events.push({
+                        type: 'rainwater-collected',
+                        amount: rainwaterCollection.amount,
+                        water: rainwaterCollection.water,
+                        capacity: RAINWATER_TANK_CAPACITY
+                    });
+                }
                 if (state.weather !== 'rainy') {
                     const sprinklerWateredCount = applySprinklers(state, cropsById);
                     if (sprinklerWateredCount > 0) {
@@ -3310,6 +3396,21 @@
         state.dailyHarvestYield = Number.isFinite(raw.dailyHarvestYield)
             ? Math.max(0, Math.floor(raw.dailyHarvestYield))
             : 0;
+        const rawRainwaterTank = raw.rainwaterTank && typeof raw.rainwaterTank === 'object' &&
+            !Array.isArray(raw.rainwaterTank) ? raw.rainwaterTank : {};
+        const rainwaterTankBuilt = rawRainwaterTank.built === true;
+        const rainwaterTankWater = rainwaterTankBuilt && Number.isFinite(rawRainwaterTank.water)
+            ? Math.max(0, Math.min(RAINWATER_TANK_CAPACITY, Math.floor(rawRainwaterTank.water)))
+            : 0;
+        const lastCollectedDay = rainwaterTankBuilt && Number.isInteger(rawRainwaterTank.lastCollectedDay) &&
+            rawRainwaterTank.lastCollectedDay > 0 && rawRainwaterTank.lastCollectedDay <= state.day
+            ? rawRainwaterTank.lastCollectedDay
+            : null;
+        state.rainwaterTank = {
+            built: rainwaterTankBuilt,
+            water: rainwaterTankWater,
+            lastCollectedDay
+        };
         state.rainbowDay = normalizeRainbowDay(raw.rainbowDay, state.day);
         state.miningToolUsesDay = state.day;
         state.miningToolUsesRemaining = raw.miningToolUsesDay === state.day && Number.isFinite(raw.miningToolUsesRemaining)
@@ -3982,6 +4083,10 @@
         FISH_DEFINITIONS,
         FISHING_SPOT,
         RAINBOW_CREATURE_POSITION,
+        RAINWATER_PER_RAINY_DAY,
+        RAINWATER_TANK_CAPACITY,
+        RAINWATER_TANK_COST,
+        RAINWATER_TANK_POSITION,
         FARM_EXPANSION_DEFINITIONS,
         FARM_EXPANSION_PLOT_POSITIONS,
         FARM_MONUMENT_BLOCKER,
@@ -4032,6 +4137,7 @@
         applyDialogueActions: applyDialogueActionsToState,
         applyCompost,
         advanceHours,
+        buildRainwaterTank,
         craftSprinkler,
         craftNaturalDye,
         buyDecoration,
@@ -4080,6 +4186,7 @@
         getMuseumProducts,
         getMuseumProgress,
         getGreenhouseProgress,
+        getRainwaterTankProgress,
         getStorageItems,
         getFarmExpansionProgress,
         getFarmMonumentProgress,
@@ -5252,6 +5359,11 @@
             ui.prompt.textContent = progress.built
                 ? 'Invernadero comunitario terminado · E · consultar'
                 : `E · Proyecto de invernadero · ${progress.contributions}/${progress.total} vecinos`;
+        } else if (target.type === 'rainwater-tank') {
+            const progress = rules.getRainwaterTankProgress(state);
+            ui.prompt.textContent = progress.built
+                ? `Depósito de lluvia · ${progress.water}/${progress.capacity} unidades · E · consultar`
+                : `E · Construir depósito de lluvia · ${progress.cost} monedas`;
         } else if (target.type === 'greenhouse-door') {
             ui.prompt.textContent = 'E · Entrar en el invernadero';
         } else if (target.type === 'greenhouse-exit') {
@@ -5360,6 +5472,9 @@
                 ui.prompt.textContent = `${crop.name} · fruta en ${remainingDays} ${remainingDays === 1 ? 'día' : 'días'}`;
             } else if (plot.wateredDay === state.day) {
                 ui.prompt.textContent = `${crop.name} · regada hoy`;
+            } else if (state.rainwaterTank && state.rainwaterTank.built && state.weather !== 'rainy' &&
+                state.rainwaterTank.water < 1) {
+                ui.prompt.textContent = 'Depósito vacío · espera a la lluvia para regar';
             } else {
                 ui.prompt.textContent = `E · Regar ${crop.name.toLowerCase()}`;
             }
@@ -5444,6 +5559,10 @@
         }
         if (state.location === 'farm' && distanceTo(GREENHOUSE_BUILD_SITE.x, GREENHOUSE_BUILD_SITE.y) < 52) {
             return { type: 'greenhouse-project' };
+        }
+        if (state.location === 'farm' &&
+            distanceTo(RAINWATER_TANK_POSITION.x + 16, RAINWATER_TANK_POSITION.y + 24) < 46) {
+            return { type: 'rainwater-tank' };
         }
         if (state.location === 'village' &&
             distanceTo(VILLAGE_BARTER_STALL.centerX, VILLAGE_BARTER_STALL.centerY) < VILLAGE_BARTER_STALL.interactionRadius) {
@@ -7302,6 +7421,28 @@
                 : 'Acércate a una parcela, a un vecino, a la casa o a la orilla del río.');
             return;
         }
+        if (target.type === 'rainwater-tank') {
+            const progress = rules.getRainwaterTankProgress(state);
+            if (progress.built) {
+                showToast(`Depósito de lluvia: ${progress.water}/${progress.capacity} unidades.`);
+                return;
+            }
+            const result = rules.buildRainwaterTank(state);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'not-enough-coins'
+                    ? `Necesitas ${result.cost} monedas para construir el depósito.`
+                    : 'No se pudo construir el depósito.');
+                return;
+            }
+            playAudio('plant');
+            showToast(result.amount > 0
+                ? `Construiste el depósito. La lluvia recogió ${result.amount} unidades.`
+                : 'Construiste el depósito de agua de lluvia.');
+            updateHud();
+            saveGame();
+            return;
+        }
         if (target.type === 'greenhouse-project') {
             const progress = rules.getGreenhouseProgress(state);
             showToast(progress.built
@@ -7550,6 +7691,8 @@
                     showToast('Esta parcela ya recibió agua hoy.');
                 } else if (result.code === 'ready') {
                     showToast('¡La cosecha está lista!');
+                } else if (result.code === 'no-water') {
+                    showToast('No queda agua en el depósito. Espera al próximo día lluvioso.');
                 } else {
                     showToast('Todavía no está lista. Riégala cada día.');
                 }
@@ -7581,6 +7724,8 @@
                 showToast(state.weather === 'rainy'
                     ? `¡Día ${event.day}! La lluvia ha regado los cultivos.`
                     : `¡Día ${event.day}! Las parcelas vuelven a necesitar agua.`);
+            } else if (event.type === 'rainwater-collected') {
+                showToast(`El depósito recogió ${event.amount} unidades (${event.water}/${event.capacity}).`);
             } else if (event.type === 'creature-affinity') {
                 const reward = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === event.itemId);
                 showToast(`¡Tu criatura encontró ${reward ? reward.name.toLowerCase() : 'un recurso'} por su afinidad al clima!`);
@@ -8324,6 +8469,46 @@
         ctx.fillText('COFRE', x + w / 2, y - 3);
     }
 
+    function drawRainwaterTank() {
+        const { x, y } = RAINWATER_TANK_POSITION;
+        const progress = rules.getRainwaterTankProgress(state);
+        ctx.fillStyle = '#63794d';
+        ctx.fillRect(x - 2, y + 27, 36, 5);
+        if (progress.built) {
+            ctx.fillStyle = '#657a75';
+            ctx.fillRect(x + 4, y + 5, 24, 22);
+            ctx.fillStyle = '#a9b5a8';
+            ctx.fillRect(x + 7, y + 7, 18, 18);
+            const waterHeight = Math.round(progress.water / progress.capacity * 14);
+            if (waterHeight > 0) {
+                ctx.fillStyle = '#5da8bd';
+                ctx.fillRect(x + 8, y + 23 - waterHeight, 16, waterHeight);
+            }
+            ctx.fillStyle = '#566c66';
+            ctx.fillRect(x + 2, y + 3, 28, 4);
+            ctx.fillRect(x + 13, y, 6, 4);
+        } else {
+            ctx.fillStyle = '#8e6e47';
+            ctx.fillRect(x + 4, y + 18, 24, 4);
+            ctx.fillRect(x + 7, y + 11, 4, 9);
+            ctx.fillRect(x + 21, y + 11, 4, 9);
+            ctx.fillStyle = '#f2e7c7';
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('OBRA', x + 16, y + 9);
+        }
+        ctx.fillStyle = '#f6e8c1';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DEPÓSITO', x + 16, y - 3);
+        const target = findInteractionTarget();
+        if (target && target.type === 'rainwater-tank') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 1, y - 4, 34, 37);
+        }
+    }
+
     function drawVillageMealTable() {
         const { x, y, width, height } = VILLAGE_MEAL_TABLE;
         ctx.fillStyle = '#63794d';
@@ -8556,6 +8741,7 @@
                 state.greenhouseBuilt ? 'INVERNADERO' : 'TIENDA');
             drawFarmMonument();
             drawFarmStorageChest();
+            drawRainwaterTank();
             drawGreenhouseBuildSite();
             ctx.fillStyle = '#6f8e4d';
             ctx.fillRect(92, 113, 28, 12);

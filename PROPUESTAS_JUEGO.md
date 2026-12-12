@@ -670,12 +670,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** se pueden añadir, mover y quitar señales en ubicaciones válidas, se muestran en la zona correcta y se conservan al guardar y cargar.
 
 ### PF-058 — Depósito de agua de lluvia
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** agente-15
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir un depósito que recoja agua durante los días lluviosos y permita usarla para regar parcelas cuando no llueve.
 - **Listo cuando:** la lluvia llena el depósito hasta su capacidad, cada riego consume agua disponible sin excederla y el nivel se conserva al cargar.
+- **Resultado:** depósito construible en la granja por 50 monedas, con capacidad de 6 unidades; recoge 3 por día lluvioso y el riego manual, Brota y los aspersores consumen el agua almacenada en días secos.
+- **Verificación:** `node --check .\juego\game.js` correcto; suite completa: 145/145 pruebas aprobadas; `graphify update . --no-cluster` actualizado.
+- **Informe:** [PF-058 — Depósito de agua de lluvia](docs/agentes/PF-058-deposito-lluvia.md)
 
 ### PF-059 — Estaciones y cultivos de temporada
 - **Estado:** Disponible

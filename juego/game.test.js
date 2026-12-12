@@ -347,6 +347,97 @@ test('el riego consecutivo y la lluvia mantienen la racha, pero un día seco la 
     assert.equal(state.plots[0].wateringStreak, 1);
 });
 
+test('el depósito de lluvia se construye una vez y requiere estar en la granja y tener monedas', () => {
+    const state = newState();
+    state.location = 'meadow';
+    assert.equal(rules.buildRainwaterTank(state).code, 'wrong-location');
+
+    state.location = 'farm';
+    assert.equal(rules.buildRainwaterTank(state).code, 'not-enough-coins');
+    state.coins = rules.RAINWATER_TANK_COST;
+    const built = rules.buildRainwaterTank(state);
+
+    assert.equal(built.ok, true);
+    assert.equal(built.code, 'built');
+    assert.equal(state.coins, 0);
+    assert.equal(state.rainwaterTank.built, true);
+    assert.equal(rules.buildRainwaterTank(state).code, 'already-built');
+});
+
+test('la lluvia llena el depósito hasta su capacidad y el nivel persiste al cargar', () => {
+    const state = newState();
+    state.coins = rules.RAINWATER_TANK_COST;
+    assert.equal(rules.buildRainwaterTank(state).ok, true);
+
+    state.day = 2;
+    state.hour = 23;
+    rules.advanceHours(state, 1, cropsById, evolutions);
+    assert.equal(state.weather, 'rainy');
+    assert.equal(state.rainwaterTank.water, rules.RAINWATER_PER_RAINY_DAY);
+
+    state.day = 5;
+    state.hour = 23;
+    rules.advanceHours(state, 1, cropsById, evolutions);
+    assert.equal(state.rainwaterTank.water, rules.RAINWATER_TANK_CAPACITY);
+
+    state.day = 8;
+    state.hour = 23;
+    rules.advanceHours(state, 1, cropsById, evolutions);
+    assert.equal(state.rainwaterTank.water, rules.RAINWATER_TANK_CAPACITY);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.rainwaterTank.built, true);
+    assert.equal(restored.rainwaterTank.water, rules.RAINWATER_TANK_CAPACITY);
+    assert.equal(restored.rainwaterTank.lastCollectedDay, state.day);
+});
+
+test('regar desde el depósito consume una unidad por parcela y no permite gastar agua inexistente', () => {
+    const state = newState();
+    state.rainwaterTank = { built: true, water: 1, lastCollectedDay: null };
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.plots[1] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+
+    assert.equal(rules.waterPlot(state, 0, cropsById).code, 'watered');
+    assert.equal(state.rainwaterTank.water, 0);
+    assert.equal(rules.waterPlot(state, 1, cropsById).code, 'no-water');
+    assert.equal(state.rainwaterTank.water, 0);
+    assert.equal(state.plots[1].wateredDay, -1);
+});
+
+test('la regadera mejorada solo riega las parcelas que el depósito puede pagar', () => {
+    const state = newState();
+    state.upgrades.wateringCan = true;
+    state.rainwaterTank = { built: true, water: 1, lastCollectedDay: null };
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.plots[1] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+
+    assert.equal(rules.waterPlot(state, 0, cropsById).code, 'no-water');
+    assert.equal(state.rainwaterTank.water, 1);
+    assert.equal(state.plots[0].wateredDay, -1);
+
+    state.rainwaterTank.water = 2;
+    const result = rules.waterPlot(state, 0, cropsById);
+    assert.equal(result.code, 'watered');
+    assert.equal(result.wateredCount, 2);
+    assert.equal(state.rainwaterTank.water, 0);
+});
+
+test('los guardados antiguos y los niveles inválidos normalizan el depósito', () => {
+    const oldState = rules.normalizeState({ version: 1, day: 4 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldState.rainwaterTank, { built: false, water: 0, lastCollectedDay: null });
+
+    const corrupted = rules.normalizeState({
+        version: 1,
+        day: 4,
+        rainwaterTank: { built: true, water: 999, lastCollectedDay: 50 }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.rainwaterTank, {
+        built: true,
+        water: rules.RAINWATER_TANK_CAPACITY,
+        lastCollectedDay: null
+    });
+});
+
 test('las calidades persisten, dan precios distintos y los guardados antiguos quedan normales', () => {
     const state = rules.createInitialState(catalog.crops);
     const crop = cropsById.lechuga;
@@ -976,6 +1067,24 @@ test('el aspersor riega solo las cuatro parcelas cardinales al amanecer', () => 
     assert.equal(rules.plantSeed(state, 9, 'lechuga', cropsById).ok, true);
     assert.equal(state.plots[9].wateredDay, 2);
     assert.equal(state.plots[7].wateredDay, -1);
+});
+
+test('el depósito abastece los aspersores y detiene el riego cuando se queda vacío', () => {
+    const state = newState();
+    state.sprinklers = [{ plotIndex: 5 }];
+    state.rainwaterTank = { built: true, water: 1, lastCollectedDay: null };
+    for (const index of [1, 4, 6, 7]) {
+        state.plots[index] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    }
+    state.hour = 23.5;
+
+    rules.advanceHours(state, 0.5, cropsById, evolutions);
+
+    assert.equal(state.weather, 'sunny');
+    assert.equal(state.rainwaterTank.water, 0);
+    assert.equal(state.plots[1].wateredDay, state.day);
+    assert.equal(state.plots[4].wateredDay, -1);
+    assert.equal(state.plots[6].wateredDay, -1);
 });
 
 test('la etapa del cultivo sigue los umbrales del catálogo', () => {
@@ -2076,6 +2185,22 @@ test('Brota riega una parcela plantada al amanecer soleado cuando tiene esa tare
     rules.advanceHours(state, 1, cropsById, evolutions);
 
     assert.equal(state.weather, 'sunny');
+    assert.equal(state.plots[0].wateredDay, state.day);
+    assert.equal(state.plots[1].wateredDay, -1);
+});
+
+test('Brota consume una unidad del depósito al regar al amanecer', () => {
+    const state = newState();
+    state.inventory.semilla_lechuga = 2;
+    state.rainwaterTank = { built: true, water: 1, lastCollectedDay: null };
+    rules.plantSeed(state, 0, 'lechuga', cropsById);
+    rules.plantSeed(state, 1, 'lechuga', cropsById);
+    assert.equal(rules.setCompanionTask(state, 'water').ok, true);
+    state.hour = 23;
+
+    rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.equal(state.rainwaterTank.water, 0);
     assert.equal(state.plots[0].wateredDay, state.day);
     assert.equal(state.plots[1].wateredDay, -1);
 });
