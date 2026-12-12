@@ -31,14 +31,14 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - Desde el extremo sur del Prado sigue el sendero al Mirador y pulsa `E` junto al telescopio: la Semilla del Norte aparece de 19:00 a 20:00, el Río de Plata de 20:00 a 21:00 y el Zorro Celeste de 21:00 a medianoche. Cada observación se registra una sola vez y se conserva al guardar.
 - En el Bosque de los Susurros sigue el sendero hasta el manantial y habla con Lira, la guía del bosque.
 - `Q`: abrir el menú de semillas y elegir una que tengas en la mochila.
-- En la tienda compra decoraciones; en la granja pulsa `P` para elegir una y `E` para colocarla delante de ti. `Escape` cancela; los edificios, parcelas, vecinos y objetos ocupados no se pueden tapar.
+- En la tienda compra decoraciones; en la granja pulsa `P` para elegir una y `E` para colocarla delante de ti. `Escape` cancela; los edificios, parcelas, vecinos y objetos ocupados no se pueden tapar. En el mismo menú fabrica tintes con bayas, hierbas aromáticas o setas y aplícalos a las decoraciones colocadas.
 - Pulsa `O` para abrir el armario y cambiar entre los atuendos desbloqueados al cosechar, completar encargos o cultivar variedades; la selección se guarda.
 - `1`–`4`: seleccionar rápidamente una de las cuatro semillas comunes disponibles.
 - Acércate al tablón junto al huerto y pulsa `E` para consultar los encargos; entrégalos desde tu mochila a cambio de monedas.
 - Habla con la posadera para recoger cartas y entrégalas al vecino indicado; el recorrido conecta la granja, Villa Semilla y el Prado del Río.
 - En la orilla del río del Prado, pulsa `E` para pescar; las especies dependen de la hora y puedes venderlas en la tienda. Si el día anterior llovió, hay un 30% de probabilidad de ver un arcoíris entre las 06:00 y las 10:00; durante ese rato puedes pescar el raro pez arcoíris.
 - Recoge con `E` tres residuos de la ribera del Prado; al completar la limpieza aparecen nuevas plantas, recibes 30 monedas y el progreso se guarda.
-- En el Prado del Río recoge bayas, hierbas y setas con `E`; cada punto vuelve a estar disponible tras varios días y los recursos se venden en la tienda.
+- En el Prado del Río recoge flores, bayas, hierbas y setas con `E`; cada punto vuelve a estar disponible tras varios días. La flor silvestre es ingrediente de todos los tintes naturales y no se vende.
 - Recoge barro en la orilla sur del Prado y extrae cobre en las vetas; desde la mochila fabrica un aspersor con 2 de barro y 1 mineral de cobre. Selecciona «Colocar aspersor» y acércate a una parcela vacía de la granja; `E` lo coloca, `Escape` cancela, y cada amanecer sin lluvia riega las cuatro parcelas cardinales contiguas. La parcela ocupada por el aspersor no admite cultivos.
 - Los días 7, 14, 21 y 28 de cada ciclo de 28 días se celebra la feria en la plaza de Villa Semilla: presenta un cultivo en el concurso de cosecha o comparte un plato en la merienda (una vez por actividad y feria) y recibe monedas.
 - En las vetas del Prado usa `E` para extraer cobre o hierro: requiere proximidad, el pico tiene tres usos diarios y las vetas reaparecen tras dos o tres días. Los minerales se guardan y se usan en las etapas avanzadas del monumento, pero no se venden.
