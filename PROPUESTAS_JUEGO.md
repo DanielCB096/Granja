@@ -646,12 +646,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** dormir muestra los totales reales de la jornada anterior una sola vez, permite cerrar el resumen y no altera el guardado ni el avance del juego.
 
 ### PF-055 — Mejoras de herramientas en la herrería
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** agente 12
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** gastar minerales de la mina en la herrería para mejorar el pico, la azada o la regadera y ampliar sus usos diarios o su efecto.
 - **Listo cuando:** cada mejora valida y consume sus materiales, muestra el efecto obtenido, respeta sus límites y se conserva al guardar y cargar.
+- **Resultado:** la puerta de la herrería abre un panel para comprar mejoras permanentes del pico, la azada y la regadera de cobre; cada opción valida y consume minerales, muestra coste y efecto y se conserva al cargar.
+- **Verificación:** `node --check .\juego\game.js` aprobado; suite completa: 141/141 y pruebas específicas de herrería: 3/3. `graphify update . --no-cluster` reconstruyó el grafo con 1386 nodos y 2535 relaciones. No se ejecutó prueba manual en navegador.
+- **Informe:** [PF-055](docs/agentes/PF-055-mejoras-herreria.md)
 
 ### PF-056 — Guía de aves del valle
 - **Estado:** Disponible

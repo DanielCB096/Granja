@@ -51,6 +51,8 @@
         { id: 'fogata-prado', type: 'campfire', location: 'meadow', x: 476, y: 324, interactionRadius: 52, drawX: 460, drawY: 308, blocker: { x: 464, y: 307, w: 24, h: 20 } }
     ]);
     const SEASONAL_FAIR_STALL = { x: 148, y: 154, width: 72, centerX: 184, centerY: 184, interactionRadius: 42 };
+    const SMITHY_POSITION = { x: 104, y: 136 };
+    const SMITHY_INTERACTION_RADIUS = 44;
     const SEASONAL_FAIR_STALL_BLOCKER = { x: 144, y: 166, w: 80, h: 28 };
     const GRANDMA_HOUSE_ENTRANCE = { x: 230, y: 160 };
     const GRANDMA_HOUSE_EXIT = { x: 384, y: 394 };
@@ -168,6 +170,26 @@
     const UPGRADE_DEFINITIONS = {
         wateringCan: { cost: 90, name: 'Regadera mejorada' }
     };
+    const TOOL_UPGRADE_DEFINITIONS = {
+        pickaxe: {
+            name: 'Pico reforzado',
+            materials: { mineral_cobre: 2 },
+            effect: '5 usos de pico al día.'
+        },
+        hoe: {
+            name: 'Azada ligera',
+            materials: { mineral_cobre: 1 },
+            effect: 'Alcance de plantado de 60 px.'
+        },
+        wateringCan: {
+            name: 'Regadera de cobre',
+            materials: { mineral_cobre: 1, mineral_hierro: 1 },
+            effect: 'Riega una cuadrícula de 3 × 3.'
+        }
+    };
+    const HOE_BASE_INTERACTION_RANGE = 43;
+    const HOE_UPGRADED_INTERACTION_RANGE = 60;
+    const PICKAXE_UPGRADE_DAILY_USES = 2;
     const COMPOST_GROWTH_HOURS = 4;
     const FARM_MONUMENT_STAGES = [
         { stage: 1, cost: 50, materials: { hierba_aromatica: 2 }, bonusPercent: 5 },
@@ -1505,6 +1527,7 @@
             mineralVeinReadyDays: Object.fromEntries(MINERAL_VEIN_DEFINITIONS.map((vein) => [vein.id, 1])),
             miningToolUsesRemaining: MINING_TOOL_USES_PER_DAY,
             miningToolUsesDay: 1,
+            toolUpgrades: { pickaxe: 0, hoe: 0, wateringCan: 0 },
             riverDebrisCollected: [],
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
@@ -1835,8 +1858,14 @@
         }
 
         const position = ALL_PLOT_POSITIONS[plotIndex];
-        const candidateIndices = state.upgrades && state.upgrades.wateringCan
+        const candidateIndices = state.toolUpgrades && state.toolUpgrades.wateringCan > 0
             ? state.plots.map((_, index) => index).filter((index) => {
+                const candidate = ALL_PLOT_POSITIONS[index];
+                return candidate && candidate.location === position.location && isFarmPlotUnlocked(state, index) &&
+                    Math.abs(candidate.x - position.x) <= 50 && Math.abs(candidate.y - position.y) <= 50;
+            })
+            : state.upgrades && state.upgrades.wateringCan
+                ? state.plots.map((_, index) => index).filter((index) => {
                 const candidate = ALL_PLOT_POSITIONS[index];
                 if (!candidate || candidate.location !== position.location || !isFarmPlotUnlocked(state, index)) {
                     return false;
@@ -1845,7 +1874,7 @@
                 const sameColumn = candidate.x === position.x && Math.abs(candidate.y - position.y) <= 50;
                 return sameRow || sameColumn;
             })
-            : [plotIndex];
+                : [plotIndex];
         let wateredCount = 0;
         for (const index of candidateIndices) {
             const candidatePlot = state.plots[index];
@@ -2135,6 +2164,82 @@
         state.coins -= upgrade.cost;
         state.upgrades = { ...state.upgrades, [upgradeId]: true };
         return { ok: true, code: 'bought', cost: upgrade.cost, upgrade };
+    }
+
+    function getToolUpgradeLevel(state, toolId) {
+        const level = state && state.toolUpgrades && state.toolUpgrades[toolId];
+        return Number.isInteger(level) ? Math.max(0, Math.min(1, level)) : 0;
+    }
+
+    function getToolUpgradeProgress(state) {
+        const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
+        return Object.entries(TOOL_UPGRADE_DEFINITIONS).map(([id, upgrade]) => {
+            const missingMaterials = Object.entries(upgrade.materials)
+                .filter(([itemId, quantity]) => (Number.isFinite(inventory[itemId]) ? inventory[itemId] : 0) < quantity)
+                .map(([itemId, quantity]) => ({
+                    itemId,
+                    quantity,
+                    available: Number.isFinite(inventory[itemId]) ? Math.max(0, Math.floor(inventory[itemId])) : 0
+                }));
+            const level = getToolUpgradeLevel(state, id);
+            const owned = level >= 1;
+            return {
+                id,
+                ...upgrade,
+                level,
+                owned,
+                missingMaterials,
+                canUpgrade: !owned && missingMaterials.length === 0
+            };
+        });
+    }
+
+    function isAtSmithy(state) {
+        const player = state && state.player;
+        return state && state.location === 'village' && player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - SMITHY_POSITION.x, player.y + 24 - SMITHY_POSITION.y) < SMITHY_INTERACTION_RADIUS;
+    }
+
+    function upgradeTool(state, toolId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const upgrade = TOOL_UPGRADE_DEFINITIONS[toolId];
+        if (!upgrade) {
+            return { ok: false, code: 'invalid-tool' };
+        }
+        if (state.location !== 'village') {
+            return { ok: false, code: 'wrong-location', upgrade };
+        }
+        if (!isAtSmithy(state)) {
+            return { ok: false, code: 'too-far', upgrade };
+        }
+        if (getToolUpgradeLevel(state, toolId) >= 1) {
+            return { ok: false, code: 'already-owned', upgrade };
+        }
+        const missingMaterials = Object.entries(upgrade.materials)
+            .filter(([itemId, quantity]) => (Number.isFinite(state.inventory[itemId]) ? state.inventory[itemId] : 0) < quantity)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(state.inventory[itemId]) ? Math.max(0, Math.floor(state.inventory[itemId])) : 0
+            }));
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', upgrade, missingMaterials };
+        }
+
+        const previousMiningUses = toolId === 'pickaxe' ? getMiningToolUsesRemaining(state) : 0;
+        for (const [itemId, quantity] of Object.entries(upgrade.materials)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        if (!state.toolUpgrades || typeof state.toolUpgrades !== 'object' || Array.isArray(state.toolUpgrades)) {
+            state.toolUpgrades = { pickaxe: 0, hoe: 0, wateringCan: 0 };
+        }
+        state.toolUpgrades[toolId] = 1;
+        if (toolId === 'pickaxe' && state.miningToolUsesDay === state.day) {
+            state.miningToolUsesRemaining = Math.min(getMiningToolLimit(state), previousMiningUses + PICKAXE_UPGRADE_DAILY_USES);
+        }
+        return { ok: true, code: 'upgraded', upgrade, effect: upgrade.effect };
     }
 
     function getFarmExpansionProgress(state) {
@@ -2496,16 +2601,26 @@
         return { ok: true, code: 'gathered', resource, quantity: 1, nextAvailableDay };
     }
 
+    function getMiningToolLimit(state) {
+        return MINING_TOOL_USES_PER_DAY + (getToolUpgradeLevel(state, 'pickaxe') > 0 ? PICKAXE_UPGRADE_DAILY_USES : 0);
+    }
+
+    function getHoeInteractionRange(state) {
+        return getToolUpgradeLevel(state, 'hoe') > 0
+            ? HOE_UPGRADED_INTERACTION_RANGE
+            : HOE_BASE_INTERACTION_RANGE;
+    }
+
     function getMiningToolUsesRemaining(state) {
         if (!state || !Number.isInteger(state.day) || state.day < 1) {
             return 0;
         }
         if (state.miningToolUsesDay !== state.day) {
-            return MINING_TOOL_USES_PER_DAY;
+            return getMiningToolLimit(state);
         }
         return Number.isInteger(state.miningToolUsesRemaining)
-            ? Math.max(0, Math.min(MINING_TOOL_USES_PER_DAY, state.miningToolUsesRemaining))
-            : MINING_TOOL_USES_PER_DAY;
+            ? Math.max(0, Math.min(getMiningToolLimit(state), state.miningToolUsesRemaining))
+            : getMiningToolLimit(state);
     }
 
     function mineMineral(state, veinId) {
@@ -2539,7 +2654,7 @@
 
         if (state.miningToolUsesDay !== state.day) {
             state.miningToolUsesDay = state.day;
-            state.miningToolUsesRemaining = MINING_TOOL_USES_PER_DAY;
+            state.miningToolUsesRemaining = getMiningToolLimit(state);
         }
         const remainingUses = getMiningToolUsesRemaining(state);
         if (remainingUses < 1) {
@@ -3311,10 +3426,17 @@
             ? Math.max(0, Math.floor(raw.dailyHarvestYield))
             : 0;
         state.rainbowDay = normalizeRainbowDay(raw.rainbowDay, state.day);
+        const rawToolUpgrades = raw.toolUpgrades && typeof raw.toolUpgrades === 'object' && !Array.isArray(raw.toolUpgrades)
+            ? raw.toolUpgrades
+            : {};
+        state.toolUpgrades = Object.fromEntries(Object.keys(TOOL_UPGRADE_DEFINITIONS).map((toolId) => [
+            toolId,
+            Number.isInteger(rawToolUpgrades[toolId]) ? Math.max(0, Math.min(1, rawToolUpgrades[toolId])) : 0
+        ]));
         state.miningToolUsesDay = state.day;
         state.miningToolUsesRemaining = raw.miningToolUsesDay === state.day && Number.isFinite(raw.miningToolUsesRemaining)
-            ? Math.max(0, Math.min(MINING_TOOL_USES_PER_DAY, Math.floor(raw.miningToolUsesRemaining)))
-            : MINING_TOOL_USES_PER_DAY;
+            ? Math.max(0, Math.min(getMiningToolLimit(state), Math.floor(raw.miningToolUsesRemaining)))
+            : getMiningToolLimit(state);
         state.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : state.coins;
         const cropProductIds = crops.map((crop) => crop.product.id);
         const rawMarketPricePercents = raw.marketPricePercents && typeof raw.marketPricePercents === 'object' &&
@@ -4013,6 +4135,7 @@
         VILLAGE_MEAL_TABLE,
         PRODUCT_MUSEUM_DOOR,
         SEASONAL_FAIR_STALL,
+        SMITHY_POSITION,
         OUTFIT_DEFINITIONS,
         PLOT_POSITIONS,
         RIVER_DEBRIS,
@@ -4022,6 +4145,7 @@
         MINERAL_DEFINITIONS,
         MINERAL_VEIN_DEFINITIONS,
         MINING_TOOL_USES_PER_DAY,
+        TOOL_UPGRADE_DEFINITIONS,
         UPGRADE_DEFINITIONS,
         WILD_RESOURCE_DEFINITIONS,
         WORLD,
@@ -4038,6 +4162,7 @@
         buyFarmExpansion,
         buySeed,
         buyUpgrade,
+        upgradeTool,
         chooseFarmSpecialization,
         contributeToGreenhouse,
         catchFish,
@@ -4073,6 +4198,10 @@
         getSpontaneousConversations,
         getAchievementProgress,
         getCommercialReputation,
+        getToolUpgradeLevel,
+        getToolUpgradeProgress,
+        getMiningToolLimit,
+        getHoeInteractionRange,
         getSeasonalFairProgress,
         getWeatherJournal,
         getCropMarketQuote,
@@ -4292,6 +4421,10 @@
         giftList: document.getElementById('gift-list'),
         giftCloseButton: document.getElementById('gift-close'),
         shopPanel: document.getElementById('shop-panel'),
+        forgePanel: document.getElementById('forge-panel'),
+        forgeList: document.getElementById('forge-list'),
+        forgeMessage: document.getElementById('forge-message'),
+        forgeCloseButton: document.getElementById('forge-close'),
         shopList: document.getElementById('shop-list'),
         commercialReputation: document.getElementById('commercial-reputation'),
         farmMonumentSummary: document.getElementById('farm-monument-summary'),
@@ -4432,6 +4565,7 @@
     let giftMenuOpen = false;
     let giftMenuNpcId = null;
     let shopOpen = false;
+    let forgeOpen = false;
     let seedMenuOpen = false;
     let decorationMenuOpen = false;
     let outfitMenuOpen = false;
@@ -5156,6 +5290,10 @@
 
     function setPrompt() {
         ui.giftOpenButton.hidden = true;
+        if (forgeOpen) {
+            ui.prompt.textContent = 'Herrería abierta · pulsa Escape para cerrar.';
+            return;
+        }
         if (storageChestOpen) {
             ui.prompt.textContent = 'Cofre abierto · guarda o retira objetos, o pulsa Escape para cerrar.';
             return;
@@ -5247,6 +5385,8 @@
             ui.prompt.textContent = state.hour + REST_DURATION_HOURS >= 24
                 ? 'Ya es tarde para descansar sin pasar al día siguiente.'
                 : `E · Descansar en ${target.spot.type === 'bench' ? 'la banca' : 'la fogata'} · ${REST_DURATION_HOURS} horas`;
+        } else if (target.type === 'forge') {
+            ui.prompt.textContent = 'E · Mejorar herramientas en la herrería';
         } else if (target.type === 'greenhouse-project') {
             const progress = rules.getGreenhouseProgress(state);
             ui.prompt.textContent = progress.built
@@ -5332,7 +5472,7 @@
                 ? `${vein.name} · disponible el día ${readyDay}`
                 : remainingUses < 1
                     ? 'Pico agotado por hoy · se recarga mañana'
-                    : `E · Picar ${mineral.name.toLowerCase()} · pico ${remainingUses}/${MINING_TOOL_USES_PER_DAY}`;
+                    : `E · Picar ${mineral.name.toLowerCase()} · pico ${remainingUses}/${rules.getMiningToolLimit(state)}`;
         } else if (target.type === 'cooking-station') {
             ui.prompt.textContent = 'E · Cocinar en casa';
         } else if (target.type === 'house-door') {
@@ -5408,7 +5548,7 @@
                 continue;
             }
             const distance = distanceTo(position.x + 16, position.y + 16);
-            if (distance < 43 && distance < nearestPlotDistance) {
+            if (distance < rules.getHoeInteractionRange(state) && distance < nearestPlotDistance) {
                 nearestPlot = index;
                 nearestPlotDistance = distance;
             }
@@ -5466,6 +5606,9 @@
         }
         if (state.location === 'farm' && distanceTo(FARM_STORAGE_CHEST.x + 16, FARM_STORAGE_CHEST.y + 24) < 58) {
             return { type: 'storage-chest' };
+        }
+        if (state.location === 'village' && distanceTo(SMITHY_POSITION.x, SMITHY_POSITION.y) < SMITHY_INTERACTION_RADIUS) {
+            return { type: 'forge' };
         }
 
         const nearestNpc = findNearbyNpc(
@@ -5632,6 +5775,67 @@
     function closeShop() {
         shopOpen = false;
         ui.shopPanel.hidden = true;
+    }
+
+    function renderForge() {
+        ui.forgeList.replaceChildren();
+        for (const upgrade of rules.getToolUpgradeProgress(state)) {
+            const card = document.createElement('article');
+            card.className = 'order-card';
+            const details = document.createElement('div');
+            details.className = 'order-details';
+            const title = document.createElement('h3');
+            title.textContent = upgrade.name;
+            const note = document.createElement('p');
+            const materials = Object.entries(upgrade.materials).map(([itemId, quantity]) => {
+                const mineral = MINERAL_DEFINITIONS.find((item) => item.id === itemId);
+                const available = state.inventory[itemId] || 0;
+                return `${mineral ? mineral.name.toLowerCase() : itemId} ${available}/${quantity}`;
+            });
+            note.textContent = `${upgrade.effect} Coste: ${materials.join(' · ')}.`;
+            details.append(title, note);
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'order-deliver-button';
+            button.textContent = upgrade.owned ? 'Mejorada' : 'Mejorar';
+            button.disabled = upgrade.owned || !upgrade.canUpgrade;
+            button.addEventListener('click', () => {
+                const result = rules.upgradeTool(state, upgrade.id);
+                if (result.ok) {
+                    playAudio('reward');
+                    updateHud();
+                    saveGame();
+                    renderForge();
+                    ui.forgeMessage.textContent = `${result.upgrade.name}: ${result.effect}`;
+                } else if (result.code === 'not-enough-materials') {
+                    ui.forgeMessage.textContent = 'Te faltan minerales para esa mejora.';
+                } else if (result.code === 'already-owned') {
+                    ui.forgeMessage.textContent = 'Esa herramienta ya está mejorada.';
+                } else {
+                    ui.forgeMessage.textContent = 'Acércate a la puerta de la herrería para mejorar herramientas.';
+                }
+            });
+            card.append(details, button);
+            ui.forgeList.append(card);
+        }
+    }
+
+    function openForge() {
+        forgeOpen = true;
+        playAudio('menu');
+        keys.clear();
+        ui.forgeMessage.textContent = 'Las mejoras son permanentes y se pagan con minerales.';
+        renderForge();
+        ui.forgePanel.hidden = false;
+        ui.forgeCloseButton.focus();
+    }
+
+    function closeForge() {
+        forgeOpen = false;
+        keys.clear();
+        ui.forgePanel.hidden = true;
+        canvas.focus();
     }
 
     function renderDailyOrders() {
@@ -7257,7 +7461,7 @@
             saveGame();
             return;
         }
-        if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
 
@@ -7300,6 +7504,10 @@
             showToast(state.location === 'house'
                 ? 'Acércate a la puerta o a la cama.'
                 : 'Acércate a una parcela, a un vecino, a la casa o a la orilla del río.');
+            return;
+        }
+        if (target.type === 'forge') {
+            openForge();
             return;
         }
         if (target.type === 'greenhouse-project') {
@@ -7626,7 +7834,7 @@
     }
 
     function updatePlayer(delta) {
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         const movement = moveInput();
@@ -7716,7 +7924,7 @@
 
     function update(delta) {
         animationTime += delta;
-        if (!dialogue && !giftMenuOpen && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             if (events.length > 0) {
@@ -9323,6 +9531,9 @@
         if (storageChestOpen && event.code !== 'Escape') {
             return;
         }
+        if (forgeOpen && event.code !== 'Escape') {
+            return;
+        }
         if (seasonalFairOpen && event.code !== 'Escape') {
             return;
         }
@@ -9376,6 +9587,8 @@
                 showToast('Colocación cancelada.');
             } else if (shopOpen) {
                 closeShop();
+            } else if (forgeOpen) {
+                closeForge();
             } else if (dialogue) {
                 dialogue = null;
                 ui.dialoguePanel.hidden = true;
@@ -9593,6 +9806,7 @@
         ui.giftOpenButton.addEventListener('click', openGiftMenu);
         ui.giftCloseButton.addEventListener('click', closeGiftMenu);
         document.getElementById('shop-close').addEventListener('click', closeShop);
+        ui.forgeCloseButton.addEventListener('click', closeForge);
         ui.ordersCloseButton.addEventListener('click', closeOrders);
         ui.almanacOpenButton.addEventListener('click', openAlmanac);
         ui.almanacCloseButton.addEventListener('click', closeAlmanac);

@@ -20,6 +20,11 @@ function newState() {
     return state;
 }
 
+function placeAtSmithy(state) {
+    state.location = 'village';
+    state.player = { x: rules.SMITHY_POSITION.x - 16, y: rules.SMITHY_POSITION.y - 24 };
+}
+
 function plantAndHarvest(state, plotIndex, cropId) {
     const crop = cropsById[cropId];
     state.inventory[crop.seed.id] = (state.inventory[crop.seed.id] || 0) + 1;
@@ -890,6 +895,95 @@ test('la regadera mejorada moja cultivos contiguos sin alterar los ya regados ni
     assert.equal(state.plots[4].wateredDay, state.day);
     assert.equal(state.plots[2].wateredDay, -1);
     assert.equal(state.plots[5].wateredDay, -1);
+});
+
+test('la herrería valida y consume minerales al mejorar cada herramienta una sola vez', () => {
+    const state = newState();
+    placeAtSmithy(state);
+
+    assert.equal(rules.upgradeTool(state, 'pickaxe').code, 'not-enough-materials');
+    assert.equal(state.inventory.mineral_cobre, 0);
+    state.inventory.mineral_cobre = 2;
+    state.inventory.mineral_hierro = 1;
+    state.miningToolUsesDay = state.day;
+    state.miningToolUsesRemaining = 1;
+
+    const pickaxe = rules.upgradeTool(state, 'pickaxe');
+    assert.equal(pickaxe.ok, true);
+    assert.equal(pickaxe.effect, '5 usos de pico al día.');
+    assert.equal(state.inventory.mineral_cobre, 0);
+    assert.equal(rules.getMiningToolLimit(state), 5);
+    assert.equal(rules.getMiningToolUsesRemaining(state), 3);
+    assert.equal(rules.upgradeTool(state, 'pickaxe').code, 'already-owned');
+
+    state.inventory.mineral_cobre = 1;
+    assert.equal(rules.upgradeTool(state, 'hoe').ok, true);
+    assert.equal(rules.getHoeInteractionRange(state), 60);
+    assert.equal(state.inventory.mineral_cobre, 0);
+    assert.equal(rules.upgradeTool(state, 'wateringCan').code, 'not-enough-materials');
+    assert.equal(state.inventory.mineral_hierro, 1);
+    state.inventory.mineral_cobre = 1;
+    assert.equal(rules.upgradeTool(state, 'wateringCan').ok, true);
+    assert.equal(state.inventory.mineral_cobre, 0);
+    assert.equal(state.inventory.mineral_hierro, 0);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.toolUpgrades, { pickaxe: 1, hoe: 1, wateringCan: 1 });
+    assert.equal(rules.getMiningToolLimit(restored), 5);
+    assert.equal(rules.getHoeInteractionRange(restored), 60);
+    assert.equal(rules.upgradeTool(restored, 'wateringCan').code, 'already-owned');
+
+    const sanitized = rules.normalizeState({
+        ...restored,
+        toolUpgrades: { pickaxe: 7, hoe: -1, wateringCan: '1' },
+        miningToolUsesRemaining: 99
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(sanitized.toolUpgrades, { pickaxe: 1, hoe: 0, wateringCan: 0 });
+    assert.equal(rules.getMiningToolUsesRemaining(sanitized), 5);
+});
+
+test('la herrería exige estar en Villa Semilla y en la puerta del taller', () => {
+    const state = newState();
+    state.inventory.mineral_cobre = 2;
+    assert.equal(rules.upgradeTool(state, 'pickaxe').code, 'wrong-location');
+
+    state.location = 'village';
+    state.player = { x: 300, y: 200 };
+    assert.equal(rules.upgradeTool(state, 'pickaxe').code, 'too-far');
+    assert.equal(state.inventory.mineral_cobre, 2);
+    placeAtSmithy(state);
+    assert.equal(rules.upgradeTool(state, 'unknown').code, 'invalid-tool');
+    assert.equal(state.inventory.mineral_cobre, 2);
+});
+
+test('la regadera de la herrería riega el cuadro 3 por 3 y el pico conserva su límite nuevo', () => {
+    const state = newState();
+    placeAtSmithy(state);
+    state.inventory.mineral_cobre = 4;
+    state.inventory.mineral_hierro = 1;
+    assert.equal(rules.upgradeTool(state, 'wateringCan').ok, true);
+    assert.equal(rules.upgradeTool(state, 'pickaxe').ok, true);
+    assert.equal(rules.upgradeTool(state, 'hoe').ok, true);
+    state.location = 'farm';
+    for (const index of [0, 1, 2, 4, 5, 6, 8, 9, 10]) {
+        state.plots[index] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    }
+
+    const watering = rules.waterPlot(state, 5, cropsById);
+    assert.equal(watering.wateredCount, 9);
+    assert.equal(rules.getMiningToolLimit(state), 5);
+    state.miningToolUsesDay = state.day;
+    state.miningToolUsesRemaining = 0;
+    state.location = 'meadow';
+    const vein = rules.MINERAL_VEIN_DEFINITIONS[0];
+    state.player = { x: vein.x - 16, y: vein.y - 24 };
+    assert.equal(rules.mineMineral(state, vein.id).code, 'no-tool-uses');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getMiningToolLimit(restored), 5);
+    assert.equal(rules.getHoeInteractionRange(restored), 60);
+    const nextDay = rules.normalizeState({ ...restored, day: restored.day + 1 }, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getMiningToolUsesRemaining(nextDay), 5);
 });
 
 test('fabricar un aspersor consume barro y cobre de la mochila', () => {
