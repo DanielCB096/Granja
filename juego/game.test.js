@@ -1712,6 +1712,78 @@ test('los peces se conservan al cargar y se pueden vender en la tienda', () => {
     assert.equal(restored.coins, coinsBeforeSale + result.total);
 });
 
+test('el estanque se construye en la granja y normaliza su progreso al cargar', () => {
+    const state = newState();
+    const site = rules.FISH_POND_SITE;
+    state.player = { x: site.x - 16, y: site.y - 24 };
+
+    state.location = 'meadow';
+    assert.equal(rules.buildFishPond(state).code, 'wrong-location');
+    state.location = 'farm';
+    state.player.x -= 100;
+    assert.equal(rules.buildFishPond(state).code, 'too-far');
+    state.player.x = site.x - 16;
+    assert.equal(rules.buildFishPond(state).code, 'not-enough-coins');
+
+    state.coins = rules.FISH_POND_COST;
+    assert.equal(rules.buildFishPond(state).code, 'built');
+    assert.equal(state.coins, 0);
+    assert.equal(rules.buildFishPond(state).code, 'already-built');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.fishPond, state.fishPond);
+
+    const invalid = rules.normalizeState({
+        ...state,
+        fishPond: {
+            built: true,
+            population: { pescado_carpa: 99, pescado_inventado: 2 },
+            readyDays: { pescado_carpa: -3 },
+            harvest: { pescado_carpa: -4, pescado_inventado: 8 }
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(Object.values(invalid.fishPond.population).reduce((sum, count) => sum + count, 0), rules.FISH_POND_CAPACITY);
+    assert.equal(invalid.fishPond.population.pescado_inventado, undefined);
+    assert.ok(invalid.fishPond.readyDays.pescado_carpa >= state.day);
+    assert.equal(invalid.fishPond.harvest.pescado_carpa, 0);
+});
+
+test('el estanque limita su población, produce tras varios días y recoge cada resultado una vez', () => {
+    const state = newState();
+    const site = rules.FISH_POND_SITE;
+    state.location = 'farm';
+    state.player = { x: site.x - 16, y: site.y - 24 };
+    state.coins = rules.FISH_POND_COST;
+
+    assert.equal(rules.stockFishInPond(state, 'pescado_carpa').code, 'pond-not-built');
+    rules.buildFishPond(state);
+    assert.equal(rules.stockFishInPond(state, 'pescado_carpa').code, 'no-fish');
+
+    state.inventory.pescado_carpa = 2;
+    state.inventory.pescado_trucha = 2;
+    assert.equal(rules.stockFishInPond(state, 'pescado_inventado').code, 'invalid-fish');
+    assert.equal(rules.stockFishInPond(state, 'pescado_carpa').code, 'stocked');
+    assert.equal(rules.stockFishInPond(state, 'pescado_carpa').code, 'stocked');
+    assert.equal(rules.stockFishInPond(state, 'pescado_trucha').code, 'stocked');
+    assert.equal(rules.stockFishInPond(state, 'pescado_trucha').code, 'pond-full');
+    assert.equal(state.inventory.pescado_carpa, 0);
+    assert.equal(state.inventory.pescado_trucha, 1);
+
+    assert.equal(rules.collectFishPondOutput(state, 'pescado_carpa').code, 'not-ready');
+    rules.advanceHours(state, 47, cropsById, evolutions);
+    assert.equal(state.fishPond.harvest.pescado_carpa, 0);
+    rules.advanceHours(state, 24, cropsById, evolutions);
+    assert.equal(state.fishPond.harvest.pescado_carpa, 1);
+    assert.equal(state.fishPond.harvest.pescado_trucha, 1);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.fishPond, state.fishPond);
+    const collected = rules.collectFishPondOutput(restored, 'pescado_carpa');
+    assert.equal(collected.quantity, 1);
+    assert.equal(restored.inventory.pescado_carpa, 1);
+    assert.equal(rules.collectFishPondOutput(restored, 'pescado_carpa').code, 'not-ready');
+});
+
 test('la recolección silvestre exige el prado y estar junto al recurso', () => {
     const state = newState();
     const resource = rules.WILD_RESOURCE_DEFINITIONS[0];
