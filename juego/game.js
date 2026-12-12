@@ -44,6 +44,12 @@
     const GREENHOUSE_EXIT = { x: 384, y: 420 };
     const FARM_STORAGE_CHEST = { x: 154, y: 145, w: 32, h: 32 };
     const PRODUCT_MUSEUM_DOOR = { x: 468, y: 112 };
+    const REST_DURATION_HOURS = 2;
+    const REST_SPOTS = Object.freeze([
+        { id: 'banca-plaza', type: 'bench', location: 'village', x: 476, y: 292, interactionRadius: 48, drawX: 460, drawY: 280, blocker: { x: 460, y: 278, w: 32, h: 18 } },
+        { id: 'banca-paseo', type: 'bench', location: 'village', x: 548, y: 292, interactionRadius: 48, drawX: 532, drawY: 280, blocker: { x: 532, y: 278, w: 32, h: 18 } },
+        { id: 'fogata-prado', type: 'campfire', location: 'meadow', x: 476, y: 324, interactionRadius: 52, drawX: 460, drawY: 308, blocker: { x: 464, y: 307, w: 24, h: 20 } }
+    ]);
     const SEASONAL_FAIR_STALL = { x: 148, y: 154, width: 72, centerX: 184, centerY: 184, interactionRadius: 42 };
     const SEASONAL_FAIR_STALL_BLOCKER = { x: 144, y: 166, w: 80, h: 28 };
     const GRANDMA_HOUSE_ENTRANCE = { x: 230, y: 160 };
@@ -617,6 +623,14 @@
         const currentHour = Number.isFinite(hour) ? hour : 7;
         const period = currentHour >= 18 ? 2 : currentHour >= 12 ? 1 : 0;
         return NPC_LAYOUT.map((npc) => ({ ...npc, ...NPC_DAILY_ROUTINES[npc.id][period] }));
+    }
+
+    function findNearbyRestSpot(state) {
+        if (!state || !state.player || !Number.isFinite(state.player.x) || !Number.isFinite(state.player.y)) {
+            return null;
+        }
+        return REST_SPOTS.find((spot) => spot.location === state.location &&
+            Math.hypot(state.player.x + 16 - spot.x, state.player.y + 24 - spot.y) < spot.interactionRadius) || null;
     }
 
     function getCalendarDay(day) {
@@ -2893,6 +2907,28 @@
         return { ok: true, code: 'slept', events };
     }
 
+    function restAtSpot(state, spotId, cropsById, evolutions) {
+        const spot = REST_SPOTS.find((item) => item.id === spotId);
+        if (!spot) {
+            return { ok: false, code: 'invalid-spot', events: [] };
+        }
+        if (!state || typeof state !== 'object' || !state.player) {
+            return { ok: false, code: 'invalid-state', events: [] };
+        }
+        if (state.location !== spot.location) {
+            return { ok: false, code: 'wrong-location', events: [] };
+        }
+        if (findNearbyRestSpot(state)?.id !== spot.id) {
+            return { ok: false, code: 'too-far', events: [] };
+        }
+        if (!Number.isFinite(state.hour) || state.hour < 0 || state.hour + REST_DURATION_HOURS >= 24) {
+            return { ok: false, code: 'too-late', events: [] };
+        }
+
+        const events = advanceHours(state, REST_DURATION_HOURS, cropsById, evolutions);
+        return { ok: true, code: 'rested', spot, hours: REST_DURATION_HOURS, events };
+    }
+
     function observeConstellation(state, constellationId) {
         const constellation = CONSTELLATION_DEFINITIONS.find((item) => item.id === constellationId);
         if (!constellation) {
@@ -3687,6 +3723,8 @@
         NPC_BIRTHDAYS,
         NPC_LAYOUT,
         NPC_SPONTANEOUS_CONVERSATIONS,
+        REST_DURATION_HOURS,
+        REST_SPOTS,
         VILLAGE_BARTER_STALL,
         VILLAGE_HARVEST_SHOWCASE,
         VILLAGE_MEAL_TABLE,
@@ -3736,6 +3774,7 @@
         getCreatureWeatherAffinity,
         giveGift,
         findNearbyNpc,
+        findNearbyRestSpot,
         getCalendarDay,
         getDailyBarterOffer,
         getHarvestShowcaseItems,
@@ -3792,6 +3831,7 @@
         plantSeed,
         placeSprinkler,
         recordCommercialSale,
+        restAtSpot,
         placeDecoration,
         selectDecoration,
         selectOutfit,
@@ -4035,14 +4075,16 @@
             { x: 55, y: 310, w: 98, h: 54 },
             { x: VILLAGE_BARTER_STALL.x, y: VILLAGE_BARTER_STALL.y + 10, w: VILLAGE_BARTER_STALL.width, h: 28 },
             { x: VILLAGE_HARVEST_SHOWCASE.x, y: VILLAGE_HARVEST_SHOWCASE.y, w: VILLAGE_HARVEST_SHOWCASE.width, h: VILLAGE_HARVEST_SHOWCASE.height },
-            { x: VILLAGE_MEAL_TABLE.x, y: VILLAGE_MEAL_TABLE.y, w: VILLAGE_MEAL_TABLE.width, h: VILLAGE_MEAL_TABLE.height }
+            { x: VILLAGE_MEAL_TABLE.x, y: VILLAGE_MEAL_TABLE.y, w: VILLAGE_MEAL_TABLE.width, h: VILLAGE_MEAL_TABLE.height },
+            ...REST_SPOTS.filter((spot) => spot.location === 'village').map((spot) => spot.blocker)
         ],
         meadow: [
             { x: 37, y: 75, w: 116, h: 64 },
             { x: 580, y: 250, w: 122, h: 91 },
             { x: 41, y: 165, w: 24, h: 25 },
             { x: 691, y: 53, w: 24, h: 25 },
-            ...MINERAL_VEIN_DEFINITIONS.map((vein) => ({ x: vein.x - 10, y: vein.y - 8, w: 20, h: 16 }))
+            ...MINERAL_VEIN_DEFINITIONS.map((vein) => ({ x: vein.x - 10, y: vein.y - 8, w: 20, h: 16 })),
+            ...REST_SPOTS.filter((spot) => spot.location === 'meadow').map((spot) => spot.blocker)
         ],
         forest: FOREST_BLOCKERS,
         lookout: LOOKOUT_BLOCKERS,
@@ -4852,7 +4894,11 @@
                 : `Explora ${LOCATION_NAMES[state.location] || 'la zona'} y acércate a una parcela, salida, vecino u orilla.`;
             return;
         }
-        if (target.type === 'greenhouse-project') {
+        if (target.type === 'rest-spot') {
+            ui.prompt.textContent = state.hour + REST_DURATION_HOURS >= 24
+                ? 'Ya es tarde para descansar sin pasar al día siguiente.'
+                : `E · Descansar en ${target.spot.type === 'bench' ? 'la banca' : 'la fogata'} · ${REST_DURATION_HOURS} horas`;
+        } else if (target.type === 'greenhouse-project') {
             const progress = rules.getGreenhouseProgress(state);
             ui.prompt.textContent = progress.built
                 ? 'Invernadero comunitario terminado · E · consultar'
@@ -5075,6 +5121,10 @@
         );
         if (nearestNpc) {
             return { type: 'npc', id: nearestNpc.id };
+        }
+        const nearbyRestSpot = rules.findNearbyRestSpot(state);
+        if (nearbyRestSpot) {
+            return { type: 'rest-spot', spot: nearbyRestSpot };
         }
         if (state.location === 'lookout' && distanceTo(CONSTELLATION_VIEWPOINT.x, CONSTELLATION_VIEWPOINT.y) < 58) {
             return { type: 'constellation-view' };
@@ -6813,6 +6863,22 @@
             openHarvestShowcasePanel();
             return;
         }
+        if (target.type === 'rest-spot') {
+            const result = rules.restAtSpot(state, target.spot.id, cropsById, data.evolutions.evolutions);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'too-late'
+                    ? 'Ya es tarde para descansar sin pasar al día siguiente.'
+                    : 'Acércate un poco más para descansar.');
+                return;
+            }
+            processEvents(result.events);
+            playAudio('sleep');
+            showToast(`Descansaste ${result.hours} horas junto a ${target.spot.type === 'bench' ? 'la banca' : 'la fogata'}.`);
+            updateHud();
+            saveGame();
+            return;
+        }
         if (target.type === 'npc') {
             startDialogue(target.id);
             return;
@@ -7879,6 +7945,66 @@
         }
     }
 
+    function drawRestSpots() {
+        const target = findInteractionTarget();
+        for (const spot of REST_SPOTS.filter((item) => item.location === state.location)) {
+            if (spot.type === 'bench') {
+                ctx.fillStyle = '#624630';
+                ctx.fillRect(spot.drawX - 2, spot.drawY + 13, 36, 3);
+                ctx.fillStyle = '#8b5d3d';
+                ctx.fillRect(spot.drawX + 2, spot.drawY + 3, 28, 5);
+                ctx.fillStyle = '#bf8955';
+                ctx.fillRect(spot.drawX, spot.drawY, 32, 5);
+                ctx.fillStyle = '#704a32';
+                ctx.fillRect(spot.drawX + 4, spot.drawY + 5, 4, 9);
+                ctx.fillRect(spot.drawX + 24, spot.drawY + 5, 4, 9);
+                ctx.fillStyle = '#f6e8c1';
+                ctx.font = 'bold 6px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('BANCA', spot.x, spot.drawY - 4);
+            } else {
+                ctx.fillStyle = 'rgba(88, 63, 39, 0.55)';
+                ctx.beginPath();
+                ctx.ellipse(spot.x, spot.y + 5, 21, 12, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#8a7554';
+                for (const stone of [[-16, 5], [-9, 12], [5, 12], [15, 5], [8, -4], [-7, -5]]) {
+                    ctx.beginPath();
+                    ctx.arc(spot.x + stone[0], spot.y + stone[1], 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.fillStyle = '#704a32';
+                ctx.fillRect(spot.x - 12, spot.y + 2, 24, 4);
+                ctx.fillStyle = '#d57736';
+                ctx.beginPath();
+                ctx.moveTo(spot.x - 9, spot.y + 4);
+                ctx.lineTo(spot.x - 5, spot.y - 7 - Math.sin(animationTime * 5) * 2);
+                ctx.lineTo(spot.x, spot.y - 1);
+                ctx.lineTo(spot.x + 5, spot.y - 11 - Math.cos(animationTime * 4) * 2);
+                ctx.lineTo(spot.x + 10, spot.y + 4);
+                ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = '#ffd36e';
+                ctx.beginPath();
+                ctx.moveTo(spot.x - 4, spot.y + 3);
+                ctx.lineTo(spot.x, spot.y - 5 - Math.sin(animationTime * 5) * 2);
+                ctx.lineTo(spot.x + 5, spot.y + 3);
+                ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = '#f6e8c1';
+                ctx.font = 'bold 6px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('FOGATA', spot.x, spot.drawY - 3);
+            }
+            if (target && target.type === 'rest-spot' && target.spot.id === spot.id) {
+                ctx.strokeStyle = '#ffed91';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(spot.blocker.x - 5, spot.blocker.y - 5,
+                    spot.blocker.w + 10, spot.blocker.h + 10);
+            }
+        }
+    }
+
     function drawGreenhouseBuildSite() {
         const progress = rules.getGreenhouseProgress(state);
         const { x, y } = GREENHOUSE_BUILD_SITE;
@@ -8014,6 +8140,7 @@
         } else if (state.location === 'greenhouse') {
             drawGreenhouseInterior();
         }
+        drawRestSpots();
     }
 
     function drawSprite(image, x, y, sourceX, sourceY, sourceWidth, sourceHeight, width, height) {
