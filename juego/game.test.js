@@ -2379,6 +2379,58 @@ test('regalar consume un producto, da un punto normal y no se repite el mismo d�
     assert.equal(state.friendship.granjero, 1);
 });
 
+test('la pizarra genera una petición diaria de un vecino y una pista rara según el clima', () => {
+    const first = rules.createDailyRumors(1, catalog.crops);
+    const second = rules.createDailyRumors(2, catalog.crops);
+    const rainyRumor = rules.getRareSpeciesRumor({ day: 3, hour: 7, weather: 'rainy', rainbowDay: null });
+    const rainbowRumor = rules.getRareSpeciesRumor({ day: 4, hour: 7, weather: 'sunny', rainbowDay: 4 });
+
+    assert.equal(first.day, 1);
+    assert.equal(first.weather, 'sunny');
+    assert.ok(Object.hasOwn(rules.NPC_BIRTHDAYS, first.request.npcId));
+    assert.ok(rules.getGiftItems(catalog.crops).some((item) => item.id === first.request.itemId));
+    assert.notDeepEqual(first.request, second.request);
+    assert.match(rainyRumor, /Marea/);
+    assert.match(rainbowRumor, /Marea/);
+    assert.notEqual(rainyRumor, rainbowRumor);
+});
+
+test('el regalo pedido por la pizarra da amistad adicional al vecino correcto', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const rumor = state.dailyRumors;
+    const wrongNpc = Object.keys(rules.NPC_BIRTHDAYS).find((npcId) => npcId !== rumor.request.npcId);
+    state.inventory[rumor.request.itemId] = 2;
+
+    const wrongDelivery = rules.giveGift(state, wrongNpc, rumor.request.itemId, catalog.crops);
+    assert.equal(wrongDelivery.rumorBonus, 0);
+    assert.equal(state.dailyRumors.completed, false);
+
+    const rightDelivery = rules.giveGift(state, rumor.request.npcId, rumor.request.itemId, catalog.crops);
+    assert.equal(rightDelivery.ok, true);
+    assert.equal(rightDelivery.rumorBonus, 1);
+    assert.equal(rightDelivery.gained, (rightDelivery.birthday ? 2 : 1) + 1);
+    assert.equal(state.dailyRumors.completed, true);
+    assert.equal(state.inventory[rumor.request.itemId], 0);
+});
+
+test('la petición diaria se conserva al cargar y se regenera al cambiar el día', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.dailyRumors.completed = true;
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.dailyRumors, state.dailyRumors);
+
+    state.day = 2;
+    const nextDay = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(nextDay.dailyRumors.day, 2);
+    assert.equal(nextDay.dailyRumors.completed, false);
+
+    state.dailyRumors.request.itemId = 'objeto_inexistente';
+    const sanitized = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(sanitized.dailyRumors.completed, false);
+    assert.notEqual(sanitized.dailyRumors.request.itemId, 'objeto_inexistente');
+});
+
 test('un regalo de cumpleaños duplica la amistad y respeta el máximo', () => {
     const state = rules.createInitialState(catalog.crops);
     const productId = catalog.crops[0].product.id;

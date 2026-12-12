@@ -401,6 +401,15 @@
         interactionRadius: 58,
         passerRadius: 120
     });
+    const VILLAGE_RUMOR_BOARD = Object.freeze({
+        x: 610,
+        y: 142,
+        width: 32,
+        height: 38,
+        centerX: 626,
+        centerY: 161,
+        interactionRadius: 58
+    });
     const DAILY_BARTER_OFFERS = [
         { sellerId: 'nina', requestedItemId: 'pescado_carpa', rewardItemId: 'semilla_fresa_invernal' },
         { sellerId: 'nino', requestedItemId: 'ensalada_campesina', rewardItemId: 'semilla_uva_cristalina' },
@@ -1204,6 +1213,54 @@
             state.hour < RAINBOW_END_HOUR);
     }
 
+    function getRareSpeciesRumor(state) {
+        const day = state && Number.isInteger(state.day) && state.day > 0 ? state.day : 1;
+        const weather = state && ['sunny', 'rainy'].includes(state.weather) ? state.weather : weatherForDay(day);
+        const hour = state && Number.isFinite(state.hour) ? state.hour : RAINBOW_START_HOUR;
+        if (state && state.rainbowDay === day) {
+            return hour < RAINBOW_END_HOUR
+                ? 'El arcoíris está activo: Marea y el Pez arcoíris pueden aparecer hoy en el Prado, entre las 6:00 y las 10:00.'
+                : 'El arcoíris de hoy ya pasó. Marea y el Pez arcoíris solo aparecen en el Prado entre las 6:00 y las 10:00.';
+        }
+        if (weather === 'rainy') {
+            return 'La lluvia de hoy prepara el valle: Marea y el Pez arcoíris podrían aparecer mañana si sale el arcoíris.';
+        }
+        if (day > 1 && weatherForDay(day - 1) === 'rainy') {
+            return 'Tras la lluvia de ayer, Marea y el Pez arcoíris podrían aparecer hoy en el Prado si sale el arcoíris.';
+        }
+        return 'Marea y el Pez arcoíris solo aparecen en el Prado entre las 6:00 y las 10:00, cuando sale el arcoíris tras la lluvia.';
+    }
+
+    function createDailyRumors(day, crops) {
+        const currentDay = Number.isInteger(day) && day > 0 ? day : 1;
+        const availableItems = (Array.isArray(crops) ? crops : [])
+            .filter((crop) => crop && !crop.greenhouseOnly && crop.product && crop.product.id)
+            .map((crop) => ({ id: crop.product.id, name: crop.product.name }))
+            .concat(FISH_DEFINITIONS.filter((fish) => fish.id !== RAINBOW_FISH.id)
+                .map((fish) => ({ id: fish.id, name: fish.name })));
+        const npcIds = Object.keys(NPC_BIRTHDAYS);
+        const item = availableItems.length
+            ? availableItems[(currentDay - 1) % availableItems.length]
+            : null;
+        const npcId = npcIds.length ? npcIds[(currentDay - 1) % npcIds.length] : null;
+        return {
+            day: currentDay,
+            weather: weatherForDay(currentDay),
+            request: item && npcId ? { npcId, itemId: item.id } : null,
+            completed: false
+        };
+    }
+
+    function normalizeDailyRumors(rawRumors, day, crops) {
+        const rumors = createDailyRumors(day, crops);
+        if (!rawRumors || rawRumors.day !== rumors.day || rawRumors.weather !== rumors.weather ||
+            !rawRumors.request || !rumors.request || rawRumors.request.npcId !== rumors.request.npcId ||
+            rawRumors.request.itemId !== rumors.request.itemId) {
+            return rumors;
+        }
+        return { ...rumors, completed: rawRumors.completed === true };
+    }
+
     function createDailyOrders(day, crops) {
         const availableCrops = Array.isArray(crops) ? crops.filter((crop) => !crop.greenhouseOnly) : [];
         const orderCount = Math.min(3, availableCrops.length);
@@ -1308,34 +1365,50 @@
 
     function giveGift(state, npcId, itemId, crops) {
         if (!Object.hasOwn(NPC_BIRTHDAYS, npcId) || !state.friendship || !Object.hasOwn(state.friendship, npcId)) {
-            return { ok: false, code: 'invalid-npc', friendship: 0, gained: 0, birthday: false };
+            return { ok: false, code: 'invalid-npc', friendship: 0, gained: 0, birthday: false, rumorBonus: 0 };
         }
         if (!getGiftItems(crops).some((item) => item.id === itemId)) {
-            return { ok: false, code: 'invalid-item', friendship: state.friendship[npcId], gained: 0, birthday: false };
+            return { ok: false, code: 'invalid-item', friendship: state.friendship[npcId], gained: 0, birthday: false, rumorBonus: 0 };
         }
         const count = state.inventory && state.inventory[itemId];
         if (!Number.isInteger(count) || count < 1) {
-            return { ok: false, code: 'no-item', friendship: state.friendship[npcId], gained: 0, birthday: false };
+            return { ok: false, code: 'no-item', friendship: state.friendship[npcId], gained: 0, birthday: false, rumorBonus: 0 };
         }
         if (!state.friendshipGiftedDay || typeof state.friendshipGiftedDay !== 'object' || Array.isArray(state.friendshipGiftedDay)) {
             state.friendshipGiftedDay = {};
         }
         if (state.friendshipGiftedDay[npcId] === state.day) {
-            return { ok: false, code: 'already-gifted', friendship: state.friendship[npcId], gained: 0, birthday: false };
+            return { ok: false, code: 'already-gifted', friendship: state.friendship[npcId], gained: 0, birthday: false, rumorBonus: 0 };
         }
 
+        state.dailyRumors = normalizeDailyRumors(state.dailyRumors, state.day, crops);
+        const rumorRequest = state.dailyRumors.request;
+        const fulfillsRumor = !state.dailyRumors.completed && rumorRequest &&
+            rumorRequest.npcId === npcId && rumorRequest.itemId === itemId;
         const birthday = isNpcBirthday(npcId, state.day);
         const current = state.friendship[npcId];
-        const next = Math.min(MAX_FRIENDSHIP, current + (birthday ? 2 : 1));
+        const baseGain = birthday ? 2 : 1;
+        const next = Math.min(MAX_FRIENDSHIP, current + baseGain + (fulfillsRumor ? 1 : 0));
         if (next === current) {
-            return { ok: false, code: 'maxed', friendship: current, gained: 0, birthday };
+            return { ok: false, code: 'maxed', friendship: current, gained: 0, birthday, rumorBonus: 0 };
         }
 
         state.inventory[itemId] = count - 1;
         consumeCropQualityInventory(state, itemId, 1);
         state.friendshipGiftedDay[npcId] = state.day;
         state.friendship[npcId] = next;
-        return { ok: true, code: birthday ? 'birthday-gift' : 'gifted', friendship: next, gained: next - current, birthday };
+        if (fulfillsRumor) {
+            state.dailyRumors.completed = true;
+        }
+        const rumorBonus = fulfillsRumor ? Math.max(0, next - Math.min(MAX_FRIENDSHIP, current + baseGain)) : 0;
+        return {
+            ok: true,
+            code: fulfillsRumor ? 'rumor-gifted' : birthday ? 'birthday-gift' : 'gifted',
+            friendship: next,
+            gained: next - current,
+            birthday,
+            rumorBonus
+        };
     }
 
     function applyDialogueActionsToState(state, actions) {
@@ -1524,6 +1597,7 @@
             discoveredCrops: [],
             museumDonations: [],
             dailyOrders: createDailyOrders(1, cropDefinitions),
+            dailyRumors: createDailyRumors(1, cropDefinitions),
             observedConstellations: [],
             plots: ALL_PLOT_POSITIONS.map(() => emptyPlot()),
             sprinklers: [],
@@ -3151,6 +3225,7 @@
                     }
                 }
                 state.dailyOrders = createDailyOrders(state.day, Object.values(cropsById));
+                state.dailyRumors = createDailyRumors(state.day, Object.values(cropsById));
                 applyCreatureWeatherAffinity(state, evolutionData, events);
                 applyCompanionTask(state, cropsById, evolutionData, events);
                 applyEvolution(state, evolutionData, events);
@@ -3620,6 +3695,7 @@
             wateringCan: Boolean(raw.upgrades && raw.upgrades.wateringCan === true)
         };
         state.dailyOrders = normalizeDailyOrders(raw.dailyOrders, state.day, crops);
+        state.dailyRumors = normalizeDailyRumors(raw.dailyRumors, state.day, crops);
 
         const evolutionData = Array.isArray(evolutions) ? evolutions : [];
         const speciesIds = new Set(['brota']);
@@ -4010,6 +4086,7 @@
         REST_SPOTS,
         VILLAGE_BARTER_STALL,
         VILLAGE_HARVEST_SHOWCASE,
+        VILLAGE_RUMOR_BOARD,
         VILLAGE_MEAL_TABLE,
         PRODUCT_MUSEUM_DOOR,
         SEASONAL_FAIR_STALL,
@@ -4042,6 +4119,7 @@
         contributeToGreenhouse,
         catchFish,
         isRainbowActive,
+        getRareSpeciesRumor,
         meetRainbowCreature,
         canSleep,
         createInitialState,
@@ -4063,6 +4141,8 @@
         getWeeklyVisitor,
         getVisitorBonusPercent,
         getVisitorSalePrice,
+        createDailyRumors,
+        getDailyRumors: (state, crops) => normalizeDailyRumors(state && state.dailyRumors, state && state.day, crops),
         getDailyBarterOffer,
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
@@ -4217,6 +4297,12 @@
         ordersList: document.getElementById('orders-list'),
         ordersMessage: document.getElementById('orders-message'),
         ordersCloseButton: document.getElementById('orders-close'),
+        rumorPanel: document.getElementById('rumor-panel'),
+        rumorSummary: document.getElementById('rumor-summary'),
+        rumorRequest: document.getElementById('rumor-request'),
+        rumorSpecies: document.getElementById('rumor-species'),
+        rumorProgress: document.getElementById('rumor-progress'),
+        rumorCloseButton: document.getElementById('rumor-close'),
         almanacPanel: document.getElementById('almanac-panel'),
         almanacSummary: document.getElementById('almanac-summary'),
         almanacList: document.getElementById('almanac-list'),
@@ -4373,6 +4459,7 @@
             { x: 55, y: 310, w: 98, h: 54 },
             { x: VILLAGE_BARTER_STALL.x, y: VILLAGE_BARTER_STALL.y + 10, w: VILLAGE_BARTER_STALL.width, h: 28 },
             { x: VILLAGE_HARVEST_SHOWCASE.x, y: VILLAGE_HARVEST_SHOWCASE.y, w: VILLAGE_HARVEST_SHOWCASE.width, h: VILLAGE_HARVEST_SHOWCASE.height },
+            { x: VILLAGE_RUMOR_BOARD.x, y: VILLAGE_RUMOR_BOARD.y, w: VILLAGE_RUMOR_BOARD.width, h: VILLAGE_RUMOR_BOARD.height },
             { x: VILLAGE_MEAL_TABLE.x, y: VILLAGE_MEAL_TABLE.y, w: VILLAGE_MEAL_TABLE.width, h: VILLAGE_MEAL_TABLE.height },
             ...REST_SPOTS.filter((spot) => spot.location === 'village').map((spot) => spot.blocker)
         ],
@@ -4439,6 +4526,7 @@
     let sprinklerPlacementMode = false;
     let compostMode = false;
     let ordersOpen = false;
+    let rumorBoardOpen = false;
     let almanacOpen = false;
     let achievementOpen = false;
     let creatureAlbumOpen = false;
@@ -5193,6 +5281,10 @@
                 : 'Elige una decoración en la mochila.';
             return;
         }
+        if (rumorBoardOpen) {
+            ui.prompt.textContent = 'Pizarra abierta · revisa la petición y pulsa Escape para cerrar.';
+            return;
+        }
         if (ordersOpen) {
             ui.prompt.textContent = 'Revisa los encargos y entrega lo necesario.';
             return;
@@ -5256,6 +5348,8 @@
             ui.prompt.textContent = 'E · Entrar en el invernadero';
         } else if (target.type === 'greenhouse-exit') {
             ui.prompt.textContent = 'E · Salir a la granja';
+        } else if (target.type === 'rumor-board') {
+            ui.prompt.textContent = 'E · Consultar la pizarra de rumores';
         } else if (target.type === 'storage-chest') {
             ui.prompt.textContent = 'E · Abrir el cofre de la granja';
         } else if (target.type === 'barter-stall') {
@@ -5444,6 +5538,10 @@
         }
         if (state.location === 'farm' && distanceTo(GREENHOUSE_BUILD_SITE.x, GREENHOUSE_BUILD_SITE.y) < 52) {
             return { type: 'greenhouse-project' };
+        }
+        if (state.location === 'village' &&
+            distanceTo(VILLAGE_RUMOR_BOARD.centerX, VILLAGE_RUMOR_BOARD.centerY) < VILLAGE_RUMOR_BOARD.interactionRadius) {
+            return { type: 'rumor-board' };
         }
         if (state.location === 'village' &&
             distanceTo(VILLAGE_BARTER_STALL.centerX, VILLAGE_BARTER_STALL.centerY) < VILLAGE_BARTER_STALL.interactionRadius) {
@@ -5695,6 +5793,45 @@
         ordersOpen = false;
         keys.clear();
         ui.ordersPanel.hidden = true;
+        canvas.focus();
+    }
+
+    function renderRumorBoard() {
+        const rumors = rules.getDailyRumors(state, data.crops);
+        const request = rumors.request;
+        const npc = request && findNpcData(request.npcId);
+        const item = request && rules.getGiftItems(data.crops).find((candidate) => candidate.id === request.itemId);
+        const weatherName = state.weather === 'rainy' ? 'lluvia' : 'sol';
+        ui.rumorSummary.textContent = `Día ${state.day} · El rumor se renueva cada mañana; hoy hace ${weatherName}.`;
+        ui.rumorRequest.textContent = request && npc && item
+            ? rumors.completed
+                ? `${npc.name.es} ya recibió ${item.name.toLowerCase()} por la petición de hoy.`
+                : `${npc.name.es} busca ${item.name.toLowerCase()}. Llévaselo para ganar una amistad adicional.`
+            : 'Hoy no hay peticiones disponibles.';
+        ui.rumorSpecies.textContent = rules.getRareSpeciesRumor(state);
+        ui.rumorProgress.textContent = rumors.completed
+            ? 'Petición de hoy completada.'
+            : `Para entregarla, acércate a ${npc ? npc.name.es : 'tu vecino'} y pulsa G para regalar el producto pedido.`;
+    }
+
+    function openRumorBoard() {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen ||
+            harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        rumorBoardOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderRumorBoard();
+        ui.rumorPanel.hidden = false;
+        ui.rumorCloseButton.focus();
+    }
+
+    function closeRumorBoard() {
+        rumorBoardOpen = false;
+        keys.clear();
+        ui.rumorPanel.hidden = true;
         canvas.focus();
     }
 
@@ -6596,6 +6733,10 @@
         const birthday = rules.isNpcBirthday(npc.id, state.day);
         const alreadyGifted = state.friendshipGiftedDay[npc.id] === state.day;
         const friendship = state.friendship[npc.id] || 0;
+        const rumor = rules.getDailyRumors(state, data.crops);
+        const request = rumor.request;
+        const requestedItem = request && rules.getGiftItems(data.crops).find((item) => item.id === request.itemId);
+        const fulfillsRumor = !rumor.completed && request && request.npcId === npc.id;
         ui.giftTitle.textContent = `Regalo para ${npc.name.es}`;
         ui.giftSummary.textContent = alreadyGifted
             ? 'Ya recibió un regalo hoy.'
@@ -6604,6 +6745,9 @@
                 : birthday
                     ? '¡Hoy es su cumpleaños! El regalo dará el doble de amistad.'
                     : `Amistad actual: ${friendship}/${rules.MAX_FRIENDSHIP}. Puedes regalarle un producto una vez al día.`;
+        if (fulfillsRumor && requestedItem && !alreadyGifted && friendship < rules.MAX_FRIENDSHIP) {
+            ui.giftSummary.textContent += ` Petición de la pizarra: ${requestedItem.name.toLowerCase()} da +1 amistad adicional.`;
+        }
         ui.giftList.replaceChildren();
 
         for (const item of rules.getGiftItems(data.crops)) {
@@ -6612,15 +6756,18 @@
             button.type = 'button';
             button.className = 'gift-choice';
             button.disabled = count < 1 || alreadyGifted || friendship >= rules.MAX_FRIENDSHIP;
-            button.textContent = `${item.name} · ×${count}`;
+            const fulfillsThisRumor = fulfillsRumor && item.id === request.itemId;
+            button.textContent = `${item.name} · ×${count}${fulfillsThisRumor ? ' · Pedido' : ''}`;
             button.setAttribute('aria-label', `Regalar ${item.name}, tienes ${count}`);
             button.addEventListener('click', () => {
                 const result = rules.giveGift(state, npc.id, item.id, data.crops);
                 if (result.ok) {
                     playAudio('reward');
-                    showToast(result.birthday
-                        ? `¡Regalo de cumpleaños! ${npc.name.es} ganó ${result.gained} de amistad.`
-                        : `${npc.name.es} recibió ${item.name.toLowerCase()} y ganó ${result.gained} de amistad.`);
+                    showToast(result.rumorBonus
+                        ? `¡Petición cumplida! ${npc.name.es} ganó ${result.gained} de amistad, incluida la bonificación.`
+                        : result.birthday
+                            ? `¡Regalo de cumpleaños! ${npc.name.es} ganó ${result.gained} de amistad.`
+                            : `${npc.name.es} recibió ${item.name.toLowerCase()} y ganó ${result.gained} de amistad.`);
                     updateHud();
                     saveGame();
                 } else if (result.code === 'already-gifted') {
@@ -6641,7 +6788,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         let target = findInteractionTarget();
@@ -7257,7 +7404,7 @@
             saveGame();
             return;
         }
-        if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
 
@@ -7319,6 +7466,10 @@
         }
         if (target.type === 'storage-chest') {
             openStorageChest();
+            return;
+        }
+        if (target.type === 'rumor-board') {
+            openRumorBoard();
             return;
         }
         if (target.type === 'seasonal-fair-stall') {
@@ -7716,7 +7867,7 @@
 
     function update(delta) {
         animationTime += delta;
-        if (!dialogue && !giftMenuOpen && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !rumorBoardOpen && !almanacOpen && !achievementOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             if (events.length > 0) {
@@ -8392,6 +8543,32 @@
         }
     }
 
+    function drawVillageRumorBoard() {
+        const { x, y, width, height, centerX } = VILLAGE_RUMOR_BOARD;
+        ctx.fillStyle = '#63794d';
+        ctx.fillRect(x - 3, y + height - 2, width + 6, 4);
+        ctx.fillStyle = '#704a2e';
+        ctx.fillRect(x + 4, y + height - 4, 5, 10);
+        ctx.fillRect(x + width - 9, y + height - 4, 5, 10);
+        ctx.fillStyle = '#8a5a36';
+        ctx.fillRect(x - 2, y - 2, width + 4, height);
+        ctx.fillStyle = '#344b3b';
+        ctx.fillRect(x + 2, y + 2, width - 4, height - 7);
+        ctx.fillStyle = '#e8d095';
+        ctx.font = 'bold 6px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('RUMORES', centerX, y + 14);
+        ctx.fillStyle = '#fff0c8';
+        ctx.fillRect(x + 8, y + 20, 6, 2);
+        ctx.fillRect(x + 18, y + 20, 7, 2);
+        ctx.fillRect(x + 7, y + 26, 18, 2);
+        if (findInteractionTarget()?.type === 'rumor-board') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 7, y - 7, width + 14, height + 14);
+        }
+    }
+
     function drawVillageBarterStall() {
         const { x, y, width } = VILLAGE_BARTER_STALL;
         ctx.fillStyle = '#704b35';
@@ -8589,6 +8766,7 @@
             ctx.fillText('PANADERÍA', 672, 307);
             drawVillageBarterStall();
             drawVillageHarvestShowcase();
+            drawVillageRumorBoard();
             drawVillageMealTable();
             drawSeasonalFairStall();
         } else if (state.location === 'meadow') {
@@ -9314,6 +9492,9 @@
             !/^Digit[1-4]$/.test(event.code) && !controlAction) {
             return;
         }
+        if (rumorBoardOpen && event.code !== 'Escape') {
+            return;
+        }
         if (controlsPanelOpen && event.code !== 'Escape') {
             return;
         }
@@ -9383,6 +9564,8 @@
                 closeSeedMenu();
             } else if (ordersOpen) {
                 closeOrders();
+            } else if (rumorBoardOpen) {
+                closeRumorBoard();
             } else if (almanacOpen) {
                 closeAlmanac();
             } else if (achievementOpen) {
@@ -9594,6 +9777,7 @@
         ui.giftCloseButton.addEventListener('click', closeGiftMenu);
         document.getElementById('shop-close').addEventListener('click', closeShop);
         ui.ordersCloseButton.addEventListener('click', closeOrders);
+        ui.rumorCloseButton.addEventListener('click', closeRumorBoard);
         ui.almanacOpenButton.addEventListener('click', openAlmanac);
         ui.almanacCloseButton.addEventListener('click', closeAlmanac);
         ui.achievementOpenButton.addEventListener('click', openAchievements);
