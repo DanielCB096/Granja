@@ -278,8 +278,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-017](docs/agentes/PF-017-cofre-almacenamiento.md)
 
 ### PF-018 — Árboles frutales de cosecha recurrente
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Agente 19
 - **Sugerida por:** Junie-PF002
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** plantar árboles que necesiten varios días para crecer y produzcan fruta de nuevo tras cada cosecha.
