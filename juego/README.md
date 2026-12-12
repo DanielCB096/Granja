@@ -39,6 +39,8 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - En la orilla del río del Prado, pulsa `E` para pescar; las especies dependen de la hora y puedes venderlas en la tienda. Si el día anterior llovió, hay un 30% de probabilidad de ver un arcoíris entre las 06:00 y las 10:00; durante ese rato puedes pescar el raro pez arcoíris.
 - Recoge con `E` tres residuos de la ribera del Prado; al completar la limpieza aparecen nuevas plantas, recibes 30 monedas y el progreso se guarda.
 - En el Prado del Río recoge bayas, hierbas y setas con `E`; cada punto vuelve a estar disponible tras varios días y los recursos se venden en la tienda.
+- Recoge barro en la orilla sur del Prado y extrae cobre en las vetas; desde la mochila fabrica un aspersor con 2 de barro y 1 mineral de cobre. Selecciona «Colocar aspersor» y acércate a una parcela vacía de la granja; `E` lo coloca, `Escape` cancela, y cada amanecer sin lluvia riega las cuatro parcelas cardinales contiguas. La parcela ocupada por el aspersor no admite cultivos.
+- Los días 7, 14, 21 y 28 de cada ciclo de 28 días se celebra la feria en la plaza de Villa Semilla: presenta un cultivo en el concurso de cosecha o comparte un plato en la merienda (una vez por actividad y feria) y recibe monedas.
 - En las vetas del Prado usa `E` para extraer cobre o hierro: requiere proximidad, el pico tiene tres usos diarios y las vetas reaparecen tras dos o tres días. Los minerales se guardan y se usan en las etapas avanzadas del monumento, pero no se venden.
 - En la tienda, compra semillas, vende la cosecha y mejora la regadera por 90 monedas para regar parcelas contiguas.
 - Aporta monedas y recursos silvestres al monumento central de la granja en tres etapas; las dos últimas requieren además minerales extraídos en el Prado. Su descuento permanente reduce hasta un 15% el precio de las semillas.
@@ -60,6 +62,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - En «Tarea diaria» asigna a Brota el riego de una parcela al amanecer; al evolucionar a Brotón también puede recoger un cultivo maduro. Las tareas se guardan y la lluvia conserva su efecto normal.
 - Cocina una ensalada campesina o sopa del huerto y compártela con Brota desde su tarjeta; acepta una comida al día, hasta tres puntos de vínculo, y muestra corazones cuando el vínculo crece. El progreso y el límite diario se guardan.
 - En Villa Semilla, acércate a la mesa común de la plaza y pulsa `E` para elegir una ensalada o sopa cocinada; el vecino cercano caminará hasta la mesa, probará el plato y comentará su ingrediente principal. El plato se consume al dejarlo y la visita se conserva al guardar.
+- Coloca un cultivo o un plato en la vitrina junto a la tienda de Villa Semilla con `E`; los visitantes comentarán según sus gustos y al día siguiente podrás recoger las propinas una sola vez.
 
 El progreso se guarda en hasta tres ranuras independientes de `localStorage`. Abre «Partidas» para cargar una ranura, crear una partida nueva o borrar una concreta; los guardados anteriores se migran automáticamente a la primera ranura.
 

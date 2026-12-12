@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#244d39">
+  <link rel="icon" href="data:,">
   <title>Pequeña Granja — aventura 2D</title>
   <link rel="stylesheet" href="style.css">
   <script src="audio.js" defer></script>
@@ -239,6 +240,19 @@
           <p id="museum-message" class="museum-message" aria-live="polite"></p>
         </section>
 
+        <section id="seasonal-fair-panel" class="overlay-panel barter-panel seasonal-fair-panel" hidden aria-labelledby="seasonal-fair-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">VILLA SEMILLA · DÍAS 7, 14, 21 Y 28</p>
+              <h2 id="seasonal-fair-title">Feria de temporada</h2>
+            </div>
+            <button id="seasonal-fair-close" class="quiet-button" type="button" aria-label="Cerrar feria">Cerrar</button>
+          </div>
+          <p id="seasonal-fair-summary" class="cooking-summary" aria-live="polite"></p>
+          <div id="seasonal-fair-activities" class="seasonal-fair-activities" aria-label="Actividades de la feria"></div>
+          <p id="seasonal-fair-message" class="cooking-message" aria-live="polite"></p>
+        </section>
+
         <section id="barter-panel" class="overlay-panel barter-panel" hidden aria-label="Rincón de trueque">
           <div class="panel-heading">
             <div>
@@ -250,6 +264,19 @@
           <p id="barter-summary" class="cooking-summary" aria-live="polite"></p>
           <div id="barter-list" class="recipe-list" aria-label="Oferta diaria de trueque"></div>
           <p id="barter-message" class="cooking-message" aria-live="polite"></p>
+        </section>
+
+        <section id="harvest-showcase-panel" class="overlay-panel harvest-showcase-panel" hidden aria-labelledby="harvest-showcase-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">VILLA SEMILLA · EXHIBICIÓN DIARIA</p>
+              <h2 id="harvest-showcase-title">Exhibición de cosecha</h2>
+            </div>
+            <button id="harvest-showcase-close" class="quiet-button" type="button" aria-label="Cerrar exhibición">Cerrar</button>
+          </div>
+          <p id="harvest-showcase-summary" class="cooking-summary" aria-live="polite"></p>
+          <div id="harvest-showcase-list" class="recipe-list" aria-label="Cultivos y platos disponibles para exhibir"></div>
+          <p id="harvest-showcase-message" class="cooking-message" aria-live="polite"></p>
         </section>
 
         <section id="storage-chest-panel" class="overlay-panel storage-chest-panel" hidden aria-labelledby="storage-chest-title">
@@ -354,6 +381,10 @@
           <button id="achievement-open" class="quiet-button seed-menu-button" type="button">Ver logros</button>
           <button id="creature-album-open" class="quiet-button seed-menu-button" type="button">Álbum de criaturas</button>
           <button id="compost-use-button" class="quiet-button seed-menu-button compost-use-button" type="button" aria-pressed="false" disabled>Aplicar compost ×0</button>
+          <p class="inventory-label">Aspersores de barro</p>
+          <p id="sprinkler-material-count" class="inventory-count"></p>
+          <button id="sprinkler-craft-button" class="quiet-button seed-menu-button" type="button" disabled>Fabricar · 2 barro + 1 cobre</button>
+          <button id="sprinkler-place-button" class="quiet-button seed-menu-button" type="button" aria-pressed="false" disabled>Colocar aspersor ×0</button>
           <div class="inventory-divider"></div>
           <h2>Productos</h2>
           <ul id="product-list" class="product-list"></ul>
@@ -370,6 +401,7 @@
           <p>En la orilla del Prado del Río, pulsa <kbd>E</kbd> para pescar; las especies cambian con la hora.</p>
           <p>Si llovió el día anterior, puede aparecer un arcoíris de 06:00 a 10:00 en el Prado: encuentra a Marea y prueba suerte con el pez arcoíris.</p>
           <p>En el Prado del Río, pulsa <kbd>E</kbd> junto a bayas, hierbas o setas para recogerlas; reaparecen tras varios días.</p>
+          <p>Recoge barro en la orilla del Prado. Con 2 de barro y 1 cobre fabrica un aspersor en la mochila; selecciónalo y pulsa <kbd>E</kbd> en una parcela vacía de la granja. Al amanecer soleado riega las cuatro parcelas cardinales contiguas.</p>
           <p>En el Prado, acércate a una veta de cobre o hierro y pulsa <kbd>E</kbd> para picar; el pico tiene tres usos al día y los minerales mejoran el monumento.</p>
           <p><kbd>Q</kbd> abrir el menú de semillas</p>
           <p><kbd>P</kbd> elegir una decoración; pulsa <kbd>E</kbd> para colocarla en un espacio libre de la granja</p>

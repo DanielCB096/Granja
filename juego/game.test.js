@@ -892,6 +892,92 @@ test('la regadera mejorada moja cultivos contiguos sin alterar los ya regados ni
     assert.equal(state.plots[5].wateredDay, -1);
 });
 
+test('fabricar un aspersor consume barro y cobre de la mochila', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const barro = rules.WILD_RESOURCE_DEFINITIONS.find((resource) => resource.id === 'barro');
+    state.location = 'meadow';
+    state.player = { x: barro.x - 16, y: barro.y - 24 };
+    assert.equal(rules.gatherWildResource(state, 'barro').ok, true);
+    assert.equal(state.inventory.barro, 1);
+    state.inventory.mineral_cobre = 1;
+
+    const insufficient = rules.craftSprinkler(state);
+    assert.equal(insufficient.code, 'not-enough-materials');
+    assert.equal(state.inventory.barro, 1);
+    assert.equal(state.inventory.mineral_cobre, 1);
+
+    state.inventory.barro = 2;
+    const crafted = rules.craftSprinkler(state);
+    assert.equal(crafted.ok, true);
+    assert.equal(state.inventory.barro, 0);
+    assert.equal(state.inventory.mineral_cobre, 0);
+    assert.equal(state.inventory.aspersor_barro, 1);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.inventory.aspersor_barro, 1);
+    assert.equal(restored.inventory.barro, 0);
+});
+
+test('colocar aspersores exige una parcela vacía de la granja y se conserva al cargar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const plotIndex = 5;
+    const position = rules.ALL_PLOT_POSITIONS[plotIndex];
+    state.inventory.aspersor_barro = 1;
+    state.player = { x: position.x, y: position.y - 8 };
+
+    state.location = 'meadow';
+    assert.equal(rules.placeSprinkler(state, plotIndex).code, 'wrong-location');
+    assert.equal(state.inventory.aspersor_barro, 1);
+
+    state.location = 'farm';
+    state.plots[plotIndex].cropId = 'lechuga';
+    assert.equal(rules.placeSprinkler(state, plotIndex).code, 'occupied');
+    assert.equal(state.inventory.aspersor_barro, 1);
+    state.plots[plotIndex].cropId = null;
+
+    const lockedIndex = rules.ALL_PLOT_POSITIONS.findIndex((plot) => plot.expansionLevel === 1);
+    const lockedPosition = rules.ALL_PLOT_POSITIONS[lockedIndex];
+    state.player = { x: lockedPosition.x, y: lockedPosition.y - 8 };
+    assert.equal(rules.placeSprinkler(state, lockedIndex).code, 'locked');
+    assert.equal(state.inventory.aspersor_barro, 1);
+
+    state.player = { x: position.x, y: position.y - 8 };
+    assert.equal(rules.placeSprinkler(state, plotIndex).ok, true);
+    assert.equal(state.inventory.aspersor_barro, 0);
+    assert.deepEqual(state.sprinklers, [{ plotIndex }]);
+    assert.equal(rules.plantSeed(state, plotIndex, 'lechuga', cropsById).code, 'occupied');
+    assert.equal(rules.placeSprinkler(state, plotIndex).code, 'already-placed');
+
+    const restored = rules.normalizeState({
+        ...state,
+        sprinklers: [{ plotIndex }, { plotIndex }, { plotIndex: -1 }, { plotIndex: 999 }]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.sprinklers, [{ plotIndex }]);
+});
+
+test('el aspersor riega solo las cuatro parcelas cardinales al amanecer', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const sprinklerPlotIndex = 5;
+    const position = rules.ALL_PLOT_POSITIONS[sprinklerPlotIndex];
+    state.inventory.aspersor_barro = 1;
+    state.player = { x: position.x, y: position.y - 8 };
+    assert.equal(rules.placeSprinkler(state, sprinklerPlotIndex).ok, true);
+
+    for (const index of [1, 4, 6, 7]) {
+        state.plots[index] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    }
+    state.hour = 23.5;
+    const events = rules.advanceHours(state, 0.5, cropsById, evolutions);
+
+    assert.deepEqual(events[0], { type: 'new-day', day: 2 });
+    for (const index of [1, 4, 6, 9]) {
+        assert.equal(state.plots[index].wateredDay, 2, `parcela ${index} debe recibir agua`);
+    }
+    state.inventory.semilla_lechuga = 1;
+    assert.equal(rules.plantSeed(state, 9, 'lechuga', cropsById).ok, true);
+    assert.equal(state.plots[9].wateredDay, 2);
+    assert.equal(state.plots[7].wateredDay, -1);
+});
+
 test('la etapa del cultivo sigue los umbrales del catálogo', () => {
     const crop = cropsById.lechuga;
     const plot = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
@@ -2464,4 +2550,191 @@ test('las donaciones respetan la calidad cosechada y sobreviven a la normalizaci
     assert.equal(rules.getMuseumProgress(restored, catalog.crops).donated, 1);
     assert.equal(restored.inventory.lechuga, 1);
     assert.deepEqual(restored.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0 });
+});
+
+test('la feria aparece cada siete días del calendario de 28 días', () => {
+    for (const day of [7, 14, 21, 28, 35, 42]) {
+        assert.equal(rules.isSeasonalFairDay(day), true);
+    }
+    for (const day of [0, 1, 6, 8, 29, 34]) {
+        assert.equal(rules.isSeasonalFairDay(day), false);
+    }
+});
+
+test('el concurso de cosecha paga según el cultivo y solo admite una participación por feria', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 7;
+    state.location = 'village';
+    state.player = {
+        x: rules.SEASONAL_FAIR_STALL.centerX - 16,
+        y: rules.SEASONAL_FAIR_STALL.centerY - 24
+    };
+    state.inventory.lechuga = 2;
+    state.inventory.tomate = 1;
+
+    const lettuce = cropsById.lechuga.product;
+    const entry = rules.submitSeasonalFairEntry(state, 'harvest', lettuce.id, catalog.crops);
+    assert.equal(entry.ok, true);
+    assert.equal(entry.reward, Math.ceil(lettuce.sell * 1.5));
+    assert.equal(state.inventory.lechuga, 1);
+    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 1, buena: 0, excepcional: 0 });
+    assert.equal(state.coins, 24 + entry.reward);
+    assert.deepEqual(state.seasonalFairAwards, [{ day: 7, activityId: 'harvest' }]);
+
+    const repeated = rules.submitSeasonalFairEntry(state, 'harvest', 'tomate', catalog.crops);
+    assert.equal(repeated.code, 'already-participated');
+    assert.equal(state.inventory.tomate, 1);
+
+    state.day = 14;
+    const nextFair = rules.submitSeasonalFairEntry(state, 'harvest', lettuce.id, catalog.crops);
+    assert.equal(nextFair.ok, true);
+    assert.equal(state.inventory.lechuga, 0);
+});
+
+test('la merienda de la feria acepta platos, no cultivos, y limita su premio al día del evento', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 7;
+    state.location = 'village';
+    state.player = {
+        x: rules.SEASONAL_FAIR_STALL.centerX - 16,
+        y: rules.SEASONAL_FAIR_STALL.centerY - 24
+    };
+    state.inventory.ensalada_campesina = 1;
+    state.inventory.lechuga = 1;
+
+    const dish = rules.COOKING_RECIPES.find((recipe) => recipe.id === 'ensalada_campesina').product;
+    const entry = rules.submitSeasonalFairEntry(state, 'tasting', dish.id, catalog.crops);
+    assert.equal(entry.ok, true);
+    assert.equal(entry.reward, Math.ceil(dish.sell * 0.5));
+    assert.equal(state.inventory.ensalada_campesina, 0);
+    assert.equal(rules.submitSeasonalFairEntry(state, 'tasting', dish.id, catalog.crops).code, 'already-participated');
+    assert.equal(state.inventory.lechuga, 1);
+
+    state.day = 8;
+    assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'not-fair-day');
+});
+
+test('la feria exige estar junto al puesto y conserva solo participaciones válidas al cargar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 7;
+    state.inventory.lechuga = 1;
+    state.location = 'farm';
+    assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'wrong-location');
+
+    state.location = 'village';
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'too-far');
+    state.player = {
+        x: rules.SEASONAL_FAIR_STALL.centerX - 16,
+        y: rules.SEASONAL_FAIR_STALL.centerY - 24
+    };
+    assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'objeto-invalido', catalog.crops).code, 'invalid-item');
+    assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).ok, true);
+
+    const restored = rules.normalizeState({
+        ...state,
+        day: 14,
+        seasonalFairAwards: [
+            { day: 7, activityId: 'harvest' },
+            { day: 7, activityId: 'harvest' },
+            { day: 8, activityId: 'tasting' },
+            { day: 14, activityId: 'unknown' },
+            { day: 21, activityId: 'tasting' }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.seasonalFairAwards, [{ day: 7, activityId: 'harvest' }]);
+    assert.equal(rules.getSeasonalFairProgress(restored, catalog.crops).open, true);
+    assert.equal(rules.getSeasonalFairProgress(restored, catalog.crops).activities
+        .find((activity) => activity.id === 'harvest').claimed, false);
+});
+
+test('la vitrina acepta cultivos y platos, consume uno y conserva la calidad de cosecha', () => {
+    const state = newState();
+    state.location = 'village';
+    state.player = {
+        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+    };
+    state.inventory.lechuga = 2;
+    state.cropQualityInventory.lechuga = { normal: 1, buena: 1, excepcional: 0 };
+    state.inventory.ensalada_campesina = 1;
+
+    const items = rules.getHarvestShowcaseItems(catalog.crops);
+    assert.ok(items.some((item) => item.id === 'lechuga' && item.category === 'crop'));
+    assert.ok(items.some((item) => item.id === 'ensalada_campesina' && item.category === 'dish'));
+    assert.ok(!items.some((item) => item.id === 'compost'));
+
+    const placed = rules.placeHarvestShowcase(state, 'lechuga', catalog.crops);
+    assert.equal(placed.ok, true);
+    assert.equal(state.inventory.lechuga, 1);
+    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0 });
+    assert.equal(state.harvestShowcase.itemId, 'lechuga');
+    assert.equal(state.harvestShowcase.placedDay, state.day);
+    assert.equal(rules.placeHarvestShowcase(state, 'ensalada_campesina', catalog.crops).code, 'display-occupied');
+    assert.equal(state.inventory.ensalada_campesina, 1);
+});
+
+test('la vitrina exige Villa Semilla, proximidad y un cultivo o plato disponible', () => {
+    const state = newState();
+    state.inventory.lechuga = 1;
+    state.player = {
+        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+    };
+
+    assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).code, 'wrong-location');
+    state.location = 'village';
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).code, 'too-far');
+    state.player = {
+        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+    };
+    assert.equal(rules.placeHarvestShowcase(state, 'compost', catalog.crops).code, 'invalid-item');
+    state.inventory.lechuga = 0;
+    assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).code, 'not-enough-items');
+});
+
+test('los visitantes reaccionan según su gusto y la propina se cobra una vez al día siguiente', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.location = 'village';
+    state.hour = 7;
+    state.player = {
+        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+    };
+    state.inventory.lechuga = 1;
+    assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).ok, true);
+
+    rules.advanceHours(state, 16, cropsById, evolutions);
+    const progress = rules.getHarvestShowcaseProgress(state, catalog.crops);
+    assert.deepEqual(progress.visitors.map((visitor) => visitor.npcId).sort(), ['alcalde', 'granjera', 'tendero']);
+    assert.equal(progress.estimatedTip, 19);
+    assert.equal(progress.ready, false);
+    assert.equal(rules.collectHarvestShowcaseTip(state).code, 'not-ready');
+
+    const saved = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(saved.harvestShowcase, state.harvestShowcase);
+    rules.advanceHours(saved, 1, cropsById, evolutions);
+    assert.equal(saved.day, 2);
+    assert.equal(rules.getHarvestShowcaseProgress(saved, catalog.crops).ready, true);
+    const restoredReady = rules.normalizeState(saved, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getHarvestShowcaseProgress(restoredReady, catalog.crops).tipAmount, 19);
+
+    restoredReady.location = 'farm';
+    assert.equal(rules.collectHarvestShowcaseTip(restoredReady).code, 'wrong-location');
+    restoredReady.location = 'village';
+    const playerPosition = { ...restoredReady.player };
+    restoredReady.player = { x: 0, y: 0 };
+    assert.equal(rules.collectHarvestShowcaseTip(restoredReady).code, 'too-far');
+    restoredReady.player = playerPosition;
+
+    const coinsBefore = restoredReady.coins;
+    const collected = rules.collectHarvestShowcaseTip(restoredReady);
+    assert.equal(collected.ok, true);
+    assert.equal(collected.reward, 19);
+    assert.equal(restoredReady.coins, coinsBefore + 19);
+    assert.equal(restoredReady.harvestShowcase, null);
+    assert.equal(rules.collectHarvestShowcaseTip(restoredReady).code, 'no-showcase');
+    assert.equal(restoredReady.coins, coinsBefore + 19);
 });

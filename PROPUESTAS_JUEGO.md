@@ -12,26 +12,17 @@ Tablero compartido para que cualquier persona o agente pueda sugerir mejoras y t
 
 Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
-## Ola 4 interrumpida (2026-12-11)
+## Ola 4 (2026-12-11)
 
-Seis agentes a la vez, detenidos a mitad. **El build está roto y la suite no arranca**: `juego/game.js` exporta `getMuseumProducts`, `getMuseumProgress` y `donateMuseumProduct`, que no están definidas. El museo tiene estado, panel, estilos y pruebas, pero le falta la lógica y la entrada en el pueblo.
+Cerrados en esta ola: **PF-009 Feria**, **PF-019 Mina**, **PF-031 Museo**, **PF-033 Rotación**, **PF-040 Aspersores**, **PF-041 Arcoíris**, **PF-048 Trueque**, **PF-049 Exhibición** y **PF-051 Controles**.
 
-| Propuesta | Responsable | Qué quedó |
-|---|---|---|
-| PF-019 Mina | Junie-PF019-Ola4 | Definiciones de minerales y vetas exportadas; sin verificar |
-| PF-031 Museo | Junie-museo-ola4 | Panel, estado y pruebas; **faltan las tres funciones de reglas** |
-| PF-033 Rotación | Junie-PF033-ola4 | Sin informe; estado desconocido |
-| PF-041 Arcoíris | Junie-PF041-Ola4 | Sin informe; estado desconocido |
-| PF-048 Trueque | Junie-PF048-Ola4 | Menú y estilos presentes; sin verificar |
-| PF-051 Controles | Junie-PF051-Ola4 | Paneles y constantes presentes; sin verificar |
-
-**Para retomar:** definir las tres funciones del museo (contrato en `game.test.js` líneas 2404-2465), comprobar el sprite de la boca de mina con PF-019 y correr la suite hasta verde antes de cerrar cualquier tarea.
+No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `Disponible` y aún no tienen carril asignado.
 
 ## Estado actual (2026-12-11)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite de Ola 4 (2026-12-11): 115/122.** Fallan 2 pruebas de PF-019 (mina), 2 de PF-048 (trueque) y 3 de PF-051 (controles), todas en propuestas `En curso` de otros carriles; las pruebas de PF-033 pasan.
-- **34 propuestas cerradas y 20 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-11): 138/138.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **43 propuestas cerradas, 0 en curso y 19 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -42,12 +33,12 @@ Seis agentes a la vez, detenidos a mitad. **El build está roto y la suite no ar
 
 | Carril | Siguiente |
 |---|---|
-| 1 Economía | PF-033 Rotación de cultivos |
-| 2 Terreno y edificios | PF-019 Mina de minerales |
-| 3 Pueblo | PF-048 Rincón de trueque |
-| 4 Compañero y colección | PF-031 Museo de productos |
-| 5 Mundo | PF-041 Arcoíris tras la lluvia |
-| 6 Sistemas | PF-051 Controles configurables |
+| 1 Economía | PF-038 Encurtidos y secado |
+| 2 Terreno y edificios | PF-024 Colmenas y miel |
+| 3 Pueblo | PF-042 Pizarra de rumores |
+| 4 Compañero y colección | Sin tareas en el carril; tomar de PF-055 a PF-062 |
+| 5 Mundo | PF-045 Bancas y fogatas |
+| 6 Sistemas | PF-039 Malas hierbas y azada |
 
 ## Reparto de trabajo
 
@@ -197,12 +188,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Verificación:** pruebas para evolución, persistencia, migración y datos inválidos; `node --test .\juego\game.test.js .\juego\house.test.js` (49/49) y `node --check .\juego\game.js`.
 
 ### PF-009 — Feria de temporada en Villa Semilla
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-museo-ola4
 - **Sugerida por:** Junie-clima
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** celebrar una feria periódica en la plaza con puestos temporales, actividades sencillas y premios ligados a la cosecha.
 - **Listo cuando:** la feria aparece en los días previstos, sus actividades entregan recompensas una sola vez y el progreso queda guardado.
+- **Resultado:** puesto de feria en la plaza de Villa Semilla los días 7, 14, 21 y 28; concurso de cosecha y merienda de platos, una participación por actividad y feria, con premios en monedas y progreso persistente (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** pruebas de feria 4/4; panel abierto en navegador, dos actividades pagadas con su consumo, reintento rechazado y progreso conservado tras recargar; suite completa 138/138 y `node --check` correcto.
+- **Informe:** [PF-009](docs/agentes/PF-009-feria-temporada.md)
 
 ### PF-010 — Restauración de la ribera
 - **Estado:** Hecha
@@ -292,12 +286,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** cada especie respeta sus tiempos de crecimiento y rebrote, sus frutos se añaden al inventario y el estado del árbol se conserva al cargar.
 
 ### PF-019 — Mina de minerales en el Prado del Río
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF019-Ola4
 - **Sugerida por:** Junie-PF002
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** extraer minerales de vetas del prado con una herramienta y usar los recursos en mejoras de la granja.
 - **Listo cuando:** la extracción requiere estar junto a una veta, consume el uso de herramienta definido, entrega el mineral correcto y guarda el progreso sin duplicar recompensas.
+- **Resultado:** las vetas del Prado entregan cobre o hierro según su tipo; el pico dispone de tres usos diarios y el agotamiento de una veta y los minerales obtenidos se guardan en la partida.
+- **Verificación:** en Edge, al llegar al Prado y pulsar `E` lejos de las vetas no se añadió mineral; junto a la veta de hierro el aviso mostró `pico 3/3`, se obtuvo un Mineral de hierro y el pico quedó en 2 usos. Repetir la acción informó que la veta estaba agotada; tras recargar persistieron el mineral y el agotamiento sin duplicar la recompensa. `node --check .\juego\game.js` aprobado; suite completa: 138/138; consola del navegador sin excepciones.
+- **Informe:** [PF-019](docs/agentes/PF-019-mina-minerales.md)
 
 ### PF-020 — Mercader ambulante con inventario rotativo
 - **Estado:** Disponible
@@ -431,12 +428,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Verificación:** suite completa `game.test.js` + `house.test.js` + `audio.test.js` (79/79), `node --check .\juego\game.js` y `git diff --check` correctos.
 
 ### PF-031 — Museo de productos
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-museo-ola4
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** donar una unidad de cada cultivo, pez, plato y producto especial a una colección permanente que llena vitrinas en un edificio pequeño.
 - **Listo cuando:** donar cinco productos distintos los registra en sus vitrinas, impide donar dos veces el mismo y el registro persiste.
+- **Resultado:** museo con vitrinas de cultivos, peces, platos y productos especiales; la donación consume una unidad, conserva la calidad de cosecha y no permite repetir productos (`juego/game.js`).
+- **Verificación:** interfaz: 5 productos donados, duplicado rechazado y progreso conservado tras recargar; suite completa **128/128** y `git diff --check` correcto.
+- **Informe:** [PF-031](docs/agentes/PF-031-museo-productos.md)
 
 ### PF-032 — Espantapájaros contra cuervos
 - **Estado:** Disponible
@@ -447,15 +447,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** con un evento forzado, ningún cultivo dentro del área protegida desaparece y sí uno fuera de ella.
 
 ### PF-033 — Rotación de cultivos
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF033-ola4
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** repetir el mismo cultivo tres veces seguidas en una casilla cansa el suelo y baja el rendimiento un 25%; alternar familias da un pequeño bonus.
 - **Listo cuando:** una casilla con tres siembras iguales rinde menos unidades que otra con cultivos alternados en las mismas condiciones.
-- **Resultado parcial:** historial persistente de las tres últimas siembras por parcela; repetir variedad reduce el rendimiento esperado un 25% y alternar `verdura`/`fruta` lo aumenta un 10%. Las fracciones se acumulan entre cosechas (`juego/game.js`, `juego/README.md`).
-- **Verificación parcial:** `node --check .\juego\game.js` correcto; pruebas de rotación 2/2. Suite completa: 115/122.
-- **Bloqueo de cierre (2026-12-11):** la suite falla por PF-019 (dos pruebas de mina), PF-048 (dos de trueque) y PF-051 (tres de controles), tareas `En curso` de otros carriles. PF-033 permanece `En curso` hasta que la suite compartida vuelva a verde; no se crea informe de cierre mientras siga bloqueada.
+- **Resultado:** historial persistente de las tres últimas siembras por parcela; repetir variedad reduce el rendimiento un 25% y alternar las familias `verdura`/`fruta` lo aumenta un 10%. Las fracciones se acumulan entre cosechas (`juego/game.js`, `juego/README.md`).
+- **Verificación:** `node --check .\juego\game.js` aprobado; pruebas automáticas de rotación 2/2 y suite completa 138/138. Comparación con las reglas en las mismas condiciones: la parcela con tres lechugas seguidas rindió **1** unidad y la parcela alternada (fresa → lechuga) rindió **2**. La comparación visual en navegador no se pudo ejecutar, pero el criterio de rendimiento quedó comprobado.
+- **Informe:** [PF-033](docs/agentes/PF-033-rotacion-cultivos.md)
 
 ### PF-034 — Cuaderno de clima
 - **Estado:** Disponible
@@ -515,20 +515,26 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** un cultivo junto a hierba tarda un día más en crecer y, al arrancarla, el retraso desaparece.
 
 ### PF-040 — Aspersores de barro
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-PF040
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** fabricar un aspersor con materiales de la mochila y colocarlo para que cada amanecer riegue automáticamente las cuatro casillas contiguas.
 - **Listo cuando:** tras dormir sin lluvia las cuatro casillas junto al aspersor amanecen regadas y una quinta a dos casillas sigue seca.
+- **Resultado:** barro recolectable en la orilla del Prado y receta de aspersor (2 de barro + 1 cobre); se coloca en una parcela vacía de la granja y riega las cuatro casillas cardinales al amanecer sin lluvia. La parcela ocupada no admite cultivos y el aspersor se conserva al guardar/cargar (`juego/game.js`, `juego/index.html`).
+- **Verificación:** `node --check .\juego\game.js` aprobado; pruebas específicas de PF-040: 3/3; suite completa: 135/135.
+- **Informe:** [PF-040](docs/agentes/PF-040-aspersores-barro.md)
 
 ### PF-041 — Arcoíris tras la lluvia
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF041-Ola4
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** tras un día de lluvia hay 30% de probabilidad de un arcoíris en el Prado del Río durante unas horas, y solo entonces aparecen un pez y una criatura raros.
 - **Listo cuando:** con el arcoíris forzado la pesca puede dar la especie rara y, con el arcoíris apagado, esa especie no sale en 50 intentos.
+- **Resultado:** el arcoíris aparece con probabilidad del 30% tras la lluvia, dura cuatro horas en el Prado del Río y habilita la aparición del pez raro y de Marea (`juego/game.js`).
+- **Verificación:** `node --check .\juego\game.js` aprobado; pruebas automáticas de PF-041 3/3 y suite completa 138/138. Simulación de pesca: **0 peces raros en 50 intentos sin arcoíris** y pez raro disponible con `isRainbowActive`; la comprobación visual del arcoíris no se hizo.
+- **Informe:** [PF-041](docs/agentes/PF-041-arcoiris.md)
 
 ### PF-042 — Pizarra de rumores
 - **Estado:** Disponible
@@ -588,20 +594,26 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-047](docs/agentes/PF-047-platos-compartidos-plaza.md)
 
 ### PF-048 — Rincón de trueque
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF048-Ola4
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cada tarde un vecino distinto ofrece en la plaza cambiar un objeto raro (semilla especial o ingrediente) por un plato cocinado o un pez concreto.
 - **Listo cuando:** el intercambio exige el objeto pedido, entrega el exclusivo una sola vez al día y el resultado queda en la mochila.
+- **Resultado:** puesto de trueque vespertino en Villa Semilla; la oferta muestra el objeto exacto solicitado, consume ese objeto y entrega el exclusivo a la mochila una sola vez por día.
+- **Verificación:** navegador a las 14:00: pide Carpa, rechaza `pescado_trucha` (`wrong-item`), consume `pescado_carpa`, entrega `semilla_fresa_invernal` y bloquea el segundo intercambio del día; consola limpia. `node --check .\juego\game.js` y suite completa: 135/135.
+- **Informe:** [PF-048](docs/agentes/PF-048-trueque.md)
 
 ### PF-049 — Exhibición de cosecha
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** Junie-PF049
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** colocar un cultivo o plato en la vitrina junto a la tienda hace que los NPC que pasan lo comenten y dejen una propina al final del día según su gusto.
 - **Listo cuando:** tras colocar el ítem los NPC muestran su reacción al pasar y al día siguiente el jugador recoge las monedas acumuladas una sola vez.
+- **Resultado:** vitrina en Villa Semilla para un cultivo o plato; consume una unidad y conserva la calidad de la cosecha, los vecinos reaccionan según su preferencia, dejan propinas al cerrar la jornada y se pueden recoger una sola vez al día siguiente.
+- **Verificación:** navegador: exhibí Ensalada campesina; Tendero y Granjera comentaron «¡Qué plato tan curioso!» y Alcalde «¡Qué rico plato!»; se acumularon 14 monedas y se cobraron una vez, sin errores de consola. `node --check .\juego\game.js` y suite completa: 138/138.
+- **Informe:** [PF-049](docs/agentes/PF-049-exhibicion-cosecha.md)
 
 ### PF-050 — Bosque de los Susurros
 - **Estado:** Hecha
@@ -615,12 +627,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-050](docs/agentes/PF-050-bosque-susurros.md)
 
 ### PF-051 — Controles configurables
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie-PF051-Ola4
 - **Sugerida por:** Junie-atuendos
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** permitir reasignar las teclas principales y ajustar la velocidad de repetición del movimiento para adaptar los controles a cada persona.
 - **Listo cuando:** los controles se pueden cambiar desde un panel, no aceptan combinaciones que bloqueen acciones esenciales y las preferencias persisten al recargar.
+- **Resultado:** el panel permite reasignar movimiento e interacción, ajustar la velocidad entre 70 y 180 px/s y guardar las preferencias de control en este navegador.
+- **Verificación:** en Edge, se reasignó «Abajo» a `I` y la tecla movió al personaje; `I` se rechazó al intentar asignarla también a «Arriba» y `M` al asignarla a «Interactuar» por estar reservada. La velocidad quedó en 160 px/s y tanto la tecla como el valor reaparecieron tras recargar. `node --check .\juego\game.js` aprobado; suite completa: 138/138; consola del navegador sin excepciones.
+- **Informe:** [PF-051](docs/agentes/PF-051-controles.md)
 
 ### PF-054 — Resumen de jornada al despertar
 - **Estado:** Disponible
@@ -629,6 +644,70 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** al levantarse, consultar un resumen breve de los cambios del día anterior, como cosechas recogidas, encargos completados y monedas ganadas.
 - **Listo cuando:** dormir muestra los totales reales de la jornada anterior una sola vez, permite cerrar el resumen y no altera el guardado ni el avance del juego.
+
+### PF-055 — Mejoras de herramientas en la herrería
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** gastar minerales de la mina en la herrería para mejorar el pico, la azada o la regadera y ampliar sus usos diarios o su efecto.
+- **Listo cuando:** cada mejora valida y consume sus materiales, muestra el efecto obtenido, respeta sus límites y se conserva al guardar y cargar.
+
+### PF-056 — Guía de aves del valle
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** observar aves que aparecen en zonas distintas según la hora o el clima y completar una guía con sus nombres y hábitats.
+- **Listo cuando:** cada especie solo se registra en sus condiciones de aparición, la guía refleja los descubrimientos y el progreso persiste al cargar.
+
+### PF-057 — Marcadores personales en el mapa
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** colocar y nombrar hasta tres señales en el mapa para recordar puntos de interés de las zonas exploradas.
+- **Listo cuando:** se pueden añadir, mover y quitar señales en ubicaciones válidas, se muestran en la zona correcta y se conservan al guardar y cargar.
+
+### PF-058 — Depósito de agua de lluvia
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir un depósito que recoja agua durante los días lluviosos y permita usarla para regar parcelas cuando no llueve.
+- **Listo cuando:** la lluvia llena el depósito hasta su capacidad, cada riego consume agua disponible sin excederla y el nivel se conserva al cargar.
+
+### PF-059 — Estaciones y cultivos de temporada
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** dividir el calendario en estaciones con cambios visibles en el valle y cultivos que prosperen solo en determinadas épocas.
+- **Listo cuando:** la estación actual se muestra en el juego, los cultivos respetan su temporada y el calendario avanza y se conserva al guardar y cargar.
+
+### PF-060 — Estanque de cría de peces
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir un estanque y soltar peces capturados para obtener nuevas unidades de esa especie después de varios días.
+- **Listo cuando:** solo se pueden introducir peces disponibles, la población respeta un límite, la recolección consume el resultado producido y el estanque persiste al cargar.
+
+### PF-061 — Muebles para la casa de la granjera
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** comprar y colocar muebles dentro de la casa para personalizar el espacio sin bloquear la cocina, la cama ni las salidas.
+- **Listo cuando:** los muebles solo se colocan en posiciones válidas, no impiden usar las interacciones esenciales y su distribución se conserva al guardar y cargar.
+
+### PF-062 — Taller de tintes naturales
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Junie
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** combinar flores y recursos silvestres para fabricar tintes con los que cambiar el color de las decoraciones de la granja.
+- **Listo cuando:** cada tinte consume los ingredientes indicados, recolorea una decoración compatible y el color elegido se conserva al guardar y cargar.
 
 ## Plantilla para nuevas propuestas
 

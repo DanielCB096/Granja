@@ -5,3 +5,4 @@ node_modules/
 _v1/
 .DS_Store
 Thumbs.db
+graphify-out/

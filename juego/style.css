@@ -168,6 +168,12 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .museum-item button:disabled { cursor: not-allowed; opacity: 0.5; }
 .museum-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .barter-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.seasonal-fair-activities { display: grid; flex: 1 1 auto; gap: 10px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.seasonal-fair-activity { border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #f5f8ee; }
+.seasonal-fair-activity h3 { margin: 0 0 4px; color: #315640; font-size: 0.9rem; }
+.seasonal-fair-activity > p { margin: 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
+.seasonal-fair-items { display: grid; gap: 6px; margin-top: 8px; }
+.seasonal-fair-item-empty { margin: 0; color: #899184; font-size: 0.8rem; }
 .storage-chest-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .storage-chest-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .storage-chest-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
@@ -240,6 +246,9 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .recipe-cook-button:disabled { cursor: not-allowed; opacity: 0.48; }
 .cooking-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .shared-meal-panel { max-height: min(390px, calc(100% - 24px)); }
+.harvest-showcase-panel { max-height: min(420px, calc(100% - 24px)); }
+.harvest-showcase-visitor { color: #657766; font-size: 0.78rem; line-height: 1.4; }
+.harvest-showcase-reward { color: #315640; font-weight: 800; }
 .seed-menu-help { margin: 4px 0 10px; color: #657766; font-size: 0.86rem; }
 .seed-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
 .seed-choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; color: #3e5944; text-align: left; }
@@ -309,6 +318,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   .cooking-panel { top: 8px; bottom: 8px; }
   .storage-chest-panel { top: 8px; bottom: 8px; }
   .shared-meal-panel { top: 8px; bottom: 8px; max-height: none; }
+  .harvest-showcase-panel { top: 8px; bottom: 8px; max-height: none; }
   .gift-panel { top: 8px; bottom: 8px; }
   .save-panel { top: 8px; bottom: 8px; }
   .pocket-map-panel { position: fixed; z-index: 20; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); left: max(8px, env(safe-area-inset-left)); }
