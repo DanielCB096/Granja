@@ -391,6 +391,47 @@
         vendorY: 140,
         interactionRadius: 58
     });
+    const VILLAGE_TRAVELING_MERCHANT_STALL = Object.freeze({
+        x: 148,
+        y: 154,
+        width: 72,
+        centerX: 184,
+        centerY: 184,
+        vendorX: 168,
+        vendorY: 122,
+        interactionRadius: 58
+    });
+    const TRAVELING_MERCHANT_VISIT_DAYS = Object.freeze([4, 11, 18, 25]);
+    const TRAVELING_MERCHANT_ROTATIONS = [
+        {
+            cropId: 'patata',
+            items: [
+                { itemId: 'bayas_silvestres', name: 'Bayas silvestres', price: 14 },
+                { itemId: 'mineral_cobre', name: 'Mineral de cobre', price: 22 }
+            ]
+        },
+        {
+            cropId: 'zanahoria',
+            items: [
+                { itemId: 'hierba_aromatica', name: 'Hierba aromática', price: 16 },
+                { itemId: 'mineral_hierro', name: 'Mineral de hierro', price: 26 }
+            ]
+        },
+        {
+            cropId: 'tomate',
+            items: [
+                { itemId: 'seta_del_prado', name: 'Seta del prado', price: 20 },
+                { itemId: 'barro', name: 'Barro', price: 12 }
+            ]
+        },
+        {
+            cropId: 'maiz',
+            items: [
+                { itemId: 'bayas_silvestres', name: 'Bayas silvestres', price: 14 },
+                { itemId: 'mineral_cobre', name: 'Mineral de cobre', price: 22 }
+            ]
+        }
+    ];
     const VILLAGE_HARVEST_SHOWCASE = Object.freeze({
         x: 550,
         y: 142,
@@ -723,6 +764,42 @@
         const regularPrice = getHarvestQualityPrice(product, qualityId, marketPricePercent);
         const visitorBonusPercent = getVisitorBonusPercent(state, product.id);
         return Math.ceil(regularPrice * (100 + visitorBonusPercent) / 100);
+    }
+
+    function getTravelingMerchantVisit(day, crops) {
+        const calendarDay = getCalendarDay(day);
+        if (!calendarDay || !TRAVELING_MERCHANT_VISIT_DAYS.includes(calendarDay)) {
+            return null;
+        }
+        const rotation = TRAVELING_MERCHANT_ROTATIONS[Math.floor((calendarDay - 1) / 7)];
+        const crop = (Array.isArray(crops) ? crops : []).find((item) => item.id === rotation.cropId);
+        if (!crop || !crop.seed) {
+            return null;
+        }
+
+        return {
+            day,
+            calendarDay,
+            merchant: {
+                id: 'mercader',
+                name: 'Mercader ambulante',
+                spriteId: 'tendero',
+                location: 'village',
+                x: VILLAGE_TRAVELING_MERCHANT_STALL.vendorX,
+                y: VILLAGE_TRAVELING_MERCHANT_STALL.vendorY
+            },
+            stall: VILLAGE_TRAVELING_MERCHANT_STALL,
+            products: [
+                {
+                    itemId: crop.seed.id,
+                    name: crop.seed.name,
+                    type: 'seed',
+                    price: Math.ceil(crop.seed.buy * 1.5),
+                    stock: 1
+                },
+                ...rotation.items.map((item) => ({ ...item, type: 'item', stock: 1 }))
+            ]
+        };
     }
 
     function isSeasonalFairDay(day) {
@@ -1529,6 +1606,7 @@
             sprinklers: [],
             location: 'farm',
             barterCompletedDay: 0,
+            travelingMerchantPurchases: [],
             harvestShowcase: null,
             sharedMeal: null,
             player: { x: 157, y: 170 },
@@ -2058,6 +2136,43 @@
         state.coins -= cost;
         state.inventory[crop.seed.id] = (state.inventory[crop.seed.id] || 0) + amount;
         return { ok: true, code: 'bought', cost, quantity: amount };
+    }
+
+    function buyTravelingMerchantProduct(state, itemId, crops) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const visit = getTravelingMerchantVisit(state.day, crops);
+        if (!visit) {
+            return { ok: false, code: 'not-visiting' };
+        }
+        if (state.location !== 'village') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const player = state.player;
+        const stall = VILLAGE_TRAVELING_MERCHANT_STALL;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - stall.centerX, player.y + 24 - stall.centerY) >= stall.interactionRadius) {
+            return { ok: false, code: 'too-far' };
+        }
+        const product = visit.products.find((item) => item.itemId === itemId);
+        if (!product) {
+            return { ok: false, code: 'invalid-product' };
+        }
+        if (!Array.isArray(state.travelingMerchantPurchases)) {
+            state.travelingMerchantPurchases = [];
+        }
+        if (state.travelingMerchantPurchases.includes(product.itemId)) {
+            return { ok: false, code: 'already-purchased', product };
+        }
+        if (state.coins < product.price) {
+            return { ok: false, code: 'not-enough-coins', product, cost: product.price };
+        }
+
+        state.coins -= product.price;
+        state.inventory[product.itemId] = (state.inventory[product.itemId] || 0) + 1;
+        state.travelingMerchantPurchases.push(product.itemId);
+        return { ok: true, code: 'bought', product, cost: product.price, remainingStock: 0 };
     }
 
     function getFarmMonumentProgress(state) {
@@ -3116,6 +3231,7 @@
                 state.dailyHarvestYield = 0;
                 state.day += 1;
                 state.hour = 6;
+                state.travelingMerchantPurchases = [];
                 state.weather = weatherForDay(state.day);
                 state.rainbowDay = rainbowDayAfterRain(
                     previousWeather,
@@ -3479,6 +3595,11 @@
             (raw.location !== 'greenhouse' || state.greenhouseBuilt) ? raw.location : 'farm';
         state.barterCompletedDay = Number.isInteger(raw.barterCompletedDay) &&
             raw.barterCompletedDay > 0 && raw.barterCompletedDay <= state.day ? raw.barterCompletedDay : 0;
+        const merchantVisit = getTravelingMerchantVisit(state.day, crops);
+        const merchantProductIds = new Set(merchantVisit ? merchantVisit.products.map((item) => item.itemId) : []);
+        state.travelingMerchantPurchases = Array.isArray(raw.travelingMerchantPurchases)
+            ? [...new Set(raw.travelingMerchantPurchases.filter((itemId) => merchantProductIds.has(itemId)))]
+            : [];
         const rawHarvestShowcase = raw.harvestShowcase && typeof raw.harvestShowcase === 'object' &&
             !Array.isArray(raw.harvestShowcase) ? raw.harvestShowcase : null;
         const showcaseItem = rawHarvestShowcase && getHarvestShowcaseItems(crops)
@@ -4008,6 +4129,8 @@
         NPC_SPONTANEOUS_CONVERSATIONS,
         REST_DURATION_HOURS,
         REST_SPOTS,
+        TRAVELING_MERCHANT_VISIT_DAYS,
+        VILLAGE_TRAVELING_MERCHANT_STALL,
         VILLAGE_BARTER_STALL,
         VILLAGE_HARVEST_SHOWCASE,
         VILLAGE_MEAL_TABLE,
@@ -4037,6 +4160,7 @@
         buyDecoration,
         buyFarmExpansion,
         buySeed,
+        buyTravelingMerchantProduct,
         buyUpgrade,
         chooseFarmSpecialization,
         contributeToGreenhouse,
@@ -4064,6 +4188,7 @@
         getVisitorBonusPercent,
         getVisitorSalePrice,
         getDailyBarterOffer,
+        getTravelingMerchantVisit,
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
         getGiftItems,
@@ -4293,6 +4418,11 @@
         giftCloseButton: document.getElementById('gift-close'),
         shopPanel: document.getElementById('shop-panel'),
         shopList: document.getElementById('shop-list'),
+        travelingMerchantPanel: document.getElementById('traveling-merchant-panel'),
+        travelingMerchantSummary: document.getElementById('traveling-merchant-summary'),
+        travelingMerchantList: document.getElementById('traveling-merchant-list'),
+        travelingMerchantMessage: document.getElementById('traveling-merchant-message'),
+        travelingMerchantCloseButton: document.getElementById('traveling-merchant-close'),
         commercialReputation: document.getElementById('commercial-reputation'),
         farmMonumentSummary: document.getElementById('farm-monument-summary'),
         decorationShopList: document.getElementById('decoration-shop-list'),
@@ -4432,6 +4562,7 @@
     let giftMenuOpen = false;
     let giftMenuNpcId = null;
     let shopOpen = false;
+    let travelingMerchantOpen = false;
     let seedMenuOpen = false;
     let decorationMenuOpen = false;
     let outfitMenuOpen = false;
@@ -5169,7 +5300,9 @@
             return;
         }
         if (shopOpen) {
-            ui.prompt.textContent = 'La tienda está abierta.';
+            ui.prompt.textContent = travelingMerchantOpen
+                ? 'Mercader ambulante · elige un producto o pulsa Escape para cerrar.'
+                : 'La tienda está abierta.';
             return;
         }
         if (seedMenuOpen) {
@@ -5258,6 +5391,9 @@
             ui.prompt.textContent = 'E · Salir a la granja';
         } else if (target.type === 'storage-chest') {
             ui.prompt.textContent = 'E · Abrir el cofre de la granja';
+        } else if (target.type === 'traveling-merchant') {
+            const visit = rules.getTravelingMerchantVisit(state.day, data.crops);
+            ui.prompt.textContent = `E · Mercader ambulante · ${visit.products.length} productos hasta agotar existencias`;
         } else if (target.type === 'barter-stall') {
             const offer = rules.getDailyBarterOffer(state.day);
             const seller = findNpcData(offer.sellerId);
@@ -5445,6 +5581,11 @@
         if (state.location === 'farm' && distanceTo(GREENHOUSE_BUILD_SITE.x, GREENHOUSE_BUILD_SITE.y) < 52) {
             return { type: 'greenhouse-project' };
         }
+        if (state.location === 'village' && rules.getTravelingMerchantVisit(state.day, data.crops) &&
+            distanceTo(VILLAGE_TRAVELING_MERCHANT_STALL.centerX, VILLAGE_TRAVELING_MERCHANT_STALL.centerY) <
+            VILLAGE_TRAVELING_MERCHANT_STALL.interactionRadius) {
+            return { type: 'traveling-merchant' };
+        }
         if (state.location === 'village' &&
             distanceTo(VILLAGE_BARTER_STALL.centerX, VILLAGE_BARTER_STALL.centerY) < VILLAGE_BARTER_STALL.interactionRadius) {
             return { type: 'barter-stall' };
@@ -5622,8 +5763,10 @@
             return;
         }
         shopOpen = true;
+        travelingMerchantOpen = false;
         playAudio('menu');
         keys.clear();
+        ui.travelingMerchantPanel.hidden = true;
         ui.shopPanel.hidden = false;
         ui.shopMessage.textContent = 'Compra semillas o vende lo que has cosechado.';
         renderShop();
@@ -5631,7 +5774,64 @@
 
     function closeShop() {
         shopOpen = false;
+        travelingMerchantOpen = false;
         ui.shopPanel.hidden = true;
+        ui.travelingMerchantPanel.hidden = true;
+    }
+
+    function renderTravelingMerchantShop() {
+        const visit = rules.getTravelingMerchantVisit(state.day, data.crops);
+        ui.travelingMerchantList.replaceChildren();
+        if (!visit) {
+            ui.travelingMerchantSummary.textContent = 'El mercader ya se ha marchado.';
+            return;
+        }
+        ui.travelingMerchantSummary.textContent = `Día ${state.day} · visita ${visit.calendarDay} del calendario · una unidad de cada producto.`;
+        for (const product of visit.products) {
+            const purchased = state.travelingMerchantPurchases.includes(product.itemId);
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            const details = document.createElement('span');
+            details.textContent = product.name;
+            const note = document.createElement('small');
+            note.textContent = purchased ? 'Existencias agotadas' : `Existencias: 1 · ${product.price} monedas`;
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = purchased ? 'Agotado' : `Comprar · ${product.price}`;
+            button.disabled = purchased || state.coins < product.price;
+            button.addEventListener('click', () => {
+                const result = rules.buyTravelingMerchantProduct(state, product.itemId, data.crops);
+                if (result.ok) {
+                    playAudio('buy');
+                    ui.travelingMerchantMessage.textContent = `Compraste ${product.name.toLowerCase()}.`;
+                    updateHud();
+                    saveGame();
+                    renderTravelingMerchantShop();
+                    return;
+                }
+                ui.travelingMerchantMessage.textContent = result.code === 'not-enough-coins'
+                    ? `Necesitas ${product.price} monedas.`
+                    : result.code === 'already-purchased' ? 'Ese producto ya se agotó hoy.' : 'No se pudo completar la compra.';
+            });
+            row.append(details, button);
+            ui.travelingMerchantList.append(row);
+        }
+    }
+
+    function openTravelingMerchantShop() {
+        if (storageChestOpen || !rules.getTravelingMerchantVisit(state.day, data.crops)) {
+            return;
+        }
+        shopOpen = true;
+        travelingMerchantOpen = true;
+        playAudio('menu');
+        keys.clear();
+        ui.shopPanel.hidden = true;
+        ui.travelingMerchantMessage.textContent = '';
+        renderTravelingMerchantShop();
+        ui.travelingMerchantPanel.hidden = false;
+        ui.travelingMerchantCloseButton.focus();
     }
 
     function renderDailyOrders() {
@@ -7321,6 +7521,10 @@
             openStorageChest();
             return;
         }
+        if (target.type === 'traveling-merchant') {
+            openTravelingMerchantShop();
+            return;
+        }
         if (target.type === 'seasonal-fair-stall') {
             openSeasonalFairPanel();
             return;
@@ -7617,11 +7821,28 @@
             ? [SEASONAL_FAIR_STALL_BLOCKER].filter((blocker) =>
                 !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
+        const merchantBlockers = state.location === 'village' && rules.getTravelingMerchantVisit(state.day, data.crops)
+            ? [
+                {
+                    x: VILLAGE_TRAVELING_MERCHANT_STALL.x - 4,
+                    y: VILLAGE_TRAVELING_MERCHANT_STALL.y + 12,
+                    w: VILLAGE_TRAVELING_MERCHANT_STALL.width + 8,
+                    h: 24
+                },
+                {
+                    x: VILLAGE_TRAVELING_MERCHANT_STALL.vendorX + 8,
+                    y: VILLAGE_TRAVELING_MERCHANT_STALL.vendorY + 18,
+                    w: 16,
+                    h: 10
+                }
+            ].filter((blocker) => !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
+            : [];
         const sceneBlockers = state.location === 'house'
             ? HOUSE_BLOCKERS
             : state.location === 'grandma-house'
                 ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
-                : (LOCATION_BLOCKERS[state.location] || BLOCKERS).concat(fairBlockers, npcBlockers, decorationBlockers);
+                : (LOCATION_BLOCKERS[state.location] || BLOCKERS)
+                    .concat(fairBlockers, merchantBlockers, npcBlockers, decorationBlockers);
         return isPlayerBlockedBy(x, y, sceneBlockers);
     }
 
@@ -8497,6 +8718,35 @@
         }
     }
 
+    function drawTravelingMerchantStall() {
+        const visit = rules.getTravelingMerchantVisit(state.day, data.crops);
+        if (state.location !== 'village' || !visit) {
+            return;
+        }
+        const { x, y, width, centerX } = VILLAGE_TRAVELING_MERCHANT_STALL;
+        ctx.fillStyle = '#63794d';
+        ctx.fillRect(x - 4, y + 34, width + 8, 4);
+        ctx.fillStyle = '#704b35';
+        ctx.fillRect(x + 4, y + 14, width - 8, 20);
+        ctx.fillStyle = '#d4a450';
+        ctx.fillRect(x - 4, y - 2, width + 8, 17);
+        ctx.fillStyle = '#5c6e8d';
+        ctx.fillRect(x - 4, y - 2, width + 8, 6);
+        ctx.fillStyle = '#f6e8c1';
+        ctx.fillRect(x + 12, y + 2, 8, 10);
+        ctx.fillRect(x + 32, y + 2, 8, 10);
+        ctx.fillRect(x + 52, y + 2, 8, 10);
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('MERCADER', centerX, y - 7);
+        const target = findInteractionTarget();
+        if (target && target.type === 'traveling-merchant') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 9, y - 7, width + 18, 49);
+        }
+    }
+
     function drawGreenhouseBuildSite() {
         const progress = rules.getGreenhouseProgress(state);
         const { x, y } = GREENHOUSE_BUILD_SITE;
@@ -8929,7 +9179,7 @@
 
     function drawNpc(npc) {
         const dataForNpc = findNpcData(npc.id);
-        const image = assets.npcs[npc.id];
+        const image = assets.npcs[npc.spriteId || npc.id];
         drawCharacter(image, npc.x, npc.y, npc.direction || 0, Boolean(npc.walking));
         if (rules.isNpcBirthday(npc.id, state.day)) {
             ctx.fillStyle = '#d95d54';
@@ -8944,7 +9194,7 @@
         ctx.fillStyle = '#f8f2d8';
         ctx.font = 'bold 9px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(dataForNpc ? dataForNpc.name.es : npc.id, npc.x + 16, npc.y - 2);
+        ctx.fillText(npc.name || (dataForNpc ? dataForNpc.name.es : npc.id), npc.x + 16, npc.y - 2);
     }
 
     function drawSpeechBubble(text, anchorX, top) {
@@ -9247,12 +9497,17 @@
         drawWeatherOverlay();
         drawNightLights();
         drawAmbientDetails();
+        drawTravelingMerchantStall();
         if (state.location === 'meadow' && rules.isRainbowActive(state)) {
             drawRainbowCreature();
         }
         const npcLayout = getCurrentNpcLayout();
         for (const npc of npcLayout.filter((item) => item.location === state.location)) {
             drawNpc(npc);
+        }
+        const travelingMerchant = rules.getTravelingMerchantVisit(state.day, data.crops);
+        if (state.location === 'village' && travelingMerchant) {
+            drawNpc(travelingMerchant.merchant);
         }
         if (state.location === 'village' && state.harvestShowcase && state.harvestShowcase.placedDay === state.day) {
             const progress = rules.getHarvestShowcaseProgress(state, data.crops);
@@ -9593,6 +9848,7 @@
         ui.giftOpenButton.addEventListener('click', openGiftMenu);
         ui.giftCloseButton.addEventListener('click', closeGiftMenu);
         document.getElementById('shop-close').addEventListener('click', closeShop);
+        ui.travelingMerchantCloseButton.addEventListener('click', closeShop);
         ui.ordersCloseButton.addEventListener('click', closeOrders);
         ui.almanacOpenButton.addEventListener('click', openAlmanac);
         ui.almanacCloseButton.addEventListener('click', closeAlmanac);
