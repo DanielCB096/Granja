@@ -1722,6 +1722,56 @@ test('la carga conserva tintes válidos y descarta colores desconocidos', () => 
     assert.equal(restored.inventory[recipe.inventoryId], 2);
 });
 
+test('fabricar un espantapájaros consume materiales y conserva la decoración en la mochila', () => {
+    const state = newState();
+    const scarecrow = rules.DECORATION_DEFINITIONS.find((item) => item.id === 'espantapajaros');
+    state.inventory.hierba_aromatica = 1;
+    state.inventory.barro = 1;
+
+    assert.equal(rules.craftScarecrow(state).code, 'not-enough-materials');
+    assert.equal(state.inventory.hierba_aromatica, 1);
+    assert.equal(state.inventory.barro, 1);
+
+    state.inventory.hierba_aromatica = 2;
+    const result = rules.craftScarecrow(state);
+    assert.equal(result.ok, true);
+    assert.equal(state.inventory.hierba_aromatica, 0);
+    assert.equal(state.inventory.barro, 0);
+    assert.equal(state.inventory[scarecrow.inventoryId], 1);
+});
+
+test('un cuervo forzado roba una cosecha madura fuera del área 3×3 del espantapájaros', () => {
+    const state = newState();
+    const scarecrow = rules.DECORATION_DEFINITIONS.find((item) => item.id === 'espantapajaros');
+    const lettuce = cropsById.lechuga;
+    state.inventory[scarecrow.inventoryId] = 1;
+    assert.equal(rules.placeDecoration(state, scarecrow.id, { x: 256, y: 160 }).ok, true);
+    state.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+    state.plots[8] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+
+    const events = rules.advanceHours(state, 17, cropsById, evolutions, () => 0);
+
+    assert.equal(state.plots[0].cropId, lettuce.id);
+    assert.equal(state.plots[8].cropId, null);
+    assert.equal(events.some((event) => event.type === 'crow-stole-crop' && event.plotIndex === 8), true);
+});
+
+test('el área del espantapájaros se guarda y una tirada sin cuervos no altera los cultivos', () => {
+    const state = newState();
+    const scarecrow = rules.DECORATION_DEFINITIONS.find((item) => item.id === 'espantapajaros');
+    const lettuce = cropsById.lechuga;
+    state.inventory[scarecrow.inventoryId] = 1;
+    assert.equal(rules.placeDecoration(state, scarecrow.id, { x: 256, y: 160 }).ok, true);
+    state.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(rules.getScarecrowProtectedPlotIndices(restored).includes(0), true);
+    const result = rules.resolveCrowAttack(restored, cropsById, () => 0.99);
+
+    assert.equal(result.code, 'no-attack');
+    assert.equal(restored.plots[0].cropId, lettuce.id);
+});
+
 test('la tienda cobra el precio del catálogo y la venta devuelve monedas', () => {
     const state = newState();
     const carrot = cropsById.zanahoria;
@@ -2064,7 +2114,7 @@ test('dormir solo es posible de noche y avanza el cultivo hasta el siguiente dí
 
     assert.equal(rules.sleep(state, cropsById, evolutions).code, 'too-early');
     rules.advanceHours(state, 14, cropsById, evolutions);
-    const result = rules.sleep(state, cropsById, evolutions);
+    const result = rules.sleep(state, cropsById, evolutions, () => 0.99);
 
     assert.equal(result.ok, true);
     assert.equal(state.day, 2);
@@ -2275,7 +2325,7 @@ test('la tarea de cosecha se desbloquea con Brotón y recoge un solo cultivo mad
     state.plots[0] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours, wateredDay: -1 };
     state.plots[1] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours, wateredDay: -1 };
     state.hour = 23;
-    const events = rules.advanceHours(state, 1, cropsById, evolutions);
+    const events = rules.advanceHours(state, 1, cropsById, evolutions, () => 0.99);
 
     assert.equal(state.inventory.lechuga, cropsById.lechuga.growth.yield);
     assert.equal(state.plots[0].cropId, null);
@@ -2974,7 +3024,7 @@ test('cada especialización aplica su bonificación a una actividad concreta', (
     livestock.farmSpecializationId = 'ganaderia_fantastica';
     livestock.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
     livestock.plots[1] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
-    const morningEvents = rules.advanceHours(livestock, 17, cropsById, evolutions);
+    const morningEvents = rules.advanceHours(livestock, 17, cropsById, evolutions, () => 0.99);
     assert.equal(morningEvents.filter((event) => event.type === 'companion-task' && event.action === 'harvested').length, 2);
     assert.equal(livestock.inventory[lettuce.product.id], lettuce.growth.yield * 2);
 
@@ -3254,10 +3304,10 @@ test('los árboles frutales maduran y rebrotan por días, y conservan su progres
     assert.equal(rules.plantSeed(state, 0, tree.id, allCropsById).ok, true);
     assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
     for (let day = 1; day < tree.fruitTree.maturationDays; day += 1) {
-        rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+        rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions, () => 0.99);
         assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
     }
-    rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+    rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions, () => 0.99);
     assert.equal(rules.isReadyToHarvest(state.plots[0], tree), true);
 
     const harvest = rules.harvestPlot(state, 0, allCropsById);
@@ -3272,10 +3322,10 @@ test('los árboles frutales maduran y rebrotan por días, y conservan su progres
     assert.equal(restored.plots[0].fruitTreeDays, state.plots[0].fruitTreeDays);
     assert.equal(restored.inventory[tree.product.id], tree.growth.yield);
     for (let day = 1; day < tree.fruitTree.regrowDays; day += 1) {
-        rules.advanceHours(restored, 24 - restored.hour, allCropsById, evolutions);
+        rules.advanceHours(restored, 24 - restored.hour, allCropsById, evolutions, () => 0.99);
         assert.equal(rules.isReadyToHarvest(restored.plots[0], tree), false);
     }
-    rules.advanceHours(restored, 24 - restored.hour, allCropsById, evolutions);
+    rules.advanceHours(restored, 24 - restored.hour, allCropsById, evolutions, () => 0.99);
     assert.equal(rules.isReadyToHarvest(restored.plots[0], tree), true);
 
     const sanitized = rules.normalizeState({
@@ -3303,7 +3353,7 @@ test('cada frutal madura y vuelve a producir sin riego ni compost', () => {
 
         for (let day = 0; day < tree.fruitTree.maturationDays; day += 1) {
             assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
-            rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+            rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions, () => 0.99);
         }
         assert.equal(rules.isReadyToHarvest(state.plots[0], tree), true);
         assert.equal(rules.harvestPlot(state, 0, allCropsById).ok, true);
@@ -3311,7 +3361,7 @@ test('cada frutal madura y vuelve a producir sin riego ni compost', () => {
 
         for (let day = 0; day < tree.fruitTree.regrowDays; day += 1) {
             assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
-            rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+            rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions, () => 0.99);
         }
         assert.equal(rules.isReadyToHarvest(state.plots[0], tree), true);
     }

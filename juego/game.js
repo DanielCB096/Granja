@@ -199,7 +199,13 @@
         { id: 'arbusto', inventoryId: 'decoracion_arbusto', name: 'Arbusto ornamental', cost: 12, tintable: true },
         { id: 'roca', inventoryId: 'decoracion_roca', name: 'Roca decorativa', cost: 10, tintable: true },
         { id: 'caja', inventoryId: 'decoracion_caja', name: 'Caja de madera', cost: 8, tintable: true },
-        { id: 'barril', inventoryId: 'decoracion_barril', name: 'Barril decorativo', cost: 14, tintable: true }
+        { id: 'barril', inventoryId: 'decoracion_barril', name: 'Barril decorativo', cost: 14, tintable: true },
+        {
+            id: 'espantapajaros',
+            inventoryId: 'decoracion_espantapajaros',
+            name: 'Espantapájaros',
+            materials: { hierba_aromatica: 2, barro: 1 }
+        }
     ];
     const DYE_RECIPE_DEFINITIONS = [
         { id: 'tinte_bayas', inventoryId: 'tinte_bayas', name: 'Tinte de bayas', color: '#c84e5a', ingredients: { bayas_silvestres: 2, flor_silvestre: 1 } },
@@ -324,6 +330,7 @@
         sellable: false,
         materials: { barro: 2, mineral_cobre: 1 }
     };
+    const CROW_ATTACK_CHANCE = 0.25;
     const MINING_TOOL_USES_PER_DAY = 3;
     const MINERAL_DEFINITIONS = [
         { id: 'mineral_cobre', name: 'Mineral de cobre', sell: 0, sellable: false },
@@ -2096,6 +2103,29 @@
         return { ok: true, code: 'crafted', item: SPRINKLER_DEFINITION, quantity: 1 };
     }
 
+    function craftScarecrow(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const scarecrow = DECORATION_DEFINITIONS.find((item) => item.id === 'espantapajaros');
+        const missingMaterials = Object.entries(scarecrow.materials)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(state.inventory[itemId]) ? Math.max(0, Math.floor(state.inventory[itemId])) : 0
+            }))
+            .filter((material) => material.available < material.quantity);
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(scarecrow.materials)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        state.inventory[scarecrow.inventoryId] = (state.inventory[scarecrow.inventoryId] || 0) + 1;
+        return { ok: true, code: 'crafted', item: scarecrow, quantity: 1 };
+    }
+
     function placeSprinkler(state, plotIndex) {
         if (!state || typeof state !== 'object' || !state.inventory || !Array.isArray(state.plots)) {
             return { ok: false, code: 'invalid-state' };
@@ -2468,6 +2498,9 @@
         if (!decoration) {
             return { ok: false, code: 'invalid-decoration' };
         }
+        if (decoration.materials) {
+            return { ok: false, code: 'craft-required', decoration };
+        }
         if (state.coins < decoration.cost) {
             return { ok: false, code: 'not-enough-coins', cost: decoration.cost, decoration };
         }
@@ -2718,6 +2751,73 @@
         state.inventory[decoration.inventoryId] -= 1;
         state.decorations.push(placed);
         return { ok: true, code: 'placed', decoration, position: placed };
+    }
+
+    function getScarecrowProtectedPlotIndices(state) {
+        if (!state || !Array.isArray(state.decorations)) {
+            return [];
+        }
+        const farmPlots = ALL_PLOT_POSITIONS.map((position, index) => ({ position, index }))
+            .filter(({ position, index }) => position.location === 'farm' && isFarmPlotUnlocked(state, index));
+        const protectedIndices = new Set();
+        for (const scarecrow of state.decorations.filter((item) => item && item.id === 'espantapajaros')) {
+            const nearestPlot = farmPlots.map(({ position, index }) => ({
+                position,
+                index,
+                distance: Math.hypot(position.x + 17 - (scarecrow.x + 16), position.y + 17 - (scarecrow.y + 16))
+            })).sort((left, right) => left.distance - right.distance)[0];
+            if (!nearestPlot || nearestPlot.distance > 80) {
+                continue;
+            }
+            for (const { position, index } of farmPlots) {
+                if (Math.abs(position.x - nearestPlot.position.x) <= 50 &&
+                    Math.abs(position.y - nearestPlot.position.y) <= 50) {
+                    protectedIndices.add(index);
+                }
+            }
+        }
+        return [...protectedIndices].sort((left, right) => left - right);
+    }
+
+    function resolveCrowAttack(state, cropsById, random = Math.random) {
+        if (!state || typeof state !== 'object' || !Array.isArray(state.plots) || !state.inventory) {
+            return { ok: false, code: 'invalid-state', events: [] };
+        }
+        const maturePlotIndices = state.plots.map((plot, index) => {
+            const position = ALL_PLOT_POSITIONS[index];
+            const crop = plot && cropsById && cropsById[plot.cropId];
+            return position && position.location === 'farm' && isFarmPlotUnlocked(state, index) &&
+                crop && isReadyToHarvest(plot, crop) ? index : -1;
+        }).filter((index) => index >= 0);
+        if (maturePlotIndices.length === 0) {
+            return { ok: true, code: 'no-mature-crops', events: [] };
+        }
+        if (random() >= CROW_ATTACK_CHANCE) {
+            return { ok: true, code: 'no-attack', events: [] };
+        }
+
+        const protectedIndices = new Set(getScarecrowProtectedPlotIndices(state));
+        const vulnerablePlotIndices = maturePlotIndices.filter((index) => !protectedIndices.has(index));
+        if (vulnerablePlotIndices.length === 0) {
+            return {
+                ok: true,
+                code: 'scared-off',
+                events: [{ type: 'crows-scared-off', count: maturePlotIndices.length }]
+            };
+        }
+
+        const randomIndex = Math.floor(random() * vulnerablePlotIndices.length);
+        const plotIndex = vulnerablePlotIndices[Math.max(0, Math.min(vulnerablePlotIndices.length - 1, randomIndex))];
+        const plot = state.plots[plotIndex];
+        const cropId = plot.cropId;
+        state.plots[plotIndex] = emptyPlot(plot.rotationHistory, plot.rotationYieldRemainder);
+        return {
+            ok: true,
+            code: 'stolen',
+            plotIndex,
+            cropId,
+            events: [{ type: 'crow-stole-crop', plotIndex, cropId }]
+        };
     }
 
     function catchFish(state, random = Math.random) {
@@ -3455,6 +3555,8 @@
                 state.dailyOrders = createDailyOrders(state.day, Object.values(cropsById));
                 applyCreatureWeatherAffinity(state, evolutionData, events);
                 applyCompanionTask(state, cropsById, evolutionData, events);
+                const crowAttack = resolveCrowAttack(state, cropsById, random);
+                events.push(...crowAttack.events);
                 applyEvolution(state, evolutionData, events);
             }
         }
@@ -3462,13 +3564,13 @@
         return events;
     }
 
-    function sleep(state, cropsById, evolutions) {
+    function sleep(state, cropsById, evolutions, random = Math.random) {
         if (!canSleep(state)) {
             return { ok: false, code: 'too-early', events: [] };
         }
         const summary = { day: state.day, ...normalizeDayActivity(state.dayActivity) };
         state.dayActivity = emptyDayActivity();
-        const events = advanceHours(state, 24 - state.hour, cropsById, evolutions);
+        const events = advanceHours(state, 24 - state.hour, cropsById, evolutions, random);
         return { ok: true, code: 'slept', events, summary };
     }
 
@@ -4362,6 +4464,8 @@
         addMapMarker,
         applyCompost,
         advanceHours,
+        CROW_ATTACK_CHANCE,
+        craftScarecrow,
         craftSprinkler,
         craftNaturalDye,
         buyDecoration,
@@ -4396,6 +4500,7 @@
         getVisitorSalePrice,
         getCropSeasons,
         getSeasonForDay,
+        getScarecrowProtectedPlotIndices,
         getDailyBarterOffer,
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
@@ -4456,6 +4561,7 @@
         placeSprinkler,
         recordCommercialSale,
         restAtSpot,
+        resolveCrowAttack,
         placeDecoration,
         placeHouseFurniture,
         selectDecoration,
@@ -7533,26 +7639,43 @@
             ui.shopList.append(row);
         }
         ui.decorationShopList.replaceChildren();
+        const decorationMaterialNames = Object.fromEntries(
+            WILD_RESOURCE_DEFINITIONS.concat(MINERAL_DEFINITIONS).map((item) => [item.id, item.name.toLowerCase()])
+        );
         for (const decoration of DECORATION_DEFINITIONS) {
             const row = document.createElement('div');
             row.className = 'shop-item';
             const details = document.createElement('span');
             details.textContent = decoration.name;
             const note = document.createElement('small');
-            note.textContent = `En mochila: ${state.inventory[decoration.inventoryId] || 0}`;
+            const materials = Object.entries(decoration.materials || {});
+            const materialSummary = materials.map(([itemId, quantity]) =>
+                `${decorationMaterialNames[itemId] || itemId} ${state.inventory[itemId] || 0}/${quantity}`
+            ).join(' · ');
+            note.textContent = materials.length > 0
+                ? `Materiales: ${materialSummary} · En mochila: ${state.inventory[decoration.inventoryId] || 0}`
+                : `En mochila: ${state.inventory[decoration.inventoryId] || 0}`;
             details.append(note);
             const button = document.createElement('button');
             button.type = 'button';
-            button.textContent = `Comprar · ${decoration.cost}`;
-            button.disabled = state.coins < decoration.cost;
+            button.textContent = materials.length > 0 ? 'Fabricar' : `Comprar · ${decoration.cost}`;
+            button.disabled = materials.length > 0
+                ? materials.some(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity)
+                : state.coins < decoration.cost;
             button.addEventListener('click', () => {
-                const result = rules.buyDecoration(state, decoration.id);
+                const result = materials.length > 0
+                    ? rules.craftScarecrow(state)
+                    : rules.buyDecoration(state, decoration.id);
                 if (result.ok) {
                     playAudio('buy');
                 }
                 ui.shopMessage.textContent = result.ok
-                    ? `Compraste ${decoration.name.toLowerCase()}.`
-                    : 'No tienes monedas suficientes.';
+                    ? materials.length > 0
+                        ? `Fabricaste ${decoration.name.toLowerCase()}.`
+                        : `Compraste ${decoration.name.toLowerCase()}.`
+                    : result.code === 'not-enough-materials'
+                        ? 'No tienes los materiales necesarios.'
+                        : 'No tienes monedas suficientes.';
                 if (result.ok) {
                     updateHud();
                     saveGame();
@@ -8130,6 +8253,11 @@
                     : state.weather === 'rainy'
                         ? `¡Día ${event.day}! La lluvia ha regado los cultivos.`
                         : `¡Día ${event.day}! Las parcelas vuelven a necesitar agua.`);
+            } else if (event.type === 'crow-stole-crop') {
+                const crop = cropById(event.cropId);
+                showToast(`¡Los cuervos se llevaron ${crop ? crop.name.toLowerCase() : 'un cultivo'}!`);
+            } else if (event.type === 'crows-scared-off') {
+                showToast('¡El espantapájaros ahuyentó a los cuervos!');
             } else if (event.type === 'creature-affinity') {
                 const reward = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === event.itemId);
                 showToast(`¡Tu criatura encontró ${reward ? reward.name.toLowerCase() : 'un recurso'} por su afinidad al clima!`);
