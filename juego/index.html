@@ -94,6 +94,10 @@
             <h3>Decoraciones</h3>
             <div id="decoration-shop-list" class="shop-list decoration-shop-list"></div>
           </div>
+          <div class="decoration-shop-section">
+            <h3>Muebles para casa</h3>
+            <div id="house-furniture-shop-list" class="shop-list decoration-shop-list"></div>
+          </div>
           <div class="upgrade-section">
             <h3>Herramientas</h3>
             <div id="upgrade-list" class="upgrade-list"></div>
@@ -129,11 +133,11 @@
           <div class="panel-heading">
             <div>
               <p class="panel-kicker">MOCHILA</p>
-              <h2>Decora tu granja</h2>
+              <h2 id="decoration-menu-title">Decora tu granja</h2>
             </div>
             <button id="decoration-menu-close" class="quiet-button" type="button" aria-label="Cerrar menú de decoraciones">Cerrar</button>
           </div>
-          <p class="seed-menu-help">Selecciona una pieza y pulsa <kbd>E</kbd> para colocarla delante de ti. <kbd>Escape</kbd> cancela.</p>
+          <p id="decoration-menu-help" class="seed-menu-help">Selecciona una pieza y pulsa <kbd>E</kbd> para colocarla delante de ti. <kbd>Escape</kbd> cancela.</p>
           <div id="decoration-list" class="seed-list" aria-label="Decoraciones disponibles"></div>
           <section class="dye-workshop" aria-labelledby="dye-workshop-title">
             <h3 id="dye-workshop-title">Taller de tintes naturales</h3>
@@ -434,7 +438,7 @@
           <p id="seed-active" class="active-seed">—</p>
           <p id="seed-count" class="inventory-count"></p>
           <button id="seed-menu-open" class="quiet-button seed-menu-button" type="button">Elegir semilla <kbd>Q</kbd></button>
-          <button id="decoration-menu-open" class="quiet-button seed-menu-button" type="button">Decorar la granja <kbd>P</kbd></button>
+          <button id="decoration-menu-open" class="quiet-button seed-menu-button" type="button">Decorar casa o granja <kbd>P</kbd></button>
           <button id="outfit-menu-open" class="quiet-button seed-menu-button" type="button">Cambiar atuendo <kbd>O</kbd></button>
           <button id="almanac-open" class="quiet-button seed-menu-button" type="button">Abrir almanaque</button>
           <button id="achievement-open" class="quiet-button seed-menu-button" type="button">Ver logros</button>
@@ -463,7 +467,7 @@
           <p>Recoge barro en la orilla del Prado. Con 2 de barro y 1 cobre fabrica un aspersor en la mochila; selecciónalo y pulsa <kbd>E</kbd> en una parcela vacía de la granja. Al amanecer soleado riega las cuatro parcelas cardinales contiguas.</p>
           <p>En el Prado, acércate a una veta de cobre o hierro y pulsa <kbd>E</kbd> para picar; el pico tiene tres usos al día y los minerales mejoran el monumento.</p>
           <p><kbd>Q</kbd> abrir el menú de semillas</p>
-          <p><kbd>P</kbd> abrir el menú de decoración; coloca piezas con <kbd>E</kbd> y fabrica/aplica tintes naturales en el mismo taller</p>
+          <p><kbd>P</kbd> abrir el menú de decoración, elegir una pieza en la granja o un mueble dentro de casa y pulsar <kbd>E</kbd> para colocarlo en un espacio libre; también permite fabricar y aplicar tintes naturales</p>
           <p><kbd>O</kbd> abrir el armario y elegir atuendos desbloqueados con logros</p>
           <p>Consulta el almanaque para ver etapas, tiempos y valores de cultivos descubiertos.</p>
           <p>Consulta los logros para revisar los hitos y el progreso de tu granja.</p>
