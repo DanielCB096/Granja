@@ -1351,6 +1351,7 @@
                 state.inventory[action.key] = Math.max(0, (state.inventory[action.key] || 0) - quantity);
             } else if (action.type === 'give_coins') {
                 state.coins += action.value;
+                recordDayActivity(state, 'coinsEarned', action.value);
             } else if (action.type === 'gain_friendship') {
                 addFriendship(state, action.key, action.value);
             } else if (action.type === 'start_quest') {
@@ -1430,6 +1431,32 @@
         state.achievementStats[stat] = current + 1;
     }
 
+    function emptyDayActivity() {
+        return { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 };
+    }
+
+    function normalizeDayActivity(rawActivity) {
+        const activity = rawActivity && typeof rawActivity === 'object' && !Array.isArray(rawActivity)
+            ? rawActivity
+            : {};
+        const normalizeCount = (value) => Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+        return {
+            harvestedProducts: normalizeCount(activity.harvestedProducts),
+            ordersCompleted: normalizeCount(activity.ordersCompleted),
+            coinsEarned: normalizeCount(activity.coinsEarned)
+        };
+    }
+
+    function recordDayActivity(state, key, amount) {
+        if (!state || !['harvestedProducts', 'ordersCompleted', 'coinsEarned'].includes(key) ||
+            !Number.isFinite(amount) || amount <= 0) {
+            return;
+        }
+        const activity = normalizeDayActivity(state.dayActivity);
+        activity[key] += Math.floor(amount);
+        state.dayActivity = activity;
+    }
+
     function getCommercialReputation(sales) {
         const totalSales = Number.isFinite(sales) ? Math.max(0, Math.floor(sales)) : 0;
         const level = COMMERCIAL_REPUTATION_TIERS.filter((tier) => totalSales >= tier.sales).length;
@@ -1455,6 +1482,7 @@
         const saleTotal = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
         const bonus = Math.floor(saleTotal * reputation.bonusPercent / 100);
         state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + bonus;
+        recordDayActivity(state, 'coinsEarned', bonus);
         return {
             ok: true,
             code: 'sale-recorded',
@@ -1478,6 +1506,7 @@
             rainbowDay: null,
             coins: 24,
             commercialSales: 0,
+            dayActivity: emptyDayActivity(),
             marketPricePercents: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 100])),
             marketPriceTrends: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 'steady'])),
             marketSalesHistory: [],
@@ -2027,6 +2056,7 @@
         qualityCounts[quality.id] += quantity;
         discoverCrop(state, crop.id);
         incrementAchievementStat(state, 'harvests');
+        recordDayActivity(state, 'harvestedProducts', quantity);
         plot.rotationHistory = rotationHistory;
         plot.rotationYieldRemainder = rotationYieldRemainder;
         if (crop.fruitTree) {
@@ -2582,6 +2612,7 @@
         if (completed && state.riverRestorationRewarded !== true) {
             reward = RIVER_RESTORATION_REWARD;
             state.coins += reward;
+            recordDayActivity(state, 'coinsEarned', reward);
             state.riverRestorationRewarded = true;
         }
         return { ok: true, code: 'collected', debris, completed, reward };
@@ -2909,6 +2940,7 @@
 
         const reward = Number.isFinite(showcase.tipAmount) ? Math.max(0, Math.floor(showcase.tipAmount)) : 0;
         state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + reward;
+        recordDayActivity(state, 'coinsEarned', reward);
         state.harvestShowcase = null;
         return { ok: true, code: 'collected', reward, coins: state.coins };
     }
@@ -2945,6 +2977,7 @@
             }
         }
         state.coins += total;
+        recordDayActivity(state, 'coinsEarned', total);
         return { total, quantity, visitorBonus };
     }
 
@@ -2974,6 +3007,8 @@
         consumeCropQualityInventory(state, crop.product.id, order.quantity);
         state.inventory[crop.product.id] = available - order.quantity;
         state.coins += order.reward;
+        recordDayActivity(state, 'coinsEarned', order.reward);
+        recordDayActivity(state, 'ordersCompleted', 1);
         order.status = 'completed';
         incrementAchievementStat(state, 'ordersCompleted');
         return {
@@ -3116,6 +3151,7 @@
                 state.dailyHarvestYield = 0;
                 state.day += 1;
                 state.hour = 6;
+                state.dayActivity = emptyDayActivity();
                 state.weather = weatherForDay(state.day);
                 state.rainbowDay = rainbowDayAfterRain(
                     previousWeather,
@@ -3164,8 +3200,10 @@
         if (!canSleep(state)) {
             return { ok: false, code: 'too-early', events: [] };
         }
+        const summary = { day: state.day, ...normalizeDayActivity(state.dayActivity) };
+        state.dayActivity = emptyDayActivity();
         const events = advanceHours(state, 24 - state.hour, cropsById, evolutions);
-        return { ok: true, code: 'slept', events };
+        return { ok: true, code: 'slept', events, summary };
     }
 
     function restAtSpot(state, spotId, cropsById, evolutions) {
@@ -3316,6 +3354,7 @@
             ? Math.max(0, Math.min(MINING_TOOL_USES_PER_DAY, Math.floor(raw.miningToolUsesRemaining)))
             : MINING_TOOL_USES_PER_DAY;
         state.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : state.coins;
+        state.dayActivity = normalizeDayActivity(raw.dayActivity);
         const cropProductIds = crops.map((crop) => crop.product.id);
         const rawMarketPricePercents = raw.marketPricePercents && typeof raw.marketPricePercents === 'object' &&
             !Array.isArray(raw.marketPricePercents) ? raw.marketPricePercents : {};
@@ -3929,6 +3968,7 @@
         state.inventory[itemId] = count - 1;
         const reward = getSeasonalFairReward(product, activity.id);
         state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + reward;
+        recordDayActivity(state, 'coinsEarned', reward);
         state.seasonalFairAwards.push({ day: state.day, activityId: activity.id });
         return { ok: true, code: 'participated', activity, item: product, reward, coins: state.coins };
     }
@@ -4281,6 +4321,13 @@
         saveCreateButton: document.getElementById('save-create'),
         saveCloseButton: document.getElementById('save-close'),
         toast: document.getElementById('toast'),
+        daySummaryPanel: document.getElementById('day-summary-panel'),
+        daySummaryTitle: document.getElementById('day-summary-title'),
+        daySummaryDay: document.getElementById('day-summary-day'),
+        daySummaryHarvested: document.getElementById('day-summary-harvested'),
+        daySummaryOrders: document.getElementById('day-summary-orders'),
+        daySummaryCoins: document.getElementById('day-summary-coins'),
+        daySummaryCloseButton: document.getElementById('day-summary-close'),
         dialoguePanel: document.getElementById('dialogue-panel'),
         dialogueSpeaker: document.getElementById('dialogue-speaker'),
         dialogueText: document.getElementById('dialogue-text'),
@@ -4453,6 +4500,7 @@
     let barterOpen = false;
     let harvestShowcaseOpen = false;
     let storageChestOpen = false;
+    let daySummaryOpen = false;
     let lastTimestamp = 0;
     let saveElapsed = 0;
     let toastTimer = 0;
@@ -4549,6 +4597,29 @@
         ui.toast.textContent = message;
         ui.toast.classList.add('visible');
         toastTimer = 2.8;
+    }
+
+    function openDaySummary(summary) {
+        ui.daySummaryTitle.textContent = `Resumen de la jornada · día ${summary.day}`;
+        ui.daySummaryDay.textContent = 'Así terminó tu día anterior.';
+        ui.daySummaryHarvested.textContent = `${summary.harvestedProducts} ${summary.harvestedProducts === 1 ? 'producto' : 'productos'}`;
+        ui.daySummaryOrders.textContent = `${summary.ordersCompleted} ${summary.ordersCompleted === 1 ? 'encargo' : 'encargos'}`;
+        ui.daySummaryCoins.textContent = `${summary.coinsEarned} ${summary.coinsEarned === 1 ? 'moneda' : 'monedas'}`;
+        keys.clear();
+        daySummaryOpen = true;
+        ui.daySummaryPanel.showModal();
+        ui.daySummaryCloseButton.focus();
+    }
+
+    function closeDaySummary() {
+        if (!daySummaryOpen) {
+            return;
+        }
+        daySummaryOpen = false;
+        keys.clear();
+        if (ui.daySummaryPanel.open) {
+            ui.daySummaryPanel.close();
+        }
     }
 
     function saveGame() {
@@ -7220,6 +7291,9 @@
     }
 
     function performAction() {
+        if (daySummaryOpen) {
+            return;
+        }
         if (storageChestOpen || weatherJournalOpen) {
             return;
         }
@@ -7567,6 +7641,7 @@
         }
         playAudio('sleep');
         processEvents(result.events);
+        openDaySummary(result.summary);
         const sprinklerEvent = result.events.find((event) => event.type === 'sprinklers-watered');
         showToast(sprinklerEvent
             ? `Comienza el día ${state.day}. Los aspersores regaron ${sprinklerEvent.count} ${sprinklerEvent.count === 1 ? 'parcela' : 'parcelas'}.`
@@ -7626,7 +7701,7 @@
     }
 
     function updatePlayer(delta) {
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         const movement = moveInput();
@@ -7716,6 +7791,10 @@
 
     function update(delta) {
         animationTime += delta;
+        if (daySummaryOpen) {
+            setPrompt();
+            return;
+        }
         if (!dialogue && !giftMenuOpen && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
@@ -9301,6 +9380,13 @@
     }
 
     function onKeyDown(event) {
+        if (daySummaryOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeDaySummary();
+            }
+            return;
+        }
         if (captureControlKey(event)) {
             return;
         }
@@ -9474,6 +9560,11 @@
             if (direction) {
                 keys.delete(direction);
             }
+        });
+        ui.daySummaryCloseButton.addEventListener('click', closeDaySummary);
+        ui.daySummaryPanel.addEventListener('cancel', () => {
+            daySummaryOpen = false;
+            keys.clear();
         });
         window.addEventListener('blur', () => {
             keys.clear();

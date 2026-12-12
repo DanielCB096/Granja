@@ -368,6 +368,18 @@
           <ol id="weather-journal-list" class="weather-journal-list" aria-label="Clima y cosecha de días anteriores"></ol>
         </section>
 
+        <dialog id="day-summary-panel" class="day-summary-panel" aria-labelledby="day-summary-title">
+          <p class="panel-kicker">NUEVO DÍA</p>
+          <h2 id="day-summary-title">Resumen de la jornada</h2>
+          <p id="day-summary-day" class="day-summary-day"></p>
+          <ul class="day-summary-list">
+            <li><span>Cosechas recogidas</span><strong id="day-summary-harvested">0</strong></li>
+            <li><span>Encargos completados</span><strong id="day-summary-orders">0</strong></li>
+            <li><span>Monedas ganadas</span><strong id="day-summary-coins">0</strong></li>
+          </ul>
+          <button id="day-summary-close" class="action-button" type="button">Continuar</button>
+        </dialog>
+
         <p id="toast" class="toast" role="status" aria-live="polite"></p>
       </section>
 
