@@ -3,7 +3,7 @@
 - **Agente:** agente-32
 - **Fecha:** 2026-12-12
 - **Estado final:** Hecha
-- **Commit:** incluido en la rama privada `agente/32`
+- **Commit:** `3007b715c430774975f588e4d2bc0fd8de8b36e9`
 - **Carril:** 5 — Mundo y exploración
 
 ## Qué se hizo
@@ -14,6 +14,7 @@ El mapa de bolsillo permite guardar hasta tres señales con nombre y asociarlas 
 
 - Las señales se asocian a las cinco zonas de `MAP_EXITS` que aparecen en las tarjetas del mapa; se descartaron los interiores porque no tienen una tarjeta de zona en el mapa actual.
 - Cada nombre admite hasta 40 caracteres y cada partida hasta tres señales, tal como delimita la propuesta.
+- Al resolver el conflicto de integración se conservaron `weatherJournalOpen` y sus listeners, junto con el formulario y el estado de edición de marcadores; los pedidos iniciales usan `cropDefinitions`, como en `integration`.
 
 ## Archivos tocados
 
@@ -22,14 +23,15 @@ El mapa de bolsillo permite guardar hasta tres señales con nombre y asociarlas 
 - `juego/index.html` — formulario para nombrar y asignar señales.
 - `juego/style.css` — estilos de formulario y marcadores por zona.
 - `juego/README.md` — controles y persistencia del mapa.
+- `graphify-out/graph.json` — grafo de código actualizado tras integrar los cambios.
 - `propuestas/agente-32.md` — propuesta nueva solicitada.
-- `TAREA.txt` — eliminado según las instrucciones de la tarea.
+- `PROPUESTAS_JUEGO.md` — reserva y cierre de PF-057.
 
 ## Pruebas
 
 ```text
 node --check .\juego\game.js — correcto
-node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js — 142/142 aprobadas
+node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js — 156/156 aprobadas
 git diff --check — correcto
 ```
 
