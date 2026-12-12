@@ -269,6 +269,11 @@
     const RAINBOW_FISH_CHANCE = 0.12;
     const RAINBOW_START_HOUR = 6;
     const RAINBOW_END_HOUR = 10;
+    const BIRD_SPECIES = [
+        { id: 'gorrion', name: 'Gorrión', habitat: 'Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', x: 620, y: 286, color: '#b88e56' },
+        { id: 'martin_pescador', name: 'Martín pescador', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 6, untilHour: 12, weather: 'rainy', x: 630, y: 358, color: '#4d91a4' },
+        { id: 'buho', name: 'Búho del bosque', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 18, untilHour: 24, weather: null, x: 630, y: 304, color: '#8b7158' }
+    ];
     const FISH_DEFINITIONS = [
         { id: 'pescado_carpa', name: 'Carpa', sell: 8 },
         { id: 'pescado_trucha', name: 'Trucha', sell: 12 },
@@ -1129,6 +1134,32 @@
         }
     }
 
+    function getVisibleBirds(location, hour, weather) {
+        if (!Object.hasOwn(LOCATION_NAMES, location) || !Number.isFinite(hour) || hour < 0 || hour >= 24) {
+            return [];
+        }
+        return BIRD_SPECIES.filter((bird) => bird.location === location && hour >= bird.fromHour &&
+            hour < bird.untilHour && (!bird.weather || bird.weather === weather));
+    }
+
+    function observeBird(state, birdId) {
+        const bird = BIRD_SPECIES.find((item) => item.id === birdId);
+        if (!bird) {
+            return { ok: false, code: 'invalid-bird' };
+        }
+        if (!getVisibleBirds(state.location, state.hour, state.weather).some((item) => item.id === birdId)) {
+            return { ok: false, code: 'not-available' };
+        }
+        if (!Array.isArray(state.discoveredBirds)) {
+            state.discoveredBirds = [];
+        }
+        if (state.discoveredBirds.includes(birdId)) {
+            return { ok: false, code: 'already-observed', bird };
+        }
+        state.discoveredBirds.push(birdId);
+        return { ok: true, code: 'observed', bird };
+    }
+
     function weatherForDay(day) {
         return day % 3 === 0 ? 'rainy' : 'sunny';
     }
@@ -1508,6 +1539,7 @@
             riverDebrisCollected: [],
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
+            discoveredBirds: [],
             flags: {},
             quests: {},
             achievementStats: { harvests: 0, ordersCompleted: 0 },
@@ -3653,6 +3685,10 @@
         state.discoveredCreatures = Array.isArray(raw.discoveredCreatures)
             ? [...new Set(raw.discoveredCreatures.filter((speciesId) => discoveredSpeciesIds.has(speciesId)))]
             : [];
+        const birdIds = new Set(BIRD_SPECIES.map((bird) => bird.id));
+        state.discoveredBirds = Array.isArray(raw.discoveredBirds)
+            ? [...new Set(raw.discoveredBirds.filter((birdId) => birdIds.has(birdId)))]
+            : [];
         const speciesLineage = [];
         let speciesId = state.companion.species;
         while (speciesId && !speciesLineage.includes(speciesId)) {
@@ -3972,6 +4008,7 @@
     const rules = {
         ALL_PLOT_POSITIONS,
         ACHIEVEMENT_DEFINITIONS,
+        BIRD_SPECIES,
         COOKING_RECIPES,
         FRUIT_TREE_DEFINITIONS,
         SPRINKLER_DEFINITION,
@@ -4056,6 +4093,7 @@
         enterHouse,
         earnFriendshipByTalking,
         getCreatureWeatherAffinity,
+        getVisibleBirds,
         giveGift,
         findNearbyNpc,
         findNearbyRestSpot,
@@ -4106,6 +4144,7 @@
         normalizeState,
         normalizeControlSettings,
         observeConstellation,
+        observeBird,
         placeHarvestShowcase,
         placeSharedMeal,
         advanceSharedMeal,
@@ -4236,6 +4275,11 @@
         creatureAlbumList: document.getElementById('creature-album-list'),
         creatureAlbumOpenButton: document.getElementById('creature-album-open'),
         creatureAlbumCloseButton: document.getElementById('creature-album-close'),
+        birdGuidePanel: document.getElementById('bird-guide-panel'),
+        birdGuideSummary: document.getElementById('bird-guide-summary'),
+        birdGuideList: document.getElementById('bird-guide-list'),
+        birdGuideOpenButton: document.getElementById('bird-guide-open'),
+        birdGuideCloseButton: document.getElementById('bird-guide-close'),
         cookingPanel: document.getElementById('cooking-panel'),
         cookingSummary: document.getElementById('cooking-summary'),
         cookingList: document.getElementById('cooking-list'),
@@ -4442,6 +4486,7 @@
     let almanacOpen = false;
     let achievementOpen = false;
     let creatureAlbumOpen = false;
+    let birdGuideOpen = false;
     let cookingOpen = false;
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
@@ -4655,6 +4700,9 @@
         }
         if (creatureAlbumOpen) {
             closeCreatureAlbum();
+        }
+        if (birdGuideOpen) {
+            closeBirdGuide();
         }
         if (cookingOpen) {
             closeCooking();
@@ -5209,6 +5257,10 @@
             ui.prompt.textContent = 'Consulta las formas de Brota que has descubierto.';
             return;
         }
+        if (birdGuideOpen) {
+            ui.prompt.textContent = 'Consulta las especies de aves que has observado.';
+            return;
+        }
         if (cookingOpen) {
             ui.prompt.textContent = 'Elige una receta para prepararla con tus cultivos.';
             return;
@@ -5311,6 +5363,11 @@
         } else if (target.type === 'river-debris') {
             const debris = RIVER_DEBRIS.find((item) => item.id === target.id);
             ui.prompt.textContent = `E · Recoger ${debris.name}`;
+        } else if (target.type === 'bird') {
+            const bird = BIRD_SPECIES.find((item) => item.id === target.id);
+            ui.prompt.textContent = state.discoveredBirds.includes(target.id)
+                ? `E · Volver a observar ${bird.name.toLowerCase()}`
+                : 'E · Observar ave';
         } else if (target.type === 'rainbow-creature') {
             ui.prompt.textContent = state.discoveredCreatures.includes(RAINBOW_CREATURE_ID)
                 ? 'E · Saludar a Marea'
@@ -5474,6 +5531,12 @@
             state.player.x + 16,
             state.player.y + 24
         );
+        const nearbyBird = rules.getVisibleBirds(state.location, state.hour, state.weather).find((bird) =>
+            distanceTo(bird.x + 12, bird.y + 9) < 48
+        );
+        if (nearbyBird) {
+            return { type: 'bird', id: nearbyBird.id };
+        }
         if (nearestNpc) {
             return { type: 'npc', id: nearestNpc.id };
         }
@@ -5680,7 +5743,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         ordersOpen = true;
@@ -5780,7 +5843,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         almanacOpen = true;
@@ -5825,7 +5888,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         achievementOpen = true;
@@ -5920,7 +5983,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         creatureAlbumOpen = true;
@@ -5936,6 +5999,51 @@
         keys.clear();
         ui.creatureAlbumPanel.hidden = true;
         ui.creatureAlbumOpenButton.focus();
+    }
+
+    function renderBirdGuide() {
+        const discovered = new Set(state.discoveredBirds);
+        const discoveredCount = BIRD_SPECIES.filter((bird) => discovered.has(bird.id)).length;
+        ui.birdGuideSummary.textContent = `${discoveredCount} de ${BIRD_SPECIES.length} aves observadas. Acércate a un ave y pulsa E para registrarla.`;
+        ui.birdGuideList.replaceChildren();
+
+        for (const bird of BIRD_SPECIES) {
+            const isDiscovered = discovered.has(bird.id);
+            const card = document.createElement('article');
+            card.className = isDiscovered ? 'bird-card' : 'bird-card undiscovered';
+            const title = document.createElement('h3');
+            title.textContent = isDiscovered ? bird.name : '???';
+            const habitat = document.createElement('p');
+            habitat.textContent = isDiscovered ? `Hábitat: ${bird.habitat}.` : 'Hábitat por descubrir.';
+            const hint = document.createElement('p');
+            hint.textContent = isDiscovered
+                ? `Avistamiento registrado en ${bird.habitat}.`
+                : 'Explora distintas zonas a diferentes horas y con otros climas.';
+            card.append(title, habitat, hint);
+            ui.birdGuideList.append(card);
+        }
+    }
+
+    function openBirdGuide() {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || sharedMealOpen ||
+            harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || outfitMenuOpen ||
+            pocketMapOpen || controlsPanelOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        birdGuideOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderBirdGuide();
+        ui.birdGuidePanel.hidden = false;
+        ui.birdGuideCloseButton.focus();
+    }
+
+    function closeBirdGuide() {
+        birdGuideOpen = false;
+        keys.clear();
+        ui.birdGuidePanel.hidden = true;
+        ui.birdGuideOpenButton.focus();
     }
 
     function announceAchievementUnlocks(achievementIds) {
@@ -5998,7 +6106,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         cookingOpen = true;
@@ -6090,7 +6198,7 @@
             return;
         }
         if (!rules.isNearStorageChest(state) || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen ||
-            decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen ||
+            decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
             outfitMenuOpen || pocketMapOpen || sharedMealOpen || !ui.savePanel.hidden) {
             return;
         }
@@ -7416,6 +7524,18 @@
             }
             return;
         }
+        if (target.type === 'bird') {
+            const result = rules.observeBird(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Anotaste ${result.bird.name} en su hábitat: ${result.bird.habitat}.`);
+                updateHud();
+                saveGame();
+            } else if (result.code === 'already-observed') {
+                showToast(`Ya anotaste a ${result.bird.name} en la guía.`);
+            }
+            return;
+        }
         if (target.type === 'rainbow-creature') {
             const result = rules.meetRainbowCreature(state);
             if (result.ok) {
@@ -7716,7 +7836,7 @@
 
     function update(delta) {
         animationTime += delta;
-        if (!dialogue && !giftMenuOpen && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             if (events.length > 0) {
@@ -9208,6 +9328,31 @@
         }
     }
 
+    function drawBirds() {
+        const discovered = new Set(state.discoveredBirds);
+        for (const bird of rules.getVisibleBirds(state.location, state.hour, state.weather)) {
+            const { x, y } = bird;
+            ctx.fillStyle = bird.color;
+            ctx.beginPath();
+            ctx.ellipse(x + 12, y + 9, 8, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#e7d8b8';
+            ctx.beginPath();
+            ctx.ellipse(x + 11, y + 7, 4, 3, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#d8a34d';
+            ctx.beginPath();
+            ctx.moveTo(x + 19, y + 8);
+            ctx.lineTo(x + 24, y + 10);
+            ctx.lineTo(x + 19, y + 12);
+            ctx.fill();
+            ctx.fillStyle = '#f8f2d8';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(discovered.has(bird.id) ? bird.name : 'Ave', x + 12, y - 2);
+        }
+    }
+
     function drawRainbowCreature() {
         const { x, y } = RAINBOW_CREATURE_POSITION;
         const image = assets.creatures[RAINBOW_CREATURE_ID];
@@ -9247,6 +9392,7 @@
         drawWeatherOverlay();
         drawNightLights();
         drawAmbientDetails();
+        drawBirds();
         if (state.location === 'meadow' && rules.isRainbowActive(state)) {
             drawRainbowCreature();
         }
@@ -9314,7 +9460,7 @@
             !/^Digit[1-4]$/.test(event.code) && !controlAction) {
             return;
         }
-        if (controlsPanelOpen && event.code !== 'Escape') {
+        if ((controlsPanelOpen || birdGuideOpen) && event.code !== 'Escape') {
             return;
         }
         if (weatherJournalOpen && event.code !== 'Escape') {
@@ -9389,6 +9535,8 @@
                 closeAchievements();
             } else if (creatureAlbumOpen) {
                 closeCreatureAlbum();
+            } else if (birdGuideOpen) {
+                closeBirdGuide();
             } else if (cookingOpen) {
                 closeCooking();
             } else if (sharedMealOpen) {
@@ -9600,6 +9748,8 @@
         ui.achievementCloseButton.addEventListener('click', closeAchievements);
         ui.creatureAlbumOpenButton.addEventListener('click', openCreatureAlbum);
         ui.creatureAlbumCloseButton.addEventListener('click', closeCreatureAlbum);
+        ui.birdGuideOpenButton.addEventListener('click', openBirdGuide);
+        ui.birdGuideCloseButton.addEventListener('click', closeBirdGuide);
         ui.compostUseButton.addEventListener('click', () => {
             if (state.inventory.compost < 1) {
                 return;
