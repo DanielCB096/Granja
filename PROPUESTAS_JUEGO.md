@@ -12,17 +12,17 @@ Tablero compartido para que cualquier persona o agente pueda sugerir mejoras y t
 
 Estados permitidos: `Disponible`, `En curso`, `Hecha` y `Pausada`.
 
-## Ola 4 (2026-12-11)
+## Ola 4 (2026-12-11–2026-12-12)
 
-Cerrados en esta ola: **PF-009 Feria**, **PF-019 Mina**, **PF-031 Museo**, **PF-033 Rotación**, **PF-040 Aspersores**, **PF-041 Arcoíris**, **PF-048 Trueque**, **PF-049 Exhibición** y **PF-051 Controles**.
+Cerrados en esta ola: **PF-009 Feria**, **PF-019 Mina**, **PF-031 Museo**, **PF-033 Rotación**, **PF-039 Malas hierbas y azada**, **PF-040 Aspersores**, **PF-041 Arcoíris**, **PF-048 Trueque**, **PF-049 Exhibición** y **PF-051 Controles**.
 
 No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `Disponible` y ya están repartidas en los carriles.
 
-## Estado actual (2026-12-11)
+## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-11): 138/138.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **43 propuestas cerradas, 0 en curso y 19 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-12): 156/156.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **44 propuestas cerradas, 0 en curso y 19 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -38,7 +38,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 | 3 Pueblo | PF-042 Pizarra de rumores |
 | 4 Compañero y colección | PF-060 Estanque de cría de peces |
 | 5 Mundo | PF-045 Bancas y fogatas |
-| 6 Sistemas | PF-039 Malas hierbas y azada |
+| 6 Sistemas | PF-032 Espantapájaros |
 
 ## Reparto de trabajo
 
@@ -507,12 +507,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** un cultivo dejado en la rejilla produce el artículo seco tras dos días de juego y su precio supera al del cultivo fresco.
 
 ### PF-039 — Malas hierbas y azada
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** agente-08
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** aparecen malas hierbas en casillas vacías y junto a cultivos, frenan el crecimiento de las plantas vecinas y se arrancan con la azada, con probabilidad de soltar una semilla silvestre.
 - **Listo cuando:** un cultivo junto a hierba tarda un día más en crecer y, al arrancarla, el retraso desaparece.
+- **Resultado:** brotan hierbas en parcelas vacías junto a cultivos de la granja y el prado; retrasan 18 horas a los cultivos de crecimiento horario y un día a los árboles frutales. Se quitan con `E` o espacio, con un 30% de probabilidad de obtener una semilla; el retraso desaparece al retirarlas.
+- **Verificación:** `node --check .\juego\game.js`; suite completa `156/156`; `git diff --check` limpio. No se comprobó visualmente en navegador durante esta integración.
+- **Informe:** [PF-039](docs/agentes/PF-039-malas-hierbas-azada.md)
 
 ### PF-040 — Aspersores de barro
 - **Estado:** Hecha

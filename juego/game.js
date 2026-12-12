@@ -183,6 +183,9 @@
         wateringCan: { cost: 90, name: 'Regadera mejorada' }
     };
     const COMPOST_GROWTH_HOURS = 4;
+    const WEED_SPAWN_CHANCE = 0.22;
+    const WEED_SEED_DROP_CHANCE = 0.3;
+    const WEED_GROWTH_DELAY_HOURS = 18;
     const FARM_MONUMENT_STAGES = [
         { stage: 1, cost: 50, materials: { hierba_aromatica: 2 }, bonusPercent: 5 },
         { stage: 2, cost: 100, materials: { seta_del_prado: 3, mineral_cobre: 1 }, bonusPercent: 10 },
@@ -976,6 +979,7 @@
     function emptyPlot(rotationHistory = [], rotationYieldRemainder = 0) {
         return {
             cropId: null,
+            weed: false,
             growthHours: 0,
             wateredDay: -1,
             wateringStreak: 0,
@@ -1837,7 +1841,7 @@
         return { ok: true, code: 'contributed', ...progress };
     }
 
-    function getGrowthStage(plot, crop) {
+    function getGrowthStage(plot, crop, growthHours = plot && plot.growthHours) {
         if (!plot || !crop || !crop.growth) {
             return -1;
         }
@@ -1854,21 +1858,92 @@
         const stages = crop.growth.stage_hours || [];
         let stage = 0;
         for (let index = 0; index < stages.length; index += 1) {
-            if (plot.growthHours >= stages[index]) {
+            if (growthHours >= stages[index]) {
                 stage = index;
             }
         }
         return Math.min(stage, (crop.growth.stages || stages.length) - 1);
     }
 
-    function isReadyToHarvest(plot, crop) {
+    function isReadyToHarvest(plot, crop, growthHours = plot && plot.growthHours) {
         if (plot && crop && crop.fruitTree) {
             const requiredDays = plot.fruitTreeHarvested
                 ? crop.fruitTree.regrowDays
                 : crop.fruitTree.maturationDays;
             return Number.isInteger(plot.fruitTreeDays) && plot.fruitTreeDays >= requiredDays;
         }
-        return Boolean(plot && crop && getGrowthStage(plot, crop) >= crop.growth.stages - 1);
+        return Boolean(plot && crop && getGrowthStage(plot, crop, growthHours) >= crop.growth.stages - 1);
+    }
+
+    function getAdjacentPlotIndices(plotIndex) {
+        const position = ALL_PLOT_POSITIONS[plotIndex];
+        if (!position || position.location === 'greenhouse') {
+            return [];
+        }
+        return ALL_PLOT_POSITIONS.map((candidate, index) => ({ candidate, index }))
+            .filter(({ candidate, index }) => index !== plotIndex && candidate.location === position.location &&
+                ((candidate.y === position.y && Math.abs(candidate.x - position.x) <= 50) ||
+                    (candidate.x === position.x && Math.abs(candidate.y - position.y) <= 50)))
+            .map(({ index }) => index);
+    }
+
+    function hasAdjacentWeed(state, plotIndex) {
+        return Boolean(state && Array.isArray(state.plots) && getAdjacentPlotIndices(plotIndex)
+            .some((index) => state.plots[index] && state.plots[index].weed && !state.plots[index].cropId));
+    }
+
+    function getEffectiveGrowthHours(state, plotIndex, plot = state && state.plots[plotIndex]) {
+        const growthHours = Number.isFinite(plot && plot.growthHours) ? Math.max(0, plot.growthHours) : 0;
+        return Math.max(0, growthHours - (hasAdjacentWeed(state, plotIndex) ? WEED_GROWTH_DELAY_HOURS : 0));
+    }
+
+    function isPlotReadyToHarvest(state, plotIndex, cropsById) {
+        const plot = state && state.plots[plotIndex];
+        const crop = plot && cropsById[plot.cropId];
+        if (crop && crop.fruitTree) {
+            const requiredDays = plot.fruitTreeHarvested
+                ? crop.fruitTree.regrowDays
+                : crop.fruitTree.maturationDays;
+            const weedDelayDays = hasAdjacentWeed(state, plotIndex) ? 1 : 0;
+            return Number.isInteger(plot.fruitTreeDays) && plot.fruitTreeDays >= requiredDays + weedDelayDays;
+        }
+        return isReadyToHarvest(plot, crop, getEffectiveGrowthHours(state, plotIndex, plot));
+    }
+
+    function getDailyWeedSpawnRoll(day, plotIndex) {
+        const value = Math.sin(day * 12.9898 + (plotIndex + 1) * 78.233) * 43758.5453;
+        return value - Math.floor(value);
+    }
+
+    function spawnWeeds(state, rollForPlot) {
+        if (!state || !Array.isArray(state.plots)) {
+            return [];
+        }
+        const getRoll = typeof rollForPlot === 'function'
+            ? rollForPlot
+            : (plotIndex) => getDailyWeedSpawnRoll(state.day, plotIndex);
+        const occupiedPlots = new Set((Array.isArray(state.sprinklers) ? state.sprinklers : [])
+            .map((sprinkler) => sprinkler.plotIndex));
+        const candidates = state.plots.map((plot, index) => ({ plot, index }))
+            .filter(({ plot, index }) => {
+                const position = ALL_PLOT_POSITIONS[index];
+                return position && ['farm', 'meadow'].includes(position.location) &&
+                    isFarmPlotUnlocked(state, index) && plot && !plot.cropId && !plot.weed &&
+                    !occupiedPlots.has(index) && getAdjacentPlotIndices(index).some((neighborIndex) => {
+                        const neighbor = state.plots[neighborIndex];
+                        return neighbor && neighbor.cropId;
+                    });
+            });
+        const spawned = [];
+        for (const { plot, index } of candidates) {
+            const roll = getRoll(index);
+            if (Number.isFinite(roll) && roll >= 0 && roll < WEED_SPAWN_CHANCE) {
+                plot.weed = true;
+                spawned.push(index);
+                break;
+            }
+        }
+        return spawned;
     }
 
     function getCompanionEvolutionStage(state, evolutions) {
@@ -1987,7 +2062,7 @@
         if (!crop) {
             return affection;
         }
-        if (isReadyToHarvest(plot, crop)) {
+        if (isPlotReadyToHarvest(state, nearestPlot, cropsById)) {
             return 'harvest';
         }
         if (crop.fruitTree || !isCropInSeason(crop, state.day)) {
@@ -2018,6 +2093,9 @@
         if (plot.cropId) {
             return { ok: false, code: 'occupied' };
         }
+        if (plot.weed) {
+            return { ok: false, code: 'weeds' };
+        }
 
         const seedId = crop.seed.id;
         if ((state.inventory[seedId] || 0) < 1) {
@@ -2042,6 +2120,39 @@
         plot.rotationYieldRemainder = normalizeRotationYieldRemainder(plot.rotationYieldRemainder);
         discoverCrop(state, cropId);
         return { ok: true, code: 'planted', crop, newlyUnlockedAchievements: updateAchievements(state) };
+    }
+
+    function removeWeed(state, plotIndex, cropsById, random = Math.random) {
+        if (!state || typeof state !== 'object' || !Array.isArray(state.plots)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const plot = state.plots[plotIndex];
+        if (!plot || !ALL_PLOT_POSITIONS[plotIndex]) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if (!isFarmPlotUnlocked(state, plotIndex)) {
+            return { ok: false, code: 'locked' };
+        }
+        if (plot.cropId) {
+            return { ok: false, code: 'occupied' };
+        }
+        if (!plot.weed) {
+            return { ok: false, code: 'no-weeds' };
+        }
+
+        plot.weed = false;
+        let seedId = null;
+        const seedCrops = Object.values(cropsById || {}).filter((crop) => crop && crop.seed && !crop.greenhouseOnly);
+        const dropRoll = typeof random === 'function' ? random() : 1;
+        if (Number.isFinite(dropRoll) && dropRoll >= 0 && dropRoll < WEED_SEED_DROP_CHANCE && seedCrops.length > 0) {
+            const seedRoll = typeof random === 'function' ? random() : 0;
+            const seedIndex = Number.isFinite(seedRoll)
+                ? Math.max(0, Math.min(seedCrops.length - 1, Math.floor(seedRoll * seedCrops.length)))
+                : 0;
+            seedId = seedCrops[seedIndex].seed.id;
+            state.inventory[seedId] = (state.inventory[seedId] || 0) + 1;
+        }
+        return { ok: true, code: 'removed', seedId };
     }
 
     function selectSeed(state, cropId, cropsById) {
@@ -2069,7 +2180,7 @@
         if (!plot || !crop) {
             return { ok: false, code: 'empty' };
         }
-        if (isReadyToHarvest(plot, crop)) {
+        if (isPlotReadyToHarvest(state, plotIndex, cropsById)) {
             return { ok: false, code: 'ready' };
         }
         if (crop.fruitTree) {
@@ -2104,7 +2215,7 @@
             const candidatePlot = state.plots[index];
             const candidateCrop = candidatePlot && cropsById[candidatePlot.cropId];
             if (candidateCrop && !candidateCrop.fruitTree && candidatePlot.wateredDay !== state.day &&
-                !isReadyToHarvest(candidatePlot, candidateCrop)) {
+                !isPlotReadyToHarvest(state, index, cropsById)) {
                 candidatePlot.wateredDay = state.day;
                 notePlotWatered(candidatePlot, state.day);
                 wateredCount += 1;
@@ -2185,6 +2296,9 @@
         if (plot.cropId) {
             return { ok: false, code: 'occupied' };
         }
+        if (plot.weed) {
+            return { ok: false, code: 'weeds' };
+        }
         const sprinklerCount = Number.isFinite(state.inventory[SPRINKLER_DEFINITION.id])
             ? Math.max(0, Math.floor(state.inventory[SPRINKLER_DEFINITION.id]))
             : 0;
@@ -2232,7 +2346,7 @@
                     continue;
                 }
                 plot.wateredDay = state.day;
-                if (crop && !isReadyToHarvest(plot, crop)) {
+                if (crop && !isPlotReadyToHarvest(state, index, cropsById)) {
                     notePlotWatered(plot, state.day);
                 }
                 wateredCount += 1;
@@ -2256,7 +2370,7 @@
         if (crop.fruitTree) {
             return { ok: false, code: 'not-applicable' };
         }
-        if (isReadyToHarvest(plot, crop)) {
+        if (isPlotReadyToHarvest(state, plotIndex, cropsById)) {
             return { ok: false, code: 'ready', crop };
         }
         if (!isCropInSeason(crop, state.day)) {
@@ -2266,10 +2380,12 @@
             return { ok: false, code: 'no-compost' };
         }
 
+        const maxGrowthHours = crop.growth.hours +
+            (hasAdjacentWeed(state, plotIndex) ? WEED_GROWTH_DELAY_HOURS : 0);
         const growthHours = Number.isFinite(plot.growthHours)
-            ? Math.max(0, Math.min(crop.growth.hours, plot.growthHours))
+            ? Math.max(0, Math.min(maxGrowthHours, plot.growthHours))
             : 0;
-        const hoursApplied = Math.min(COMPOST_GROWTH_HOURS, crop.growth.hours - growthHours);
+        const hoursApplied = Math.min(COMPOST_GROWTH_HOURS, maxGrowthHours - growthHours);
         plot.growthHours = growthHours + hoursApplied;
         state.inventory.compost -= 1;
         return { ok: true, code: 'composted', crop, hoursApplied };
@@ -2284,7 +2400,7 @@
         if (!plot || !crop) {
             return { ok: false, code: 'empty' };
         }
-        if (!isReadyToHarvest(plot, crop)) {
+        if (!isPlotReadyToHarvest(state, plotIndex, cropsById)) {
             return { ok: false, code: 'not-ready', crop };
         }
 
@@ -3473,11 +3589,11 @@
             if (state.weather === 'rainy') {
                 return;
             }
-            const plotIndex = state.plots.findIndex((plot) => {
+            const plotIndex = state.plots.findIndex((plot, index) => {
                 const crop = plot && cropsById[plot.cropId];
                 return crop && !crop.fruitTree && isCropInSeason(crop, state.day) &&
                     plot.wateredDay !== state.day &&
-                    !isReadyToHarvest(plot, crop);
+                    !isPlotReadyToHarvest(state, index, cropsById);
             });
             if (plotIndex < 0) {
                 return;
@@ -3493,7 +3609,7 @@
             for (let count = 0; count < harvestLimit; count += 1) {
                 const plotIndex = state.plots.findIndex((plot, index) => {
                     const crop = plot && cropsById[plot.cropId];
-                    return !harvestedPlots.has(index) && crop && isReadyToHarvest(plot, crop);
+                    return !harvestedPlots.has(index) && crop && isPlotReadyToHarvest(state, index, cropsById);
                 });
                 if (plotIndex < 0) {
                     break;
@@ -3527,11 +3643,13 @@
             const hoursUntilRoutineChange = state.hour < 12 ? 12 - state.hour :
                 state.hour < 18 ? 18 - state.hour : hoursUntilMidnight;
             const elapsed = Math.min(remaining, hoursUntilMidnight, hoursUntilNightfall, hoursUntilRoutineChange);
-            for (const plot of state.plots) {
+            for (const [index, plot] of state.plots.entries()) {
                 const crop = plot.cropId && cropsById[plot.cropId];
                 if (crop && !crop.fruitTree && isCropInSeason(crop, state.day) &&
                     plot.wateredDay === state.day) {
-                    plot.growthHours = Math.min(crop.growth.hours, plot.growthHours + elapsed);
+                    const maxGrowthHours = crop.growth.hours +
+                        (hasAdjacentWeed(state, index) ? WEED_GROWTH_DELAY_HOURS : 0);
+                    plot.growthHours = Math.min(maxGrowthHours, plot.growthHours + elapsed);
                 }
             }
 
@@ -3555,7 +3673,7 @@
                     previousWeather === 'rainy' ? random() : null
                 );
                 state.companion.days += 1;
-                for (const plot of state.plots) {
+                for (const [index, plot] of state.plots.entries()) {
                     const wateredPreviousDay = plot.wateredDay === previousDay;
                     if (wateredPreviousDay && plot.lastWateredDay !== previousDay) {
                         notePlotWatered(plot, previousDay);
@@ -3568,11 +3686,15 @@
                         const fruitTreeDays = Number.isInteger(plot.fruitTreeDays)
                             ? Math.max(0, plot.fruitTreeDays)
                             : 0;
-                        plot.fruitTreeDays = Math.min(crop.fruitTree.maturationDays, fruitTreeDays + 1);
+                        const requiredDays = plot.fruitTreeHarvested
+                            ? crop.fruitTree.regrowDays
+                            : crop.fruitTree.maturationDays;
+                        const weedDelayDays = hasAdjacentWeed(state, index) ? 1 : 0;
+                        plot.fruitTreeDays = Math.min(requiredDays + weedDelayDays, fruitTreeDays + 1);
                     }
                     if (state.weather === 'rainy' && crop && !crop.fruitTree &&
                         isCropInSeason(crop, state.day) &&
-                        !isReadyToHarvest(plot, crop)) {
+                        !isPlotReadyToHarvest(state, index, cropsById)) {
                         notePlotWatered(plot, state.day);
                         plot.wateredDay = state.day;
                     }
@@ -3590,6 +3712,7 @@
                 const crowAttack = resolveCrowAttack(state, cropsById, random);
                 events.push(...crowAttack.events);
                 applyEvolution(state, evolutionData, events);
+                spawnWeeds(state);
             }
         }
 
@@ -3851,20 +3974,33 @@
                 const rotationHistory = normalizeRotationHistory(source.rotationHistory, cropIds);
                 const rotationYieldRemainder = normalizeRotationYieldRemainder(source.rotationYieldRemainder);
                 if (!crop) {
-                    return emptyPlot(rotationHistory, rotationYieldRemainder);
+                    return {
+                        ...emptyPlot(rotationHistory, rotationYieldRemainder),
+                        weed: source.weed === true && ['farm', 'meadow'].includes(position.location) &&
+                            isFarmPlotUnlocked(state, index)
+                    };
                 }
                 if (!isFarmPlotUnlocked(state, index) ||
                     (crop.greenhouseOnly && (position.location !== 'greenhouse' || !state.greenhouseBuilt))) {
                     return emptyPlot();
                 }
+                const hasAdjacentWeedPlot = getAdjacentPlotIndices(index).some((neighborIndex) => {
+                    const neighborPosition = ALL_PLOT_POSITIONS[neighborIndex];
+                    const neighborPlot = raw.plots[neighborIndex];
+                    return neighborPosition && ['farm', 'meadow'].includes(neighborPosition.location) &&
+                        isFarmPlotUnlocked(state, neighborIndex) && neighborPlot && neighborPlot.weed === true &&
+                        !neighborPlot.cropId;
+                });
+                const weedDelayHours = hasAdjacentWeedPlot ? WEED_GROWTH_DELAY_HOURS : 0;
+                const weedDelayDays = hasAdjacentWeedPlot ? 1 : 0;
                 return {
                     cropId: source.cropId,
                     growthHours: Number.isFinite(source.growthHours)
-                        ? Math.max(0, Math.min(crop.growth.hours, source.growthHours))
+                        ? Math.max(0, Math.min(crop.growth.hours + weedDelayHours, source.growthHours))
                         : 0,
                     ...(crop.fruitTree ? {
                         fruitTreeDays: Number.isInteger(source.fruitTreeDays)
-                            ? Math.max(0, Math.min(crop.fruitTree.maturationDays, source.fruitTreeDays))
+                            ? Math.max(0, Math.min(crop.fruitTree.maturationDays + weedDelayDays, source.fruitTreeDays))
                             : 0,
                         fruitTreeHarvested: source.fruitTreeHarvested === true
                     } : {}),
@@ -3876,6 +4012,7 @@
                     lastWateredDay: Number.isInteger(source.lastWateredDay) && source.lastWateredDay > 0 && source.lastWateredDay <= state.day
                         ? source.lastWateredDay
                         : source.wateredDay === state.day ? state.day : -1,
+                    weed: false,
                     rotationHistory,
                     rotationYieldRemainder
                 };
@@ -4597,6 +4734,8 @@
         removeMapMarker,
         deleteSaveSlot,
         plantSeed,
+        removeWeed,
+        spawnWeeds,
         placeSprinkler,
         recordCommercialSale,
         restAtSpot,
@@ -5995,15 +6134,19 @@
         } else if (target.type === 'plot') {
             const plot = state.plots[target.index];
             const crop = plot.cropId && cropById(plot.cropId);
-            if (!crop) {
+            if (plot.weed) {
+                ui.prompt.textContent = 'E · Quitar hierbas con la azada';
+            } else if (!crop) {
                 ui.prompt.textContent = `E · Plantar ${cropById(state.selectedSeed).name.toLowerCase()}`;
-            } else if (rules.isReadyToHarvest(plot, crop)) {
+            } else if (isPlotReadyToHarvest(state, target.index, cropsById)) {
                 ui.prompt.textContent = `E · Cosechar ${crop.name.toLowerCase()}`;
             } else if (crop.fruitTree) {
                 const requiredDays = plot.fruitTreeHarvested
                     ? crop.fruitTree.regrowDays
                     : crop.fruitTree.maturationDays;
-                const remainingDays = Math.max(0, requiredDays - plot.fruitTreeDays);
+                const weedDelayDays = hasAdjacentWeed(state, target.index) ? 1 : 0;
+                const fruitTreeDays = Number.isInteger(plot.fruitTreeDays) ? plot.fruitTreeDays : 0;
+                const remainingDays = Math.max(0, requiredDays + weedDelayDays - fruitTreeDays);
                 ui.prompt.textContent = `${crop.name} · fruta en ${remainingDays} ${remainingDays === 1 ? 'día' : 'días'}`;
             } else if (plot.wateredDay === state.day) {
                 ui.prompt.textContent = `${crop.name} · regada hoy`;
@@ -8266,6 +8409,18 @@
         }
         if (target.type === 'plot') {
             const plot = state.plots[target.index];
+            if (plot.weed) {
+                const result = rules.removeWeed(state, target.index, cropsById);
+                playAudio(result.ok ? 'plant' : 'error');
+                const seedCrop = result.seedId && data.crops.find((crop) => crop.seed.id === result.seedId);
+                showToast(result.ok
+                    ? seedCrop ? `Quitaste la hierba con la azada y encontraste una semilla de ${seedCrop.name.toLowerCase()}.`
+                        : 'Quitaste la hierba con la azada.'
+                    : 'No hay hierbas que quitar aquí.');
+                updateHud();
+                saveGame();
+                return;
+            }
             if (compostMode) {
                 const result = rules.applyCompost(state, target.index, cropsById);
                 if (result.ok) {
@@ -8308,17 +8463,19 @@
                 }
             } else {
                 const crop = cropById(plot.cropId);
-                if (crop.fruitTree && !rules.isReadyToHarvest(plot, crop)) {
+                if (crop.fruitTree && !isPlotReadyToHarvest(state, target.index, cropsById)) {
                     const requiredDays = plot.fruitTreeHarvested
                         ? crop.fruitTree.regrowDays
                         : crop.fruitTree.maturationDays;
-                    const remainingDays = Math.max(0, requiredDays - plot.fruitTreeDays);
+                    const weedDelayDays = hasAdjacentWeed(state, target.index) ? 1 : 0;
+                    const fruitTreeDays = Number.isInteger(plot.fruitTreeDays) ? plot.fruitTreeDays : 0;
+                    const remainingDays = Math.max(0, requiredDays + weedDelayDays - fruitTreeDays);
                     showToast(`${crop.name} dará frutos en ${remainingDays} ${remainingDays === 1 ? 'día' : 'días'}.`);
                     updateHud();
                     saveGame();
                     return;
                 }
-                const result = rules.isReadyToHarvest(plot, crop)
+                const result = isPlotReadyToHarvest(state, target.index, cropsById)
                     ? rules.harvestPlot(state, target.index, cropsById)
                     : rules.waterPlot(state, target.index, cropsById);
                 if (result.code === 'harvested') {
@@ -9709,16 +9866,28 @@
                 ctx.fillRect(position.x + 24, position.y + 6, 4, 1);
             }
 
+            if (plot.weed) {
+                ctx.fillStyle = '#4d8142';
+                ctx.fillRect(position.x + 12, position.y + 19, 3, 10);
+                ctx.fillRect(position.x + 18, position.y + 16, 3, 13);
+                ctx.fillRect(position.x + 23, position.y + 20, 3, 9);
+                ctx.fillStyle = '#a8cf63';
+                ctx.fillRect(position.x + 8, position.y + 19, 5, 3);
+                ctx.fillRect(position.x + 20, position.y + 15, 5, 3);
+                ctx.fillRect(position.x + 24, position.y + 20, 5, 3);
+            }
+
             if (plot.cropId) {
                 const crop = cropById(plot.cropId);
                 const image = assets.crops[plot.cropId];
-                const stage = rules.getGrowthStage(plot, crop);
+                const stage = rules.getGrowthStage(plot, crop, getEffectiveGrowthHours(state, index, plot));
                 if (crop.fruitTree) {
-                    drawFruitTree(position.x, position.y, crop, stage, rules.isReadyToHarvest(plot, crop));
+                    drawFruitTree(position.x, position.y, crop, stage,
+                        isPlotReadyToHarvest(state, index, cropsById));
                 } else if (!drawSprite(image, position.x + 1, position.y - 1, stage * 32, 0, 32, 32, 32, 32)) {
                     drawFallbackCrop(position.x, position.y, stage);
                 }
-                if (plot.wateredDay === state.day && !rules.isReadyToHarvest(plot, crop)) {
+                if (plot.wateredDay === state.day && !isPlotReadyToHarvest(state, index, cropsById)) {
                     ctx.fillStyle = '#9bdef0';
                     ctx.fillRect(position.x + 26, position.y + 3, 4, 6);
                     ctx.fillRect(position.x + 27, position.y + 8, 3, 3);
