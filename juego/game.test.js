@@ -1293,14 +1293,14 @@ test('las malas hierbas aparecen al amanecer y añaden un día de crecimiento al
         .map(({ index }) => index);
 
     state.hour = 23;
-    rules.advanceHours(state, 1, cropsById, evolutions);
+    rules.advanceHours(state, 1, cropsById, evolutions, () => 0.1);
     const weedIndex = neighborIndices.find((index) => state.plots[index].weed);
     assert.ok(Number.isInteger(weedIndex));
     state.plots[0].growthHours = crop.growth.hours;
     assert.equal(rules.harvestPlot(state, 0, cropsById).code, 'not-ready');
     state.hour = 6;
     state.plots[0].wateredDay = state.day;
-    rules.advanceHours(state, 18, cropsById, evolutions);
+    rules.advanceHours(state, 18, cropsById, evolutions, () => 0.99);
     assert.equal(state.plots[0].growthHours, crop.growth.hours + 18);
     assert.equal(rules.harvestPlot(state, 0, cropsById).ok, true);
 });
@@ -2074,6 +2074,88 @@ test('la tienda cobra el precio del catálogo y la venta devuelve monedas', () =
     assert.equal(result.total, 3 * cropsById.lechuga.product.sell);
     assert.equal(state.inventory.lechuga, 0);
     assert.equal(state.coins, 24 - carrot.seed.buy * 2 + result.total);
+});
+
+test('el mercader ambulante visita días fijos y rota su inventario de forma reproducible', () => {
+    const firstVisit = rules.getTravelingMerchantVisit(4, catalog.crops);
+    const nextVisit = rules.getTravelingMerchantVisit(11, catalog.crops);
+
+    assert.equal(rules.getTravelingMerchantVisit(3, catalog.crops), null);
+    assert.deepEqual(firstVisit, rules.getTravelingMerchantVisit(4, catalog.crops));
+    assert.deepEqual(firstVisit.products, rules.getTravelingMerchantVisit(32, catalog.crops).products);
+    assert.notDeepEqual(
+        firstVisit.products.map((item) => item.itemId),
+        nextVisit.products.map((item) => item.itemId)
+    );
+    assert.equal(firstVisit.products.length, 3);
+});
+
+test('el mercader cobra una compra una vez y agota las existencias del producto', () => {
+    const state = newState();
+    state.day = 4;
+    state.location = 'village';
+    state.player = { x: 168, y: 160 };
+    state.coins = 100;
+    const offer = rules.getTravelingMerchantVisit(state.day, catalog.crops).products[0];
+    const startingCoins = state.coins;
+
+    const purchase = rules.buyTravelingMerchantProduct(state, offer.itemId, catalog.crops);
+    assert.equal(purchase.ok, true);
+    assert.equal(state.coins, startingCoins - offer.price);
+    assert.equal(state.inventory[offer.itemId], 1);
+    assert.deepEqual(state.travelingMerchantPurchases, [offer.itemId]);
+
+    const repeatedPurchase = rules.buyTravelingMerchantProduct(state, offer.itemId, catalog.crops);
+    assert.equal(repeatedPurchase.code, 'already-purchased');
+    assert.equal(state.coins, startingCoins - offer.price);
+    assert.equal(state.inventory[offer.itemId], 1);
+
+    state.hour = 23;
+    rules.advanceHours(state, 1, cropsById, evolutions, () => 0);
+    assert.equal(state.day, 5);
+    assert.deepEqual(state.travelingMerchantPurchases, []);
+});
+
+test('el mercader ambulante rechaza compras fuera de fecha, lejos o sin monedas', () => {
+    const state = newState();
+    const itemId = 'semilla_patata';
+    state.day = 3;
+    assert.equal(rules.buyTravelingMerchantProduct(state, itemId, catalog.crops).code, 'not-visiting');
+
+    state.day = 4;
+    assert.equal(rules.buyTravelingMerchantProduct(state, itemId, catalog.crops).code, 'wrong-location');
+    state.location = 'village';
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.buyTravelingMerchantProduct(state, itemId, catalog.crops).code, 'too-far');
+
+    state.player = { x: 168, y: 160 };
+    state.coins = 0;
+    const purchase = rules.buyTravelingMerchantProduct(state, itemId, catalog.crops);
+    assert.equal(purchase.code, 'not-enough-coins');
+    assert.equal(state.inventory[itemId] || 0, 0);
+    assert.deepEqual(state.travelingMerchantPurchases, []);
+});
+
+test('las compras del mercader persisten y se normalizan al cargar la partida', () => {
+    const state = newState();
+    state.day = 4;
+    state.location = 'village';
+    state.player = { x: 168, y: 160 };
+    const offer = rules.getTravelingMerchantVisit(state.day, catalog.crops).products[0];
+    assert.equal(rules.buyTravelingMerchantProduct(state, offer.itemId, catalog.crops).ok, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.travelingMerchantPurchases, [offer.itemId]);
+    assert.equal(rules.buyTravelingMerchantProduct(restored, offer.itemId, catalog.crops).code, 'already-purchased');
+
+    const corruptSave = rules.normalizeState({
+        ...state,
+        travelingMerchantPurchases: [offer.itemId, offer.itemId, 'producto_desconocido']
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corruptSave.travelingMerchantPurchases, [offer.itemId]);
+
+    const oldSave = rules.normalizeState({ version: 1, day: 4 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.travelingMerchantPurchases, []);
 });
 
 test('el mercado baja el precio del cultivo vendido en cantidad y conserva la tendencia', () => {
@@ -3740,10 +3822,10 @@ test('las hierbas retrasan un día los árboles frutales y la azada elimina el r
     assert.equal(rules.plantSeed(state, 0, tree.id, allCropsById).ok, true);
     state.plots[0].fruitTreeDays = tree.fruitTree.maturationDays - 1;
     state.plots[1].weed = true;
-    rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+    rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions, () => 0.99);
     assert.equal(state.plots[0].fruitTreeDays, tree.fruitTree.maturationDays);
     assert.equal(rules.harvestPlot(state, 0, allCropsById).code, 'not-ready');
-    rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+    rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions, () => 0.99);
     assert.equal(state.plots[0].fruitTreeDays, tree.fruitTree.maturationDays + 1);
     const restoredState = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
     assert.equal(restoredState.plots[0].fruitTreeDays, tree.fruitTree.maturationDays + 1);

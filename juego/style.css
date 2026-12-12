@@ -316,6 +316,8 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .recipe-cook-button:disabled { cursor: not-allowed; opacity: 0.48; }
 .cooking-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .shared-meal-panel { max-height: min(390px, calc(100% - 24px)); }
+.traveling-merchant-panel { max-height: min(390px, calc(100% - 24px)); }
+.merchant-summary, .merchant-message { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .harvest-showcase-panel { max-height: min(420px, calc(100% - 24px)); }
 .harvest-showcase-visitor { color: #657766; font-size: 0.78rem; line-height: 1.4; }
 .harvest-showcase-reward { color: #315640; font-weight: 800; }
@@ -389,6 +391,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   .cooking-panel { top: 8px; bottom: 8px; }
   .storage-chest-panel { top: 8px; bottom: 8px; }
   .shared-meal-panel { top: 8px; bottom: 8px; max-height: none; }
+  .traveling-merchant-panel { top: 8px; bottom: 8px; max-height: none; }
   .harvest-showcase-panel { top: 8px; bottom: 8px; max-height: none; }
   .gift-panel { top: 8px; bottom: 8px; }
   .save-panel { top: 8px; bottom: 8px; }
