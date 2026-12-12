@@ -3,12 +3,14 @@
 - **Agente:** agente-22
 - **Fecha:** 2026-12-12
 - **Estado final:** Hecha
-- **Commit:** disponible en el historial de la rama `agente/22`
+- **Commit:** `9ef23ca`
 - **Carril:** 4 — Compañero y colección
 
 ## Qué se hizo
 
 Se puede construir un estanque en la granja por 80 monedas, introducir peces disponibles desde la mochila y recoger unidades de su misma especie tras tres días. El límite conjunto es de tres peces; la población, los plazos y la producción pendiente se conservan al guardar y cargar.
+
+Al integrar la rama sobre `integration`, se conservaron también el cuaderno meteorológico, los descansos en bancas y fogata, y los controles de ambos paneles para que no se superpongan.
 
 ## Decisiones y por qué
 
@@ -21,9 +23,8 @@ Se puede construir un estanque en la granja por 80 monedas, introducir peces dis
 - `juego/game.test.js` — pruebas de coste, ubicación, capacidad, producción, recogida y normalización.
 - `juego/index.html` — panel accesible para soltar peces y recoger producción.
 - `juego/style.css` — estilos del panel y su adaptación móvil.
-- `juego/README.md` — instrucciones para jugar el ciclo del estanque.
+- `PROPUESTAS_JUEGO.md` — cierre y verificación de PF-060.
 - `propuestas/agente-22.md` — propuesta nueva para el tablero.
-- `TAREA.txt` — eliminado según las instrucciones de la tarea.
 
 ## Pruebas
 
@@ -32,7 +33,7 @@ node --check .\juego\game.js
 node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js
 ```
 
-`node --check .\juego\game.js` pasó. La suite completa pasó: 140 pruebas, 0 fallos, 0 canceladas y 0 omitidas.
+`node --check .\juego\game.js` pasó. La suite completa pasó: 154 pruebas, 0 fallos, 0 canceladas y 0 omitidas.
 
 ## Cómo verificarlo a mano
 
