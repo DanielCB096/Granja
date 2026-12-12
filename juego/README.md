@@ -16,6 +16,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 
 - `WASD` o flechas: moverse por la granja, Villa Semilla, el Prado del Río, el Bosque de los Susurros y el Mirador de las constelaciones; las flechas siguen disponibles como alternativa.
 - `E` o espacio: hablar, plantar, regar, cosechar o dormir según lo que tengas cerca.
+- Cada amanecer pueden brotar hierbas en parcelas vacías junto a cultivos: restan 18 horas de crecimiento a las plantas vecinas. Pulsa `E` o espacio junto a una hierba para arrancarla con la azada; a veces deja una semilla silvestre. No se puede sembrar ni colocar un aspersor en una parcela con hierbas.
 - `K` o botón «Controles»: reasignar movimiento e interacción y ajustar la velocidad entre 70 y 180 px/s; las preferencias se guardan en este navegador, independientemente de las partidas. Los atajos esenciales de menús no se pueden reasignar y «Restablecer» recupera los valores predeterminados.
 - En la granja, acércate al cofre junto a la casa y pulsa `E` para guardar o retirar semillas, cosechas y objetos; las cantidades se validan y el contenido se conserva al recargar.
 - `G` o botón «Regalar»: ofrecer un cultivo, pescado, recurso silvestre o plato al vecino cercano; cada vecino acepta uno al día.
