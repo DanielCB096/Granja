@@ -64,6 +64,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - Abre «Cuaderno del clima» desde la barra superior para consultar el clima y las unidades cosechadas de cada día completo; tras seis registros muestra el pronóstico del día siguiente. El historial y el rendimiento de hoy se guardan en la partida.
 - El calendario recorre primavera, verano, otoño e invierno, siete días cada una, y vuelve a empezar cada 28 días. La estación aparece en la barra y cambia los colores del valle; cada cultivo solo crece en sus temporadas, mientras que las variedades del invernadero prosperan todo el año. Las plantas fuera de época quedan en reposo y reanudan su crecimiento cuando vuelve su temporada.
 - En la cocina de casa, pulsa `E` frente al fogón para preparar platos con cultivos; sus ingredientes se consumen y los platos se pueden vender.
+- Junto al fogón, pulsa `E` frente a los frascos para elegir una cosecha y encurtirla o secarla; cada tanda consume una unidad, ocupa uno de cuatro espacios y queda lista dos días después. Cierra el panel para que avance el tiempo; el producto conservado no caduca y se vende por más que la cosecha fresca.
 - En el fogón también puedes combinar una lechuga y una zanahoria para preparar compost; selecciónalo desde la mochila y pulsa `E` junto a un cultivo para adelantar hasta cuatro horas de crecimiento.
 - En la casa, duerme al anochecer para cerrar el día; las plantas regadas crecen con las horas.
 - El compañero Brota sigue al jugador y evoluciona según `criaturas_originales/evoluciones.json`.

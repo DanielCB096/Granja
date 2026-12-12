@@ -499,12 +499,15 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-037](docs/agentes/PF-037-precios-mercado-dinamicos.md)
 
 ### PF-038 — Encurtidos y secado
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** agente-07
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** conservar el excedente de cosecha en un frasco o rejilla durante dos días para obtener encurtidos o secos que se venden más caros y no caducan.
 - **Listo cuando:** un cultivo dejado en la rejilla produce el artículo seco tras dos días de juego y su precio supera al del cultivo fresco.
+- **Resultado:** estación de frascos y rejilla en casa con dos métodos, cuatro espacios simultáneos y maduración tras dos días. Cada tanda consume una cosecha, produce un artículo vendible más caro que no caduca y se conserva al guardar/cargar; la interfaz muestra espacios y días restantes (`juego/game.js`, `juego/index.html`, `juego/style.css`, `juego/README.md`).
+- **Verificación:** `node --check .\juego\game.js` aprobado; suite completa `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`: 142/142 pruebas aprobadas.
+- **Informe:** [PF-038](docs/agentes/PF-038-encurtidos-y-secado.md)
 
 ### PF-039 — Malas hierbas y azada
 - **Estado:** Hecha

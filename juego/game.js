@@ -49,8 +49,10 @@
         { x: 292, y: 130, w: 152, h: 80 },
         { x: 516, y: 84, w: 168, h: 88 },
         { x: 556, y: 244, w: 148, h: 38 },
-        { x: 100, y: 202, w: 96, h: 48 }
+        { x: 100, y: 202, w: 96, h: 48 },
+        { x: 274, y: 236, w: 52, h: 44 }
     ];
+    const HOUSE_PRESERVING_STATION = { x: 300, y: 260 };
     const FARM_MONUMENT_POSITION = { x: 370, y: 110 };
     const FARM_MONUMENT_BLOCKER = { x: 370, y: 110, w: 48, h: 56 };
     const RAINWATER_TANK_POSITION = { x: 392, y: 278 };
@@ -418,6 +420,12 @@
     const MARKET_RECOVERY_PERCENT = 5;
     const MARKET_HISTORY_DAYS = 3;
     const WEATHER_JOURNAL_FORECAST_DAYS = 6;
+    const PRESERVING_CAPACITY = 4;
+    const PRESERVING_DURATION_DAYS = 2;
+    const PRESERVING_METHODS = Object.freeze([
+        { id: 'pickling', name: 'Encurtido en frasco', productPrefix: 'conserva', priceMultiplier: 1.7 },
+        { id: 'drying', name: 'Secado en rejilla', productPrefix: 'secado', priceMultiplier: 1.6 }
+    ]);
     const COOKING_RECIPES = [
         {
             id: 'ensalada_campesina',
@@ -1199,12 +1207,34 @@
     function getStorageItemDefinitions(crops) {
         const cropItems = (Array.isArray(crops) ? crops : []).flatMap((crop) => [crop.seed, crop.product]);
         const cookedItems = COOKING_RECIPES.map((recipe) => recipe.product);
+        const preservedItems = getPreservedProductDefinitions(crops);
         const decorationItems = DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
         const dyeItems = DYE_RECIPE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
         const seen = new Set();
         return cropItems.concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            cookedItems, decorationItems, dyeItems, [SPRINKLER_DEFINITION, HONEY_PRODUCT])
+            cookedItems, preservedItems, decorationItems, dyeItems, [SPRINKLER_DEFINITION, HONEY_PRODUCT])
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id));
+    }
+
+    function getPreservedProduct(crop, method) {
+        const basePrice = crop && crop.product && Number.isFinite(crop.product.sell)
+            ? Math.max(0, crop.product.sell)
+            : 0;
+        return {
+            id: `${method.productPrefix}_${crop.product.id}`,
+            name: method.id === 'pickling'
+                ? `Conserva de ${crop.product.name}`
+                : `Secado de ${crop.product.name}`,
+            sell: Math.max(basePrice + 1, Math.ceil(basePrice * method.priceMultiplier)),
+            cropId: crop.id,
+            methodId: method.id
+        };
+    }
+
+    function getPreservedProductDefinitions(crops) {
+        return (Array.isArray(crops) ? crops : []).flatMap((crop) =>
+            PRESERVING_METHODS.map((method) => getPreservedProduct(crop, method))
+        );
     }
 
     function getStorageItems(state, crops) {
@@ -1918,6 +1948,7 @@
                 ...Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 0])),
                 ...Object.fromEntries(MINERAL_DEFINITIONS.map((mineral) => [mineral.id, 0])),
                 ...Object.fromEntries(COOKING_RECIPES.map((recipe) => [recipe.product.id, 0])),
+                ...Object.fromEntries(getPreservedProductDefinitions(crops).map((product) => [product.id, 0])),
                 ...Object.fromEntries(DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(DYE_RECIPE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(HOUSE_FURNITURE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
@@ -1970,6 +2001,7 @@
             travelingMerchantPurchases: [],
             harvestShowcase: null,
             sharedMeal: null,
+            preservingBatches: [],
             player: { x: 157, y: 170 },
             selectedSeed: 'lechuga',
             selectedDecorationId: null,
@@ -3667,6 +3699,115 @@
         return { ok: true, code: 'cooked', recipe, product: recipe.product, quantity };
     }
 
+    function getPreservingProgress(state, cropsById) {
+        const cropDefinitions = cropsById && typeof cropsById === 'object' ? cropsById : {};
+        const batches = (Array.isArray(state && state.preservingBatches) ? state.preservingBatches : [])
+            .map((batch) => {
+                const crop = cropDefinitions[batch.cropId];
+                const method = PRESERVING_METHODS.find((item) => item.id === batch.methodId);
+                if (!crop || !method) {
+                    return null;
+                }
+                return {
+                    ...batch,
+                    crop,
+                    method,
+                    product: getPreservedProduct(crop, method),
+                    daysRemaining: Math.max(0, batch.readyDay - (state.day || 1))
+                };
+            })
+            .filter(Boolean);
+        return {
+            capacity: PRESERVING_CAPACITY,
+            occupied: batches.length,
+            available: Math.max(0, PRESERVING_CAPACITY - batches.length),
+            batches
+        };
+    }
+
+    function startPreserving(state, cropId, methodId, cropsById) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'house') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const method = PRESERVING_METHODS.find((item) => item.id === methodId);
+        if (!method) {
+            return { ok: false, code: 'invalid-method' };
+        }
+        const crop = cropsById && cropsById[cropId];
+        if (!crop || !crop.product || !crop.product.id) {
+            return { ok: false, code: 'invalid-crop' };
+        }
+        if ((state.inventory[crop.product.id] || 0) < 1) {
+            return { ok: false, code: 'not-enough-items' };
+        }
+        const progress = getPreservingProgress(state, cropsById);
+        if (progress.occupied >= PRESERVING_CAPACITY) {
+            return { ok: false, code: 'rack-full', ...progress };
+        }
+
+        consumeCropQualityInventory(state, crop.product.id, 1);
+        state.inventory[crop.product.id] -= 1;
+        const batch = {
+            cropId: crop.id,
+            methodId: method.id,
+            startedDay: state.day,
+            readyDay: state.day + PRESERVING_DURATION_DAYS
+        };
+        state.preservingBatches = [...(Array.isArray(state.preservingBatches) ? state.preservingBatches : []), batch];
+        return { ok: true, code: 'started', batch, crop, method, product: getPreservedProduct(crop, method) };
+    }
+
+    function completePreservingBatches(state, cropsById, events) {
+        const pending = [];
+        for (const batch of Array.isArray(state.preservingBatches) ? state.preservingBatches : []) {
+            if (batch.readyDay > state.day) {
+                pending.push(batch);
+                continue;
+            }
+            const crop = cropsById[batch.cropId];
+            const method = PRESERVING_METHODS.find((item) => item.id === batch.methodId);
+            if (!crop || !method) {
+                continue;
+            }
+            const product = getPreservedProduct(crop, method);
+            state.inventory[product.id] = (state.inventory[product.id] || 0) + 1;
+            events.push({ type: 'preserving-completed', productId: product.id, productName: product.name });
+        }
+        state.preservingBatches = pending;
+    }
+
+    function normalizePreservingBatches(rawBatches, state, cropsById) {
+        const batches = [];
+        for (const rawBatch of (Array.isArray(rawBatches) ? rawBatches : []).slice(0, PRESERVING_CAPACITY)) {
+            if (!rawBatch || typeof rawBatch !== 'object' || Array.isArray(rawBatch)) {
+                continue;
+            }
+            const crop = cropsById[rawBatch.cropId];
+            const method = PRESERVING_METHODS.find((item) => item.id === rawBatch.methodId);
+            const startedDay = rawBatch.startedDay;
+            if (!crop || !method || !Number.isInteger(startedDay) || startedDay < 1 || startedDay > state.day ||
+                rawBatch.readyDay !== startedDay + PRESERVING_DURATION_DAYS) {
+                continue;
+            }
+            const batch = {
+                cropId: crop.id,
+                methodId: method.id,
+                startedDay,
+                readyDay: startedDay + PRESERVING_DURATION_DAYS
+            };
+            if (batch.readyDay <= state.day) {
+                const product = getPreservedProduct(crop, method);
+                state.inventory[product.id] = (state.inventory[product.id] || 0) + 1;
+            } else {
+                batches.push(batch);
+            }
+        }
+        return batches;
+    }
+
     function getSharedMealPosition(meal) {
         if (!meal || !Number.isFinite(meal.startX) || !Number.isFinite(meal.startY)) {
             return null;
@@ -3972,7 +4113,7 @@
         const cropProductIds = new Set(crops.map((crop) => crop.product.id));
         const products = crops.map((crop) => crop.product)
             .concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-                COOKING_RECIPES.map((recipe) => recipe.product), HONEY_PRODUCT);
+                COOKING_RECIPES.map((recipe) => recipe.product), getPreservedProductDefinitions(crops), HONEY_PRODUCT);
         for (const product of products) {
             if (product.sellable === false) {
                 continue;
@@ -4189,6 +4330,7 @@
                 state.dayActivity = emptyDayActivity();
                 state.travelingMerchantPurchases = [];
                 state.weather = weatherForDay(state.day);
+                completePreservingBatches(state, cropsById, events);
                 state.rainbowDay = rainbowDayAfterRain(
                     previousWeather,
                     state.day,
@@ -4359,6 +4501,9 @@
             inventoryIds.add(crop.seed.id);
             inventoryIds.add(crop.product.id);
         }
+        for (const product of getPreservedProductDefinitions(crops)) {
+            inventoryIds.add(product.id);
+        }
         for (const fish of FISH_DEFINITIONS) {
             inventoryIds.add(fish.id);
         }
@@ -4484,6 +4629,8 @@
             const count = raw.inventory && raw.inventory[itemId];
             state.inventory[itemId] = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
         }
+        const cropsById = Object.fromEntries(crops.map((crop) => [crop.id, crop]));
+        state.preservingBatches = normalizePreservingBatches(raw.preservingBatches, state, cropsById);
         const rawCropQualityInventory = raw.cropQualityInventory && typeof raw.cropQualityInventory === 'object' &&
             !Array.isArray(raw.cropQualityInventory)
             ? raw.cropQualityInventory
@@ -5206,6 +5353,8 @@
         SPRINKLER_DEFINITION,
         HARVEST_QUALITIES,
         CROP_SEASONS,
+        PRESERVING_CAPACITY,
+        PRESERVING_METHODS,
         MINERAL_DEFINITIONS,
         MINERAL_VEIN_DEFINITIONS,
         MINING_TOOL_USES_PER_DAY,
@@ -5248,6 +5397,9 @@
         collectHarvestShowcaseTip,
         collectHoney,
         cookRecipe,
+        getPreservedProductDefinitions,
+        getPreservingProgress,
+        startPreserving,
         completeVillageBarter,
         donateMuseumProduct,
         depositToStorageChest,
@@ -5484,6 +5636,14 @@
         cookingList: document.getElementById('cooking-list'),
         cookingMessage: document.getElementById('cooking-message'),
         cookingCloseButton: document.getElementById('cooking-close'),
+        preservingPanel: document.getElementById('preserving-panel'),
+        preservingSummary: document.getElementById('preserving-summary'),
+        preservingCrop: document.getElementById('preserving-crop'),
+        preservingMethod: document.getElementById('preserving-method'),
+        preservingStartButton: document.getElementById('preserving-start'),
+        preservingList: document.getElementById('preserving-list'),
+        preservingMessage: document.getElementById('preserving-message'),
+        preservingCloseButton: document.getElementById('preserving-close'),
         sharedMealPanel: document.getElementById('shared-meal-panel'),
         sharedMealSummary: document.getElementById('shared-meal-summary'),
         sharedMealList: document.getElementById('shared-meal-list'),
@@ -5650,6 +5810,7 @@
         lookout: LOOKOUT_BLOCKERS,
         greenhouse: GREENHOUSE_BLOCKERS
     };
+
     const GRANDMA_HOUSE_BLOCKERS = [
         { x: 28, y: 0, w: 712, h: 44 },
         { x: 0, y: 0, w: 28, h: WORLD.height },
@@ -5697,6 +5858,7 @@
     let creatureAlbumOpen = false;
     let birdGuideOpen = false;
     let cookingOpen = false;
+    let preservingOpen = false;
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
@@ -5941,6 +6103,9 @@
         if (cookingOpen) {
             closeCooking();
         }
+        if (preservingOpen) {
+            closePreserving();
+        }
         if (sharedMealOpen) {
             closeSharedMealMenu();
         }
@@ -6127,7 +6292,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (pocketMapOpen || weatherJournalOpen || storageChestOpen) {
+        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen) {
             return;
         }
         pocketMapOpen = true;
@@ -6243,7 +6408,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen) {
+        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen) {
             return;
         }
         controlsPanelOpen = true;
@@ -6303,7 +6468,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (giftMenuOpen || sharedMealOpen || storageChestOpen) {
+        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen) {
             return;
         }
         saveGame();
@@ -6488,7 +6653,8 @@
         const products = data.crops.map((item) => item.product)
             .concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
                 COOKING_RECIPES.map((recipe) => recipe.product),
-                DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })))
+                DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })),
+                getPreservedProductDefinitions(data.crops))
             .filter((item) => (state.inventory[item.id] || 0) > 0);
         ui.productList.replaceChildren();
         if (products.length === 0) {
@@ -6554,6 +6720,10 @@
         }
         if (storageChestOpen) {
             ui.prompt.textContent = 'Cofre abierto · guarda o retira objetos, o pulsa Escape para cerrar.';
+            return;
+        }
+        if (preservingOpen) {
+            ui.prompt.textContent = 'Conservas abiertas · inicia una tanda y revisa sus cuatro espacios.';
             return;
         }
         if (giftMenuOpen) {
@@ -6768,6 +6938,8 @@
                     : `E · Picar ${mineral.name.toLowerCase()} · pico ${remainingUses}/${rules.getMiningToolLimit(state)}`;
         } else if (target.type === 'cooking-station') {
             ui.prompt.textContent = 'E · Cocinar en casa';
+        } else if (target.type === 'preserving-station') {
+            ui.prompt.textContent = 'E · Conservar cosechas en frascos o secarlas en la rejilla';
         } else if (target.type === 'house-door') {
             ui.prompt.textContent = 'E · Entrar en casa';
         } else if (target.type === 'neighbor-house-door') {
@@ -6866,6 +7038,9 @@
             }
             if (distanceTo(HOUSE_STOVE.x, HOUSE_STOVE.y) < 52) {
                 return { type: 'cooking-station' };
+            }
+            if (distanceTo(HOUSE_PRESERVING_STATION.x, HOUSE_PRESERVING_STATION.y) < 52) {
+                return { type: 'preserving-station' };
             }
             if (distanceTo(HOUSE_BED.x, HOUSE_BED.y) < 52) {
                 return { type: 'bed' };
@@ -7669,11 +7844,101 @@
         }
     }
 
+    function renderPreserving() {
+        const selectedCropId = ui.preservingCrop.value;
+        const selectedMethodId = ui.preservingMethod.value;
+        const progress = rules.getPreservingProgress(state, cropsById);
+        ui.preservingSummary.textContent = `Cada tanda consume una cosecha y tarda ${PRESERVING_DURATION_DAYS} días. Hay ${progress.available} de ${progress.capacity} espacios libres; los productos no caducan.`;
+        ui.preservingCrop.replaceChildren();
+        for (const crop of data.crops) {
+            const option = document.createElement('option');
+            option.value = crop.id;
+            option.textContent = `${crop.product.name} · ${state.inventory[crop.product.id] || 0} disponibles`;
+            ui.preservingCrop.append(option);
+        }
+        if (data.crops.some((crop) => crop.id === selectedCropId)) {
+            ui.preservingCrop.value = selectedCropId;
+        }
+        if (PRESERVING_METHODS.some((method) => method.id === selectedMethodId)) {
+            ui.preservingMethod.value = selectedMethodId;
+        }
+        const selectedCrop = cropsById[ui.preservingCrop.value];
+        ui.preservingStartButton.disabled = !selectedCrop || progress.available < 1 ||
+            (state.inventory[selectedCrop.product.id] || 0) < 1;
+
+        ui.preservingList.replaceChildren();
+        for (let index = 0; index < progress.capacity; index += 1) {
+            const batch = progress.batches[index];
+            const card = document.createElement('article');
+            card.className = `preserving-slot${batch ? ' occupied' : ''}`;
+            const title = document.createElement('h3');
+            const detail = document.createElement('p');
+            if (batch) {
+                title.textContent = batch.product.name;
+                const remaining = batch.daysRemaining === 0
+                    ? 'lista hoy'
+                    : `faltan ${batch.daysRemaining} ${batch.daysRemaining === 1 ? 'día' : 'días'}`;
+                detail.textContent = `${batch.method.name} · lista el día ${batch.readyDay} (${remaining})`;
+            } else {
+                title.textContent = `Espacio libre ${index + 1}`;
+                detail.textContent = 'Elige una cosecha para comenzar una tanda.';
+            }
+            card.append(title, detail);
+            ui.preservingList.append(card);
+        }
+    }
+
+    function startPreservingBatch() {
+        const result = rules.startPreserving(
+            state, ui.preservingCrop.value, ui.preservingMethod.value, cropsById
+        );
+        if (!result.ok) {
+            const messages = {
+                'wrong-location': 'Solo puedes preparar conservas dentro de casa.',
+                'invalid-method': 'Elige un método de conservación válido.',
+                'invalid-crop': 'Elige una cosecha válida.',
+                'not-enough-items': 'No tienes esa cosecha fresca en la mochila.',
+                'rack-full': 'Los cuatro espacios están ocupados.',
+                'invalid-state': 'No se pudo iniciar la tanda.'
+            };
+            playAudio('error');
+            ui.preservingMessage.textContent = messages[result.code] || 'No se pudo iniciar la tanda.';
+            return;
+        }
+        playAudio('cook');
+        updateHud();
+        saveGame();
+        renderPreserving();
+        ui.preservingMessage.textContent = `${result.crop.product.name} listo para ${result.method.name.toLowerCase()}; estará preparado el día ${result.batch.readyDay}.`;
+    }
+
+    function openPreserving() {
+        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen ||
+            decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen ||
+            preservingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        preservingOpen = true;
+        playAudio('menu');
+        keys.clear();
+        ui.preservingMessage.textContent = '';
+        renderPreserving();
+        ui.preservingPanel.hidden = false;
+        ui.preservingCloseButton.focus();
+    }
+
+    function closePreserving() {
+        preservingOpen = false;
+        keys.clear();
+        ui.preservingPanel.hidden = true;
+        canvas.focus();
+    }
+
     function openCooking() {
         if (harvestShowcaseOpen) {
             return;
         }
-        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || preservingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         cookingOpen = true;
@@ -9014,6 +9279,9 @@
         if (storageChestOpen || weatherJournalOpen) {
             return;
         }
+        if (preservingOpen) {
+            return;
+        }
         if (giftMenuOpen) {
             return;
         }
@@ -9057,7 +9325,7 @@
             saveGame();
             return;
         }
-        if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
 
@@ -9247,6 +9515,10 @@
         }
         if (target.type === 'cooking-station') {
             openCooking();
+            return;
+        }
+        if (target.type === 'preserving-station') {
+            openPreserving();
             return;
         }
         if (target.type === 'river-debris') {
@@ -9486,6 +9758,9 @@
                     const crop = cropById(event.cropId);
                     showToast(`¡Brotón recogió ${event.quantity} ${crop ? crop.product.name.toLowerCase() : 'productos'}!`);
                 }
+            } else if (event.type === 'preserving-completed') {
+                playAudio('reward');
+                showToast(`${event.productName} está listo y quedó en la mochila.`);
             }
         }
     }
@@ -9538,7 +9813,7 @@
     }
 
     function updatePlayer(delta) {
-        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         const movement = moveInput();
@@ -9632,7 +9907,7 @@
             setPrompt();
             return;
         }
-        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !rumorBoardOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             if (events.length > 0) {
@@ -10003,6 +10278,22 @@
         ctx.fillStyle = '#624331';
         ctx.fillRect(163, 219, 11, 10);
 
+        ctx.fillStyle = '#74513b';
+        ctx.fillRect(222, 198, 52, 48);
+        ctx.fillStyle = '#b88957';
+        ctx.fillRect(226, 202, 44, 40);
+        ctx.fillStyle = '#e3d3a6';
+        ctx.fillRect(229, 218, 38, 3);
+        ctx.fillStyle = '#628b78';
+        for (const jarX of [230, 239, 248, 257]) {
+            ctx.fillRect(jarX, 207, 7, 10);
+            ctx.fillStyle = '#d8bd80';
+            ctx.fillRect(jarX, 205, 7, 2);
+            ctx.fillStyle = '#628b78';
+        }
+        ctx.fillStyle = '#9b6a48';
+        ctx.fillRect(227, 231, 42, 4);
+
         ctx.fillStyle = '#9d704b';
         ctx.fillRect(332, 396, 104, 12);
         ctx.fillStyle = '#d7af72';
@@ -10011,6 +10302,7 @@
         ctx.font = 'bold 9px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('FOGÓN', HOUSE_STOVE.x, 194);
+        ctx.fillText('FRASCOS', HOUSE_PRESERVING_STATION.x, 194);
         ctx.fillText('JARDÍN', HOUSE_EXIT.x, 383);
         drawHouseFurniture();
         drawDecorationPreview();
@@ -11483,7 +11775,7 @@
         if (storageChestOpen && event.code !== 'Escape') {
             return;
         }
-        if (forgeOpen && event.code !== 'Escape') {
+        if ((forgeOpen || preservingOpen) && event.code !== 'Escape') {
             return;
         }
         if (seasonalFairOpen && event.code !== 'Escape') {
@@ -11560,6 +11852,8 @@
                 closeBirdGuide();
             } else if (cookingOpen) {
                 closeCooking();
+            } else if (preservingOpen) {
+                closePreserving();
             } else if (sharedMealOpen) {
                 closeSharedMealMenu();
             } else if (harvestShowcaseOpen) {
@@ -11795,6 +12089,8 @@
             canvas.focus();
         });
         ui.cookingCloseButton.addEventListener('click', closeCooking);
+        ui.preservingStartButton.addEventListener('click', startPreservingBatch);
+        ui.preservingCloseButton.addEventListener('click', closePreserving);
         ui.sharedMealCloseButton.addEventListener('click', closeSharedMealMenu);
         ui.harvestShowcaseCloseButton.addEventListener('click', closeHarvestShowcasePanel);
         ui.seasonalFairCloseButton.addEventListener('click', closeSeasonalFairPanel);

@@ -2321,6 +2321,106 @@ test('una receta desconocida o sin ingredientes no modifica la mochila', () => {
     assert.deepEqual(state.inventory, inventoryBefore);
 });
 
+test('el encurtido tarda dos días, persiste en la partida y se vende por encima del producto fresco', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const crop = cropsById.tomate;
+    state.location = 'house';
+    state.inventory[crop.product.id] = 2;
+    state.cropQualityInventory[crop.product.id].normal = 2;
+
+    const started = rules.startPreserving(state, crop.id, 'pickling', cropsById);
+    assert.equal(started.ok, true);
+    assert.equal(state.inventory[crop.product.id], 1);
+    assert.equal(state.cropQualityInventory[crop.product.id].normal, 1);
+    assert.deepEqual(state.preservingBatches, [{ cropId: crop.id, methodId: 'pickling', startedDay: 1, readyDay: 3 }]);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.preservingBatches, state.preservingBatches);
+    const firstDay = rules.advanceHours(restored, 17, cropsById, evolutions);
+    const preservedProduct = rules.getPreservedProductDefinitions(catalog.crops)
+        .find((product) => product.cropId === crop.id && product.methodId === 'pickling');
+    assert.equal(restored.day, 2);
+    assert.equal(restored.inventory[preservedProduct.id], 0);
+    assert.equal(restored.preservingBatches.length, 1);
+
+    const secondDay = rules.advanceHours(restored, 18, cropsById, evolutions);
+    assert.equal(restored.day, 3);
+    assert.equal(restored.inventory[preservedProduct.id], 1);
+    assert.deepEqual(restored.preservingBatches, []);
+    assert.equal([...firstDay, ...secondDay].filter((event) => event.type === 'preserving-completed').length, 1);
+    assert.ok(preservedProduct.sell > crop.product.sell);
+
+    const sale = rules.sellProduce(restored, catalog.crops);
+    assert.ok(sale.quantity >= 2);
+    assert.ok(sale.total >= crop.product.sell + preservedProduct.sell);
+    assert.equal(restored.inventory[preservedProduct.id], 0);
+});
+
+test('el secado termina tras dos días y el producto no caduca aunque se vuelva a cargar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const crop = cropsById.zanahoria;
+    state.location = 'house';
+    state.inventory[crop.product.id] = 1;
+
+    const started = rules.startPreserving(state, crop.id, 'drying', cropsById);
+    assert.equal(started.ok, true);
+    const events = rules.advanceHours(state, 41, cropsById, evolutions);
+    const driedProduct = rules.getPreservedProductDefinitions(catalog.crops)
+        .find((product) => product.cropId === crop.id && product.methodId === 'drying');
+    assert.equal(state.day, 3);
+    assert.equal(state.inventory[driedProduct.id], 1);
+    assert.equal(events.filter((event) => event.type === 'preserving-completed').length, 1);
+
+    rules.advanceHours(state, 37, cropsById, evolutions);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.day, 5);
+    assert.equal(restored.inventory[driedProduct.id], 1);
+    assert.deepEqual(restored.preservingBatches, []);
+});
+
+test('la rejilla admite hasta cuatro tandas y rechaza lugar, método o cosecha inválidos', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.inventory.tomate = 5;
+
+    assert.equal(rules.startPreserving(state, 'tomate', 'drying', cropsById).code, 'wrong-location');
+    state.location = 'house';
+    assert.equal(rules.startPreserving(state, 'tomate', 'unknown', cropsById).code, 'invalid-method');
+    assert.equal(rules.startPreserving(state, 'cultivo-inexistente', 'drying', cropsById).code, 'invalid-crop');
+    for (let index = 0; index < rules.PRESERVING_CAPACITY; index += 1) {
+        assert.equal(rules.startPreserving(state, 'tomate', 'drying', cropsById).ok, true);
+    }
+    assert.equal(rules.getPreservingProgress(state, cropsById).occupied, rules.PRESERVING_CAPACITY);
+    assert.equal(rules.normalizeState(state, catalog.crops, evolutions, dialogues).preservingBatches.length,
+        rules.PRESERVING_CAPACITY);
+    assert.equal(rules.startPreserving(state, 'tomate', 'drying', cropsById).code, 'rack-full');
+    assert.equal(state.inventory.tomate, 1);
+
+    const empty = rules.createInitialState(catalog.crops);
+    empty.location = 'house';
+    assert.equal(rules.startPreserving(empty, 'tomate', 'drying', cropsById).code, 'not-enough-items');
+});
+
+test('la normalización migra tandas antiguas y filtra tandas inválidas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 2;
+    state.preservingBatches = [
+        { cropId: 'zanahoria', methodId: 'drying', startedDay: 1, readyDay: 3 },
+        { cropId: 'cultivo-inexistente', methodId: 'drying', startedDay: 1, readyDay: 3 },
+        { cropId: 'tomate', methodId: 'unknown', startedDay: 1, readyDay: 3 }
+    ];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.preservingBatches, [
+        { cropId: 'zanahoria', methodId: 'drying', startedDay: 1, readyDay: 3 }
+    ]);
+    const legacy = rules.normalizeState({ version: 1, day: 4, inventory: { tomate: 1 } },
+        catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.preservingBatches, []);
+    const driedCarrot = rules.getPreservedProductDefinitions(catalog.crops)
+        .find((product) => product.cropId === 'zanahoria' && product.methodId === 'drying');
+    assert.equal(restored.inventory[driedCarrot.id], 0);
+});
+
 test('compartir un plato reserva el más cercano, lo consume y provoca una reacción al llegar', () => {
     const state = newState();
     state.location = 'village';
