@@ -2436,6 +2436,42 @@ test('el álbum registra las evoluciones del compañero y normaliza su progreso 
     assert.deepEqual(corrupted.discoveredCreatures, ['brota', 'broton']);
 });
 
+test('las aves aparecen solo en su zona, horario y clima', () => {
+    assert.deepEqual(rules.getVisibleBirds('farm', 7, 'sunny').map((bird) => bird.id), ['gorrion']);
+    assert.deepEqual(rules.getVisibleBirds('farm', 12, 'sunny'), []);
+    assert.deepEqual(rules.getVisibleBirds('farm', 7, 'rainy'), []);
+    assert.deepEqual(rules.getVisibleBirds('meadow', 7, 'rainy').map((bird) => bird.id), ['martin_pescador']);
+    assert.deepEqual(rules.getVisibleBirds('forest', 20, 'sunny').map((bird) => bird.id), ['buho']);
+    assert.deepEqual(rules.getVisibleBirds('forest', 17.99, 'sunny'), []);
+});
+
+test('observar aves exige sus condiciones y no registra dos veces la misma especie', () => {
+    const state = newState();
+    assert.equal(rules.observeBird(state, 'martin_pescador').code, 'not-available');
+
+    state.location = 'meadow';
+    state.weather = 'rainy';
+    assert.equal(rules.observeBird(state, 'martin_pescador').ok, true);
+    assert.deepEqual(state.discoveredBirds, ['martin_pescador']);
+    assert.equal(rules.observeBird(state, 'martin_pescador').code, 'already-observed');
+    assert.equal(rules.observeBird(state, 'ave-inexistente').code, 'invalid-bird');
+});
+
+test('la guía de aves conserva descubrimientos y sanea guardados antiguos o corruptos', () => {
+    const state = newState();
+    state.discoveredBirds = ['gorrion', 'buho'];
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredBirds, ['gorrion', 'buho']);
+
+    const legacy = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.discoveredBirds, []);
+    const corrupted = rules.normalizeState({
+        version: 1,
+        discoveredBirds: ['gorrion', 'ave-inexistente', 'gorrion']
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.discoveredBirds, ['gorrion']);
+});
+
 test('todos los NPC del catálogo están colocados en el mapa y dentro de sus límites', () => {
     const npcIds = new Set([...dialogues.npcs.map((npc) => npc.id), rules.FOREST_GUIDE.id]);
     const layoutIds = new Set(rules.NPC_LAYOUT.map((npc) => npc.id));

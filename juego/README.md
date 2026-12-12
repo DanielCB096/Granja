@@ -54,6 +54,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - El calendario del almanaque anuncia al visitante especial de la semana y sus productos preferidos; llega cada siete días y paga un 50% extra sobre el precio de mercado por ellos.
 - Consulta los logros desde la mochila para seguir hitos de cosecha, encargos y variedades; el progreso y los desbloqueos se guardan en la partida.
 - Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución; Marea solo aparece en el Prado durante un arcoíris matutino posterior a la lluvia.
+- Abre la guía de aves desde la mochila: el gorrión aparece en la granja durante mañanas soleadas, el martín pescador en el Prado durante mañanas lluviosas y el búho en el bosque por la noche. Acércate y pulsa `E` para registrar nombre y hábitat; el progreso se conserva al guardar.
 - En Villa Semilla encontrarás vecinos, la tienda, la herrería, el ayuntamiento y la posada; el Prado del Río tiene ocho parcelas y conecta con el Bosque de los Susurros y el Mirador.
 - Consulta el clima en la barra superior: cada tercer día llueve y se riegan automáticamente los cultivos que todavía están creciendo y en temporada. Al día siguiente puede aparecer un arcoíris en el Prado del Río durante cuatro horas.
 - Abre «Cuaderno del clima» desde la barra superior para consultar el clima y las unidades cosechadas de cada día completo; tras seis registros muestra el pronóstico del día siguiente. El historial y el rendimiento de hoy se guardan en la partida.
