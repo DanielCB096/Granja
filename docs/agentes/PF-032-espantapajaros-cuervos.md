@@ -3,7 +3,7 @@
 - **Agente:** agente-20
 - **Fecha:** 2026-12-12
 - **Estado final:** Hecha
-- **Commit:** pendiente de consolidación
+- **Commit:** `6fe86e6`
 - **Carril:** 6
 
 ## Qué se hizo
