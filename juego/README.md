@@ -55,8 +55,9 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - Consulta los logros desde la mochila para seguir hitos de cosecha, encargos y variedades; el progreso y los desbloqueos se guardan en la partida.
 - Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución; Marea solo aparece en el Prado durante un arcoíris matutino posterior a la lluvia.
 - En Villa Semilla encontrarás vecinos, la tienda, la herrería, el ayuntamiento y la posada; el Prado del Río tiene ocho parcelas y conecta con el Bosque de los Susurros y el Mirador.
-- Consulta el clima en la barra superior: cada tercer día llueve y se riegan automáticamente los cultivos que todavía están creciendo. Al día siguiente puede aparecer un arcoíris en el Prado del Río durante cuatro horas.
+- Consulta el clima en la barra superior: cada tercer día llueve y se riegan automáticamente los cultivos que todavía están creciendo y en temporada. Al día siguiente puede aparecer un arcoíris en el Prado del Río durante cuatro horas.
 - Abre «Cuaderno del clima» desde la barra superior para consultar el clima y las unidades cosechadas de cada día completo; tras seis registros muestra el pronóstico del día siguiente. El historial y el rendimiento de hoy se guardan en la partida.
+- El calendario recorre primavera, verano, otoño e invierno, siete días cada una, y vuelve a empezar cada 28 días. La estación aparece en la barra y cambia los colores del valle; cada cultivo solo crece en sus temporadas, mientras que las variedades del invernadero prosperan todo el año. Las plantas fuera de época quedan en reposo y reanudan su crecimiento cuando vuelve su temporada.
 - En la cocina de casa, pulsa `E` frente al fogón para preparar platos con cultivos; sus ingredientes se consumen y los platos se pueden vender.
 - En el fogón también puedes combinar una lechuga y una zanahoria para preparar compost; selecciónalo desde la mochila y pulsa `E` junto a un cultivo para adelantar hasta cuatro horas de crecimiento.
 - En la casa, duerme al anochecer para cerrar el día; las plantas regadas crecen con las horas.

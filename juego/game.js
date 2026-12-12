@@ -542,6 +542,57 @@
         posadera: 27
     });
     const CALENDAR_DAYS = 28;
+    const SEASONS = Object.freeze([
+        Object.freeze({ id: 'primavera', name: 'Primavera' }),
+        Object.freeze({ id: 'verano', name: 'Verano' }),
+        Object.freeze({ id: 'otono', name: 'Otoño' }),
+        Object.freeze({ id: 'invierno', name: 'Invierno' })
+    ]);
+    const ALL_SEASON_IDS = Object.freeze(SEASONS.map((season) => season.id));
+    const CROP_SEASONS = Object.freeze({
+        lechuga: Object.freeze(['primavera', 'otono', 'invierno']),
+        zanahoria: Object.freeze(['primavera', 'otono', 'invierno']),
+        patata: Object.freeze(['primavera', 'otono', 'invierno']),
+        cebolla: Object.freeze(['primavera', 'otono', 'invierno']),
+        tomate: Object.freeze(['verano', 'otono']),
+        maiz: Object.freeze(['verano']),
+        fresa: Object.freeze(['primavera', 'verano']),
+        calabacin: Object.freeze(['primavera', 'verano']),
+        pimiento: Object.freeze(['verano']),
+        chile: Object.freeze(['verano', 'otono']),
+        berenjena: Object.freeze(['verano', 'otono']),
+        calabaza: Object.freeze(['otono']),
+        sandia: Object.freeze(['verano']),
+        uva: Object.freeze(['verano', 'otono']),
+        fresa_invernal: ALL_SEASON_IDS,
+        uva_cristalina: ALL_SEASON_IDS
+    });
+    const SEASON_GROUND_PALETTES = Object.freeze({
+        primavera: Object.freeze({
+            tiles: Object.freeze(['#91c977', '#99cf7d', '#8fc273', '#a5d686']),
+            highlight: '#add98a',
+            shadow: '#77a95f',
+            accent: '#f1b3c4'
+        }),
+        verano: Object.freeze({
+            tiles: Object.freeze(['#8ebc6d', '#91bf70', '#89b568', '#95c174']),
+            highlight: '#a4cc79',
+            shadow: '#7da85e',
+            accent: '#f1d275'
+        }),
+        otono: Object.freeze({
+            tiles: Object.freeze(['#a5b86d', '#afbd72', '#9eae64', '#b9c17b']),
+            highlight: '#c4c77c',
+            shadow: '#82965a',
+            accent: '#d88747'
+        }),
+        invierno: Object.freeze({
+            tiles: Object.freeze(['#a4c2a3', '#aecbab', '#9dbb9c', '#b4cfb3']),
+            highlight: '#c8dbc0',
+            shadow: '#7f9e89',
+            accent: '#f2f4e8'
+        })
+    });
     const SEASONAL_FAIR_DAYS = [7, 14, 21, 28];
     const VISITOR_PRICE_BONUS_PERCENT = 50;
     const WEEKLY_VISITOR_INTERVAL = 7;
@@ -723,6 +774,24 @@
         const regularPrice = getHarvestQualityPrice(product, qualityId, marketPricePercent);
         const visitorBonusPercent = getVisitorBonusPercent(state, product.id);
         return Math.ceil(regularPrice * (100 + visitorBonusPercent) / 100);
+    }
+
+    function getSeasonForDay(day) {
+        const calendarDay = getCalendarDay(day);
+        if (calendarDay === null) {
+            return null;
+        }
+        return SEASONS[Math.floor((calendarDay - 1) / (CALENDAR_DAYS / SEASONS.length))];
+    }
+
+    function getCropSeasons(crop) {
+        const cropId = typeof crop === 'string' ? crop : crop && crop.id;
+        return CROP_SEASONS[cropId] || ALL_SEASON_IDS;
+    }
+
+    function isCropInSeason(crop, day) {
+        const season = getSeasonForDay(day);
+        return Boolean(season && getCropSeasons(crop).includes(season.id));
     }
 
     function isSeasonalFairDay(day) {
@@ -1777,7 +1846,7 @@
         if (isReadyToHarvest(plot, crop)) {
             return 'harvest';
         }
-        if (crop.fruitTree) {
+        if (crop.fruitTree || !isCropInSeason(crop, state.day)) {
             return affection;
         }
         return plot.wateredDay === state.day ? affection : 'water';
@@ -1798,6 +1867,9 @@
         const position = ALL_PLOT_POSITIONS[plotIndex];
         if (crop.greenhouseOnly && (position.location !== 'greenhouse' || state.location !== 'greenhouse')) {
             return { ok: false, code: 'greenhouse-only' };
+        }
+        if (!isCropInSeason(crop, state.day)) {
+            return { ok: false, code: 'out-of-season', crop, season: getSeasonForDay(state.day) };
         }
         if (plot.cropId) {
             return { ok: false, code: 'occupied' };
@@ -1859,6 +1931,9 @@
         if (crop.fruitTree) {
             return { ok: false, code: 'not-waterable' };
         }
+        if (!isCropInSeason(crop, state.day)) {
+            return { ok: false, code: 'out-of-season', crop, season: getSeasonForDay(state.day) };
+        }
         if (plot.wateredDay === state.day) {
             return { ok: false, code: 'already-watered' };
         }
@@ -1868,6 +1943,11 @@
             ? state.plots.map((_, index) => index).filter((index) => {
                 const candidate = ALL_PLOT_POSITIONS[index];
                 if (!candidate || candidate.location !== position.location || !isFarmPlotUnlocked(state, index)) {
+                    return false;
+                }
+                const candidatePlot = state.plots[index];
+                const candidateCrop = candidatePlot && cropsById[candidatePlot.cropId];
+                if (!candidateCrop || !isCropInSeason(candidateCrop, state.day)) {
                     return false;
                 }
                 const sameRow = candidate.y === position.y && Math.abs(candidate.x - position.x) <= 50;
@@ -1980,7 +2060,8 @@
             for (const index of getSprinklerCoveredPlotIndices(state, sprinkler.plotIndex)) {
                 const plot = state.plots[index];
                 const crop = plot && cropsById[plot.cropId];
-                if (!plot || plot.wateredDay === state.day || (crop && crop.fruitTree)) {
+                if (!plot || plot.wateredDay === state.day ||
+                    (crop && (crop.fruitTree || !isCropInSeason(crop, state.day)))) {
                     continue;
                 }
                 plot.wateredDay = state.day;
@@ -2010,6 +2091,9 @@
         }
         if (isReadyToHarvest(plot, crop)) {
             return { ok: false, code: 'ready', crop };
+        }
+        if (!isCropInSeason(crop, state.day)) {
+            return { ok: false, code: 'out-of-season', crop, season: getSeasonForDay(state.day) };
         }
         if ((state.inventory.compost || 0) < 1) {
             return { ok: false, code: 'no-compost' };
@@ -3082,7 +3166,9 @@
             }
             const plotIndex = state.plots.findIndex((plot) => {
                 const crop = plot && cropsById[plot.cropId];
-                return crop && !crop.fruitTree && plot.wateredDay !== state.day && !isReadyToHarvest(plot, crop);
+                return crop && !crop.fruitTree && isCropInSeason(crop, state.day) &&
+                    plot.wateredDay !== state.day &&
+                    !isReadyToHarvest(plot, crop);
             });
             if (plotIndex < 0) {
                 return;
@@ -3134,7 +3220,8 @@
             const elapsed = Math.min(remaining, hoursUntilMidnight, hoursUntilNightfall, hoursUntilRoutineChange);
             for (const plot of state.plots) {
                 const crop = plot.cropId && cropsById[plot.cropId];
-                if (crop && !crop.fruitTree && plot.wateredDay === state.day) {
+                if (crop && !crop.fruitTree && isCropInSeason(crop, state.day) &&
+                    plot.wateredDay === state.day) {
                     plot.growthHours = Math.min(crop.growth.hours, plot.growthHours + elapsed);
                 }
             }
@@ -3174,7 +3261,9 @@
                             : 0;
                         plot.fruitTreeDays = Math.min(crop.fruitTree.maturationDays, fruitTreeDays + 1);
                     }
-                    if (state.weather === 'rainy' && crop && !crop.fruitTree && !isReadyToHarvest(plot, crop)) {
+                    if (state.weather === 'rainy' && crop && !crop.fruitTree &&
+                        isCropInSeason(crop, state.day) &&
+                        !isReadyToHarvest(plot, crop)) {
                         notePlotWatered(plot, state.day);
                         plot.wateredDay = state.day;
                     }
@@ -4059,11 +4148,13 @@
         RIVER_RESTORATION_REWARD,
         SPRINKLER_DEFINITION,
         HARVEST_QUALITIES,
+        CROP_SEASONS,
         MINERAL_DEFINITIONS,
         MINERAL_VEIN_DEFINITIONS,
         MINING_TOOL_USES_PER_DAY,
         UPGRADE_DEFINITIONS,
         WILD_RESOURCE_DEFINITIONS,
+        SEASONS,
         WORLD,
         CONTROL_ACTIONS,
         DEFAULT_CONTROL_SETTINGS,
@@ -4103,6 +4194,8 @@
         getWeeklyVisitor,
         getVisitorBonusPercent,
         getVisitorSalePrice,
+        getCropSeasons,
+        getSeasonForDay,
         getDailyBarterOffer,
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
@@ -4139,6 +4232,7 @@
         getGrowthStage,
         isPlayerBlockedBy,
         isFarmPlotUnlocked,
+        isCropInSeason,
         isDecorationPositionAvailable,
         harvestPlot,
         isReadyToHarvest,
@@ -4219,6 +4313,7 @@
         weatherJournalList: document.getElementById('weather-journal-list'),
         weatherJournalCloseButton: document.getElementById('weather-journal-close'),
         dayTime: document.getElementById('day-time'),
+        season: document.getElementById('season'),
         weather: document.getElementById('weather'),
         coins: document.getElementById('coins'),
         companionName: document.getElementById('companion-name'),
@@ -5077,6 +5172,16 @@
         return cropsById[id];
     }
 
+    function getCropSeasonLabel(crop) {
+        if (crop.greenhouseOnly) {
+            return 'Invernadero · todo el año';
+        }
+        const seasonNames = rules.getCropSeasons(crop).map((seasonId) =>
+            SEASONS.find((season) => season.id === seasonId).name
+        );
+        return `Temporadas: ${seasonNames.join(', ')}`;
+    }
+
     function updateCompanionCareControls() {
         const bond = Number.isInteger(state.companion.bond)
             ? Math.max(0, Math.min(MAX_COMPANION_BOND, state.companion.bond))
@@ -5125,6 +5230,9 @@
         }
         const crop = cropById(state.selectedSeed) || data.crops[0];
         ui.dayTime.textContent = `Día ${state.day} · ${String(Math.floor(state.hour)).padStart(2, '0')}:00`;
+        const season = rules.getSeasonForDay(state.day);
+        ui.season.textContent = season.name;
+        ui.season.dataset.season = season.id;
         const rainbowActive = rules.isRainbowActive(state);
         ui.weather.textContent = rainbowActive ? 'Arcoíris' : state.weather === 'rainy' ? 'Lluvia' : 'Soleado';
         ui.weather.dataset.weather = rainbowActive ? 'rainbow' : state.weather;
@@ -6766,9 +6874,7 @@
             const title = document.createElement('strong');
             title.textContent = crop.name;
             const detail = document.createElement('small');
-            detail.textContent = crop.id === state.selectedSeed
-                ? 'Semilla activa'
-                : usableHere ? 'Lista para plantar' : 'Solo dentro del invernadero';
+            detail.textContent = usableHere ? getCropSeasonLabel(crop) : 'Solo dentro del invernadero';
             name.append(title, detail);
 
             const amount = document.createElement('span');
@@ -7081,7 +7187,7 @@
             ).join(' · ');
             const visitorBonusPercent = rules.getVisitorBonusPercent(state, crop.product.id);
             const visitorNote = visitorBonusPercent > 0 ? ` · visitante especial +${visitorBonusPercent}% hoy` : '';
-            note.textContent = `Semilla base ${crop.seed.buy} · mercado ${trendArrow} ${marketQuote.pricePercent}% · venta ${qualityPrices} monedas${visitorNote}`;
+            note.textContent = `${getCropSeasonLabel(crop)} · semilla base ${crop.seed.buy} · mercado ${trendArrow} ${marketQuote.pricePercent}% · venta ${qualityPrices} monedas${visitorNote}`;
             details.append(note);
             const button = document.createElement('button');
             button.type = 'button';
@@ -7573,11 +7679,13 @@
                     playAudio('error');
                     showToast(result.code === 'ready'
                         ? 'Ese cultivo ya está listo para cosechar.'
-                        : result.code === 'empty'
-                            ? 'Elige una parcela con un cultivo en crecimiento.'
-                            : result.code === 'not-applicable'
-                                ? 'El compost no acelera el crecimiento por días de un árbol frutal.'
-                            : 'No tienes compost en la mochila.');
+                        : result.code === 'out-of-season'
+                            ? `${result.crop.name} no crece fuera de temporada; el compost puede esperar.`
+                            : result.code === 'empty'
+                                ? 'Elige una parcela con un cultivo en crecimiento.'
+                                : result.code === 'not-applicable'
+                                    ? 'El compost no acelera el crecimiento por días de un árbol frutal.'
+                                    : 'No tienes compost en la mochila.');
                 }
                 updateHud();
                 return;
@@ -7592,7 +7700,9 @@
                         : `Plantaste ${crop.name.toLowerCase()}. Ahora riégala.`
                     : result.code === 'no-seeds' ? 'No tienes esa semilla. Cómprala en la tienda.'
                         : result.code === 'greenhouse-only' ? 'Esta variedad solo puede plantarse dentro del invernadero.'
-                            : result.code === 'locked' ? 'Este bancal aún está cerrado.' : 'La parcela ya está ocupada.');
+                            : result.code === 'out-of-season'
+                                ? `${crop.name} solo se planta en ${getCropSeasonLabel(crop).replace('Temporadas: ', '').toLowerCase()}.`
+                                : result.code === 'locked' ? 'Este bancal aún está cerrado.' : 'La parcela ya está ocupada.');
                 if (result.ok) {
                     announceAchievementUnlocks(result.newlyUnlockedAchievements);
                 }
@@ -7624,6 +7734,8 @@
                     showToast('Esta parcela ya recibió agua hoy.');
                 } else if (result.code === 'ready') {
                     showToast('¡La cosecha está lista!');
+                } else if (result.code === 'out-of-season') {
+                    showToast(`${crop.name} descansa fuera de temporada: ${getCropSeasonLabel(crop).replace('Temporadas: ', '').toLowerCase()}.`);
                 } else {
                     showToast('Todavía no está lista. Riégala cada día.');
                 }
@@ -7653,9 +7765,14 @@
     function processEvents(events) {
         for (const event of events) {
             if (event.type === 'new-day') {
-                showToast(state.weather === 'rainy'
-                    ? `¡Día ${event.day}! La lluvia ha regado los cultivos.`
-                    : `¡Día ${event.day}! Las parcelas vuelven a necesitar agua.`);
+                const season = rules.getSeasonForDay(event.day);
+                const previousSeason = rules.getSeasonForDay(event.day - 1);
+                const seasonChanged = season.id !== previousSeason.id;
+                showToast(seasonChanged
+                    ? `¡Comienza ${season.name.toLowerCase()}! Día ${event.day}.`
+                    : state.weather === 'rainy'
+                        ? `¡Día ${event.day}! La lluvia ha regado los cultivos.`
+                        : `¡Día ${event.day}! Las parcelas vuelven a necesitar agua.`);
             } else if (event.type === 'creature-affinity') {
                 const reward = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === event.itemId);
                 showToast(`¡Tu criatura encontró ${reward ? reward.name.toLowerCase() : 'un recurso'} por su afinidad al clima!`);
@@ -7821,6 +7938,8 @@
     }
 
     function drawGround() {
+        const season = rules.getSeasonForDay(state.day);
+        const palette = SEASON_GROUND_PALETTES[season.id];
         if (state.location === 'greenhouse') {
             ctx.fillStyle = '#d7cba4';
             ctx.fillRect(0, 0, WORLD.width, WORLD.height);
@@ -7843,14 +7962,16 @@
         for (let y = 0; y < WORLD.height; y += WORLD.tile) {
             for (let x = 0; x < WORLD.width; x += WORLD.tile) {
                 const variation = ((x / WORLD.tile) * 7 + (y / WORLD.tile) * 11) % 4;
-                ctx.fillStyle = ['#8ebc6d', '#91bf70', '#89b568', '#95c174'][variation];
+                ctx.fillStyle = palette.tiles[variation];
                 ctx.fillRect(x, y, WORLD.tile, WORLD.tile);
                 if (((x + y) / WORLD.tile) % 3 === 0) {
-                    ctx.fillStyle = '#a4cc79';
+                    ctx.fillStyle = palette.highlight;
                     ctx.fillRect(x + 5, y + 8, 3, 2);
                     ctx.fillRect(x + 23, y + 24, 2, 3);
-                    ctx.fillStyle = '#7da85e';
+                    ctx.fillStyle = palette.shadow;
                     ctx.fillRect(x + 14, y + 18, 2, 2);
+                    ctx.fillStyle = palette.accent;
+                    ctx.fillRect(x + 19, y + 5, 2, 2);
                 }
             }
         }

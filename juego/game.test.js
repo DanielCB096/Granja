@@ -298,7 +298,10 @@ test('la rotación cansa la parcela tras tres siembras iguales y conserva el his
 test('alternar familias de cultivos añade un bonus acumulativo de rendimiento', () => {
     const state = rules.createInitialState(catalog.crops);
     const sequence = ['lechuga', 'sandia', 'lechuga', 'sandia', 'lechuga', 'sandia'];
-    const harvests = sequence.map((cropId) => plantAndHarvest(state, 0, cropId));
+    const harvests = sequence.map((cropId) => {
+        state.day = cropId === 'lechuga' ? 1 : 8;
+        return plantAndHarvest(state, 0, cropId);
+    });
 
     assert.equal(harvests.reduce((total, harvest) => total + harvest.quantity, 0), 13);
     assert.deepEqual(state.plots[0].rotationHistory, ['sandia', 'lechuga', 'sandia']);
@@ -2439,6 +2442,96 @@ test('los 14 cumpleaños tienen fechas fijas en un calendario recurrente de 28 d
     assert.equal(rules.isNpcBirthday('granjera', 31), true);
     assert.equal(rules.isNpcBirthday('granjera', 30), false);
     assert.equal(rules.getNpcBirthdayDay('guia_bosque'), null);
+});
+
+test('las estaciones duran siete días y se conservan al guardar y cargar el calendario', () => {
+    assert.deepEqual([1, 8, 15, 22, 29].map((day) => rules.getSeasonForDay(day).id), [
+        'primavera', 'verano', 'otono', 'invierno', 'primavera'
+    ]);
+    assert.equal(rules.getSeasonForDay(0), null);
+    assert.equal(rules.getSeasonForDay(-1), null);
+
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 15;
+    const savedSlot = rules.createSaveSlot([], state);
+    const restored = rules.normalizeState(savedSlot.slot.state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.day, 15);
+    assert.equal(rules.getSeasonForDay(restored.day).name, 'Otoño');
+
+    state.day = 7;
+    state.hour = 23;
+    rules.advanceHours(state, 1, cropsById, evolutions);
+    assert.equal(state.day, 8);
+    assert.equal(rules.getSeasonForDay(state.day).id, 'verano');
+});
+
+test('la siembra exige temporada y las variedades del invernadero prosperan todo el año', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 8;
+    state.inventory.semilla_calabaza = 1;
+
+    const outOfSeason = rules.plantSeed(state, 0, 'calabaza', cropsById);
+    assert.equal(outOfSeason.code, 'out-of-season');
+    assert.equal(state.inventory.semilla_calabaza, 1);
+    assert.equal(state.plots[0].cropId, null);
+    assert.equal(rules.isCropInSeason('calabaza', state.day), false);
+    assert.equal(rules.isCropInSeason('maiz', state.day), true);
+
+    state.day = 15;
+    assert.equal(rules.plantSeed(state, 0, 'calabaza', cropsById).ok, true);
+
+    state.greenhouseBuilt = true;
+    state.location = 'greenhouse';
+    state.day = 8;
+    state.inventory.semilla_fresa_invernal = 1;
+    const greenhousePlotIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) => position.location === 'greenhouse');
+    assert.equal(rules.plantSeed(state, greenhousePlotIndex, 'fresa_invernal', cropsById).ok, true);
+});
+
+test('la regadera mejorada no riega cultivos vecinos fuera de temporada', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.upgrades.wateringCan = true;
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.plots[1] = { cropId: 'sandia', growthHours: 0, wateredDay: -1 };
+
+    const result = rules.waterPlot(state, 0, cropsById);
+
+    assert.equal(result.wateredCount, 1);
+    assert.equal(state.plots[0].wateredDay, state.day);
+    assert.equal(state.plots[1].wateredDay, -1);
+});
+
+test('los cultivos fuera de temporada pausan su crecimiento y lo reanudan al volver su estación', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const crop = cropsById.lechuga;
+    state.plots[0] = { cropId: crop.id, growthHours: 0, wateredDay: 1 };
+
+    rules.advanceHours(state, 2, cropsById, evolutions);
+    assert.equal(state.plots[0].growthHours, 2);
+
+    state.day = 8;
+    state.hour = 7;
+    state.plots[0].wateredDay = state.day;
+    rules.advanceHours(state, 2, cropsById, evolutions);
+    assert.equal(state.plots[0].growthHours, 2);
+    state.inventory.compost = 1;
+    assert.equal(rules.waterPlot(state, 0, cropsById).code, 'out-of-season');
+    assert.equal(rules.applyCompost(state, 0, cropsById).code, 'out-of-season');
+    assert.equal(state.inventory.compost, 1);
+
+    state.hour = 23;
+    state.weather = 'sunny';
+    state.plots[0].wateredDay = -1;
+    rules.advanceHours(state, 1, cropsById, evolutions);
+    assert.equal(state.day, 9);
+    assert.equal(state.weather, 'rainy');
+    assert.equal(state.plots[0].wateredDay, -1);
+
+    state.day = 29;
+    state.hour = 7;
+    state.plots[0].wateredDay = state.day;
+    rules.advanceHours(state, 2, cropsById, evolutions);
+    assert.equal(state.plots[0].growthHours, 4);
 });
 
 test('solo los productos de cultivo, pesca, recolección y cocina se pueden regalar', () => {
