@@ -2898,3 +2898,93 @@ test('los visitantes reaccionan según su gusto y la propina se cobra una vez al
     assert.equal(rules.collectHarvestShowcaseTip(restoredReady).code, 'no-showcase');
     assert.equal(restoredReady.coins, coinsBefore + 19);
 });
+
+test('los árboles frutales maduran y rebrotan por días, y conservan su progreso al cargar', () => {
+    assert.ok(Array.isArray(rules.FRUIT_TREE_DEFINITIONS));
+    const tree = rules.FRUIT_TREE_DEFINITIONS.find((item) => item.id === 'manzano');
+    assert.ok(tree);
+    const fruitTreesById = Object.fromEntries(rules.FRUIT_TREE_DEFINITIONS.map((item) => [item.id, item]));
+    const allCropsById = { ...cropsById, ...fruitTreesById };
+    const state = rules.createInitialState(catalog.crops);
+    state.inventory[tree.seed.id] = 1;
+
+    assert.equal(rules.plantSeed(state, 0, tree.id, allCropsById).ok, true);
+    assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
+    for (let day = 1; day < tree.fruitTree.maturationDays; day += 1) {
+        rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+        assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
+    }
+    rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+    assert.equal(rules.isReadyToHarvest(state.plots[0], tree), true);
+
+    const harvest = rules.harvestPlot(state, 0, allCropsById);
+    assert.equal(harvest.ok, true);
+    assert.equal(harvest.quantity, tree.growth.yield);
+    assert.equal(state.inventory[tree.product.id], tree.growth.yield);
+    assert.equal(state.plots[0].cropId, tree.id);
+    assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.plots[0].cropId, tree.id);
+    assert.equal(restored.plots[0].fruitTreeDays, state.plots[0].fruitTreeDays);
+    assert.equal(restored.inventory[tree.product.id], tree.growth.yield);
+    for (let day = 1; day < tree.fruitTree.regrowDays; day += 1) {
+        rules.advanceHours(restored, 24 - restored.hour, allCropsById, evolutions);
+        assert.equal(rules.isReadyToHarvest(restored.plots[0], tree), false);
+    }
+    rules.advanceHours(restored, 24 - restored.hour, allCropsById, evolutions);
+    assert.equal(rules.isReadyToHarvest(restored.plots[0], tree), true);
+
+    const sanitized = rules.normalizeState({
+        ...restored,
+        plots: restored.plots.map((plot, index) => index === 0 ? { ...plot, fruitTreeDays: 999 } : plot)
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(sanitized.plots[0].fruitTreeDays, tree.fruitTree.maturationDays);
+});
+
+test('cada frutal madura y vuelve a producir sin riego ni compost', () => {
+    const allCropsById = {
+        ...cropsById,
+        ...Object.fromEntries(rules.FRUIT_TREE_DEFINITIONS.map((tree) => [tree.id, tree]))
+    };
+
+    for (const tree of rules.FRUIT_TREE_DEFINITIONS) {
+        const state = newState();
+        state.inventory[tree.seed.id] = 1;
+
+        assert.equal(rules.plantSeed(state, 0, tree.id, allCropsById).ok, true);
+        assert.equal(rules.waterPlot(state, 0, allCropsById).code, 'not-waterable');
+        state.inventory.compost = 1;
+        assert.equal(rules.applyCompost(state, 0, allCropsById).code, 'not-applicable');
+        assert.equal(state.inventory.compost, 1);
+
+        for (let day = 0; day < tree.fruitTree.maturationDays; day += 1) {
+            assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
+            rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+        }
+        assert.equal(rules.isReadyToHarvest(state.plots[0], tree), true);
+        assert.equal(rules.harvestPlot(state, 0, allCropsById).ok, true);
+        assert.equal(state.plots[0].cropId, tree.id);
+
+        for (let day = 0; day < tree.fruitTree.regrowDays; day += 1) {
+            assert.equal(rules.isReadyToHarvest(state.plots[0], tree), false);
+            rules.advanceHours(state, 24 - state.hour, allCropsById, evolutions);
+        }
+        assert.equal(rules.isReadyToHarvest(state.plots[0], tree), true);
+    }
+});
+
+test('la regadera mejorada no riega árboles frutales en parcelas vecinas', () => {
+    const tree = rules.FRUIT_TREE_DEFINITIONS[0];
+    const state = newState();
+    state.upgrades.wateringCan = true;
+    state.inventory[tree.seed.id] = 1;
+    state.inventory[cropsById.lechuga.seed.id] = 1;
+
+    assert.equal(rules.plantSeed(state, 0, tree.id, { ...cropsById, [tree.id]: tree }).ok, true);
+    assert.equal(rules.plantSeed(state, 1, 'lechuga', cropsById).ok, true);
+    assert.equal(rules.waterPlot(state, 1, { ...cropsById, [tree.id]: tree }).ok, true);
+    assert.equal(state.plots[0].wateredDay, -1);
+    assert.equal(state.plots[0].wateringStreak, 0);
+    assert.equal(state.plots[1].wateredDay, state.day);
+});

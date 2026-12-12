@@ -101,6 +101,41 @@
             bonusDescription: 'Cada receta preparada produce una ración extra.'
         }
     ];
+    const FRUIT_TREE_DEFINITIONS = [
+        {
+            id: 'manzano',
+            name: 'Manzano',
+            tier: 2,
+            category: 'fruta',
+            description: 'Un árbol resistente que da manzanas cada temporada.',
+            seed: { id: 'semilla_manzano', name: 'Plantón de manzano', buy: 18, sell: 0 },
+            product: { id: 'manzana', name: 'Manzana', sell: 18 },
+            growth: { hours: 72, stage_hours: [0, 24, 48, 72], stages: 4, yield: 3, regrow_hours: null },
+            fruitTree: { maturationDays: 3, regrowDays: 2, leafColor: '#5f9953', fruitColor: '#d9534f' }
+        },
+        {
+            id: 'peral',
+            name: 'Peral',
+            tier: 2,
+            category: 'fruta',
+            description: 'Un árbol de copa clara que produce peras dulces.',
+            seed: { id: 'semilla_peral', name: 'Plantón de peral', buy: 22, sell: 0 },
+            product: { id: 'pera', name: 'Pera', sell: 22 },
+            growth: { hours: 96, stage_hours: [0, 32, 64, 96], stages: 4, yield: 2, regrow_hours: null },
+            fruitTree: { maturationDays: 4, regrowDays: 3, leafColor: '#7c9f55', fruitColor: '#e7ca62' }
+        },
+        {
+            id: 'cerezo',
+            name: 'Cerezo',
+            tier: 2,
+            category: 'fruta',
+            description: 'Un árbol de flores rosadas que vuelve a dar cerezas.',
+            seed: { id: 'semilla_cerezo', name: 'Plantón de cerezo', buy: 25, sell: 0 },
+            product: { id: 'cereza', name: 'Cereza', sell: 25 },
+            growth: { hours: 120, stage_hours: [0, 40, 80, 120], stages: 4, yield: 4, regrow_hours: null },
+            fruitTree: { maturationDays: 5, regrowDays: 3, leafColor: '#668d61', fruitColor: '#e9799b' }
+        }
+    ];
     const FARM_EXPANSION_PLOT_POSITIONS = [
         { x: 486, y: 207 },
         { x: 532, y: 207 },
@@ -762,6 +797,12 @@
         };
     }
 
+    function getCropDefinitions(crops) {
+        const definitions = Array.isArray(crops) ? crops : [];
+        const knownCropIds = new Set(definitions.map((crop) => crop.id));
+        return definitions.concat(FRUIT_TREE_DEFINITIONS.filter((tree) => !knownCropIds.has(tree.id)));
+    }
+
     function normalizeRotationHistory(rawHistory, cropIds) {
         if (!Array.isArray(rawHistory) || rawHistory.some((cropId) => !cropIds.has(cropId))) {
             return [];
@@ -1419,6 +1460,7 @@
     }
 
     function createInitialState(crops) {
+        const cropDefinitions = getCropDefinitions(crops);
         return {
             version: 1,
             day: 1,
@@ -1429,8 +1471,8 @@
             rainbowDay: null,
             coins: 24,
             commercialSales: 0,
-            marketPricePercents: Object.fromEntries((Array.isArray(crops) ? crops : []).map((crop) => [crop.product.id, 100])),
-            marketPriceTrends: Object.fromEntries((Array.isArray(crops) ? crops : []).map((crop) => [crop.product.id, 'steady'])),
+            marketPricePercents: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 100])),
+            marketPriceTrends: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 'steady'])),
             marketSalesHistory: [],
             inventory: {
                 semilla_lechuga: 0,
@@ -1442,12 +1484,12 @@
                 ...Object.fromEntries(DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 [SPRINKLER_DEFINITION.id]: 0
             },
-            cropQualityInventory: Object.fromEntries((Array.isArray(crops) ? crops : []).map((crop) => [
+            cropQualityInventory: Object.fromEntries(cropDefinitions.map((crop) => [
                 crop.product.id,
                 emptyCropQualityCounts()
             ])),
             storageChest: {},
-            storageChestCropQualityInventory: Object.fromEntries((Array.isArray(crops) ? crops : []).map((crop) => [
+            storageChestCropQualityInventory: Object.fromEntries(cropDefinitions.map((crop) => [
                 crop.product.id,
                 emptyCropQualityCounts()
             ])),
@@ -1473,7 +1515,7 @@
             greenhouseContributors: [],
             discoveredCrops: [],
             museumDonations: [],
-            dailyOrders: createDailyOrders(1, crops),
+            dailyOrders: createDailyOrders(1, cropDefinitions),
             observedConstellations: [],
             plots: ALL_PLOT_POSITIONS.map(() => emptyPlot()),
             sprinklers: [],
@@ -1550,6 +1592,15 @@
             return -1;
         }
 
+        if (crop.fruitTree) {
+            if (plot.fruitTreeHarvested) {
+                return crop.growth.stages - 1;
+            }
+            const days = Number.isInteger(plot.fruitTreeDays) ? Math.max(0, plot.fruitTreeDays) : 0;
+            return Math.min(crop.growth.stages - 1,
+                Math.floor(days * (crop.growth.stages - 1) / crop.fruitTree.maturationDays));
+        }
+
         const stages = crop.growth.stage_hours || [];
         let stage = 0;
         for (let index = 0; index < stages.length; index += 1) {
@@ -1561,6 +1612,12 @@
     }
 
     function isReadyToHarvest(plot, crop) {
+        if (plot && crop && crop.fruitTree) {
+            const requiredDays = plot.fruitTreeHarvested
+                ? crop.fruitTree.regrowDays
+                : crop.fruitTree.maturationDays;
+            return Number.isInteger(plot.fruitTreeDays) && plot.fruitTreeDays >= requiredDays;
+        }
         return Boolean(plot && crop && getGrowthStage(plot, crop) >= crop.growth.stages - 1);
     }
 
@@ -1683,6 +1740,9 @@
         if (isReadyToHarvest(plot, crop)) {
             return 'harvest';
         }
+        if (crop.fruitTree) {
+            return affection;
+        }
         return plot.wateredDay === state.day ? affection : 'water';
     }
 
@@ -1714,6 +1774,13 @@
         state.inventory[seedId] -= 1;
         plot.cropId = cropId;
         plot.growthHours = 0;
+        if (crop.fruitTree) {
+            plot.fruitTreeDays = 0;
+            plot.fruitTreeHarvested = false;
+        } else {
+            delete plot.fruitTreeDays;
+            delete plot.fruitTreeHarvested;
+        }
         plot.wateredDay = plot.wateredDay === state.day ? state.day : -1;
         plot.wateringStreak = 0;
         plot.lastWateredDay = -1;
@@ -1752,6 +1819,9 @@
         if (isReadyToHarvest(plot, crop)) {
             return { ok: false, code: 'ready' };
         }
+        if (crop.fruitTree) {
+            return { ok: false, code: 'not-waterable' };
+        }
         if (plot.wateredDay === state.day) {
             return { ok: false, code: 'already-watered' };
         }
@@ -1772,7 +1842,8 @@
         for (const index of candidateIndices) {
             const candidatePlot = state.plots[index];
             const candidateCrop = candidatePlot && cropsById[candidatePlot.cropId];
-            if (candidateCrop && candidatePlot.wateredDay !== state.day && !isReadyToHarvest(candidatePlot, candidateCrop)) {
+            if (candidateCrop && !candidateCrop.fruitTree && candidatePlot.wateredDay !== state.day &&
+                !isReadyToHarvest(candidatePlot, candidateCrop)) {
                 candidatePlot.wateredDay = state.day;
                 notePlotWatered(candidatePlot, state.day);
                 wateredCount += 1;
@@ -1872,7 +1943,7 @@
             for (const index of getSprinklerCoveredPlotIndices(state, sprinkler.plotIndex)) {
                 const plot = state.plots[index];
                 const crop = plot && cropsById[plot.cropId];
-                if (!plot || plot.wateredDay === state.day) {
+                if (!plot || plot.wateredDay === state.day || (crop && crop.fruitTree)) {
                     continue;
                 }
                 plot.wateredDay = state.day;
@@ -1896,6 +1967,9 @@
         const crop = plot && cropsById[plot.cropId];
         if (!plot || !crop) {
             return { ok: false, code: 'empty' };
+        }
+        if (crop.fruitTree) {
+            return { ok: false, code: 'not-applicable' };
         }
         if (isReadyToHarvest(plot, crop)) {
             return { ok: false, code: 'ready', crop };
@@ -1947,7 +2021,14 @@
         incrementAchievementStat(state, 'harvests');
         plot.rotationHistory = rotationHistory;
         plot.rotationYieldRemainder = rotationYieldRemainder;
-        if (crop.growth.regrow_hours === null || crop.growth.regrow_hours === undefined) {
+        if (crop.fruitTree) {
+            plot.growthHours = 0;
+            plot.fruitTreeDays = 0;
+            plot.fruitTreeHarvested = true;
+            plot.wateredDay = -1;
+            plot.wateringStreak = 0;
+            plot.lastWateredDay = -1;
+        } else if (crop.growth.regrow_hours === null || crop.growth.regrow_hours === undefined) {
             state.plots[plotIndex] = emptyPlot(rotationHistory, rotationYieldRemainder);
         } else {
             plot.growthHours = Math.max(0, crop.growth.hours - crop.growth.regrow_hours);
@@ -2902,7 +2983,7 @@
             }
             const plotIndex = state.plots.findIndex((plot) => {
                 const crop = plot && cropsById[plot.cropId];
-                return crop && plot.wateredDay !== state.day && !isReadyToHarvest(plot, crop);
+                return crop && !crop.fruitTree && plot.wateredDay !== state.day && !isReadyToHarvest(plot, crop);
             });
             if (plotIndex < 0) {
                 return;
@@ -2954,7 +3035,7 @@
             const elapsed = Math.min(remaining, hoursUntilMidnight, hoursUntilNightfall, hoursUntilRoutineChange);
             for (const plot of state.plots) {
                 const crop = plot.cropId && cropsById[plot.cropId];
-                if (crop && plot.wateredDay === state.day) {
+                if (crop && !crop.fruitTree && plot.wateredDay === state.day) {
                     plot.growthHours = Math.min(crop.growth.hours, plot.growthHours + elapsed);
                 }
             }
@@ -2987,7 +3068,13 @@
                     }
                     plot.wateredDay = -1;
                     const crop = plot.cropId && cropsById[plot.cropId];
-                    if (state.weather === 'rainy' && crop && !isReadyToHarvest(plot, crop)) {
+                    if (crop && crop.fruitTree) {
+                        const fruitTreeDays = Number.isInteger(plot.fruitTreeDays)
+                            ? Math.max(0, plot.fruitTreeDays)
+                            : 0;
+                        plot.fruitTreeDays = Math.min(crop.fruitTree.maturationDays, fruitTreeDays + 1);
+                    }
+                    if (state.weather === 'rainy' && crop && !crop.fruitTree && !isReadyToHarvest(plot, crop)) {
                         notePlotWatered(plot, state.day);
                         plot.wateredDay = state.day;
                     }
@@ -3103,6 +3190,7 @@
     }
 
     function normalizeState(raw, crops, evolutions, dialogues) {
+        crops = getCropDefinitions(crops);
         if (!raw || typeof raw !== 'object' || raw.version !== 1) {
             return createInitialState(crops);
         }
@@ -3265,6 +3353,12 @@
                     growthHours: Number.isFinite(source.growthHours)
                         ? Math.max(0, Math.min(crop.growth.hours, source.growthHours))
                         : 0,
+                    ...(crop.fruitTree ? {
+                        fruitTreeDays: Number.isInteger(source.fruitTreeDays)
+                            ? Math.max(0, Math.min(crop.fruitTree.maturationDays, source.fruitTreeDays))
+                            : 0,
+                        fruitTreeHarvested: source.fruitTreeHarvested === true
+                    } : {}),
                     wateredDay: source.wateredDay === state.day ? state.day : -1,
                     wateringStreak: Number.isInteger(source.wateringStreak) && Number.isInteger(source.lastWateredDay) &&
                         source.lastWateredDay > 0 && source.lastWateredDay <= state.day
@@ -3806,6 +3900,7 @@
         ALL_PLOT_POSITIONS,
         ACHIEVEMENT_DEFINITIONS,
         COOKING_RECIPES,
+        FRUIT_TREE_DEFINITIONS,
         SPRINKLER_DEFINITION,
         CONSTELLATION_DEFINITIONS,
         CONSTELLATION_VIEWPOINT,
@@ -4339,7 +4434,7 @@
     async function loadAssets() {
         const cropEntries = await Promise.all(data.crops.map(async (crop) => [
             crop.id,
-            await optionalBitmap(`../${crop.sprite}`)
+            crop.fruitTree ? null : await optionalBitmap(`../${crop.sprite}`)
         ]));
         const npcEntries = await Promise.all(NPC_LAYOUT.map(async (npc) => [
             npc.id,
@@ -5177,6 +5272,12 @@
                 ui.prompt.textContent = `E · Plantar ${cropById(state.selectedSeed).name.toLowerCase()}`;
             } else if (rules.isReadyToHarvest(plot, crop)) {
                 ui.prompt.textContent = `E · Cosechar ${crop.name.toLowerCase()}`;
+            } else if (crop.fruitTree) {
+                const requiredDays = plot.fruitTreeHarvested
+                    ? crop.fruitTree.regrowDays
+                    : crop.fruitTree.maturationDays;
+                const remainingDays = Math.max(0, requiredDays - plot.fruitTreeDays);
+                ui.prompt.textContent = `${crop.name} · fruta en ${remainingDays} ${remainingDays === 1 ? 'día' : 'días'}`;
             } else if (plot.wateredDay === state.day) {
                 ui.prompt.textContent = `${crop.name} · regada hoy`;
             } else {
@@ -7228,6 +7329,8 @@
                         ? 'Ese cultivo ya está listo para cosechar.'
                         : result.code === 'empty'
                             ? 'Elige una parcela con un cultivo en crecimiento.'
+                            : result.code === 'not-applicable'
+                                ? 'El compost no acelera el crecimiento por días de un árbol frutal.'
                             : 'No tienes compost en la mochila.');
                 }
                 updateHud();
@@ -7238,7 +7341,9 @@
                 const result = rules.plantSeed(state, target.index, crop.id, cropsById);
                 playAudio(result.ok ? 'plant' : 'error');
                 showToast(result.ok
-                    ? `Plantaste ${crop.name.toLowerCase()}. Ahora riégala.`
+                    ? crop.fruitTree
+                        ? `Plantaste ${crop.name.toLowerCase()}. Dará frutos en ${crop.fruitTree.maturationDays} días.`
+                        : `Plantaste ${crop.name.toLowerCase()}. Ahora riégala.`
                     : result.code === 'no-seeds' ? 'No tienes esa semilla. Cómprala en la tienda.'
                         : result.code === 'greenhouse-only' ? 'Esta variedad solo puede plantarse dentro del invernadero.'
                             : result.code === 'locked' ? 'Este bancal aún está cerrado.' : 'La parcela ya está ocupada.');
@@ -7247,6 +7352,16 @@
                 }
             } else {
                 const crop = cropById(plot.cropId);
+                if (crop.fruitTree && !rules.isReadyToHarvest(plot, crop)) {
+                    const requiredDays = plot.fruitTreeHarvested
+                        ? crop.fruitTree.regrowDays
+                        : crop.fruitTree.maturationDays;
+                    const remainingDays = Math.max(0, requiredDays - plot.fruitTreeDays);
+                    showToast(`${crop.name} dará frutos en ${remainingDays} ${remainingDays === 1 ? 'día' : 'días'}.`);
+                    updateHud();
+                    saveGame();
+                    return;
+                }
                 const result = rules.isReadyToHarvest(plot, crop)
                     ? rules.harvestPlot(state, target.index, cropsById)
                     : rules.waterPlot(state, target.index, cropsById);
@@ -8508,7 +8623,9 @@
                 const crop = cropById(plot.cropId);
                 const image = assets.crops[plot.cropId];
                 const stage = rules.getGrowthStage(plot, crop);
-                if (!drawSprite(image, position.x + 1, position.y - 1, stage * 32, 0, 32, 32, 32, 32)) {
+                if (crop.fruitTree) {
+                    drawFruitTree(position.x, position.y, crop, stage, rules.isReadyToHarvest(plot, crop));
+                } else if (!drawSprite(image, position.x + 1, position.y - 1, stage * 32, 0, 32, 32, 32, 32)) {
                     drawFallbackCrop(position.x, position.y, stage);
                 }
                 if (plot.wateredDay === state.day && !rules.isReadyToHarvest(plot, crop)) {
@@ -8560,6 +8677,24 @@
         ctx.fillStyle = stage >= 3 ? '#f0d552' : '#9dd269';
         ctx.fillRect(x + 10, y + 20 - stage, 5, 4);
         ctx.fillRect(x + 19, y + 19 - stage, 5, 4);
+    }
+
+    function drawFruitTree(x, y, crop, stage, ready) {
+        const canopyWidth = 10 + stage * 5;
+        const canopyHeight = 8 + stage * 4;
+        const canopyX = x + 16 - Math.floor(canopyWidth / 2);
+        const canopyY = y + 12 - stage * 2;
+        ctx.fillStyle = '#795034';
+        ctx.fillRect(x + 14, y + 17, 4, 13);
+        ctx.fillStyle = crop.fruitTree.leafColor;
+        ctx.fillRect(canopyX, canopyY, canopyWidth, canopyHeight);
+        ctx.fillRect(canopyX + 3, canopyY - 3, canopyWidth - 6, 4);
+        if (ready) {
+            ctx.fillStyle = crop.fruitTree.fruitColor;
+            ctx.fillRect(x + 8, y + 11, 3, 3);
+            ctx.fillRect(x + 22, y + 8, 3, 3);
+            ctx.fillRect(x + 18, y + 19, 3, 3);
+        }
     }
 
     function drawCharacter(image, x, y, direction, walking) {
@@ -9331,7 +9466,7 @@
                 loadJson('../dialogos.json'),
                 loadJson('../criaturas_originales/evoluciones.json')
             ]);
-            data = { ...catalog, dialogues, evolutions };
+            data = { ...catalog, crops: getCropDefinitions(catalog.crops), dialogues, evolutions };
             cropsById = Object.fromEntries(data.crops.map((crop) => [crop.id, crop]));
             state = loadGame();
             assets = await loadAssets();
