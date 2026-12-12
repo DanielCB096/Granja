@@ -43,6 +43,11 @@
     const GREENHOUSE_DOOR = { x: 590, y: 160 };
     const GREENHOUSE_EXIT = { x: 384, y: 420 };
     const FARM_STORAGE_CHEST = { x: 154, y: 145, w: 32, h: 32 };
+    const FISH_POND_SITE = { x: 610, y: 266 };
+    const FISH_POND_INTERACTION_RADIUS = 58;
+    const FISH_POND_COST = 80;
+    const FISH_POND_CAPACITY = 3;
+    const FISH_POND_PRODUCTION_DAYS = 3;
     const PRODUCT_MUSEUM_DOOR = { x: 468, y: 112 };
     const REST_DURATION_HOURS = 2;
     const REST_SPOTS = Object.freeze([
@@ -1520,6 +1525,7 @@
             farmMonumentStage: 0,
             farmSpecializationId: null,
             greenhouseBuilt: false,
+            fishPond: emptyFishPond(),
             greenhouseContributors: [],
             discoveredCrops: [],
             museumDonations: [],
@@ -2449,6 +2455,161 @@
         return { ok: true, code: 'caught', fish, quantity: 1 };
     }
 
+    function emptyFishPond() {
+        return {
+            built: false,
+            population: {},
+            readyDays: {},
+            harvest: Object.fromEntries(FISH_DEFINITIONS.map((fish) => [fish.id, 0]))
+        };
+    }
+
+    function isNearFishPond(state) {
+        const player = state && state.player;
+        return Boolean(player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - FISH_POND_SITE.x, player.y + 24 - FISH_POND_SITE.y) < FISH_POND_INTERACTION_RADIUS);
+    }
+
+    function buildFishPond(state) {
+        if (!state || typeof state !== 'object' || !Number.isFinite(state.coins)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearFishPond(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.fishPond && state.fishPond.built) {
+            return { ok: false, code: 'already-built' };
+        }
+        if (state.coins < FISH_POND_COST) {
+            return { ok: false, code: 'not-enough-coins', cost: FISH_POND_COST };
+        }
+        state.coins -= FISH_POND_COST;
+        state.fishPond = { ...emptyFishPond(), built: true };
+        return { ok: true, code: 'built', cost: FISH_POND_COST };
+    }
+
+    function stockFishInPond(state, fishId) {
+        const fish = FISH_DEFINITIONS.find((item) => item.id === fishId);
+        if (!fish) {
+            return { ok: false, code: 'invalid-fish' };
+        }
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearFishPond(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (!state.fishPond || !state.fishPond.built) {
+            return { ok: false, code: 'pond-not-built' };
+        }
+        const available = Number.isFinite(state.inventory[fish.id]) ? Math.max(0, Math.floor(state.inventory[fish.id])) : 0;
+        if (available < 1) {
+            return { ok: false, code: 'no-fish', fish };
+        }
+        const population = state.fishPond.population;
+        const currentPopulation = Object.values(population).reduce((total, count) => total + count, 0);
+        if (currentPopulation >= FISH_POND_CAPACITY) {
+            return { ok: false, code: 'pond-full', capacity: FISH_POND_CAPACITY };
+        }
+        const previousCount = population[fish.id] || 0;
+        population[fish.id] = previousCount + 1;
+        if (previousCount === 0) {
+            state.fishPond.readyDays[fish.id] = state.day + FISH_POND_PRODUCTION_DAYS;
+        }
+        state.inventory[fish.id] = available - 1;
+        return {
+            ok: true,
+            code: 'stocked',
+            fish,
+            population: previousCount + 1,
+            totalPopulation: currentPopulation + 1,
+            nextProductionDay: state.fishPond.readyDays[fish.id]
+        };
+    }
+
+    function collectFishPondOutput(state, fishId) {
+        const fish = FISH_DEFINITIONS.find((item) => item.id === fishId);
+        if (!fish) {
+            return { ok: false, code: 'invalid-fish' };
+        }
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearFishPond(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (!state.fishPond || !state.fishPond.built) {
+            return { ok: false, code: 'pond-not-built' };
+        }
+        const quantity = state.fishPond.harvest[fish.id] || 0;
+        if (quantity < 1) {
+            return { ok: false, code: 'not-ready', fish };
+        }
+        state.inventory[fish.id] = (state.inventory[fish.id] || 0) + quantity;
+        state.fishPond.harvest[fish.id] = 0;
+        return { ok: true, code: 'collected', fish, quantity };
+    }
+
+    function advanceFishPondDay(state, day) {
+        const pond = state && state.fishPond;
+        if (!pond || !pond.built) {
+            return;
+        }
+        for (const fish of FISH_DEFINITIONS) {
+            if ((pond.population[fish.id] || 0) < 1 || pond.readyDays[fish.id] > day) {
+                continue;
+            }
+            pond.harvest[fish.id] = Math.min(999, (pond.harvest[fish.id] || 0) + 1);
+            pond.readyDays[fish.id] = day + FISH_POND_PRODUCTION_DAYS;
+        }
+    }
+
+    function normalizeFishPond(rawPond, day) {
+        const pond = emptyFishPond();
+        if (!rawPond || typeof rawPond !== 'object' || Array.isArray(rawPond) || rawPond.built !== true) {
+            return pond;
+        }
+        pond.built = true;
+        const rawPopulation = rawPond.population && typeof rawPond.population === 'object' && !Array.isArray(rawPond.population)
+            ? rawPond.population
+            : {};
+        const rawReadyDays = rawPond.readyDays && typeof rawPond.readyDays === 'object' && !Array.isArray(rawPond.readyDays)
+            ? rawPond.readyDays
+            : {};
+        const rawHarvest = rawPond.harvest && typeof rawPond.harvest === 'object' && !Array.isArray(rawPond.harvest)
+            ? rawPond.harvest
+            : {};
+        let remainingCapacity = FISH_POND_CAPACITY;
+        for (const fish of FISH_DEFINITIONS) {
+            const rawCount = rawPopulation[fish.id];
+            const count = Number.isFinite(rawCount)
+                ? Math.min(remainingCapacity, Math.max(0, Math.floor(rawCount)))
+                : 0;
+            if (count > 0) {
+                pond.population[fish.id] = count;
+                remainingCapacity -= count;
+                const readyDay = rawReadyDays[fish.id];
+                pond.readyDays[fish.id] = Number.isInteger(readyDay) && readyDay > 0
+                    ? readyDay
+                    : day + FISH_POND_PRODUCTION_DAYS;
+            }
+            const produced = rawHarvest[fish.id];
+            pond.harvest[fish.id] = Number.isFinite(produced)
+                ? Math.min(999, Math.max(0, Math.floor(produced)))
+                : 0;
+        }
+        return pond;
+    }
+
     function meetRainbowCreature(state) {
         if (!isRainbowActive(state)) {
             return { ok: false, code: 'not-visible' };
@@ -3117,6 +3278,7 @@
                 state.day += 1;
                 state.hour = 6;
                 state.weather = weatherForDay(state.day);
+                advanceFishPondDay(state, state.day);
                 state.rainbowDay = rainbowDayAfterRain(
                     previousWeather,
                     state.day,
@@ -3304,6 +3466,7 @@
         }
 
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
+        state.fishPond = normalizeFishPond(raw.fishPond, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
         state.weather = weatherForDay(state.day);
         state.weatherJournal = normalizeWeatherJournal(raw.weatherJournal, state.day);
@@ -3980,6 +4143,10 @@
         DECORATION_DEFINITIONS,
         DYE_RECIPE_DEFINITIONS,
         FISH_DEFINITIONS,
+        FISH_POND_SITE,
+        FISH_POND_COST,
+        FISH_POND_CAPACITY,
+        FISH_POND_PRODUCTION_DAYS,
         FISHING_SPOT,
         RAINBOW_CREATURE_POSITION,
         FARM_EXPANSION_DEFINITIONS,
@@ -4040,7 +4207,9 @@
         buyUpgrade,
         chooseFarmSpecialization,
         contributeToGreenhouse,
+        buildFishPond,
         catchFish,
+        collectFishPondOutput,
         isRainbowActive,
         meetRainbowCreature,
         canSleep,
@@ -4128,6 +4297,7 @@
         setCompanionTask,
         shareMealWithCompanion,
         selectSeed,
+        stockFishInPond,
         updateSaveSlot,
         sellProduce,
         submitSeasonalFairEntry,
@@ -4271,6 +4441,11 @@
         storageChestList: document.getElementById('storage-chest-list'),
         storageChestMessage: document.getElementById('storage-chest-message'),
         storageChestCloseButton: document.getElementById('storage-chest-close'),
+        fishPondPanel: document.getElementById('fish-pond-panel'),
+        fishPondSummary: document.getElementById('fish-pond-summary'),
+        fishPondList: document.getElementById('fish-pond-list'),
+        fishPondMessage: document.getElementById('fish-pond-message'),
+        fishPondCloseButton: document.getElementById('fish-pond-close'),
         productList: document.getElementById('product-list'),
         saveStatus: document.getElementById('save-status'),
         saveManageButton: document.getElementById('new-game'),
@@ -4453,6 +4628,7 @@
     let barterOpen = false;
     let harvestShowcaseOpen = false;
     let storageChestOpen = false;
+    let fishPondOpen = false;
     let lastTimestamp = 0;
     let saveElapsed = 0;
     let toastTimer = 0;
@@ -4748,7 +4924,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (pocketMapOpen || weatherJournalOpen || storageChestOpen) {
+        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || fishPondOpen) {
             return;
         }
         pocketMapOpen = true;
@@ -4793,7 +4969,7 @@
     }
 
     function openWeatherJournal() {
-        if (weatherJournalOpen || pocketMapOpen || controlsPanelOpen || storageChestOpen || harvestShowcaseOpen ||
+        if (weatherJournalOpen || pocketMapOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen ||
             achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || seasonalFairOpen || outfitMenuOpen ||
             !ui.savePanel.hidden) {
@@ -4864,7 +5040,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen) {
+        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || fishPondOpen) {
             return;
         }
         controlsPanelOpen = true;
@@ -4924,7 +5100,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (giftMenuOpen || sharedMealOpen || storageChestOpen) {
+        if (giftMenuOpen || sharedMealOpen || storageChestOpen || fishPondOpen) {
             return;
         }
         saveGame();
@@ -5156,6 +5332,10 @@
 
     function setPrompt() {
         ui.giftOpenButton.hidden = true;
+        if (fishPondOpen) {
+            ui.prompt.textContent = 'Estanque abierto · suelta peces o recoge la producción, o pulsa Escape para cerrar.';
+            return;
+        }
         if (storageChestOpen) {
             ui.prompt.textContent = 'Cofre abierto · guarda o retira objetos, o pulsa Escape para cerrar.';
             return;
@@ -5252,6 +5432,10 @@
             ui.prompt.textContent = progress.built
                 ? 'Invernadero comunitario terminado · E · consultar'
                 : `E · Proyecto de invernadero · ${progress.contributions}/${progress.total} vecinos`;
+        } else if (target.type === 'fish-pond') {
+            ui.prompt.textContent = state.fishPond.built
+                ? 'E · Gestionar el estanque de cría de peces'
+                : `E · Construir el estanque de cría · ${FISH_POND_COST} monedas`;
         } else if (target.type === 'greenhouse-door') {
             ui.prompt.textContent = 'E · Entrar en el invernadero';
         } else if (target.type === 'greenhouse-exit') {
@@ -5445,6 +5629,9 @@
         if (state.location === 'farm' && distanceTo(GREENHOUSE_BUILD_SITE.x, GREENHOUSE_BUILD_SITE.y) < 52) {
             return { type: 'greenhouse-project' };
         }
+        if (state.location === 'farm' && distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) < FISH_POND_INTERACTION_RADIUS) {
+            return { type: 'fish-pond' };
+        }
         if (state.location === 'village' &&
             distanceTo(VILLAGE_BARTER_STALL.centerX, VILLAGE_BARTER_STALL.centerY) < VILLAGE_BARTER_STALL.interactionRadius) {
             return { type: 'barter-stall' };
@@ -5618,7 +5805,7 @@
     }
 
     function openShop() {
-        if (storageChestOpen) {
+        if (storageChestOpen || fishPondOpen) {
             return;
         }
         shopOpen = true;
@@ -5680,7 +5867,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         ordersOpen = true;
@@ -5780,7 +5967,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         almanacOpen = true;
@@ -5825,7 +6012,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         achievementOpen = true;
@@ -5920,7 +6107,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         creatureAlbumOpen = true;
@@ -5998,7 +6185,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         cookingOpen = true;
@@ -6091,7 +6278,7 @@
         }
         if (!rules.isNearStorageChest(state) || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen ||
             decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen ||
-            outfitMenuOpen || pocketMapOpen || sharedMealOpen || !ui.savePanel.hidden) {
+            outfitMenuOpen || pocketMapOpen || sharedMealOpen || fishPondOpen || !ui.savePanel.hidden) {
             return;
         }
         storageChestOpen = true;
@@ -6107,6 +6294,96 @@
         storageChestOpen = false;
         keys.clear();
         ui.storageChestPanel.hidden = true;
+        canvas.focus();
+        setPrompt();
+    }
+
+    function renderFishPondPanel() {
+        const pond = state.fishPond;
+        const population = Object.values(pond.population).reduce((total, count) => total + count, 0);
+        ui.fishPondSummary.textContent = `Población: ${population}/${FISH_POND_CAPACITY}. Cada grupo produce un pez cada ${FISH_POND_PRODUCTION_DAYS} días.`;
+        ui.fishPondList.replaceChildren();
+        for (const fish of FISH_DEFINITIONS) {
+            const count = pond.population[fish.id] || 0;
+            const available = state.inventory[fish.id] || 0;
+            const produced = pond.harvest[fish.id] || 0;
+            const nextDay = pond.readyDays[fish.id];
+            const detail = count > 0
+                ? `En estanque: ${count} · En mochila: ${available} · ${produced > 0 ? `Listos: ${produced}` : `Próximo pez en ${Math.max(0, nextDay - state.day)} días`}`
+                : `En mochila: ${available} · ${produced > 0 ? `Listos: ${produced}` : 'Sin peces en el estanque'}`;
+
+            const row = document.createElement('article');
+            row.className = 'fish-pond-item';
+            const details = document.createElement('div');
+            details.className = 'fish-pond-item-details';
+            const name = document.createElement('h3');
+            name.textContent = fish.name;
+            const status = document.createElement('p');
+            status.textContent = detail;
+            details.append(name, status);
+
+            const actions = document.createElement('div');
+            actions.className = 'fish-pond-actions';
+            const stockButton = document.createElement('button');
+            stockButton.type = 'button';
+            stockButton.textContent = 'Soltar uno';
+            stockButton.disabled = available < 1 || population >= FISH_POND_CAPACITY;
+            stockButton.setAttribute('aria-label', `Soltar ${fish.name.toLowerCase()} en el estanque`);
+            stockButton.addEventListener('click', () => handleFishPondAction('stock', fish.id));
+            const collectButton = document.createElement('button');
+            collectButton.type = 'button';
+            collectButton.textContent = produced > 0 ? `Recoger ×${produced}` : 'Sin producción';
+            collectButton.disabled = produced < 1;
+            collectButton.setAttribute('aria-label', `Recoger ${produced} ${fish.name.toLowerCase()}`);
+            collectButton.addEventListener('click', () => handleFishPondAction('collect', fish.id));
+            actions.append(stockButton, collectButton);
+            row.append(details, actions);
+            ui.fishPondList.append(row);
+        }
+    }
+
+    function handleFishPondAction(action, fishId) {
+        const result = action === 'stock'
+            ? rules.stockFishInPond(state, fishId)
+            : rules.collectFishPondOutput(state, fishId);
+        if (!result.ok) {
+            const messages = {
+                'invalid-fish': 'Esa especie no está disponible para el estanque.',
+                'no-fish': 'Necesitas llevar un pez de esa especie en la mochila.',
+                'pond-full': `El estanque ya está lleno (${FISH_POND_CAPACITY} peces).`,
+                'not-ready': 'Todavía no hay peces de esa especie para recoger.',
+                'pond-not-built': 'Primero tienes que construir el estanque.'
+            };
+            ui.fishPondMessage.textContent = messages[result.code] || 'Acércate al estanque de la granja.';
+            renderFishPondPanel();
+            return;
+        }
+        ui.fishPondMessage.textContent = action === 'stock'
+            ? `Soltaste ${result.fish.name.toLowerCase()} en el estanque. Producirá otra unidad en ${FISH_POND_PRODUCTION_DAYS} días.`
+            : `Recogiste ${result.quantity} ${result.quantity === 1 ? 'unidad' : 'unidades'} de ${result.fish.name.toLowerCase()}.`;
+        playAudio('reward');
+        updateHud();
+        saveGame();
+        renderFishPondPanel();
+    }
+
+    function openFishPond() {
+        if (state.location !== 'farm' || distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) >= FISH_POND_INTERACTION_RADIUS ||
+            !state.fishPond.built || dialogue || giftMenuOpen || shopOpen || storageChestOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        fishPondOpen = true;
+        keys.clear();
+        ui.fishPondMessage.textContent = '';
+        renderFishPondPanel();
+        ui.fishPondPanel.hidden = false;
+        ui.fishPondCloseButton.focus();
+    }
+
+    function closeFishPond() {
+        fishPondOpen = false;
+        keys.clear();
+        ui.fishPondPanel.hidden = true;
         canvas.focus();
         setPrompt();
     }
@@ -6179,7 +6456,7 @@
         if (state.location !== 'village' || distanceTo(PRODUCT_MUSEUM_DOOR.x, PRODUCT_MUSEUM_DOOR.y) >= 58 ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
             ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen ||
-            barterOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen || !ui.savePanel.hidden) {
+            barterOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen || !ui.savePanel.hidden) {
             return;
         }
         museumOpen = true;
@@ -6285,7 +6562,7 @@
             distanceTo(SEASONAL_FAIR_STALL.centerX, SEASONAL_FAIR_STALL.centerY) >= SEASONAL_FAIR_STALL.interactionRadius ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
             ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen ||
-            museumOpen || barterOpen || storageChestOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
+            museumOpen || barterOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
             !ui.savePanel.hidden) {
             return;
         }
@@ -6361,7 +6638,7 @@
             return;
         }
         if (state.location !== 'village' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen ||
-            decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen ||
+            decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen ||
             seasonalFairOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
@@ -6449,7 +6726,7 @@
         }
         if (state.location !== 'village' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen ||
             decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen ||
-            sharedMealOpen || storageChestOpen || barterOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            sharedMealOpen || storageChestOpen || fishPondOpen || barterOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         barterOpen = true;
@@ -6566,7 +6843,7 @@
             distanceTo(VILLAGE_HARVEST_SHOWCASE.centerX, VILLAGE_HARVEST_SHOWCASE.centerY) >= VILLAGE_HARVEST_SHOWCASE.interactionRadius ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
             ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen ||
-            museumOpen || seasonalFairOpen || barterOpen || storageChestOpen || outfitMenuOpen || pocketMapOpen ||
+            museumOpen || seasonalFairOpen || barterOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || pocketMapOpen ||
             controlsPanelOpen || !ui.savePanel.hidden) {
             return;
         }
@@ -6641,7 +6918,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         let target = findInteractionTarget();
@@ -6723,7 +7000,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         seedMenuOpen = true;
@@ -6877,14 +7154,14 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (storageChestOpen) {
+        if (storageChestOpen || fishPondOpen) {
             return;
         }
         if (state.location !== 'farm') {
             showToast('Solo puedes decorar la granja.');
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         decorationPlacementMode = false;
@@ -6948,7 +7225,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            outfitMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || !ui.savePanel.hidden) {
+            outfitMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || !ui.savePanel.hidden) {
             return;
         }
         outfitMenuOpen = true;
@@ -7220,7 +7497,7 @@
     }
 
     function performAction() {
-        if (storageChestOpen || weatherJournalOpen) {
+        if (storageChestOpen || weatherJournalOpen || fishPondOpen) {
             return;
         }
         if (giftMenuOpen) {
@@ -7300,6 +7577,25 @@
             showToast(state.location === 'house'
                 ? 'Acércate a la puerta o a la cama.'
                 : 'Acércate a una parcela, a un vecino, a la casa o a la orilla del río.');
+            return;
+        }
+        if (target.type === 'fish-pond') {
+            if (state.fishPond.built) {
+                openFishPond();
+                return;
+            }
+            const result = rules.buildFishPond(state);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'not-enough-coins'
+                    ? `Necesitas ${result.cost} monedas para construir el estanque.`
+                    : 'Acércate al estanque de la granja para construirlo.');
+                return;
+            }
+            playAudio('reward');
+            showToast('Construiste el estanque. Pulsa E junto a él para soltar peces.');
+            updateHud();
+            saveGame();
             return;
         }
         if (target.type === 'greenhouse-project') {
@@ -7626,7 +7922,7 @@
     }
 
     function updatePlayer(delta) {
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         const movement = moveInput();
@@ -7716,7 +8012,7 @@
 
     function update(delta) {
         animationTime += delta;
-        if (!dialogue && !giftMenuOpen && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !outfitMenuOpen && ui.savePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !cookingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             if (events.length > 0) {
@@ -8497,6 +8793,51 @@
         }
     }
 
+    function drawFarmFishPond() {
+        const { x, y } = FISH_POND_SITE;
+        const pond = state.fishPond;
+        const population = Object.values(pond.population).reduce((total, count) => total + count, 0);
+        ctx.fillStyle = '#624b34';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 3, 38, 23, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pond.built ? '#4f8290' : '#a9905c';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 32, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (pond.built) {
+            ctx.fillStyle = '#8fc0b0';
+            ctx.fillRect(x - 19, y - 5, 12, 2);
+            ctx.fillRect(x + 7, y + 5, 14, 2);
+            const fishOffsets = [[-13, 3], [2, -6], [14, 2]];
+            for (let index = 0; index < Math.min(population, FISH_POND_CAPACITY); index += 1) {
+                const [offsetX, offsetY] = fishOffsets[index];
+                ctx.fillStyle = index % 2 === 0 ? '#e5c76d' : '#f1a76f';
+                ctx.fillRect(x + offsetX - 3, y + offsetY, 6, 3);
+                ctx.fillRect(x + offsetX + 2, y + offsetY - 1, 2, 5);
+            }
+        } else {
+            ctx.fillStyle = '#795b3b';
+            ctx.fillRect(x - 5, y - 5, 10, 4);
+            ctx.fillStyle = '#f6e8c1';
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${FISH_POND_COST} MONEDAS`, x, y + 2);
+        }
+        ctx.fillStyle = '#fff0c8';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(pond.built ? `ESTANQUE ${population}/${FISH_POND_CAPACITY}` : 'CRÍA DE PECES', x, y - 27);
+        const target = findInteractionTarget();
+        if (target && target.type === 'fish-pond') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(x, y + 3, 43, 28, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    }
+
     function drawGreenhouseBuildSite() {
         const progress = rules.getGreenhouseProgress(state);
         const { x, y } = GREENHOUSE_BUILD_SITE;
@@ -8556,6 +8897,7 @@
                 state.greenhouseBuilt ? 'INVERNADERO' : 'TIENDA');
             drawFarmMonument();
             drawFarmStorageChest();
+            drawFarmFishPond();
             drawGreenhouseBuildSite();
             ctx.fillStyle = '#6f8e4d';
             ctx.fillRect(92, 113, 28, 12);
@@ -9317,7 +9659,7 @@
         if (controlsPanelOpen && event.code !== 'Escape') {
             return;
         }
-        if (weatherJournalOpen && event.code !== 'Escape') {
+        if ((weatherJournalOpen || fishPondOpen) && event.code !== 'Escape') {
             return;
         }
         if (storageChestOpen && event.code !== 'Escape') {
@@ -9356,6 +9698,8 @@
                 closeControlsPanel();
             } else if (weatherJournalOpen) {
                 closeWeatherJournal();
+            } else if (fishPondOpen) {
+                closeFishPond();
             } else if (storageChestOpen) {
                 closeStorageChest();
             } else if (pocketMapOpen) {
@@ -9618,6 +9962,7 @@
         ui.harvestShowcaseCloseButton.addEventListener('click', closeHarvestShowcasePanel);
         ui.seasonalFairCloseButton.addEventListener('click', closeSeasonalFairPanel);
         ui.storageChestCloseButton.addEventListener('click', closeStorageChest);
+        ui.fishPondCloseButton.addEventListener('click', closeFishPond);
         ui.seedMenuOpenButton.addEventListener('click', openSeedMenu);
         ui.seedMenuCloseButton.addEventListener('click', closeSeedMenu);
         ui.decorationMenuOpenButton.addEventListener('click', openDecorationMenu);

@@ -686,8 +686,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** la estación actual se muestra en el juego, los cultivos respetan su temporada y el calendario avanza y se conserva al guardar y cargar.
 
 ### PF-060 — Estanque de cría de peces
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** Junie
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir un estanque y soltar peces capturados para obtener nuevas unidades de esa especie después de varios días.

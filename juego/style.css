@@ -117,7 +117,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   box-shadow: 0 12px 35px #172a1e55;
 }
 .dialogue-panel { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; min-height: 142px; }
-.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .cooking-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
+.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .cooking-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .weather-journal-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
@@ -187,6 +187,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .seasonal-fair-items { display: grid; gap: 6px; margin-top: 8px; }
 .seasonal-fair-item-empty { margin: 0; color: #899184; font-size: 0.8rem; }
 .storage-chest-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.fish-pond-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .storage-chest-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .storage-chest-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
 .storage-chest-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; }
@@ -199,6 +200,16 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .storage-chest-actions button:last-child { background: #f3e5db; color: #86553b; }
 .storage-chest-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
 .storage-chest-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
+.fish-pond-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
+.fish-pond-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.fish-pond-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; }
+.fish-pond-item-details { min-width: 0; }
+.fish-pond-item-details h3 { margin: 0 0 4px; color: #3e5944; font-size: 0.92rem; }
+.fish-pond-item-details p { margin: 0; color: #7a8677; font-size: 0.78rem; }
+.fish-pond-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.fish-pond-actions button { border: 0; border-radius: 7px; padding: 7px 9px; background: #deebd5; color: #315640; font-size: 0.78rem; font-weight: 800; }
+.fish-pond-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
+.fish-pond-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .save-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .save-panel-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .save-slot-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
@@ -334,6 +345,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   .creature-album-panel { top: 8px; bottom: 8px; }
   .cooking-panel { top: 8px; bottom: 8px; }
   .storage-chest-panel { top: 8px; bottom: 8px; }
+  .fish-pond-panel { top: 8px; bottom: 8px; }
   .shared-meal-panel { top: 8px; bottom: 8px; max-height: none; }
   .harvest-showcase-panel { top: 8px; bottom: 8px; max-height: none; }
   .gift-panel { top: 8px; bottom: 8px; }
