@@ -268,7 +268,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .order-details p { margin: 0; color: #7a8677; font-size: 0.78rem; line-height: 1.4; }
 .order-deliver-button { flex: 0 0 auto; border: 0; border-radius: 8px; padding: 8px 10px; background: #deebd5; color: #315640; font-size: 0.8rem; font-weight: 800; }
 .order-deliver-button:disabled { cursor: not-allowed; opacity: 0.48; }
-.orders-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
+.orders-message, .forge-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .almanac-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .crop-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
 .birthday-section { flex: 0 0 auto; margin-top: 8px; }
