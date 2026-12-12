@@ -74,5 +74,7 @@ Set-Location $raiz
 if ($Headless) {
     junie --trust-project --task $Tarea --act-as-interactive
 } else {
-    junie --trust-project --prompt $Tarea
+    # JUNIE_PROMPT evita que cmd parta prompts con saltos de linea o parentesis.
+    $env:JUNIE_PROMPT = $Tarea
+    junie --trust-project
 }
