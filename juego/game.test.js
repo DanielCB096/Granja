@@ -3805,3 +3805,119 @@ test('la regadera mejorada no riega árboles frutales en parcelas vecinas', () =
     assert.equal(state.plots[0].wateringStreak, 0);
     assert.equal(state.plots[1].wateredDay, state.day);
 });
+
+test('las colmenas cuestan recursos, se desbloquean por orden y respetan el límite de sitios', () => {
+    const poorState = newState();
+    assert.equal(rules.buildBeehive(poorState).code, 'not-enough-coins');
+    poorState.coins = 500;
+    assert.equal(rules.buildBeehive(poorState).code, 'not-enough-materials');
+
+    const state = newState();
+    state.coins = 500;
+    for (const [itemId, quantity] of Object.entries(rules.BEEHIVE_DEFINITION.materials)) {
+        state.inventory[itemId] = quantity * rules.BEEHIVE_SITES.length;
+    }
+
+    const first = rules.buildBeehive(state);
+    assert.equal(first.ok, true);
+    assert.equal(state.beehives.length, 1);
+    assert.equal(first.beehive.siteId, rules.BEEHIVE_SITES[0].id);
+    assert.equal(first.beehive.nextReadyDay, state.day + rules.BEEHIVE_CYCLE_DAYS);
+    assert.equal(state.coins, 500 - rules.BEEHIVE_DEFINITION.cost);
+    assert.equal(rules.getBeehiveProgress(state)[0].owned, true);
+
+    for (let index = 1; index < rules.BEEHIVE_SITES.length; index += 1) {
+        assert.equal(rules.buildBeehive(state).ok, true);
+    }
+    assert.equal(rules.buildBeehive(state).code, 'no-free-sites');
+});
+
+test('la miel madura cada tres días, se recoge cerca de la colmena y acumula ciclos pendientes', () => {
+    const state = newState();
+    state.coins = 500;
+    for (const [itemId, quantity] of Object.entries(rules.BEEHIVE_DEFINITION.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+    const built = rules.buildBeehive(state);
+    const site = rules.BEEHIVE_SITES.find((item) => item.id === built.beehive.siteId);
+    state.location = 'farm';
+    state.player = { x: site.x, y: site.y - 8 };
+    state.location = 'village';
+    assert.equal(rules.collectHoney(state, site.id).code, 'wrong-location');
+    state.location = 'farm';
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.collectHoney(state, site.id).code, 'too-far');
+    state.player = { x: site.x, y: site.y - 8 };
+
+    state.day = 3;
+    assert.equal(rules.collectHoney(state, site.id).code, 'not-ready');
+    state.day = 4;
+    const first = rules.collectHoney(state, site.id);
+    assert.equal(first.ok, true);
+    assert.equal(first.quantity, 1);
+    assert.equal(state.inventory.miel, 1);
+    assert.equal(rules.collectHoney(state, site.id).code, 'not-ready');
+
+    state.day = 10;
+    const accumulated = rules.collectHoney(state, site.id);
+    assert.equal(accumulated.ok, true);
+    assert.equal(accumulated.quantity, 2);
+    assert.equal(state.inventory.miel, 3);
+    assert.equal(state.beehives[0].nextReadyDay, 13);
+});
+
+test('el progreso de colmenas y la miel se normalizan al cargar guardados antiguos o dañados', () => {
+    const state = newState();
+    state.day = 9;
+    state.inventory.miel = 4;
+    state.beehives = [
+        { siteId: rules.BEEHIVE_SITES[0].id, nextReadyDay: 7 },
+        { siteId: 'sitio-invalido', nextReadyDay: 10 },
+        { siteId: rules.BEEHIVE_SITES[0].id, nextReadyDay: 12 },
+        { siteId: rules.BEEHIVE_SITES[1].id, nextReadyDay: -1 }
+    ];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.inventory.miel, 4);
+    assert.deepEqual(restored.beehives, [{ siteId: rules.BEEHIVE_SITES[0].id, nextReadyDay: 7 }]);
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.beehives, []);
+    assert.equal(oldSave.inventory.miel, 0);
+});
+
+test('las abejas polinizan solo parcelas de la granja cercanas y aceleran su crecimiento', () => {
+    const state = newState();
+    state.beehives = [{ siteId: rules.BEEHIVE_SITES[0].id, nextReadyDay: 4 }];
+    const pollinated = rules.getPollinatedPlotIndices(state);
+    assert.ok(pollinated.includes(0));
+    assert.ok(!pollinated.includes(3));
+    assert.ok(pollinated.every((index) => rules.ALL_PLOT_POSITIONS[index].location === 'farm'));
+    state.beehives = [{ siteId: rules.BEEHIVE_SITES[2].id, nextReadyDay: 4 }];
+    const southPollinated = rules.getPollinatedPlotIndices(state);
+    assert.ok(southPollinated.includes(11));
+    assert.ok(!southPollinated.includes(0));
+    state.beehives = [{ siteId: rules.BEEHIVE_SITES[0].id, nextReadyDay: 4 }];
+
+    state.plots[0] = { ...state.plots[0], cropId: 'lechuga', growthHours: 0, wateredDay: state.day };
+    state.plots[3] = { ...state.plots[3], cropId: 'lechuga', growthHours: 0, wateredDay: state.day };
+    rules.advanceHours(state, 2, cropsById, evolutions, () => 0);
+    assert.equal(state.plots[0].growthHours, 3);
+    assert.equal(state.plots[3].growthHours, 2);
+});
+
+test('la miel aparece en el cofre y se vende como producto', () => {
+    const state = newState();
+    state.inventory.miel = 2;
+
+    assert.ok(rules.getStorageItems(state, catalog.crops).some((item) => item.id === 'miel'));
+    const deposited = rules.depositToStorageChest(state, 'miel', 1, catalog.crops);
+    assert.equal(deposited.ok, true);
+    assert.equal(state.storageChest.miel, 1);
+
+    const sale = rules.sellProduce(state, catalog.crops);
+    assert.equal(sale.quantity, 1);
+    assert.equal(sale.total, rules.HONEY_PRODUCT.sell);
+    assert.equal(state.inventory.miel, 0);
+    assert.equal(state.storageChest.miel, 1);
+});

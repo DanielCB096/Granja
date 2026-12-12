@@ -176,6 +176,18 @@
     const GREENHOUSE_CONTRIBUTORS = ['granjera', 'alcalde', 'herrera'];
     const GREENHOUSE_CROP_IDS = ['fresa_invernal', 'uva_cristalina'];
     const MAX_FARM_EXPANSION_LEVEL = FARM_EXPANSION_DEFINITIONS.length;
+    const BEEHIVE_SITES = [
+        { id: 'colmena_sur', x: 170, y: 288 },
+        { id: 'colmena_centro', x: 414, y: 230 },
+        { id: 'colmena_bancal', x: 414, y: 330 }
+    ];
+    const BEEHIVE_DEFINITION = {
+        cost: 70,
+        materials: { bayas_silvestres: 1, hierba_aromatica: 2 }
+    };
+    const BEEHIVE_CYCLE_DAYS = 3;
+    const BEEHIVE_POLLINATION_RADIUS = 100;
+    const BEEHIVE_INTERACTION_RADIUS = 36;
     const ALL_PLOT_POSITIONS = [
         ...PLOT_POSITIONS.map((position) => ({ ...position, location: 'farm' })),
         ...FIELD_PLOT_POSITIONS.map((position) => ({ ...position, location: 'meadow' })),
@@ -370,6 +382,7 @@
         { id: 'mineral_cobre', name: 'Mineral de cobre', sell: 0, sellable: false },
         { id: 'mineral_hierro', name: 'Mineral de hierro', sell: 0, sellable: false }
     ];
+    const HONEY_PRODUCT = { id: 'miel', name: 'Miel de flores', sell: 24 };
     const MINERAL_VEIN_DEFINITIONS = [
         { id: 'veta_cobre_norte', mineralId: 'mineral_cobre', name: 'Veta de cobre', respawnDays: 2, x: 500, y: 105 },
         { id: 'veta_hierro_orilla', mineralId: 'mineral_hierro', name: 'Veta de hierro', respawnDays: 3, x: 665, y: 175 },
@@ -1113,7 +1126,7 @@
         const dyeItems = DYE_RECIPE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
         const seen = new Set();
         return cropItems.concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            cookedItems, decorationItems, dyeItems, [SPRINKLER_DEFINITION])
+            cookedItems, decorationItems, dyeItems, [SPRINKLER_DEFINITION, HONEY_PRODUCT])
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id));
     }
 
@@ -1831,6 +1844,7 @@
                 ...Object.fromEntries(DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(DYE_RECIPE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(HOUSE_FURNITURE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
+                [HONEY_PRODUCT.id]: 0,
                 [SPRINKLER_DEFINITION.id]: 0
             },
             cropQualityInventory: Object.fromEntries(cropDefinitions.map((crop) => [
@@ -1860,6 +1874,7 @@
             friendshipGiftedDay: {},
             upgrades: { wateringCan: false },
             farmExpansionLevel: 0,
+            beehives: [],
             farmMonumentStage: 0,
             farmSpecializationId: null,
             greenhouseBuilt: false,
@@ -1901,6 +1916,26 @@
         return Boolean(position && (position.location !== 'greenhouse' || Boolean(state && state.greenhouseBuilt)) &&
             (!position.expansionLevel ||
             (Number.isInteger(state && state.farmExpansionLevel) && state.farmExpansionLevel >= position.expansionLevel)));
+    }
+
+    function getPollinatedPlotIndices(state) {
+        const beehiveSites = new Map(BEEHIVE_SITES.map((site) => [site.id, site]));
+        const beehiveCenters = (Array.isArray(state && state.beehives) ? state.beehives : [])
+            .map((beehive) => beehiveSites.get(beehive && beehive.siteId))
+            .filter(Boolean)
+            .map((site) => ({ x: site.x + 16, y: site.y + 16 }));
+        if (beehiveCenters.length === 0) {
+            return [];
+        }
+
+        return ALL_PLOT_POSITIONS.reduce((indices, position, index) => {
+            if (position.location === 'farm' && isFarmPlotUnlocked(state, index) &&
+                beehiveCenters.some((center) => Math.hypot(position.x + 17 - center.x, position.y + 17 - center.y) <=
+                    BEEHIVE_POLLINATION_RADIUS)) {
+                indices.push(index);
+            }
+            return indices;
+        }, []);
     }
 
     function getGreenhouseProgress(state) {
@@ -2843,6 +2878,108 @@
         return { ok: true, code: 'bought', cost: expansion.cost, expansion, relocatedDecorationCount };
     }
 
+    function getBeehiveReadyQuantity(beehive, day) {
+        if (!beehive || !Number.isInteger(beehive.nextReadyDay) || !Number.isInteger(day) ||
+            day < beehive.nextReadyDay) {
+            return 0;
+        }
+        return Math.floor((day - beehive.nextReadyDay) / BEEHIVE_CYCLE_DAYS) + 1;
+    }
+
+    function getBeehiveProgress(state) {
+        const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
+        const beehives = Array.isArray(state && state.beehives) ? state.beehives : [];
+        const knownSites = new Set(BEEHIVE_SITES.map((site) => site.id));
+        const beehivesBySite = new Map(beehives
+            .filter((beehive) => beehive && knownSites.has(beehive.siteId))
+            .map((beehive) => [beehive.siteId, beehive]));
+        const nextSite = BEEHIVE_SITES.find((site) => !beehivesBySite.has(site.id));
+        const missingMaterials = Object.entries(BEEHIVE_DEFINITION.materials)
+            .filter(([itemId, quantity]) => (Number.isFinite(inventory[itemId]) ? inventory[itemId] : 0) < quantity)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(inventory[itemId]) ? Math.max(0, Math.floor(inventory[itemId])) : 0
+            }));
+        const coins = Number.isFinite(state && state.coins) ? Math.max(0, Math.floor(state.coins)) : 0;
+        const canAfford = coins >= BEEHIVE_DEFINITION.cost && missingMaterials.length === 0;
+
+        return BEEHIVE_SITES.map((site) => {
+            const beehive = beehivesBySite.get(site.id) || null;
+            const available = Boolean(nextSite && nextSite.id === site.id);
+            return {
+                ...site,
+                owned: Boolean(beehive),
+                available,
+                nextReadyDay: beehive ? beehive.nextReadyDay : null,
+                readyQuantity: getBeehiveReadyQuantity(beehive, state && state.day),
+                missingMaterials,
+                canBuild: available && canAfford
+            };
+        });
+    }
+
+    function buildBeehive(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const site = getBeehiveProgress(state).find((item) => item.available);
+        if (!site) {
+            return { ok: false, code: 'no-free-sites' };
+        }
+        if (!Number.isFinite(state.coins) || state.coins < BEEHIVE_DEFINITION.cost) {
+            return { ok: false, code: 'not-enough-coins' };
+        }
+        if (site.missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials: site.missingMaterials };
+        }
+
+        state.coins -= BEEHIVE_DEFINITION.cost;
+        for (const [itemId, quantity] of Object.entries(BEEHIVE_DEFINITION.materials)) {
+            state.inventory[itemId] -= quantity;
+        }
+        const beehive = { siteId: site.id, nextReadyDay: state.day + BEEHIVE_CYCLE_DAYS };
+        if (!Array.isArray(state.beehives)) {
+            state.beehives = [];
+        }
+        state.beehives.push(beehive);
+        return { ok: true, code: 'built', site, beehive };
+    }
+
+    function collectHoney(state, siteId) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const site = BEEHIVE_SITES.find((item) => item.id === siteId);
+        if (!site) {
+            return { ok: false, code: 'invalid-site' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const beehive = (Array.isArray(state.beehives) ? state.beehives : [])
+            .find((item) => item && item.siteId === siteId);
+        if (!beehive) {
+            return { ok: false, code: 'not-built' };
+        }
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - (site.x + 16), player.y + 24 - (site.y + 16)) >= BEEHIVE_INTERACTION_RADIUS) {
+            return { ok: false, code: 'too-far' };
+        }
+        const quantity = getBeehiveReadyQuantity(beehive, state.day);
+        if (quantity < 1) {
+            return { ok: false, code: 'not-ready', nextReadyDay: beehive.nextReadyDay };
+        }
+
+        state.inventory[HONEY_PRODUCT.id] = (Number.isFinite(state.inventory[HONEY_PRODUCT.id])
+            ? Math.max(0, Math.floor(state.inventory[HONEY_PRODUCT.id]))
+            : 0) + quantity;
+        beehive.nextReadyDay += quantity * BEEHIVE_CYCLE_DAYS;
+        return { ok: true, code: 'collected', quantity, product: HONEY_PRODUCT, nextReadyDay: beehive.nextReadyDay };
+    }
+
     function getFarmSpecializationProgress(state) {
         const selectedId = state && FARM_SPECIALIZATION_DEFINITIONS.some((item) => item.id === state.farmSpecializationId)
             ? state.farmSpecializationId
@@ -3719,7 +3856,8 @@
         let visitorBonus = 0;
         const cropProductIds = new Set(crops.map((crop) => crop.product.id));
         const products = crops.map((crop) => crop.product)
-            .concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS, COOKING_RECIPES.map((recipe) => recipe.product));
+            .concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
+                COOKING_RECIPES.map((recipe) => recipe.product), HONEY_PRODUCT);
         for (const product of products) {
             if (product.sellable === false) {
                 continue;
@@ -3900,6 +4038,7 @@
         let remaining = Math.max(0, Number(hours) || 0);
         const events = [];
         const evolutionData = evolutions || [];
+        const pollinatedPlots = new Set(getPollinatedPlotIndices(state));
 
         while (remaining > 0.000001) {
             recordHarvestShowcaseVisitors(state);
@@ -3913,9 +4052,10 @@
                 const crop = plot.cropId && cropsById[plot.cropId];
                 if (crop && !crop.fruitTree && isCropInSeason(crop, state.day) &&
                     plot.wateredDay === state.day) {
+                    const growthMultiplier = pollinatedPlots.has(index) ? 1.5 : 1;
                     const maxGrowthHours = crop.growth.hours +
                         (hasAdjacentWeed(state, index) ? WEED_GROWTH_DELAY_HOURS : 0);
-                    plot.growthHours = Math.min(maxGrowthHours, plot.growthHours + elapsed);
+                    plot.growthHours = Math.min(maxGrowthHours, plot.growthHours + elapsed * growthMultiplier);
                 }
             }
 
@@ -4113,6 +4253,7 @@
             inventoryIds.add(resource.id);
         }
         inventoryIds.add(SPRINKLER_DEFINITION.id);
+        inventoryIds.add(HONEY_PRODUCT.id);
         for (const mineral of MINERAL_DEFINITIONS) {
             inventoryIds.add(mineral.id);
         }
@@ -4198,6 +4339,16 @@
         state.farmExpansionLevel = Number.isInteger(raw.farmExpansionLevel)
             ? Math.max(0, Math.min(MAX_FARM_EXPANSION_LEVEL, raw.farmExpansionLevel))
             : 0;
+        const beehiveSiteIds = new Set(BEEHIVE_SITES.map((site) => site.id));
+        const seenBeehiveSiteIds = new Set();
+        state.beehives = (Array.isArray(raw.beehives) ? raw.beehives : []).filter((beehive) => {
+            if (!beehive || !beehiveSiteIds.has(beehive.siteId) || seenBeehiveSiteIds.has(beehive.siteId) ||
+                !Number.isInteger(beehive.nextReadyDay) || beehive.nextReadyDay < 1) {
+                return false;
+            }
+            seenBeehiveSiteIds.add(beehive.siteId);
+            return true;
+        }).map((beehive) => ({ siteId: beehive.siteId, nextReadyDay: beehive.nextReadyDay }));
         state.farmMonumentStage = Number.isInteger(raw.farmMonumentStage)
             ? Math.max(0, Math.min(FARM_MONUMENT_STAGES.length, raw.farmMonumentStage))
             : 0;
@@ -4872,6 +5023,9 @@
         ALL_PLOT_POSITIONS,
         ACHIEVEMENT_DEFINITIONS,
         BIRD_SPECIES,
+        BEEHIVE_CYCLE_DAYS,
+        BEEHIVE_DEFINITION,
+        BEEHIVE_SITES,
         COOKING_RECIPES,
         FRUIT_TREE_DEFINITIONS,
         SPRINKLER_DEFINITION,
@@ -4925,6 +5079,7 @@
         PLOT_POSITIONS,
         RIVER_DEBRIS,
         RIVER_RESTORATION_REWARD,
+        HONEY_PRODUCT,
         SPRINKLER_DEFINITION,
         HARVEST_QUALITIES,
         CROP_SEASONS,
@@ -4951,6 +5106,7 @@
         craftNaturalDye,
         buyDecoration,
         buyHouseFurniture,
+        buildBeehive,
         buyFarmExpansion,
         buySeed,
         buyUpgrade,
@@ -4966,6 +5122,7 @@
         createSaveSlot,
         collectRiverDebris,
         collectHarvestShowcaseTip,
+        collectHoney,
         cookRecipe,
         completeVillageBarter,
         donateMuseumProduct,
@@ -5009,6 +5166,8 @@
         getMuseumProgress,
         getGreenhouseProgress,
         getRainwaterTankProgress,
+        getBeehiveProgress,
+        getPollinatedPlotIndices,
         getStorageItems,
         getFarmExpansionProgress,
         getFarmMonumentProgress,
@@ -5269,6 +5428,7 @@
         houseFurnitureShopList: document.getElementById('house-furniture-shop-list'),
         upgradeList: document.getElementById('upgrade-list'),
         farmExpansionList: document.getElementById('farm-expansion-list'),
+        beehiveList: document.getElementById('beehive-list'),
         farmSpecializationSummary: document.getElementById('farm-specialization-summary'),
         farmSpecializationList: document.getElementById('farm-specialization-list'),
         shopMessage: document.getElementById('shop-message')
@@ -6385,6 +6545,11 @@
             ui.prompt.textContent = 'E · Consultar la pizarra de rumores';
         } else if (target.type === 'storage-chest') {
             ui.prompt.textContent = 'E · Abrir el cofre de la granja';
+        } else if (target.type === 'beehive') {
+            const beehive = rules.getBeehiveProgress(state).find((item) => item.id === target.id);
+            ui.prompt.textContent = beehive && beehive.readyQuantity > 0
+                ? `E · Recoger miel · ×${beehive.readyQuantity}`
+                : `Colmena · próxima miel el día ${beehive ? beehive.nextReadyDay : '—'}`;
         } else if (target.type === 'barter-stall') {
             const offer = rules.getDailyBarterOffer(state.day);
             const seller = findNpcData(offer.sellerId);
@@ -6616,6 +6781,15 @@
         }
         if (state.location === 'village' && distanceTo(SMITHY_POSITION.x, SMITHY_POSITION.y) < SMITHY_INTERACTION_RADIUS) {
             return { type: 'forge' };
+        }
+        if (state.location === 'farm') {
+            const nearbyBeehive = (state.beehives || []).find((beehive) => {
+                const site = BEEHIVE_SITES.find((item) => item.id === beehive.siteId);
+                return site && distanceTo(site.x + 16, site.y + 16) < BEEHIVE_INTERACTION_RADIUS;
+            });
+            if (nearbyBeehive) {
+                return { type: 'beehive', id: nearbyBeehive.siteId };
+            }
         }
 
         const nearestNpc = findNearbyNpc(
@@ -8514,6 +8688,51 @@
             row.append(details, button);
             ui.farmExpansionList.append(row);
         }
+        ui.beehiveList.replaceChildren();
+        for (const [index, beehive] of rules.getBeehiveProgress(state).entries()) {
+            const row = document.createElement('div');
+            row.className = 'shop-item upgrade-item';
+            const details = document.createElement('span');
+            details.textContent = `Colmena ${index + 1}`;
+            const note = document.createElement('small');
+            if (beehive.owned) {
+                note.textContent = beehive.readyQuantity > 0
+                    ? `Miel lista para recoger: ×${beehive.readyQuantity}. Acelera cultivos cercanos.`
+                    : `Próxima miel: día ${beehive.nextReadyDay}. Acelera un 50% el crecimiento cercano.`;
+            } else if (!beehive.available) {
+                note.textContent = 'Construye las colmenas anteriores para desbloquear este sitio.';
+            } else {
+                const materials = Object.entries(BEEHIVE_DEFINITION.materials).map(([itemId, quantity]) =>
+                    `${quantity} ${materialNames[itemId] || itemId} (${state.inventory[itemId] || 0}/${quantity})`
+                );
+                note.textContent = `${BEEHIVE_DEFINITION.cost} monedas · ${materials.join(' · ')}`;
+            }
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = beehive.owned
+                ? 'Construida'
+                : beehive.available ? `Construir · ${BEEHIVE_DEFINITION.cost}` : 'Bloqueada';
+            button.disabled = !beehive.canBuild;
+            button.addEventListener('click', () => {
+                const result = rules.buildBeehive(state);
+                if (result.ok) {
+                    playAudio('buy');
+                    ui.shopMessage.textContent = `Construiste la colmena ${index + 1}. La primera miel estará lista el día ${result.beehive.nextReadyDay}.`;
+                    updateHud();
+                    saveGame();
+                    renderShop();
+                } else {
+                    ui.shopMessage.textContent = result.code === 'not-enough-materials'
+                        ? 'Te faltan materiales silvestres para construir la colmena.'
+                        : result.code === 'no-free-sites'
+                            ? 'Ya construiste todas las colmenas disponibles.'
+                            : 'No tienes monedas suficientes para construir la colmena.';
+                }
+            });
+            row.append(details, button);
+            ui.beehiveList.append(row);
+        }
         ui.farmSpecializationList.replaceChildren();
         const specializations = rules.getFarmSpecializationProgress(state);
         const activeSpecialization = specializations.find((item) => item.selected);
@@ -8730,6 +8949,18 @@
         }
         if (target.type === 'rumor-board') {
             openRumorBoard();
+            return;
+        }
+        if (target.type === 'beehive') {
+            const result = rules.collectHoney(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Recogiste ${result.quantity} ${result.quantity === 1 ? 'tarro de miel' : 'tarros de miel'}.`);
+                updateHud();
+                saveGame();
+            } else if (result.code === 'not-ready') {
+                showToast(`La colmena estará lista el día ${result.nextReadyDay}.`);
+            }
             return;
         }
         if (target.type === 'seasonal-fair-stall') {
@@ -10210,13 +10441,33 @@
     }
 
     function drawDecorations() {
+        const beehiveProgress = state.location === 'farm' ? rules.getBeehiveProgress(state) : [];
+        const beehiveDecorations = state.location === 'farm'
+            ? (state.beehives || []).flatMap((beehive) => {
+                const site = BEEHIVE_SITES.find((item) => item.id === beehive.siteId);
+                return site ? [{ id: 'colmena', x: site.x, y: site.y, beehiveSiteId: site.id }] : [];
+            })
+            : [];
         const decorations = state.location === 'farm'
-            ? DECORATIONS.concat(state.decorations || [])
+            ? DECORATIONS.concat(state.decorations || [], beehiveDecorations)
             : LOCATION_DECORATIONS[state.location] || [];
+        const target = findInteractionTarget();
         for (const prop of decorations) {
             const image = assets.props[prop.id];
             if (image) {
                 ctx.drawImage(getTintedDecorationImage(image, prop), prop.x, prop.y, 32, 32);
+                if (prop.beehiveSiteId) {
+                    const progress = beehiveProgress.find((item) => item.id === prop.beehiveSiteId);
+                    if (progress && progress.readyQuantity > 0) {
+                        ctx.fillStyle = '#ffdf62';
+                        ctx.fillRect(prop.x + 23, prop.y + 3, 6, 6);
+                    }
+                    if (target && target.type === 'beehive' && target.id === prop.beehiveSiteId) {
+                        ctx.strokeStyle = '#ffed91';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(prop.x + 1, prop.y + 1, 30, 30);
+                    }
+                }
                 if (prop.id === 'letrero') {
                     ctx.fillStyle = '#f6e8b8';
                     ctx.fillRect(prop.x + 5, prop.y + 5, 22, 10);
