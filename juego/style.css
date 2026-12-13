@@ -514,6 +514,13 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .cooking-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .cooking-favorites-toggle { align-self: flex-start; margin: 0 0 8px; }
 .recipe-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.cooking-history { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; border-top: 1px solid #e8ebdf; padding-top: 7px; }
+.cooking-history h3 { margin: 0; color: #315640; font-size: 0.86rem; }
+.cooking-history-summary { flex: 0 0 auto; margin: 0; color: #657766; font-size: 0.74rem; line-height: 1.4; }
+.cooking-history-list { display: grid; flex: 0 1 auto; gap: 5px; max-height: min(20vh, 150px); overflow-y: auto; margin: 0; padding: 2px; }
+.cooking-history-entry { border: 1px solid #e2e8db; border-radius: 8px; padding: 6px 8px; background: #f5f8ee; }
+.cooking-history-entry h4 { margin: 0 0 2px; color: #3e5944; font-size: 0.78rem; }
+.cooking-history-entry p { margin: 0; color: #657766; font-size: 0.72rem; }
 .recipe-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; }
 .recipe-details { min-width: 0; }
 .recipe-details h3 { margin: 0 0 4px; color: #3e5944; font-size: 0.92rem; }

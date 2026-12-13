@@ -3772,6 +3772,71 @@ test('cocinar varias porciones consume ingredientes exactos y aplica el bonus ar
     assert.equal(state.inventory.ensalada_campesina, 4);
 });
 
+test('cada tanda cocinada se registra con su producción y el resumen agrupa por receta', () => {
+    const state = newState();
+    state.location = 'house';
+    state.day = 6;
+    state.farmSpecializationId = 'agricultura_artesanal';
+    state.inventory.lechuga = 3;
+    state.inventory.tomate = 2;
+
+    const first = rules.cookRecipe(state, 'ensalada_campesina', 2);
+    state.day = 7;
+    state.inventory.lechuga = 1;
+    state.inventory.tomate = 1;
+    const second = rules.cookRecipe(state, 'ensalada_campesina');
+
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, true);
+    assert.deepEqual(state.cookingBatchHistory, [
+        { recipeId: 'ensalada_campesina', day: 6, servings: 2, quantity: 4 },
+        { recipeId: 'ensalada_campesina', day: 7, servings: 1, quantity: 2 }
+    ]);
+    assert.deepEqual(rules.getCookingBatchSummary(state), [{
+        recipeId: 'ensalada_campesina',
+        recipeName: 'Ensalada campesina',
+        productId: 'ensalada_campesina',
+        productName: 'Ensalada campesina',
+        batches: 2,
+        servings: 3,
+        quantity: 6
+    }]);
+});
+
+test('consultar el historial no altera la partida y los guardados antiguos o corruptos se sanean', () => {
+    const state = newState();
+    state.location = 'house';
+    state.day = 4;
+    state.inventory.lechuga = 1;
+    state.inventory.tomate = 1;
+    rules.cookRecipe(state, 'ensalada_campesina');
+    const inventoryBefore = { ...state.inventory };
+    const historyBefore = JSON.parse(JSON.stringify(state.cookingBatchHistory));
+
+    assert.equal(rules.getCookingBatchHistory(state)[0].recipeName, 'Ensalada campesina');
+    assert.equal(rules.getCookingBatchSummary(state)[0].quantity, 1);
+    assert.deepEqual(state.inventory, inventoryBefore);
+    assert.deepEqual(state.cookingBatchHistory, historyBefore);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.cookingBatchHistory, historyBefore);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).cookingBatchHistory, []);
+    const firstSlot = rules.createSaveSlot([], state);
+    const secondSlot = rules.createSaveSlot(firstSlot.slots, newState());
+    assert.deepEqual(rules.normalizeState(firstSlot.slot.state, catalog.crops, evolutions, dialogues).cookingBatchHistory, historyBefore);
+    assert.deepEqual(rules.normalizeState(secondSlot.slot.state, catalog.crops, evolutions, dialogues).cookingBatchHistory, []);
+    const corrupt = rules.normalizeState({
+        ...state,
+        cookingBatchHistory: [
+            ...historyBefore,
+            { recipeId: 'receta-falsa', day: 4, servings: 1, quantity: 1 },
+            { recipeId: 'ensalada_campesina', day: 5, servings: 1, quantity: 1 },
+            { recipeId: 'ensalada_campesina', day: 4, servings: -1, quantity: 1 }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupt.cookingBatchHistory, historyBefore);
+});
+
 test('cocinar tandas rechaza cantidades inválidas o superiores a las existencias sin consumir nada', () => {
     const state = newState();
     state.location = 'house';
@@ -3782,12 +3847,14 @@ test('cocinar tandas rechaza cantidades inválidas o superiores a las existencia
     for (const servings of [0, -1, 1.5, NaN, '2']) {
         assert.equal(rules.cookRecipe(state, 'ensalada_campesina', servings).code, 'invalid-quantity');
         assert.deepEqual(state.inventory, inventoryBefore);
+        assert.deepEqual(state.cookingBatchHistory, []);
     }
 
     const tooMany = rules.cookRecipe(state, 'ensalada_campesina', 2);
     assert.equal(tooMany.code, 'not-enough-ingredients');
     assert.equal(tooMany.maxServings, 1);
     assert.deepEqual(state.inventory, inventoryBefore);
+    assert.deepEqual(state.cookingBatchHistory, []);
 });
 
 test('una receta desconocida o sin ingredientes no modifica la mochila', () => {
