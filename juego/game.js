@@ -26,6 +26,7 @@
     const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'];
     const WORLD = { width: 768, height: 448, tile: 32 };
     const MAX_PLOT_NAME_LENGTH = 12;
+    const MAX_SNAIL_NICKNAME_LENGTH = 12;
     const MAX_DECORATION_NAME_LENGTH = 24;
     const DECORATION_NAME_INTERACTION_RANGE = 56;
     const MAX_MAP_MARKERS = 3;
@@ -1936,6 +1937,14 @@
             : '';
     }
 
+    function normalizeSnailNickname(name) {
+        const normalized = typeof name === 'string' ? name.trim() : '';
+        return normalized.length > 0 && normalized.length <= MAX_SNAIL_NICKNAME_LENGTH &&
+            /^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[ '-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*$/u.test(normalized)
+            ? normalized
+            : '';
+    }
+
     function normalizeDecorationName(name) {
         return typeof name === 'string' ? name.trim() : '';
     }
@@ -3437,10 +3446,15 @@
         return Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0]));
     }
 
+    function getSnailNickname(race, snail) {
+        return normalizeSnailNickname(race && race.nicknames && race.nicknames[snail.id]) || snail.name;
+    }
+
     function getSnailRaceStandings(race) {
         return SNAIL_RACE_SNAILS
             .map((snail, order) => ({
                 ...snail,
+                name: getSnailNickname(race, snail),
                 points: race.leaguePoints[snail.id] || 0,
                 order
             }))
@@ -3454,6 +3468,7 @@
             selectedEventId: SNAIL_RACE_EVENTS[0].id,
             training: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0])),
             trainedDay: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0])),
+            nicknames: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, snail.name])),
             unlockedShellIds: ['natural'],
             selectedShellBySnail: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 'natural'])),
             leagueWeek: getSnailRaceWeek(day),
@@ -3474,6 +3489,12 @@
         const hasCurrentLeague = rawRace.leagueWeek === leagueWeek;
         const snailIds = new Set(SNAIL_RACE_SNAILS.map((snail) => snail.id));
         const eventIds = new Set(SNAIL_RACE_EVENTS.map((event) => event.id));
+        const rawNicknames = rawRace.nicknames && typeof rawRace.nicknames === 'object' && !Array.isArray(rawRace.nicknames)
+            ? rawRace.nicknames
+            : {};
+        for (const snail of SNAIL_RACE_SNAILS) {
+            race.nicknames[snail.id] = normalizeSnailNickname(rawNicknames[snail.id]) || snail.name;
+        }
         if (snailIds.has(rawRace.selectedSnailId)) {
             race.selectedSnailId = rawRace.selectedSnailId;
         }
@@ -3594,6 +3615,7 @@
             selectedEventId: race.selectedEventId,
             snails: SNAIL_RACE_SNAILS.map((snail) => ({
                 ...snail,
+                name: getSnailNickname(race, snail),
                 training: race.training[snail.id],
                 trainedToday: race.trainedDay[snail.id] === day,
                 shellId: race.selectedShellBySnail[snail.id],
@@ -3648,7 +3670,31 @@
             return { ok: false, code: 'race-in-progress' };
         }
         state.snailRace.selectedSnailId = snail.id;
-        return { ok: true, code: 'snail-selected', snail };
+        return { ok: true, code: 'snail-selected', snail: { ...snail, name: getSnailNickname(state.snailRace, snail) } };
+    }
+
+    function setSnailNickname(state, snailId, name) {
+        if (!state || !state.snailRace) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const snail = SNAIL_RACE_SNAILS.find((item) => item.id === snailId);
+        if (!snail) {
+            return { ok: false, code: 'invalid-snail' };
+        }
+        const candidate = typeof name === 'string' ? name.trim() : '';
+        if (candidate.length > MAX_SNAIL_NICKNAME_LENGTH) {
+            return { ok: false, code: 'name-too-long' };
+        }
+        const nickname = normalizeSnailNickname(candidate);
+        if (!nickname) {
+            return { ok: false, code: 'invalid-name' };
+        }
+        if (!state.snailRace.nicknames || typeof state.snailRace.nicknames !== 'object' ||
+            Array.isArray(state.snailRace.nicknames)) {
+            state.snailRace.nicknames = Object.fromEntries(SNAIL_RACE_SNAILS.map((item) => [item.id, item.name]));
+        }
+        state.snailRace.nicknames[snail.id] = nickname;
+        return { ok: true, code: 'renamed', name: nickname };
     }
 
     function selectSnailShell(state, snailId, shellId) {
@@ -3674,7 +3720,7 @@
             return { ok: false, code: 'locked-shell', shell };
         }
         state.snailRace.selectedShellBySnail[snail.id] = shell.id;
-        return { ok: true, code: 'shell-selected', snail, shell };
+        return { ok: true, code: 'shell-selected', snail: { ...snail, name: getSnailNickname(state.snailRace, snail) }, shell };
     }
 
     function unlockSnailRaceShells(race) {
@@ -3729,7 +3775,7 @@
         }
         state.snailRace.training[snail.id] = training + 1;
         state.snailRace.trainedDay[snail.id] = day;
-        return { ok: true, code: 'trained', snail, training: training + 1 };
+        return { ok: true, code: 'trained', snail: { ...snail, name: getSnailNickname(state.snailRace, snail) }, training: training + 1 };
     }
 
     function prepareSnailRace(state, eventId) {
@@ -3758,7 +3804,7 @@
             rivalDistance: 0,
             turn: 0
         };
-        return { ok: true, code: 'race-prepared', event, snail };
+        return { ok: true, code: 'race-prepared', event, snail: { ...snail, name: getSnailNickname(state.snailRace, snail) } };
     }
 
     function advanceSnailRace(state) {
@@ -9789,6 +9835,7 @@
     const rules = {
         ALL_PLOT_POSITIONS,
         MAX_PLOT_NAME_LENGTH,
+        MAX_SNAIL_NICKNAME_LENGTH,
         MAX_DECORATION_NAME_LENGTH,
         DECORATION_NAME_INTERACTION_RANGE,
         ACHIEVEMENT_DEFINITIONS,
@@ -10196,6 +10243,7 @@
         getSnailRaceProgress,
         prepareSnailRace,
         selectSnailForRace,
+        setSnailNickname,
         selectSnailShell,
         selectSnailRaceEvent,
         trainSnail,
@@ -10480,6 +10528,8 @@
         snailRaceStandings: document.getElementById('snail-race-standings'),
         snailRacePrizeHistory: document.getElementById('snail-race-prize-history'),
         snailRaceSnail: document.getElementById('snail-race-snail'),
+        snailRaceNicknameForm: document.getElementById('snail-race-nickname-form'),
+        snailRaceNickname: document.getElementById('snail-race-nickname'),
         snailRaceEvent: document.getElementById('snail-race-event'),
         snailRaceTrack: document.getElementById('snail-race-track'),
         snailRaceShellCollection: document.getElementById('snail-race-shell-collection'),
@@ -14751,6 +14801,7 @@
         }
         ui.snailRaceSnail.value = progress.selectedSnailId;
         ui.snailRaceSnail.disabled = Boolean(race);
+        ui.snailRaceNickname.value = snail.name;
 
         ui.snailRaceEvent.replaceChildren();
         for (const candidate of progress.events) {
@@ -14877,6 +14928,24 @@
         renderSnailRacePanel();
     }
 
+    function handleSnailRaceNickname(event) {
+        event.preventDefault();
+        const snailId = state.snailRace.activeRace
+            ? state.snailRace.activeRace.snailId
+            : ui.snailRaceSnail.value;
+        const result = rules.setSnailNickname(state, snailId, ui.snailRaceNickname.value);
+        if (!result.ok) {
+            snailRaceUiMessage = result.code === 'name-too-long'
+                ? `El mote admite hasta ${rules.MAX_SNAIL_NICKNAME_LENGTH} caracteres.`
+                : 'Usa un mote con letras, números, espacios, guiones o apóstrofos.';
+            playAudio('error');
+        } else {
+            snailRaceUiMessage = `El caracol ahora se llama «${result.name}».`;
+            saveGame();
+        }
+        renderSnailRacePanel();
+    }
+
     function handlePrepareSnailRace() {
         const snailSelection = rules.selectSnailForRace(state, ui.snailRaceSnail.value);
         const eventSelection = rules.selectSnailRaceEvent(state, ui.snailRaceEvent.value);
@@ -14906,7 +14975,7 @@
         } else {
             const place = ['1.º', '2.º', '3.º'][result.result.place - 1];
             const event = SNAIL_RACE_EVENTS.find((item) => item.id === result.result.eventId);
-            const snail = SNAIL_RACE_SNAILS.find((item) => item.id === result.result.snailId);
+            const snail = rules.getSnailRaceProgress(state).snails.find((item) => item.id === result.result.snailId);
             snailRaceUiMessage = `${snail.name} terminó ${place} en ${event.name}: ${result.result.points} puntos de liga · ` +
                 `${result.result.reward} monedas de premio.` +
                 (result.unlockedShells.length > 0
@@ -20682,6 +20751,7 @@
         ui.chickenCoopCloseButton.addEventListener('click', closeChickenCoopPanel);
         ui.goatStableCloseButton.addEventListener('click', closeGoatStablePanel);
         ui.snailRaceCloseButton.addEventListener('click', closeSnailRacePanel);
+        ui.snailRaceNicknameForm.addEventListener('submit', handleSnailRaceNickname);
         ui.snailRaceSnail.addEventListener('change', () => {
             const result = rules.selectSnailForRace(state, ui.snailRaceSnail.value);
             if (result.ok) {

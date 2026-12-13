@@ -364,6 +364,11 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .snail-race-selectors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .snail-race-selectors label { display: grid; gap: 4px; color: #536857; font-size: 0.78rem; font-weight: 800; }
 .snail-race-selectors select { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
+.snail-race-nickname-form { display: flex; align-items: end; gap: 8px; }
+.snail-race-nickname-form label { display: grid; flex: 1 1 auto; gap: 4px; color: #536857; font-size: 0.78rem; font-weight: 800; }
+.snail-race-nickname-form input { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
+.snail-race-nickname-form button { flex: 0 0 auto; }
+.snail-race-nickname-help { margin: -5px 0 0; color: #657766; font-size: 0.72rem; line-height: 1.4; }
 .snail-race-track { display: grid; gap: 9px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #f5f8ee; }
 .snail-race-lane { display: grid; grid-template-columns: minmax(76px, 1fr) 26px 2fr 48px; align-items: center; gap: 8px; color: #536857; font-size: 0.76rem; }
 .snail-race-lane progress { width: 100%; accent-color: #6b8c5a; }
