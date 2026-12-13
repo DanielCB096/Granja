@@ -1531,6 +1531,81 @@ test('la herrería valida y consume minerales al mejorar cada herramienta una so
     assert.equal(rules.getMiningToolUsesRemaining(sanitized), 5);
 });
 
+test('el uso de herramientas mejoradas reduce la durabilidad y bloquea la acción al agotarse', () => {
+    const state = newState();
+    placeAtSmithy(state);
+    state.inventory.mineral_cobre = 5;
+    state.inventory.mineral_hierro = 1;
+    for (const toolId of ['pickaxe', 'hoe', 'wateringCan']) {
+        assert.equal(rules.upgradeTool(state, toolId).ok, true);
+        assert.equal(rules.getToolDurability(state, toolId), rules.TOOL_DURABILITY_MAX);
+    }
+
+    state.location = 'farm';
+    state.inventory.semilla_lechuga = 2;
+    state.toolDurability.hoe = 1;
+    assert.equal(rules.plantSeed(state, 0, 'lechuga', cropsById).ok, true);
+    assert.equal(rules.getToolDurability(state, 'hoe'), 0);
+    const seedsBeforeFailedPlant = state.inventory.semilla_lechuga;
+    assert.equal(rules.plantSeed(state, 1, 'lechuga', cropsById).code, 'tool-broken');
+    assert.equal(state.inventory.semilla_lechuga, seedsBeforeFailedPlant);
+
+    state.plots[2].weed = true;
+    assert.equal(rules.removeWeed(state, 2, cropsById).code, 'tool-broken');
+    assert.equal(state.plots[2].weed, true);
+
+    state.plots[3] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.toolDurability.wateringCan = 1;
+    assert.equal(rules.waterPlot(state, 3, cropsById).ok, true);
+    assert.equal(rules.getToolDurability(state, 'wateringCan'), 0);
+    state.plots[4] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    assert.equal(rules.waterPlot(state, 4, cropsById).code, 'tool-broken');
+    assert.equal(state.plots[4].wateredDay, -1);
+
+    state.location = 'meadow';
+    const vein = rules.MINERAL_VEIN_DEFINITIONS[0];
+    state.player = { x: vein.x - 16, y: vein.y - 24 };
+    state.toolDurability.pickaxe = 1;
+    assert.equal(rules.mineMineral(state, vein.id).ok, true);
+    assert.equal(rules.getToolDurability(state, 'pickaxe'), 0);
+    state.mineralVeinReadyDays[vein.id] = state.day;
+    const mineralCount = state.inventory[vein.mineralId];
+    const remainingUses = rules.getMiningToolUsesRemaining(state);
+    assert.equal(rules.mineMineral(state, vein.id).code, 'tool-broken');
+    assert.equal(state.inventory[vein.mineralId], mineralCount);
+    assert.equal(rules.getMiningToolUsesRemaining(state), remainingUses);
+});
+
+test('la herrería repara herramientas mejoradas con materiales y guarda su durabilidad', () => {
+    const state = newState();
+    placeAtSmithy(state);
+    state.inventory.mineral_cobre = 2;
+    assert.equal(rules.upgradeTool(state, 'pickaxe').ok, true);
+    state.toolDurability.pickaxe = 0;
+
+    assert.equal(rules.repairTool(state, 'pickaxe').code, 'not-enough-materials');
+    assert.equal(rules.getToolDurability(state, 'pickaxe'), 0);
+    state.inventory.mineral_cobre = 1;
+    state.player.x += 200;
+    assert.equal(rules.repairTool(state, 'pickaxe').code, 'too-far');
+    assert.equal(state.inventory.mineral_cobre, 1);
+    placeAtSmithy(state);
+
+    const repaired = rules.repairTool(state, 'pickaxe');
+    assert.equal(repaired.ok, true);
+    assert.equal(state.inventory.mineral_cobre, 0);
+    assert.equal(rules.getToolDurability(state, 'pickaxe'), rules.TOOL_DURABILITY_MAX);
+    assert.equal(rules.repairTool(state, 'pickaxe').code, 'full-durability');
+
+    state.toolDurability.pickaxe = 4;
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getToolDurability(restored, 'pickaxe'), 4);
+    const legacy = rules.normalizeState({ ...state, toolDurability: undefined }, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getToolDurability(legacy, 'pickaxe'), rules.TOOL_DURABILITY_MAX);
+    const invalid = rules.normalizeState({ ...state, toolDurability: { pickaxe: 99 } }, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getToolDurability(invalid, 'pickaxe'), rules.TOOL_DURABILITY_MAX);
+});
+
 test('la herrería exige estar en Villa Semilla y en la puerta del taller', () => {
     const state = newState();
     state.inventory.mineral_cobre = 2;
