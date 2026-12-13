@@ -211,20 +211,33 @@
           </div>
         </section>
 
-        <section id="seed-order-panel" class="overlay-panel shop-panel seed-order-panel" hidden aria-label="Pedidos de semillas por correo">
+        <section id="seed-order-panel" class="overlay-panel shop-panel seed-order-panel" hidden aria-label="Correspondencia del valle">
           <div class="panel-heading">
             <div>
               <p class="panel-kicker">BUZÓN DE LA GRANJA</p>
-              <h2>Pedidos de semillas</h2>
+              <h2>Correspondencia del valle</h2>
             </div>
-            <button id="seed-order-close" class="quiet-button" type="button" aria-label="Cerrar pedidos de semillas">Cerrar</button>
+            <button id="seed-order-close" class="quiet-button" type="button" aria-label="Cerrar correspondencia">Cerrar</button>
           </div>
           <p id="seed-order-summary" class="merchant-summary" aria-live="polite"></p>
+          <h3>Pedidos de semillas</h3>
           <p class="seed-menu-help">Cada paquete trae cinco semillas. Se cobra al pedir y llega automáticamente dentro de dos días.</p>
           <div id="seed-order-list" class="shop-list" aria-label="Semillas disponibles para pedir"></div>
-          <h3>En camino</h3>
+          <h3>Paquetes en camino</h3>
           <div id="seed-order-pending" class="shop-list" aria-label="Pedidos pendientes"></div>
           <p id="seed-order-message" class="merchant-message" aria-live="polite"></p>
+          <section aria-labelledby="correspondence-title">
+            <h3 id="correspondence-title">Enviar cartas a los vecinos</h3>
+            <p class="seed-menu-help">Cada carta cuesta 8 monedas. Puedes enviar una al día y escribir una sola vez a cada vecino; la respuesta llega en dos días y fortalece vuestra amistad.</p>
+            <label for="correspondence-recipient">Destinatario</label>
+            <select id="correspondence-recipient" aria-label="Vecino destinatario"></select>
+            <button id="correspondence-send" class="action-button" type="button">Enviar carta</button>
+            <p id="correspondence-message" class="merchant-message" aria-live="polite"></p>
+            <h4>Cartas en camino</h4>
+            <div id="correspondence-pending" class="shop-list" aria-label="Cartas pendientes de respuesta"></div>
+            <h4>Respuestas recibidas</h4>
+            <div id="correspondence-received" class="shop-list" aria-label="Respuestas de los vecinos"></div>
+          </section>
         </section>
 
         <section id="forge-panel" class="overlay-panel shop-panel forge-panel" hidden aria-label="Mejoras de herramientas">
