@@ -2920,6 +2920,52 @@
         }, 0);
     }
 
+    function getCropCalendar(state, cropsById) {
+        const calendarDay = getCalendarDay(state && state.day);
+        if (!state || !Array.isArray(state.plots) || !cropsById || typeof cropsById !== 'object' || !calendarDay) {
+            return { day: state && state.day, calendarDay, weekNumber: null, weekStartDay: null, weekEndDay: null, crops: [] };
+        }
+
+        const weekNumber = Math.floor((calendarDay - 1) / 7) + 1;
+        const weekStartDay = (weekNumber - 1) * 7 + 1;
+        const crops = ALL_PLOT_POSITIONS.reduce((entries, position, index) => {
+            const plot = state.plots[index];
+            const crop = plot && plot.cropId && cropsById[plot.cropId];
+            if (!plot || !crop || !crop.product || !crop.growth || !isFarmPlotUnlocked(state, index)) {
+                return entries;
+            }
+
+            const isReady = isPlotReadyToHarvest(state, index, cropsById);
+            const isPaused = !crop.fruitTree && !isCropInSeason(crop, state.day);
+            const remainingHours = crop.fruitTree
+                ? null
+                : Math.max(0, crop.growth.hours - getEffectiveGrowthHours(state, index, plot));
+            const requiredTreeDays = crop.fruitTree
+                ? plot.fruitTreeHarvested ? crop.fruitTree.regrowDays : crop.fruitTree.maturationDays
+                : null;
+            const weedDelayDays = crop.fruitTree && hasAdjacentWeed(state, index) ? 1 : 0;
+            const fruitTreeDays = Number.isInteger(plot.fruitTreeDays) ? Math.max(0, plot.fruitTreeDays) : 0;
+
+            entries.push({
+                plotIndex: index,
+                plotName: plot.name || `Parcela ${index + 1}`,
+                location: position.location,
+                cropId: crop.id,
+                cropName: crop.name,
+                productId: crop.product.id,
+                productName: crop.product.name,
+                status: isReady ? 'ready' : isPaused ? 'paused' : 'growing',
+                remainingHours,
+                remainingDays: crop.fruitTree
+                    ? Math.max(0, requiredTreeDays + weedDelayDays - fruitTreeDays)
+                    : null
+            });
+            return entries;
+        }, []);
+
+        return { day: state.day, calendarDay, weekNumber, weekStartDay, weekEndDay: weekStartDay + 6, crops };
+    }
+
     function getDailyWeedSpawnRoll(day, plotIndex) {
         const value = Math.sin(day * 12.9898 + (plotIndex + 1) * 78.233) * 43758.5453;
         return value - Math.floor(value);
@@ -7105,6 +7151,7 @@
         getCompanionReaction,
         isCompanionTaskUnlocked,
         getGrowthStage,
+        getCropCalendar,
         getReadyFarmHarvestCount,
         isPlayerBlockedBy,
         isFarmPlotUnlocked,
@@ -7293,6 +7340,8 @@
         almanacPanel: document.getElementById('almanac-panel'),
         almanacSummary: document.getElementById('almanac-summary'),
         almanacList: document.getElementById('almanac-list'),
+        cropCalendarSummary: document.getElementById('crop-calendar-summary'),
+        cropCalendarList: document.getElementById('crop-calendar-list'),
         birthdaySummary: document.getElementById('birthday-summary'),
         birthdayList: document.getElementById('birthday-list'),
         visitorSummary: document.getElementById('visitor-summary'),
@@ -9657,6 +9706,7 @@
         const discovered = new Set(state.discoveredCrops);
         ui.almanacSummary.textContent = `${discovered.size} de ${data.crops.length} cultivos descubiertos. Planta una variedad para añadirla al libro.`;
         ui.almanacList.replaceChildren();
+        renderCropCalendar();
         const calendarDay = rules.getCalendarDay(state.day);
         ui.birthdaySummary.textContent = `Hoy es el día ${calendarDay} de ${CALENDAR_DAYS}; en los cumpleaños, los regalos dan el doble de amistad.`;
         ui.birthdayList.replaceChildren();
@@ -9702,6 +9752,51 @@
         }
 
         renderVisitorCalendar();
+    }
+
+    function renderCropCalendar() {
+        const calendar = rules.getCropCalendar(state, cropsById);
+        ui.cropCalendarSummary.textContent = calendar.weekNumber
+            ? `Semana ${calendar.weekNumber} del ciclo · días ${calendar.weekStartDay}–${calendar.weekEndDay} · día actual ${calendar.calendarDay}. Las horas restantes requieren crecimiento activo.`
+            : 'No se pudo consultar la semana actual.';
+        ui.cropCalendarList.replaceChildren();
+
+        if (calendar.crops.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'crop-calendar-empty';
+            empty.textContent = 'No hay cultivos plantados en las parcelas disponibles.';
+            ui.cropCalendarList.append(empty);
+            return;
+        }
+
+        for (const crop of calendar.crops) {
+            const card = document.createElement('article');
+            card.className = `crop-card crop-calendar-card ${crop.status}`;
+            const title = document.createElement('h3');
+            title.textContent = crop.cropName;
+            const location = document.createElement('p');
+            const locationName = crop.location === 'farm' && state.farmName
+                ? state.farmName
+                : LOCATION_NAMES[crop.location] || crop.location;
+            location.textContent = `${locationName} · ${crop.plotName}`;
+            const progress = document.createElement('p');
+            if (crop.status === 'ready') {
+                progress.textContent = `${crop.productName} · listo para cosechar.`;
+            } else if (crop.remainingDays !== null) {
+                progress.textContent = crop.status === 'paused'
+                    ? `Pausado fuera de temporada · faltan ${crop.remainingDays} ${crop.remainingDays === 1 ? 'día' : 'días'} para la cosecha.`
+                    : `Faltan ${crop.remainingDays} ${crop.remainingDays === 1 ? 'día' : 'días'} para la próxima cosecha.`;
+            } else {
+                const hours = Number.isInteger(crop.remainingHours)
+                    ? crop.remainingHours
+                    : Number(crop.remainingHours.toFixed(1));
+                progress.textContent = crop.status === 'paused'
+                    ? `Pausado fuera de temporada · faltan ${hours} h de crecimiento.`
+                    : `Faltan ${hours} h de crecimiento con riego.`;
+            }
+            card.append(title, location, progress);
+            ui.cropCalendarList.append(card);
+        }
     }
 
     function renderVisitorCalendar() {
