@@ -81,6 +81,8 @@
         Object.freeze({ id: 'vuelta-calabazas', name: 'Vuelta de calabazas', distance: 10, rivalSpeed: 1.05, reward: 36 }),
         Object.freeze({ id: 'gran-premio-huerto', name: 'Gran premio del huerto', distance: 12, rivalSpeed: 1.2, reward: 52 })
     ]);
+    const SNAIL_RACE_PLACE_POINTS = Object.freeze([3, 2, 1]);
+    const SNAIL_RACE_WEEKLY_PRIZE = 60;
     const SNAIL_RACE_MAX_TRAINING = 3;
     const SNAIL_RACE_TRAINING_BONUS = 0.15;
     const RAINWATER_TANK_POSITION = { x: 392, y: 278 };
@@ -2621,12 +2623,35 @@
         return { ok: true, code: 'updated', name: normalizedName };
     }
 
-    function createEmptySnailRace() {
+    function getSnailRaceWeek(day) {
+        const validDay = Number.isInteger(day) && day > 0 ? day : 1;
+        return Math.floor((validDay - 1) / 7) + 1;
+    }
+
+    function createSnailRacePoints() {
+        return Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0]));
+    }
+
+    function getSnailRaceStandings(race) {
+        return SNAIL_RACE_SNAILS
+            .map((snail, order) => ({
+                ...snail,
+                points: race.leaguePoints[snail.id] || 0,
+                order
+            }))
+            .sort((left, right) => right.points - left.points || left.order - right.order)
+            .map(({ order, ...snail }, index) => ({ ...snail, position: index + 1 }));
+    }
+
+    function createEmptySnailRace(day = 1) {
         return {
             selectedSnailId: SNAIL_RACE_SNAILS[0].id,
             selectedEventId: SNAIL_RACE_EVENTS[0].id,
             training: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0])),
             trainedDay: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0])),
+            leagueWeek: getSnailRaceWeek(day),
+            leaguePoints: createSnailRacePoints(),
+            prizeHistory: [],
             completedEventIds: [],
             activeRace: null,
             lastResult: null
@@ -2634,10 +2659,12 @@
     }
 
     function normalizeSnailRace(rawRace, day) {
-        const race = createEmptySnailRace();
+        const leagueWeek = getSnailRaceWeek(day);
+        const race = createEmptySnailRace(day);
         if (!rawRace || typeof rawRace !== 'object' || Array.isArray(rawRace)) {
             return race;
         }
+        const hasCurrentLeague = rawRace.leagueWeek === leagueWeek;
         const snailIds = new Set(SNAIL_RACE_SNAILS.map((snail) => snail.id));
         const eventIds = new Set(SNAIL_RACE_EVENTS.map((event) => event.id));
         if (snailIds.has(rawRace.selectedSnailId)) {
@@ -2661,13 +2688,38 @@
                 ? rawTrainedDay[snail.id]
                 : 0;
         }
-        race.completedEventIds = Array.isArray(rawRace.completedEventIds)
+        const rawLeaguePoints = rawRace.leaguePoints && typeof rawRace.leaguePoints === 'object' &&
+            !Array.isArray(rawRace.leaguePoints) ? rawRace.leaguePoints : {};
+        const maximumLeaguePoints = SNAIL_RACE_EVENTS.length * SNAIL_RACE_PLACE_POINTS[0];
+        for (const snail of SNAIL_RACE_SNAILS) {
+            race.leaguePoints[snail.id] = hasCurrentLeague && Number.isInteger(rawLeaguePoints[snail.id])
+                ? Math.max(0, Math.min(maximumLeaguePoints, rawLeaguePoints[snail.id]))
+                : 0;
+        }
+        const recordedPrizeWeeks = new Set();
+        for (const award of Array.isArray(rawRace.prizeHistory) ? rawRace.prizeHistory : []) {
+            if (award && typeof award === 'object' && Number.isInteger(award.week) && award.week > 0 &&
+                award.week < leagueWeek && snailIds.has(award.winnerSnailId) &&
+                Number.isInteger(award.points) && award.points > 0 && award.points <= maximumLeaguePoints &&
+                Number.isInteger(award.reward) && award.reward > 0 && award.reward <= 100000 &&
+                !recordedPrizeWeeks.has(award.week)) {
+                race.prizeHistory.push({
+                    week: award.week,
+                    winnerSnailId: award.winnerSnailId,
+                    points: award.points,
+                    reward: award.reward
+                });
+                recordedPrizeWeeks.add(award.week);
+            }
+        }
+        race.prizeHistory.sort((left, right) => left.week - right.week);
+        race.completedEventIds = hasCurrentLeague && Array.isArray(rawRace.completedEventIds)
             ? [...new Set(rawRace.completedEventIds.filter((eventId) => eventIds.has(eventId)))]
             : [];
         const rawActiveRace = rawRace.activeRace && typeof rawRace.activeRace === 'object' &&
             !Array.isArray(rawRace.activeRace) ? rawRace.activeRace : null;
         const activeEvent = rawActiveRace && SNAIL_RACE_EVENTS.find((event) => event.id === rawActiveRace.eventId);
-        if (activeEvent && snailIds.has(rawActiveRace.snailId) &&
+        if (hasCurrentLeague && activeEvent && snailIds.has(rawActiveRace.snailId) &&
             !race.completedEventIds.includes(activeEvent.id) &&
             Number.isFinite(rawActiveRace.playerDistance) && Number.isFinite(rawActiveRace.rivalDistance) &&
             Number.isInteger(rawActiveRace.turn) && rawActiveRace.turn >= 0) {
@@ -2684,13 +2736,15 @@
         const rawResult = rawRace.lastResult && typeof rawRace.lastResult === 'object' &&
             !Array.isArray(rawRace.lastResult) ? rawRace.lastResult : null;
         const resultEvent = rawResult && SNAIL_RACE_EVENTS.find((event) => event.id === rawResult.eventId);
-        if (resultEvent && snailIds.has(rawResult.snailId) && race.completedEventIds.includes(resultEvent.id) &&
+        if (hasCurrentLeague && resultEvent && snailIds.has(rawResult.snailId) &&
+            race.completedEventIds.includes(resultEvent.id) &&
             Number.isInteger(rawResult.place) && rawResult.place >= 1 && rawResult.place <= 3 &&
             Number.isFinite(rawResult.reward) && Number.isInteger(rawResult.turn) && rawResult.turn > 0) {
             race.lastResult = {
                 eventId: resultEvent.id,
                 snailId: rawResult.snailId,
                 place: rawResult.place,
+                points: SNAIL_RACE_PLACE_POINTS[rawResult.place - 1],
                 reward: Math.max(0, Math.min(resultEvent.reward, Math.floor(rawResult.reward))),
                 turn: Math.min(1000, rawResult.turn)
             };
@@ -2702,6 +2756,12 @@
         const day = Number.isInteger(state && state.day) && state.day > 0 ? state.day : 1;
         const race = normalizeSnailRace(state && state.snailRace, day);
         return {
+            week: race.leagueWeek,
+            weekStartDay: (race.leagueWeek - 1) * 7 + 1,
+            weekEndDay: race.leagueWeek * 7,
+            weeklyPrize: SNAIL_RACE_WEEKLY_PRIZE,
+            standings: getSnailRaceStandings(race),
+            prizeHistory: race.prizeHistory,
             selectedSnailId: race.selectedSnailId,
             selectedEventId: race.selectedEventId,
             snails: SNAIL_RACE_SNAILS.map((snail) => ({
@@ -2717,6 +2777,33 @@
             activeRace: race.activeRace,
             lastResult: race.lastResult
         };
+    }
+
+    function advanceSnailRaceLeague(state, day) {
+        const race = state && state.snailRace;
+        const nextWeek = getSnailRaceWeek(day);
+        if (!race || nextWeek <= race.leagueWeek) {
+            return null;
+        }
+        const winner = getSnailRaceStandings(race)[0];
+        let award = null;
+        if (winner.points > 0 && !race.prizeHistory.some((entry) => entry.week === race.leagueWeek)) {
+            award = {
+                week: race.leagueWeek,
+                winnerSnailId: winner.id,
+                points: winner.points,
+                reward: SNAIL_RACE_WEEKLY_PRIZE
+            };
+            race.prizeHistory.push(award);
+            state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + award.reward;
+            recordDayActivity(state, 'coinsEarned', award.reward);
+        }
+        race.leagueWeek = nextWeek;
+        race.leaguePoints = createSnailRacePoints();
+        race.completedEventIds = [];
+        race.activeRace = null;
+        race.lastResult = null;
+        return award;
     }
 
     function selectSnailForRace(state, snailId) {
@@ -2825,8 +2912,10 @@
         const rivalTurns = Math.ceil(event.distance / event.rivalSpeed - 1e-10);
         const place = playerTurns < rivalTurns ? 1 : playerTurns === rivalTurns ? 2 : 3;
         const reward = [event.reward, Math.floor(event.reward / 2), Math.floor(event.reward / 4)][place - 1];
-        const result = { eventId: event.id, snailId: snail.id, place, reward, turn: race.turn };
+        const points = SNAIL_RACE_PLACE_POINTS[place - 1];
+        const result = { eventId: event.id, snailId: snail.id, place, points, reward, turn: race.turn };
         state.snailRace.completedEventIds.push(event.id);
+        state.snailRace.leaguePoints[snail.id] += points;
         state.snailRace.activeRace = null;
         state.snailRace.lastResult = result;
         state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + reward;
@@ -6092,6 +6181,7 @@
                 state.hour = 6;
                 state.capturedFireflies = { day: state.day, ids: [] };
                 state.dayActivity = emptyDayActivity();
+                advanceSnailRaceLeague(state, state.day);
                 state.travelingMerchantPurchases = [];
                 state.weather = weatherForDay(state.day);
                 completePreservingBatches(state, cropsById, events);
@@ -7325,7 +7415,9 @@
         RAINWATER_TANK_POSITION,
         SNAIL_RACE_EVENTS,
         SNAIL_RACE_MAX_TRAINING,
+        SNAIL_RACE_PLACE_POINTS,
         SNAIL_RACE_SNAILS,
+        SNAIL_RACE_WEEKLY_PRIZE,
         SNAIL_RACE_STALL,
         FARM_EXPANSION_DEFINITIONS,
         FARM_EXPANSION_PLOT_POSITIONS,
@@ -7809,6 +7901,9 @@
         chickenCoopCloseButton: document.getElementById('chicken-coop-close'),
         snailRacePanel: document.getElementById('snail-race-panel'),
         snailRaceSummary: document.getElementById('snail-race-summary'),
+        snailRaceLeagueSummary: document.getElementById('snail-race-league-summary'),
+        snailRaceStandings: document.getElementById('snail-race-standings'),
+        snailRacePrizeHistory: document.getElementById('snail-race-prize-history'),
         snailRaceSnail: document.getElementById('snail-race-snail'),
         snailRaceEvent: document.getElementById('snail-race-event'),
         snailRaceTrack: document.getElementById('snail-race-track'),
@@ -11071,6 +11166,27 @@
             ? `${snail.name} · ${event.name} · ${completedCount}/${progress.events.length} circuitos con premio cobrado.`
             : `${snail.name} · ${snail.style} · Entrenamiento ${snail.training}/${SNAIL_RACE_MAX_TRAINING} · ` +
                 `${completedCount}/${progress.events.length} circuitos completados.`;
+        ui.snailRaceLeagueSummary.textContent =
+            `Semana ${progress.week} · días ${progress.weekStartDay}–${progress.weekEndDay} · ` +
+            `Puestos: 3, 2 o 1 puntos · premio final: ${progress.weeklyPrize} monedas.`;
+        ui.snailRaceStandings.replaceChildren();
+        for (const standing of progress.standings) {
+            const item = document.createElement('li');
+            item.textContent = `${standing.name} · ${standing.points} puntos`;
+            ui.snailRaceStandings.append(item);
+        }
+        ui.snailRacePrizeHistory.replaceChildren();
+        if (progress.prizeHistory.length === 0) {
+            const emptyHistory = document.createElement('li');
+            emptyHistory.textContent = 'Aún no se han entregado premios semanales.';
+            ui.snailRacePrizeHistory.append(emptyHistory);
+        }
+        for (const award of [...progress.prizeHistory].reverse()) {
+            const winner = progress.snails.find((candidate) => candidate.id === award.winnerSnailId);
+            const item = document.createElement('li');
+            item.textContent = `Semana ${award.week}: ${winner.name}, ${award.points} puntos · ${award.reward} monedas`;
+            ui.snailRacePrizeHistory.append(item);
+        }
 
         ui.snailRaceSnail.replaceChildren();
         for (const candidate of progress.snails) {
@@ -11131,9 +11247,14 @@
             return;
         }
         const race = state.snailRace.activeRace;
+        const progress = rules.getSnailRaceProgress(state);
+        const lastAward = progress.prizeHistory[progress.prizeHistory.length - 1];
+        const lastWinner = lastAward && progress.snails.find((snail) => snail.id === lastAward.winnerSnailId);
         snailRaceUiMessage = race
             ? 'Carrera en curso: pulsa Espacio o «Acelerar» para avanzar.'
-            : 'Elige un caracol y un circuito. Entrena una vez al día para aumentar su paso.';
+            : lastAward && lastAward.week === progress.week - 1
+                ? `${lastWinner.name} ganó la semana ${lastAward.week} y recibió ${lastAward.reward} monedas.`
+                : 'Elige un caracol y un circuito. Entrena una vez al día para aumentar su paso.';
         keys.clear();
         renderSnailRacePanel();
         ui.snailRacePanel.hidden = false;
@@ -11192,7 +11313,8 @@
             const place = ['1.º', '2.º', '3.º'][result.result.place - 1];
             const event = SNAIL_RACE_EVENTS.find((item) => item.id === result.result.eventId);
             const snail = SNAIL_RACE_SNAILS.find((item) => item.id === result.result.snailId);
-            snailRaceUiMessage = `${snail.name} terminó ${place} en ${event.name}. Premio: ${result.result.reward} monedas.`;
+            snailRaceUiMessage = `${snail.name} terminó ${place} en ${event.name}: ${result.result.points} puntos de liga · ` +
+                `${result.result.reward} monedas de premio.`;
             playAudio('reward');
             updateHud();
         }

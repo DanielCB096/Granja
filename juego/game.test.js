@@ -5598,6 +5598,8 @@ test('una carrera en curso se reanuda al cargar y la normalización sanea datos 
             selectedEventId: 'circuito-falso',
             training: { lima: 99, canela: -2 },
             trainedDay: { lima: state.day + 1 },
+            leaguePoints: { lima: 99, canela: -2, musgo: 1.5 },
+            prizeHistory: [{ week: 1, winnerSnailId: 'canela', points: 3, reward: rules.SNAIL_RACE_WEEKLY_PRIZE }],
             completedEventIds: ['sendero-hojas', 'evento-falso'],
             activeRace: { eventId: 'sendero-hojas', snailId: 'desconocido', playerDistance: 1, rivalDistance: 1, turn: 1 }
         }
@@ -5606,8 +5608,79 @@ test('una carrera en curso se reanuda al cargar y la normalización sanea datos 
     assert.equal(corruptedSave.snailRace.selectedEventId, 'sendero-hojas');
     assert.equal(corruptedSave.snailRace.training.lima, rules.SNAIL_RACE_MAX_TRAINING);
     assert.equal(corruptedSave.snailRace.training.canela, 0);
+    assert.deepEqual(corruptedSave.snailRace.leaguePoints, { lima: 9, canela: 0, musgo: 0 });
+    assert.deepEqual(corruptedSave.snailRace.prizeHistory, []);
     assert.deepEqual(corruptedSave.snailRace.completedEventIds, ['sendero-hojas']);
     assert.equal(corruptedSave.snailRace.activeRace, null);
+});
+
+test('la liga concede dos puntos al segundo puesto y uno al tercero', () => {
+    const state = newState();
+    rules.selectSnailForRace(state, 'lima');
+    rules.prepareSnailRace(state, 'sendero-hojas');
+
+    let result;
+    while (state.snailRace.activeRace) {
+        result = rules.advanceSnailRace(state);
+    }
+    assert.equal(result.result.place, 2);
+    assert.equal(result.result.points, 2);
+
+    rules.prepareSnailRace(state, 'vuelta-calabazas');
+    while (state.snailRace.activeRace) {
+        result = rules.advanceSnailRace(state);
+    }
+    assert.equal(result.result.place, 3);
+    assert.equal(result.result.points, 1);
+    assert.equal(rules.getSnailRaceProgress(state).standings.find((snail) => snail.id === 'lima').points, 3);
+});
+
+test('la liga semanal suma puestos una vez, premia al líder y conserva el historial al reiniciar', () => {
+    const state = newState();
+    rules.selectSnailForRace(state, 'canela');
+    assert.equal(rules.prepareSnailRace(state, 'sendero-hojas').ok, true);
+
+    let result;
+    while (state.snailRace.activeRace) {
+        result = rules.advanceSnailRace(state);
+    }
+    assert.equal(result.result.place, 1);
+    assert.deepEqual(rules.getSnailRaceProgress(state).standings.map(({ id, points }) => ({ id, points })), [
+        { id: 'canela', points: 3 },
+        { id: 'lima', points: 0 },
+        { id: 'musgo', points: 0 }
+    ]);
+    assert.equal(rules.prepareSnailRace(state, 'sendero-hojas').code, 'already-completed');
+
+    const legacySnailRace = { ...state.snailRace };
+    delete legacySnailRace.leagueWeek;
+    delete legacySnailRace.leaguePoints;
+    delete legacySnailRace.prizeHistory;
+    const legacySave = rules.normalizeState({
+        ...state,
+        snailRace: legacySnailRace
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacySave.snailRace.completedEventIds, []);
+
+    const saved = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(saved.snailRace, state.snailRace);
+    const coinsBeforePrize = saved.coins;
+    saved.day = 7;
+    saved.hour = 23;
+    rules.advanceHours(saved, 1, cropsById, evolutions, () => 0.99);
+
+    const nextWeek = rules.getSnailRaceProgress(saved);
+    assert.equal(saved.day, 8);
+    assert.equal(nextWeek.week, 2);
+    assert.deepEqual(nextWeek.standings.map(({ points }) => points), [0, 0, 0]);
+    assert.deepEqual(nextWeek.completedEventIds, []);
+    assert.deepEqual(nextWeek.prizeHistory, [{ week: 1, winnerSnailId: 'canela', points: 3, reward: rules.SNAIL_RACE_WEEKLY_PRIZE }]);
+    assert.equal(saved.coins, coinsBeforePrize + rules.SNAIL_RACE_WEEKLY_PRIZE);
+    assert.equal(rules.prepareSnailRace(saved, 'sendero-hojas').ok, true);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(saved)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.snailRace.prizeHistory, nextWeek.prizeHistory);
+    assert.deepEqual(rules.getSnailRaceProgress(restored).standings.map(({ points }) => points), [0, 0, 0]);
 });
 
 test('el buzón cobra un paquete de semillas y lo entrega tras dos cambios de día', () => {
