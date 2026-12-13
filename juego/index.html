@@ -21,6 +21,7 @@
         <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="true">♪ Audio activado</button>
         <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
         <button id="weather-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="weather-journal-panel">Cuaderno del clima</button>
+        <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
         <button id="exploration-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="exploration-journal-panel">Álbum de paseos</button>
         <button id="controls-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="controls-panel">Controles <kbd>K</kbd></button>
         <button id="new-game" class="quiet-button" type="button">Partidas</button>
@@ -90,6 +91,18 @@
           </div>
           <p id="exploration-journal-summary" class="exploration-journal-summary" aria-live="polite"></p>
           <ul id="exploration-journal-list" class="exploration-journal-list" aria-label="Lugares visitados y pendientes del valle"></ul>
+        </dialog>
+
+        <dialog id="crop-rotation-journal-panel" class="dialogue-history-panel crop-rotation-journal-panel" aria-labelledby="crop-rotation-journal-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">HISTORIAL DE LOS BANCALES</p>
+              <h2 id="crop-rotation-journal-title">Cuaderno de rotación</h2>
+            </div>
+            <button id="crop-rotation-journal-close" class="quiet-button" type="button" aria-label="Cerrar cuaderno de rotación">Cerrar</button>
+          </div>
+          <p id="crop-rotation-journal-summary" class="crop-rotation-journal-summary" aria-live="polite"></p>
+          <ul id="crop-rotation-journal-list" class="crop-rotation-journal-list" aria-label="Historial y rendimiento estimado de cada parcela"></ul>
         </dialog>
 
         <section id="gift-panel" class="overlay-panel gift-panel" hidden aria-label="Regalar productos o preparar una cesta para un vecino">

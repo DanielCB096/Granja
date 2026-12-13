@@ -1930,6 +1930,52 @@
         };
     }
 
+    function getCropRotationJournal(state, cropsById) {
+        const definitions = cropsById && typeof cropsById === 'object' && !Array.isArray(cropsById)
+            ? cropsById
+            : {};
+        const knownCropIds = new Set(Object.keys(definitions));
+        const plots = Array.isArray(state && state.plots) ? state.plots : [];
+        const effectDescriptions = {
+            tired: 'El mismo cultivo se ha sembrado tres veces seguidas: −25% de rendimiento.',
+            alternating: 'La familia cambia respecto a la siembra anterior: +10% de rendimiento.',
+            steady: 'Sin modificador de rotación: rendimiento normal.'
+        };
+
+        return {
+            entries: plots.map((plot, plotIndex) => {
+                const history = normalizeRotationHistory(plot && plot.rotationHistory, knownCropIds);
+                const recentCrops = history.map((cropId) => definitions[cropId]).filter(Boolean).map((crop) => ({
+                    id: crop.id,
+                    name: crop.name,
+                    family: crop.category || 'sin familia'
+                }));
+                const crop = plot && definitions[plot.cropId];
+                const forecast = crop
+                    ? getRotationYieldForecast(plot, crop, definitions, state && state.farmSpecializationId)
+                    : null;
+                const lastCrop = recentCrops[recentCrops.length - 1];
+
+                return {
+                    plotIndex,
+                    name: normalizePlotName(plot && plot.name) || `Parcela ${plotIndex + 1}`,
+                    location: ALL_PLOT_POSITIONS[plotIndex] ? ALL_PLOT_POSITIONS[plotIndex].location : null,
+                    unlocked: isFarmPlotUnlocked(state, plotIndex),
+                    crop: crop ? { id: crop.id, name: crop.name, family: crop.category || 'sin familia' } : null,
+                    recentCrops,
+                    effect: forecast ? forecast.effect : 'pending',
+                    effectDescription: forecast
+                        ? effectDescriptions[forecast.effect]
+                        : lastCrop
+                            ? `Última siembra: ${lastCrop.name} (${lastCrop.family}). La próxima cosecha se estimará al plantar.`
+                            : 'Aún no hay siembras registradas.',
+                    yieldMultiplier: forecast ? forecast.yieldMultiplier : null,
+                    expectedYield: forecast ? forecast.quantity : null
+                };
+            })
+        };
+    }
+
     function rainbowDayAfterRain(previousWeather, currentDay, roll) {
         return previousWeather === 'rainy' && Number.isInteger(currentDay) && currentDay > 1 &&
             Number.isFinite(roll) && roll >= 0 && roll < RAINBOW_CHANCE
@@ -3656,6 +3702,27 @@
         return { ok: true, code: 'composted', crop, hoursApplied };
     }
 
+    function getRotationYieldForecast(plot, crop, cropsById, farmSpecializationId) {
+        const rotationHistory = normalizeRotationHistory(plot.rotationHistory, new Set(Object.keys(cropsById)));
+        const recentPlantings = rotationHistory.slice(-3);
+        const soilTired = recentPlantings.length === 3 && recentPlantings.every((cropId) => cropId === crop.id);
+        const previousCrop = cropsById[rotationHistory[rotationHistory.length - 2]];
+        const familyAlternated = previousCrop && previousCrop.category !== crop.category;
+        const effect = soilTired ? 'tired' : familyAlternated ? 'alternating' : 'steady';
+        const yieldMultiplier = soilTired ? 0.75 : familyAlternated ? 1.1 : 1;
+        const baseYield = crop.growth.yield + (farmSpecializationId === 'horticultura' ? 1 : 0);
+        const exactYield = baseYield * yieldMultiplier + normalizeRotationYieldRemainder(plot.rotationYieldRemainder);
+        const quantity = Math.floor(exactYield + 1e-9);
+
+        return {
+            rotationHistory,
+            effect,
+            yieldMultiplier,
+            quantity,
+            remainder: Math.round((exactYield - quantity) * 1000000) / 1000000
+        };
+    }
+
     function harvestPlot(state, plotIndex, cropsById) {
         const plot = state.plots[plotIndex];
         if (plot && !isFarmPlotUnlocked(state, plotIndex)) {
@@ -3669,16 +3736,8 @@
             return { ok: false, code: 'not-ready', crop };
         }
 
-        const rotationHistory = normalizeRotationHistory(plot.rotationHistory, new Set(Object.keys(cropsById)));
-        const recentPlantings = rotationHistory.slice(-3);
-        const soilTired = recentPlantings.length === 3 && recentPlantings.every((cropId) => cropId === crop.id);
-        const previousCrop = cropsById[rotationHistory[rotationHistory.length - 2]];
-        const familyAlternated = previousCrop && previousCrop.category !== crop.category;
-        const yieldMultiplier = soilTired ? 0.75 : familyAlternated ? 1.1 : 1;
-        const baseYield = crop.growth.yield + (state.farmSpecializationId === 'horticultura' ? 1 : 0);
-        const exactYield = baseYield * yieldMultiplier + normalizeRotationYieldRemainder(plot.rotationYieldRemainder);
-        const quantity = Math.floor(exactYield + 1e-9);
-        const rotationYieldRemainder = Math.round((exactYield - quantity) * 1000000) / 1000000;
+        const rotationForecast = getRotationYieldForecast(plot, crop, cropsById, state.farmSpecializationId);
+        const { rotationHistory, quantity, remainder: rotationYieldRemainder } = rotationForecast;
         const quality = getHarvestQuality(state, plotIndex, plot);
         const qualityCounts = ensureCropQualityInventory(state, crop.product.id);
         state.dailyHarvestYield = (Number.isFinite(state.dailyHarvestYield)
@@ -7319,6 +7378,7 @@
         getHoeInteractionRange,
         getSeasonalFairProgress,
         getWeatherJournal,
+        getCropRotationJournal,
         getExplorationJournal,
         recordLocationVisit,
         getCropMarketQuote,
@@ -7471,6 +7531,11 @@
         weatherJournalSummary: document.getElementById('weather-journal-summary'),
         weatherJournalList: document.getElementById('weather-journal-list'),
         weatherJournalCloseButton: document.getElementById('weather-journal-close'),
+        cropRotationJournalOpenButton: document.getElementById('crop-rotation-journal-open'),
+        cropRotationJournalPanel: document.getElementById('crop-rotation-journal-panel'),
+        cropRotationJournalSummary: document.getElementById('crop-rotation-journal-summary'),
+        cropRotationJournalList: document.getElementById('crop-rotation-journal-list'),
+        cropRotationJournalCloseButton: document.getElementById('crop-rotation-journal-close'),
         explorationJournalOpenButton: document.getElementById('exploration-journal-open'),
         explorationJournalPanel: document.getElementById('exploration-journal-panel'),
         explorationJournalSummary: document.getElementById('exploration-journal-summary'),
@@ -7887,6 +7952,7 @@
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
+    let cropRotationJournalOpen = false;
     let explorationJournalOpen = false;
     let dialogueHistoryOpen = false;
     let visibleSpontaneousConversationIds = new Set();
@@ -8375,6 +8441,46 @@
         }
     }
 
+    function renderCropRotationJournal() {
+        const journal = rules.getCropRotationJournal(state, cropsById);
+        ui.cropRotationJournalSummary.textContent =
+            'El historial se registra al sembrar. Repetir el mismo cultivo tres veces seguidas reduce el rendimiento un 25%; cambiar de familia respecto a la siembra anterior lo aumenta un 10%. La estimación incluye la especialización y las fracciones acumuladas.';
+        ui.cropRotationJournalList.replaceChildren();
+        const entries = journal.entries.filter((entry) => entry.unlocked);
+        if (entries.length === 0) {
+            const emptyMessage = document.createElement('li');
+            emptyMessage.textContent = 'Todavía no hay parcelas disponibles.';
+            ui.cropRotationJournalList.append(emptyMessage);
+            return;
+        }
+
+        for (const entry of entries) {
+            const item = document.createElement('li');
+            item.className = `crop-rotation-entry ${entry.effect}`;
+            const heading = document.createElement('h3');
+            const locationName = { farm: 'Granja', meadow: 'Prado', greenhouse: 'Invernadero' }[entry.location];
+            heading.textContent = `${entry.name} · parcela ${entry.plotIndex + 1}${locationName ? ` · ${locationName}` : ''}`;
+            const currentCrop = document.createElement('p');
+            currentCrop.textContent = entry.crop
+                ? `Cultivo actual: ${entry.crop.name} · familia ${entry.crop.family}.`
+                : 'Sin cultivo activo.';
+            const history = document.createElement('p');
+            history.textContent = entry.recentCrops.length > 0
+                ? `Últimas siembras: ${entry.recentCrops.map((crop) => `${crop.name} (${crop.family})`).join(' → ')}.`
+                : 'Sin siembras registradas.';
+            const effect = document.createElement('p');
+            effect.textContent = entry.effectDescription;
+            item.append(heading, currentCrop, history, effect);
+            if (entry.expectedYield !== null) {
+                const estimate = document.createElement('p');
+                const quantityLabel = entry.expectedYield === 1 ? 'unidad' : 'unidades';
+                estimate.textContent = `Cosecha estimada: ${entry.expectedYield} ${quantityLabel}.`;
+                item.append(estimate);
+            }
+            ui.cropRotationJournalList.append(item);
+        }
+    }
+
     function renderExplorationJournal() {
         const journal = rules.getExplorationJournal(state);
         ui.explorationJournalSummary.textContent =
@@ -8395,7 +8501,7 @@
     }
 
     function openExplorationJournal() {
-        if (explorationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
+        if (explorationJournalOpen || cropRotationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
             controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
@@ -8409,6 +8515,36 @@
         ui.explorationJournalPanel.showModal();
         ui.explorationJournalOpenButton.setAttribute('aria-expanded', 'true');
         ui.explorationJournalCloseButton.focus();
+    }
+
+    function openCropRotationJournal() {
+        if (cropRotationJournalOpen || explorationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
+            controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
+            shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
+            rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
+            preservingOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
+            !ui.savePanel.hidden) {
+            return;
+        }
+        cropRotationJournalOpen = true;
+        keys.clear();
+        renderCropRotationJournal();
+        ui.cropRotationJournalPanel.showModal();
+        ui.cropRotationJournalOpenButton.setAttribute('aria-expanded', 'true');
+        ui.cropRotationJournalCloseButton.focus();
+    }
+
+    function closeCropRotationJournal() {
+        if (!cropRotationJournalOpen) {
+            return;
+        }
+        cropRotationJournalOpen = false;
+        keys.clear();
+        if (ui.cropRotationJournalPanel.open) {
+            ui.cropRotationJournalPanel.close();
+        }
+        ui.cropRotationJournalOpenButton.setAttribute('aria-expanded', 'false');
+        ui.cropRotationJournalOpenButton.focus();
     }
 
     function closeExplorationJournal() {
@@ -8442,7 +8578,7 @@
     }
 
     function openDialogueHistory() {
-        if (dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || fishGuideOpen ||
+        if (dialogueHistoryOpen || cropRotationJournalOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || fishGuideOpen ||
             storageChestOpen || preservingOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
@@ -8471,7 +8607,7 @@
     }
 
     function openWeatherJournal() {
-        if (weatherJournalOpen || pocketMapOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || fishGuideOpen || harvestShowcaseOpen ||
+        if (weatherJournalOpen || cropRotationJournalOpen || pocketMapOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || fishGuideOpen || harvestShowcaseOpen ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen ||
             achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || seasonalFairOpen || outfitMenuOpen ||
             !ui.savePanel.hidden) {
@@ -12229,6 +12365,9 @@
         if (daySummaryOpen) {
             return;
         }
+        if (cropRotationJournalOpen) {
+            return;
+        }
         if (!ui.snailRacePanel.hidden) {
             return;
         }
@@ -12984,11 +13123,11 @@
 
     function update(delta) {
         animationTime += delta;
-        if (daySummaryOpen || dialogueHistoryOpen) {
+        if (daySummaryOpen || dialogueHistoryOpen || cropRotationJournalOpen) {
             setPrompt();
             return;
         }
-        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !fishGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden && ui.snailRacePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !fishGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !cropRotationJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden && ui.snailRacePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             updateReadyHarvestCounter();
@@ -15252,6 +15391,13 @@
             }
             return;
         }
+        if (cropRotationJournalOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeCropRotationJournal();
+            }
+            return;
+        }
         if (explorationJournalOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -15540,6 +15686,12 @@
         ui.pocketMapCloseButton.addEventListener('click', closePocketMap);
         ui.weatherJournalOpenButton.addEventListener('click', openWeatherJournal);
         ui.weatherJournalCloseButton.addEventListener('click', closeWeatherJournal);
+        ui.cropRotationJournalOpenButton.addEventListener('click', openCropRotationJournal);
+        ui.cropRotationJournalCloseButton.addEventListener('click', closeCropRotationJournal);
+        ui.cropRotationJournalPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeCropRotationJournal();
+        });
         ui.explorationJournalOpenButton.addEventListener('click', openExplorationJournal);
         ui.explorationJournalCloseButton.addEventListener('click', closeExplorationJournal);
         ui.explorationJournalPanel.addEventListener('cancel', (event) => {
