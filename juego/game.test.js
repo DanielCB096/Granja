@@ -1537,6 +1537,16 @@ test('la medianoche inicia otro día y retira el riego anterior', () => {
     assert.deepEqual(events[0], { type: 'new-day', day: 2 });
 });
 
+test('el farol nocturno se enciende desde las 20:00 hasta antes de las 06:00', () => {
+    assert.equal(rules.isNighttime(19.99), false);
+    assert.equal(rules.isNighttime(20), true);
+    assert.equal(rules.isNighttime(23.99), true);
+    assert.equal(rules.isNighttime(0), true);
+    assert.equal(rules.isNighttime(5.99), true);
+    assert.equal(rules.isNighttime(6), false);
+    assert.equal(rules.isNighttime(Number.NaN), false);
+});
+
 test('la lluvia aparece cada tercer día y riega los cultivos que aún crecen', () => {
     const state = newState();
     rules.plantSeed(state, 0, 'lechuga', cropsById);

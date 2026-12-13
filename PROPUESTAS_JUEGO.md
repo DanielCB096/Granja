@@ -871,6 +871,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Propuesta:** consultar en una guía las especies de peces descubiertas, sus horarios, zonas de pesca y precios de venta.
 - **Listo cuando:** capturar una especie la registra, la guía distingue las que aún faltan y el progreso se conserva al guardar y cargar.
 
+### PF-081 — Farol nocturno junto a la casa
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** coordinador
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** añadir un farol decorativo junto a la casa de la granja que se encienda automáticamente de noche y se apague de día.
+- **Listo cuando:** el farol se dibuja junto a la casa, muestra luz solo entre las 20:00 y las 06:00, no bloquea el paso y no modifica el guardado.
+
 ## Plantilla para nuevas propuestas
 
 Duplica esta plantilla, asígnale el siguiente ID libre y déjala en `Disponible`:
