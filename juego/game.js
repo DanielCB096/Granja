@@ -1207,6 +1207,14 @@
         return nearestNpc;
     }
 
+    function getNearbyActionHint(promptText) {
+        const prefix = 'E · ';
+        if (typeof promptText !== 'string' || !promptText.startsWith(prefix)) {
+            return '';
+        }
+        return promptText.slice(prefix.length).split(' · ')[0].trim();
+    }
+
     function emptyPlot(rotationHistory = [], rotationYieldRemainder = 0) {
         return {
             cropId: null,
@@ -6071,6 +6079,7 @@
         getHarvestShowcaseProgress,
         getGiftItems,
         getInventoryItemsByCategory,
+        getNearbyActionHint,
         getNpcBirthdayDay,
         getSharedMealPosition,
         getNpcLayout,
@@ -6551,6 +6560,7 @@
     let saveElapsed = 0;
     let toastTimer = 0;
     let animationTime = 0;
+    let nearbyActionHint = '';
     let follower = { x: 130, y: 200 };
     let companionReactionDismissed = false;
     let initialized = false;
@@ -7459,8 +7469,13 @@
 
     function setPrompt() {
         ui.giftOpenButton.hidden = true;
+        nearbyActionHint = '';
+        if (daySummaryOpen || dialogueHistoryOpen || !ui.savePanel.hidden) {
+            return;
+        }
         if (forgeOpen) {
             ui.prompt.textContent = 'Herrería abierta · pulsa Escape para cerrar.';
+            return;
         }
         if (fishPondOpen) {
             ui.prompt.textContent = 'Estanque abierto · suelta peces o recoge la producción, o pulsa Escape para cerrar.';
@@ -7569,6 +7584,13 @@
             return;
         }
         if (compostMode) {
+            const target = findNearbyPlotTarget();
+            const plot = target && state.plots[target.index];
+            const crop = plot && !plot.weed && cropById(plot.cropId);
+            if (crop && !crop.fruitTree && !isPlotReadyToHarvest(state, target.index, cropsById) &&
+                isCropInSeason(crop, state.day) && state.inventory.compost > 0) {
+                nearbyActionHint = rules.getNearbyActionHint('E · Aplicar compost');
+            }
             ui.prompt.textContent = `Compost activo · acércate a un cultivo y pulsa E (${state.inventory.compost || 0} disponibles).`;
             return;
         }
@@ -7747,6 +7769,7 @@
         } else if (target.type === 'bed') {
             ui.prompt.textContent = state.hour >= 20 ? 'E · Dormir y comenzar un nuevo día' : 'La casa · vuelve cuando anochezca para dormir.';
         }
+        nearbyActionHint = rules.getNearbyActionHint(ui.prompt.textContent);
     }
 
     function findNpcData(id) {
@@ -12872,6 +12895,44 @@
         ctx.fillText('Marea', x + 16, y - 2);
     }
 
+    function drawNearbyActionHint() {
+        if (!nearbyActionHint) {
+            return;
+        }
+
+        ctx.save();
+        ctx.font = 'bold 10px sans-serif';
+        const keyLabel = controlKeyLabel(controlSettings.keys.interact);
+        const keyWidth = Math.max(24, ctx.measureText(keyLabel).width + 8);
+        const maxActionWidth = 144;
+        let actionLabel = nearbyActionHint;
+        while (actionLabel.length > 1 && ctx.measureText(actionLabel).width > maxActionWidth) {
+            actionLabel = `${actionLabel.slice(0, -2)}…`;
+        }
+        const width = keyWidth + ctx.measureText(actionLabel).width + 18;
+        const height = 22;
+        const x = Math.max(4, Math.min(WORLD.width - width - 4, state.player.x + 16 - width / 2));
+        const y = state.player.y < 30
+            ? state.player.y + 52
+            : state.player.y - height - 6;
+
+        ctx.fillStyle = '#fffdf2';
+        ctx.strokeStyle = '#315640';
+        ctx.lineWidth = 2;
+        ctx.fillRect(x, y, width, height);
+        ctx.strokeRect(x, y, width, height);
+        ctx.fillStyle = '#315640';
+        ctx.fillRect(x + 4, y + 4, keyWidth, height - 8);
+        ctx.fillStyle = '#fffdf2';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(keyLabel, x + 4 + keyWidth / 2, y + height / 2);
+        ctx.fillStyle = '#315640';
+        ctx.textAlign = 'left';
+        ctx.fillText(actionLabel, x + keyWidth + 10, y + height / 2);
+        ctx.restore();
+    }
+
     function render() {
         ctx.clearRect(0, 0, WORLD.width, WORLD.height);
         if (state.location === 'house') {
@@ -12936,6 +12997,7 @@
         drawCompanion();
         drawCharacter(assets.player, state.player.x, state.player.y, state.player.direction || 0, state.player.walking);
         drawPlayerOutfit();
+        drawNearbyActionHint();
     }
 
     function gameLoop(timestamp) {
