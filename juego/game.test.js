@@ -6752,6 +6752,61 @@ test('los nombres de parcela sobreviven a la cosecha y al guardado y se sanea te
     assert.equal(oldSave.plots[0].name, '');
 });
 
+test('los motes de caracol se validan y limitan su longitud', () => {
+    const state = newState();
+
+    assert.equal(rules.MAX_SNAIL_NICKNAME_LENGTH, 12);
+    assert.equal(rules.setSnailNickname(null, 'lima', 'Brisa').code, 'invalid-state');
+    assert.equal(rules.setSnailNickname(state, 'caracol-inexistente', 'Brisa').code, 'invalid-snail');
+    assert.equal(rules.setSnailNickname(state, 'lima', '   ').code, 'invalid-name');
+    assert.equal(rules.setSnailNickname(state, 'lima', '<Brisa>').code, 'invalid-name');
+    assert.equal(rules.setSnailNickname(state, 'lima', 'Caracol larguísimo').code, 'name-too-long');
+
+    const renamed = rules.setSnailNickname(state, 'lima', "  Nácar O'Neil  ");
+    assert.deepEqual(renamed, { ok: true, code: 'renamed', name: "Nácar O'Neil" });
+    assert.equal(rules.getSnailRaceProgress(state).snails.find((snail) => snail.id === 'lima').name, "Nácar O'Neil");
+    assert.equal(rules.selectSnailForRace(state, 'lima').snail.name, "Nácar O'Neil");
+    assert.equal(rules.trainSnail(state, 'lima').snail.name, "Nácar O'Neil");
+    assert.equal(rules.selectSnailShell(state, 'lima', 'natural').snail.name, "Nácar O'Neil");
+});
+
+test('los motes aparecen en la clasificación y carrera, persisten y no alteran resultados', () => {
+    const original = newState();
+    const renamed = newState();
+    assert.equal(rules.setSnailNickname(renamed, 'canela', 'Chispa').ok, true);
+    assert.equal(rules.setSnailNickname(renamed, 'musgo', 'Verde').ok, true);
+
+    const progress = rules.getSnailRaceProgress(renamed);
+    assert.equal(progress.snails.find((snail) => snail.id === 'canela').name, 'Chispa');
+    assert.equal(progress.standings.find((snail) => snail.id === 'musgo').name, 'Verde');
+    assert.equal(rules.selectSnailForRace(original, 'canela').ok, true);
+    assert.equal(rules.selectSnailForRace(renamed, 'canela').snail.name, 'Chispa');
+    const originalRace = rules.prepareSnailRace(original, 'sendero-hojas');
+    const renamedRace = rules.prepareSnailRace(renamed, 'sendero-hojas');
+    assert.equal(originalRace.snail.name, 'Canela');
+    assert.equal(renamedRace.snail.name, 'Chispa');
+    assert.deepEqual(originalRace.event, renamedRace.event);
+
+    while (original.snailRace.activeRace || renamed.snailRace.activeRace) {
+        assert.deepEqual(rules.advanceSnailRace(original), rules.advanceSnailRace(renamed));
+    }
+    assert.deepEqual(rules.getSnailRaceProgress(original).standings.map((snail) => snail.points),
+        rules.getSnailRaceProgress(renamed).standings.map((snail) => snail.points));
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(renamed)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.snailRace.nicknames, { lima: 'Lima', canela: 'Chispa', musgo: 'Verde' });
+    assert.equal(rules.getSnailRaceProgress(restored).snails.find((snail) => snail.id === 'canela').name, 'Chispa');
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.snailRace.nicknames, { lima: 'Lima', canela: 'Canela', musgo: 'Musgo' });
+    const corruptedSave = rules.normalizeState({
+        version: 1,
+        day: 2,
+        snailRace: { nicknames: { lima: '<texto>', canela: 'Este mote es demasiado largo', musgo: 'Luz' } }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corruptedSave.snailRace.nicknames, { lima: 'Lima', canela: 'Canela', musgo: 'Luz' });
+});
+
 test('entrenar caracoles mejora su paso una vez al día hasta el nivel máximo', () => {
     const state = newState();
 

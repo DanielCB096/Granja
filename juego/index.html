@@ -662,6 +662,13 @@
               <select id="snail-race-event" aria-label="Elegir circuito"></select>
             </label>
           </div>
+          <form id="snail-race-nickname-form" class="snail-race-nickname-form" aria-label="Cambiar mote del caracol">
+            <label for="snail-race-nickname">Mote del caracol
+              <input id="snail-race-nickname" type="text" maxlength="12" required autocomplete="off">
+            </label>
+            <button class="quiet-button" type="submit">Guardar mote</button>
+          </form>
+          <p class="snail-race-nickname-help">Usa de 1 a 12 letras o números; puedes separar palabras con espacios, guiones o apóstrofos.</p>
           <div id="snail-race-track" class="snail-race-track" role="group" aria-label="Progreso del circuito"></div>
           <section class="snail-race-shells" aria-labelledby="snail-race-shell-title">
             <div>
