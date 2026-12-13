@@ -2810,6 +2810,54 @@ test('la normalización migra tandas antiguas y filtra tandas inválidas', () =>
     assert.equal(restored.inventory[driedCarrot.id], 0);
 });
 
+test('la prensa de semillas se construye una vez en la granja y exige proximidad', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const site = rules.FARM_SEED_PRESS_SITE;
+    state.location = 'house';
+    state.player = { x: site.centerX - 16, y: site.centerY - 24 };
+
+    assert.equal(rules.buildSeedPress(state).code, 'wrong-location');
+    state.location = 'farm';
+    state.player.x += 200;
+    assert.equal(rules.buildSeedPress(state).code, 'too-far');
+    state.player = { x: site.centerX - 16, y: site.centerY - 24 };
+    assert.equal(rules.buildSeedPress(state).ok, true);
+    assert.equal(rules.buildSeedPress(state).code, 'already-built');
+});
+
+test('la prensa consume tres cosechas y entrega dos semillas al día siguiente tras guardar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const crop = cropsById.tomate;
+    const site = rules.FARM_SEED_PRESS_SITE;
+    state.player = { x: site.centerX - 16, y: site.centerY - 24 };
+    assert.equal(rules.buildSeedPress(state).ok, true);
+    state.inventory[crop.product.id] = 2;
+    state.cropQualityInventory[crop.product.id].normal = 3;
+    state.inventory[crop.seed.id] = 1;
+
+    assert.equal(rules.startSeedPress(state, 'cultivo-inexistente', cropsById).code, 'invalid-crop');
+    assert.equal(rules.startSeedPress(state, crop.id, cropsById).code, 'not-enough-items');
+    state.inventory[crop.product.id] = 3;
+    const started = rules.startSeedPress(state, crop.id, cropsById);
+    assert.equal(started.ok, true);
+    assert.equal(state.inventory[crop.product.id], 0);
+    assert.equal(state.cropQualityInventory[crop.product.id].normal, 0);
+    assert.equal(state.inventory[crop.seed.id], 1);
+    assert.equal(rules.startSeedPress(state, crop.id, cropsById).code, 'busy');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.seedPressBuilt, true);
+    assert.deepEqual(restored.seedPressBatch, state.seedPressBatch);
+    assert.equal(restored.inventory[crop.seed.id], 1);
+    const events = rules.advanceHours(restored, 17, cropsById, evolutions, () => 0.99);
+
+    assert.equal(restored.day, 2);
+    assert.equal(restored.inventory[crop.seed.id], 3);
+    assert.equal(restored.seedPressBatch, null);
+    assert.equal(events.filter((event) => event.type === 'seed-press-completed').length, 1);
+    assert.equal(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).inventory[crop.seed.id], 3);
+});
+
 test('compartir un plato reserva el más cercano, lo consume y provoca una reacción al llegar', () => {
     const state = newState();
     state.location = 'village';
