@@ -1884,6 +1884,27 @@
         return category === 'all' ? items : items.filter((item) => item.category === category);
     }
 
+    function sortInventoryItems(items, order = 'category') {
+        if (!Array.isArray(items) || !['category', 'name'].includes(order)) {
+            return [];
+        }
+
+        const categoryOrder = new Map(INVENTORY_CATEGORIES.slice(1).map((category, index) => [category.id, index]));
+        const compareNames = (left, right) => left.name.localeCompare(right.name, 'es', { sensitivity: 'base' }) ||
+            left.id.localeCompare(right.id, 'es');
+
+        return items.slice().sort((left, right) => {
+            if (order === 'category') {
+                const categoryDifference = (categoryOrder.get(left.category) ?? Number.MAX_SAFE_INTEGER) -
+                    (categoryOrder.get(right.category) ?? Number.MAX_SAFE_INTEGER);
+                if (categoryDifference !== 0) {
+                    return categoryDifference;
+                }
+            }
+            return compareNames(left, right);
+        });
+    }
+
     function giveGift(state, npcId, itemId, crops) {
         if (!Object.hasOwn(NPC_BIRTHDAYS, npcId) || !state.friendship || !Object.hasOwn(state.friendship, npcId)) {
             return { ok: false, code: 'invalid-npc', friendship: 0, gained: 0, birthday: false, rumorBonus: 0 };
@@ -6071,6 +6092,7 @@
         getHarvestShowcaseProgress,
         getGiftItems,
         getInventoryItemsByCategory,
+        sortInventoryItems,
         getNpcBirthdayDay,
         getSharedMealPosition,
         getNpcLayout,
@@ -6339,6 +6361,7 @@
         fishPondMessage: document.getElementById('fish-pond-message'),
         fishPondCloseButton: document.getElementById('fish-pond-close'),
         inventoryCategoryButtons: [...document.querySelectorAll('[data-inventory-category]')],
+        inventorySortButtons: [...document.querySelectorAll('[data-inventory-sort]')],
         chickenCoopPanel: document.getElementById('chicken-coop-panel'),
         chickenCoopSummary: document.getElementById('chicken-coop-summary'),
         chickenCoopActions: document.getElementById('chicken-coop-actions'),
@@ -6506,6 +6529,7 @@
     let cropsById;
     let state;
     let inventoryCategory = 'all';
+    let inventorySortOrder = 'category';
     let saveSlots = [];
     let activeSaveSlotId = null;
     let assets;
@@ -7387,7 +7411,8 @@
             : `Colocar sendero ×${stonePathCount}`;
         ui.stonePathPlaceButton.setAttribute('aria-pressed', String(stonePathPlacementMode));
 
-        const products = rules.getInventoryItemsByCategory(state, data.crops, inventoryCategory);
+        const products = rules.sortInventoryItems(
+            rules.getInventoryItemsByCategory(state, data.crops, inventoryCategory), inventorySortOrder);
         const hasProducts = data.crops.map((item) => item.product)
             .concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
                 COOKING_RECIPES.map((recipe) => recipe.product),
@@ -7396,6 +7421,9 @@
             .some((item) => Number.isInteger(state.inventory[item.id]) && state.inventory[item.id] > 0);
         for (const button of ui.inventoryCategoryButtons) {
             button.setAttribute('aria-pressed', String(button.dataset.inventoryCategory === inventoryCategory));
+        }
+        for (const button of ui.inventorySortButtons) {
+            button.setAttribute('aria-pressed', String(button.dataset.inventorySort === inventorySortOrder));
         }
         ui.productList.replaceChildren();
         if (products.length === 0) {
@@ -13360,6 +13388,12 @@
         for (const button of ui.inventoryCategoryButtons) {
             button.addEventListener('click', () => {
                 inventoryCategory = button.dataset.inventoryCategory;
+                updateHud();
+            });
+        }
+        for (const button of ui.inventorySortButtons) {
+            button.addEventListener('click', () => {
+                inventorySortOrder = button.dataset.inventorySort;
                 updateHud();
             });
         }

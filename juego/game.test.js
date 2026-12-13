@@ -3766,6 +3766,52 @@ test('la mochila omite cantidades vacías o corruptas y rechaza categorías desc
     assert.deepEqual(rules.getInventoryItemsByCategory(null, catalog.crops), []);
 });
 
+test('la mochila mantiene un orden repetible por categoría y por nombre', () => {
+    const items = [
+        { id: 'barro', name: 'Barro', category: 'resources', count: 3 },
+        { id: 'semilla_zanahoria', name: 'Zanahoria', category: 'seeds', count: 2 },
+        { id: 'pescado_carpa', name: 'Carpa', category: 'fish', count: 1 },
+        { id: 'semilla_alfalfa_2', name: 'Albahaca', category: 'seeds', count: 4 },
+        { id: 'tomate', name: 'Tomate', category: 'crops', count: 5 },
+        { id: 'sopa', name: 'Sopa', category: 'dishes', count: 1 },
+        { id: 'semilla_alfalfa', name: 'Albahaca', category: 'seeds', count: 7 }
+    ];
+    const originalItems = items.map((item) => ({ ...item }));
+    const byCategory = rules.sortInventoryItems(items, 'category');
+    const byName = rules.sortInventoryItems(items, 'name');
+
+    assert.deepEqual(byCategory.map((item) => item.id), [
+        'semilla_alfalfa', 'semilla_alfalfa_2', 'semilla_zanahoria', 'tomate', 'pescado_carpa', 'barro', 'sopa'
+    ]);
+    assert.deepEqual(byName.map((item) => item.id), [
+        'semilla_alfalfa', 'semilla_alfalfa_2', 'barro', 'pescado_carpa', 'sopa', 'tomate', 'semilla_zanahoria'
+    ]);
+    assert.deepEqual(rules.sortInventoryItems(items, 'category'), byCategory);
+    assert.deepEqual(rules.sortInventoryItems(items, 'name'), byName);
+    assert.deepEqual(items, originalItems);
+    assert.deepEqual(rules.sortInventoryItems(null, 'name'), []);
+    assert.deepEqual(rules.sortInventoryItems(items, 'unknown'), []);
+});
+
+test('ordenar la mochila no modifica las cantidades ni las calidades guardadas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.inventory.semilla_lechuga = 3;
+    state.inventory.lechuga = 2;
+    state.inventory.pescado_carpa = 1;
+    state.cropQualityInventory.lechuga = { normal: 1, buena: 1, excepcional: 0 };
+    const originalInventory = { ...state.inventory };
+    const originalQualities = Object.fromEntries(
+        Object.entries(state.cropQualityInventory).map(([itemId, qualities]) => [itemId, { ...qualities }])
+    );
+    const items = rules.getInventoryItemsByCategory(state, catalog.crops).reverse();
+
+    rules.sortInventoryItems(items, 'category');
+    rules.sortInventoryItems(items, 'name');
+
+    assert.deepEqual(state.inventory, originalInventory);
+    assert.deepEqual(state.cropQualityInventory, originalQualities);
+});
+
 test('el museo consume una unidad, no acepta duplicados y exige estar junto a la entrada', () => {
     const state = rules.createInitialState(catalog.crops);
     state.location = 'village';

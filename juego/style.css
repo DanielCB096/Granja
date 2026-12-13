@@ -97,8 +97,10 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .inventory-divider { height: 1px; margin: 14px 0; background: #e7ebdf; }
 .inventory-card h2 { margin-bottom: 8px; font-size: 0.9rem; }
 .inventory-category-filters { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 9px; }
+.inventory-sort-filters { display: flex; gap: 5px; margin: 0 0 9px; }
 .inventory-category-filter { flex: 1 1 auto; padding: 6px 8px; font-size: 0.7rem; }
-.inventory-category-filter[aria-pressed="true"] { border-color: #9ab88e; background: #edf5e6; box-shadow: inset 0 0 0 1px #9ab88e; }
+.inventory-sort-filter { flex: 1; padding: 6px 8px; font-size: 0.7rem; }
+.inventory-category-filter[aria-pressed="true"], .inventory-sort-filter[aria-pressed="true"] { border-color: #9ab88e; background: #edf5e6; box-shadow: inset 0 0 0 1px #9ab88e; }
 .product-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; color: #536857; font-size: 0.84rem; }
 .product-list li { display: flex; justify-content: space-between; gap: 10px; }
 .controls-card p:not(.panel-kicker) { margin: 8px 0 0; color: #5e715f; font-size: 0.81rem; line-height: 1.45; }
