@@ -63,6 +63,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .status-bar strong { overflow: hidden; color: #2e573d; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
 .status-bar strong[data-weather="rainy"] { color: #386d9b; }
 .status-bar strong[data-ready-harvests="true"] { color: #b17a2f; }
+.status-bar strong[data-dry-crops="true"] { color: #a44838; }
 .status-bar strong[data-season="primavera"] { color: #ad5577; }
 .status-bar strong[data-season="verano"] { color: #b17a2f; }
 .status-bar strong[data-season="otono"] { color: #a45e32; }
