@@ -488,6 +488,7 @@
     const MARKET_RECOVERY_PERCENT = 5;
     const MARKET_HISTORY_DAYS = 3;
     const WEATHER_JOURNAL_FORECAST_DAYS = 6;
+    const DIALOGUE_HISTORY_LIMIT = 10;
     const PRESERVING_CAPACITY = 4;
     const PRESERVING_DURATION_DAYS = 2;
     const PRESERVING_METHODS = Object.freeze([
@@ -1217,6 +1218,32 @@
         return Number.isFinite(rawRemainder) && rawRemainder >= 0 && rawRemainder < 1
             ? rawRemainder
             : 0;
+    }
+
+    function normalizeDialogueHistory(rawHistory) {
+        if (!Array.isArray(rawHistory)) {
+            return [];
+        }
+        return rawHistory.map((entry) => {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+                return null;
+            }
+            const speaker = typeof entry.speaker === 'string' ? entry.speaker.trim().slice(0, 60) : '';
+            const text = typeof entry.text === 'string' ? entry.text.trim().slice(0, 320) : '';
+            return speaker && text ? { speaker, text } : null;
+        }).filter(Boolean).slice(-DIALOGUE_HISTORY_LIMIT);
+    }
+
+    function addDialogueHistory(state, lines) {
+        if (!state || typeof state !== 'object') {
+            return [];
+        }
+        const additions = Array.isArray(lines) ? lines : [];
+        state.dialogueHistory = normalizeDialogueHistory([
+            ...normalizeDialogueHistory(state.dialogueHistory),
+            ...additions
+        ]);
+        return state.dialogueHistory;
     }
 
     function emptyCropQualityCounts() {
@@ -2047,6 +2074,7 @@
             hour: 7,
             weather: weatherForDay(1),
             weatherJournal: [],
+            dialogueHistory: [],
             dailyHarvestYield: 0,
             rainbowDay: null,
             coins: 24,
@@ -4888,6 +4916,7 @@
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
         state.weather = weatherForDay(state.day);
         state.weatherJournal = normalizeWeatherJournal(raw.weatherJournal, state.day);
+        state.dialogueHistory = normalizeDialogueHistory(raw.dialogueHistory);
         state.dailyHarvestYield = Number.isFinite(raw.dailyHarvestYield)
             ? Math.max(0, Math.floor(raw.dailyHarvestYield))
             : 0;
@@ -5712,7 +5741,9 @@
         DEFAULT_CONTROL_SETTINGS,
         CONTROL_SPEED_MAX,
         CONTROL_SPEED_MIN,
+        DIALOGUE_HISTORY_LIMIT,
         applyDialogueActions: applyDialogueActionsToState,
+        addDialogueHistory,
         addMapMarker,
         applyCompost,
         advanceHours,
@@ -5911,6 +5942,10 @@
         weatherJournalSummary: document.getElementById('weather-journal-summary'),
         weatherJournalList: document.getElementById('weather-journal-list'),
         weatherJournalCloseButton: document.getElementById('weather-journal-close'),
+        dialogueHistoryOpenButton: document.getElementById('dialogue-history-open'),
+        dialogueHistoryPanel: document.getElementById('dialogue-history-panel'),
+        dialogueHistoryList: document.getElementById('dialogue-history-list'),
+        dialogueHistoryCloseButton: document.getElementById('dialogue-history-close'),
         dayTime: document.getElementById('day-time'),
         season: document.getElementById('season'),
         weather: document.getElementById('weather'),
@@ -6221,6 +6256,8 @@
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
+    let dialogueHistoryOpen = false;
+    let visibleSpontaneousConversationIds = new Set();
     let editingMapMarkerId = null;
     let sharedMealOpen = false;
     let sharedMealDialogue = null;
@@ -6424,7 +6461,11 @@
     }
 
     function resetWorldForState(nextState) {
+        if (dialogueHistoryOpen) {
+            closeDialogueHistory();
+        }
         state = nextState;
+        visibleSpontaneousConversationIds = new Set();
         follower = { x: state.player.x - 28, y: state.player.y + 5 };
         dialogue = null;
         decorationPlacementMode = false;
@@ -6694,6 +6735,52 @@
             item.textContent = `Día ${entry.day}: ${weatherName(entry.weather)} · ${entry.yield} ${yieldLabel}`;
             ui.weatherJournalList.append(item);
         }
+    }
+
+    function renderDialogueHistory() {
+        ui.dialogueHistoryList.replaceChildren();
+        if (state.dialogueHistory.length === 0) {
+            const emptyMessage = document.createElement('li');
+            emptyMessage.textContent = 'Todavía no has escuchado ninguna conversación.';
+            ui.dialogueHistoryList.append(emptyMessage);
+            return;
+        }
+        for (const line of state.dialogueHistory) {
+            const item = document.createElement('li');
+            const speaker = document.createElement('strong');
+            speaker.textContent = `${line.speaker}: `;
+            item.append(speaker, document.createTextNode(line.text));
+            ui.dialogueHistoryList.append(item);
+        }
+    }
+
+    function openDialogueHistory() {
+        if (dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen ||
+            storageChestOpen || preservingOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
+            shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
+            rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
+            sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        dialogueHistoryOpen = true;
+        keys.clear();
+        renderDialogueHistory();
+        ui.dialogueHistoryPanel.showModal();
+        ui.dialogueHistoryOpenButton.setAttribute('aria-expanded', 'true');
+        ui.dialogueHistoryCloseButton.focus();
+    }
+
+    function closeDialogueHistory() {
+        if (!dialogueHistoryOpen) {
+            return;
+        }
+        dialogueHistoryOpen = false;
+        keys.clear();
+        if (ui.dialogueHistoryPanel.open) {
+            ui.dialogueHistoryPanel.close();
+        }
+        ui.dialogueHistoryOpenButton.setAttribute('aria-expanded', 'false');
+        ui.dialogueHistoryOpenButton.focus();
     }
 
     function openWeatherJournal() {
@@ -7600,9 +7687,41 @@
         }
         const line = dialogue.selected.lines[dialogue.index];
         const language = 'es';
-        ui.dialogueSpeaker.textContent = line.speaker[language] || dialogue.npc.name[language];
-        ui.dialogueText.textContent = line.text[language] || line.text.en || '';
+        const speaker = line.speaker[language] || dialogue.npc.name[language];
+        const text = line.text[language] || line.text.en || '';
+        ui.dialogueSpeaker.textContent = speaker;
+        ui.dialogueText.textContent = text;
         ui.dialogueFriendship.textContent = `Amistad: ${state.friendship[dialogue.npc.id] || 0}/${rules.MAX_FRIENDSHIP}`;
+        rules.addDialogueHistory(state, [{ speaker, text }]);
+        saveGame();
+    }
+
+    function recordSpontaneousConversationHistory(conversations) {
+        const currentIds = new Set();
+        let addedLines = false;
+        for (const conversation of conversations) {
+            if (!conversation || typeof conversation.id !== 'string') {
+                continue;
+            }
+            currentIds.add(conversation.id);
+            if (visibleSpontaneousConversationIds.has(conversation.id) || !Array.isArray(conversation.lines)) {
+                continue;
+            }
+            const lines = conversation.lines.map((text, index) => {
+                const participant = conversation.participants[index];
+                const npc = participant && findNpcData(participant.id);
+                return {
+                    speaker: npc && npc.name && npc.name.es ? npc.name.es : participant && participant.id || 'Vecino',
+                    text
+                };
+            });
+            rules.addDialogueHistory(state, lines);
+            addedLines = addedLines || lines.length > 0;
+        }
+        visibleSpontaneousConversationIds = currentIds;
+        if (addedLines) {
+            saveGame();
+        }
     }
 
     function applyDialogueEffects(actions) {
@@ -10376,6 +10495,10 @@
         }
         if (result.arrived) {
             const npc = findNpcData(result.npcId);
+            rules.addDialogueHistory(state, [{
+                speaker: npc && npc.name && npc.name.es ? npc.name.es : 'Tu vecino',
+                text: result.dialogue
+            }]);
             sharedMealDialogue = {
                 npcId: result.npcId,
                 text: result.dialogue,
@@ -10398,7 +10521,7 @@
 
     function update(delta) {
         animationTime += delta;
-        if (daySummaryOpen) {
+        if (daySummaryOpen || dialogueHistoryOpen) {
             setPrompt();
             return;
         }
@@ -12294,6 +12417,7 @@
         const conversations = rules.getSpontaneousConversations(
             npcLayout, state.hour, state.location, state.player.x + 16, state.player.y + 24
         );
+        recordSpontaneousConversationHistory(conversations);
         for (const conversation of conversations) {
             drawNpcConversation(conversation);
         }
@@ -12325,6 +12449,13 @@
     }
 
     function onKeyDown(event) {
+        if (dialogueHistoryOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeDialogueHistory();
+            }
+            return;
+        }
         if (daySummaryOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -12573,6 +12704,8 @@
         ui.pocketMapCloseButton.addEventListener('click', closePocketMap);
         ui.weatherJournalOpenButton.addEventListener('click', openWeatherJournal);
         ui.weatherJournalCloseButton.addEventListener('click', closeWeatherJournal);
+        ui.dialogueHistoryOpenButton.addEventListener('click', openDialogueHistory);
+        ui.dialogueHistoryCloseButton.addEventListener('click', closeDialogueHistory);
         ui.pocketMapMarkerForm.addEventListener('submit', savePocketMapMarker);
         ui.pocketMapMarkerCancelButton.addEventListener('click', () => resetPocketMapMarkerForm('Edición cancelada.'));
         ui.sprinklerCraftButton.addEventListener('click', () => {

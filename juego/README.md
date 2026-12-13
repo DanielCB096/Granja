@@ -21,6 +21,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - En la granja, acércate al cofre junto a la casa y pulsa `E` para guardar o retirar semillas, cosechas y objetos; las cantidades se validan y el contenido se conserva al recargar.
 - `G` o botón «Regalar»: ofrecer un cultivo, pescado, recurso silvestre o plato al vecino cercano; cada vecino acepta uno al día.
 - En «Objetos de la mochila», filtra por Todo, Semillas, Cosechas, Peces, Recursos o Platos; las cantidades se muestran sin consumir ni modificar objetos.
+- En la mochila, abre «Historial de diálogos» para releer en orden las diez últimas líneas de conversaciones escuchadas durante la partida.
 - En Villa Semilla, acércate a la pizarra frente a la tienda y pulsa `E` para leer la petición diaria de un vecino y la pista de Marea y el Pez arcoíris según el clima; regalar el producto pedido al vecino indicado suma una amistad adicional.
 - `M` o botón «Mapa»: consultar tu ubicación y las salidas de la granja, Villa Semilla, Prado del Río, bosque y mirador; puedes guardar hasta tres señales con nombre, moverlas entre zonas, editarlas o quitarlas. Las señales se conservan en cada partida; el ciclo del juego continúa mientras el mapa está abierto.
 - Botón `♪ Audio`: activar o silenciar la música y los efectos.

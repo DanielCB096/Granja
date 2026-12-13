@@ -67,6 +67,17 @@
           <button id="dialogue-next" class="action-button" type="button">Continuar <kbd>E</kbd></button>
         </section>
 
+        <dialog id="dialogue-history-panel" class="dialogue-history-panel" aria-labelledby="dialogue-history-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">CONVERSACIONES DE LA PARTIDA</p>
+              <h2 id="dialogue-history-title">Historial de diálogos</h2>
+            </div>
+            <button id="dialogue-history-close" class="quiet-button" type="button" aria-label="Cerrar historial de diálogos">Cerrar</button>
+          </div>
+          <ol id="dialogue-history-list" class="dialogue-history-list" aria-label="Últimas líneas de diálogo, de la más antigua a la más reciente"></ol>
+        </dialog>
+
         <section id="gift-panel" class="overlay-panel gift-panel" hidden aria-label="Regalar un objeto a un vecino">
           <div class="panel-heading">
             <div>
@@ -541,6 +552,7 @@
           <button id="decoration-menu-open" class="quiet-button seed-menu-button" type="button">Decorar casa o granja <kbd>P</kbd></button>
           <button id="outfit-menu-open" class="quiet-button seed-menu-button" type="button">Cambiar atuendo <kbd>O</kbd></button>
           <button id="almanac-open" class="quiet-button seed-menu-button" type="button">Abrir almanaque</button>
+          <button id="dialogue-history-open" class="quiet-button seed-menu-button" type="button" aria-expanded="false" aria-controls="dialogue-history-panel">Historial de diálogos</button>
           <button id="achievement-open" class="quiet-button seed-menu-button" type="button">Ver logros</button>
           <button id="creature-album-open" class="quiet-button seed-menu-button" type="button">Álbum de criaturas</button>
           <button id="bird-guide-open" class="quiet-button seed-menu-button" type="button">Guía de aves</button>
