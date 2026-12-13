@@ -56,6 +56,13 @@ Repo local: `C:\proyectos\proyectos\pixelfx` (Node 24, sin `npm install`). Skill
 - Exportar para Granja: `node tools/render.mjs <fx> --sheet` → PNG + JSON; cargarlo como asset. Granja no tiene build: evitar imports npm.
 - Crear uno nuevo: `node tools/new.mjs <categoria>/<nombre>`, luego `render.mjs` y `check.mjs`.
 
+## Único límite: la carpeta main
+
+- Trabaja en tu worktree (`C:\proyectos\proyectos\Granja-agentes\agente-NN`).
+- **No accedas a `C:\proyectos\proyectos\Granja`** (main): ni leer, ni escribir, ni `cd`, ni `git -C` sobre ella.
+- Todo lo demás está permitido: ejecutar `node`, `git`, `python`, abrir el navegador o usar cualquier herramienta que tu tarea necesite.
+- No hagas `push` ni `merge` (los merges los hace el coordinador).
+
 ## Más contexto
 
 - `METODO.md` — proceso de trabajo multiagente y consolidación.
