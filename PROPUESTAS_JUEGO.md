@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 417/417.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **140 propuestas cerradas, 10 en curso y 1 disponible.** Suite final: 417/417; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 425/425.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **144 propuestas cerradas, 6 en curso y 1 disponible.** Suite final: 425/425; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1464,28 +1464,31 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-145](docs/agentes/PF-145-personajes-32x32.md)
 
 ### PF-146 — Efectos ambientales con pixelfx
-- **Estado:** En curso
-- **Responsable:** agente-122
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Mugiwara / pixelfx
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** exportar sprite sheets de pixelfx y cargarlos en el juego para dar vida a humo, ondas de agua, hojas de otoño, pétalos de primavera, una mariposa animada, gemas girando y el aviso de logro. Se generan con `node tools/render.mjs <fx> --sheet` y se versionan PNG+JSON; el runtime no usa npm. Candidatos: `weather/falling-leaves`, `weather/cherry-blossoms`, `water/ripples`, `water/bubbles`, `water/drip`, `critters/butterfly`, `pickups/gem-spin` y `ui/achievement`.
 - **Listo cuando:** los efectos elegidos se reproducen con su fps, loop y pivote; usan la paleta de PF-139 cuando esté disponible; respetan la hora, el clima y los ajustes de audio si aplica; no hay 404; los assets quedan versionados y la suite sigue en verde.
+- **Informe:** [PF-146](docs/agentes/PF-146-efectos-ambientales-pixelfx.md)
 
 ### PF-147 — Prioridad de interactuables por cercanía y dirección
-- **Estado:** En curso
-- **Responsable:** agente-118
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Muse
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** sustituir la selección de interactuable por orden de registro por una que elija el objeto más cercano y en la dirección del jugador. Resuelve de raíz los pares que se tapan: cofre/granjero, buzón/granjero desde el este, pasarela norte/puente viejo en (560,273) y observatorio/depósito de lluvia en (442,276).
 - **Listo cuando:** cada par elige el objeto esperado según posición y dirección; hay una prueba por par; el resto de interacciones sigue funcionando; la suite sigue en verde y la consola está limpia.
+- **Informe:** [PF-147](docs/agentes/PF-147-prioridad-interactuables-direccion.md)
 
 ### PF-148 — Hábitat correcto al observar aves de nido
-- **Estado:** En curso
-- **Responsable:** agente-119
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Muse
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** al observar el carbonero en una caja-nido, el aviso y la guía deben indicar el hábitat de la caja-nido, no el del comedero. Separar la etiqueta por origen (nido o comedero) sin duplicar la especie.
 - **Listo cuando:** observar la misma especie desde nido y desde comedero muestra el hábitat correcto en cada caso; una prueba cubre ambos orígenes; la suite sigue en verde.
+- **Informe:** [PF-148](docs/agentes/PF-148-habitat-aves-nido.md)
 
 ### PF-149 — Consulta real en el observatorio construido
 - **Estado:** En curso
@@ -1496,12 +1499,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** E en el observatorio muestra el pronóstico sin cambiar el clima ni avanzar el tiempo; se puede cerrar; una prueba cubre la interacción; la suite sigue en verde.
 
 ### PF-150 — Entregar pedidos de semillas vencidos al cargar
-- **Estado:** En curso
-- **Responsable:** agente-121
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Muse
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** si al cargar hay un pedido de semillas con deliveryDay igual o anterior al día actual, entregarlo (semillas y aviso) en vez de descartarlo; no duplicar la entrega si ya se había completado.
 - **Listo cuando:** un pedido vencido se entrega una sola vez al cargar, con sus semillas y aviso; recargar no lo duplica; los guardados sin pedidos siguen intactos; la suite sigue en verde.
+- **Informe:** [PF-150](docs/agentes/PF-150-entrega-semillas-al-cargar.md)
 
 ### PF-151 — Migración total de literales hex a la paleta
 - **Estado:** Disponible
