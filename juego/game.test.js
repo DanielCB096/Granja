@@ -2907,8 +2907,29 @@ test('la reputación comercial mejora el pago por ventas y persiste entre partid
     assert.equal(thirdLevel.bonus, 30);
 });
 
-test('el recetario muestra todas las recetas y cantidades sin modificar la mochila', () => {
+test('las conversaciones enseñan recetas una sola vez y el descubrimiento se conserva', () => {
     const state = newState();
+
+    assert.deepEqual(state.discoveredCookingRecipes, ['ensalada_campesina']);
+    assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, 'anciana').map((recipe) => recipe.id),
+        ['sopa_del_huerto']);
+    assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, 'anciana'), []);
+    assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, 'tendero'), []);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredCookingRecipes, ['ensalada_campesina', 'sopa_del_huerto']);
+    const invalid = rules.normalizeState({ ...state, discoveredCookingRecipes: ['sopa_del_huerto', 'receta-falsa', 'sopa_del_huerto'] },
+        catalog.crops, evolutions, dialogues);
+    assert.deepEqual(invalid.discoveredCookingRecipes, ['sopa_del_huerto']);
+    const legacy = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.discoveredCookingRecipes, rules.COOKING_RECIPES.map((recipe) => recipe.id));
+});
+
+test('el recetario muestra las recetas conocidas y sus cantidades sin modificar la mochila', () => {
+    const state = newState();
+    rules.discoverCookingRecipesFromConversation(state, 'anciana');
+    rules.discoverCookingRecipesFromConversation(state, 'panadero');
+    rules.discoverCookingRecipesFromConversation(state, 'granjera');
     state.inventory.lechuga = 2;
     state.inventory.zanahoria = 1;
     state.inventory.huevo = 2;
@@ -2966,6 +2987,29 @@ test('las favoritas válidas sobreviven al guardado y se sanea el recetario anti
         .favoriteCookingRecipes, []);
     assert.deepEqual(rules.normalizeState({ ...state, favoriteCookingRecipes: 'incorrecto' },
         catalog.crops, evolutions, dialogues).favoriteCookingRecipes, []);
+});
+
+test('el recetario oculta recetas desconocidas y no permite cocinarlas', () => {
+    const state = newState();
+    state.location = 'house';
+    state.inventory.zanahoria = 1;
+    state.inventory.patata = 1;
+    const inventoryBefore = { ...state.inventory };
+    const book = rules.getCookingRecipeBook(state);
+    const soup = book.find((recipe) => recipe.id === 'sopa_del_huerto');
+
+    assert.equal(soup.known, false);
+    assert.equal(soup.name, 'Receta por descubrir');
+    assert.deepEqual(soup.ingredients, []);
+    assert.equal(soup.product, null);
+    assert.equal(soup.discoveryHint, 'Habla con la Anciana.');
+    assert.equal(soup.canCook, false);
+    assert.equal(rules.cookRecipe(state, 'sopa_del_huerto').code, 'unknown-recipe');
+    assert.deepEqual(state.inventory, inventoryBefore);
+
+    rules.discoverCookingRecipesFromConversation(state, 'anciana');
+    assert.equal(rules.cookRecipe(state, 'sopa_del_huerto').ok, true);
+    assert.equal(state.inventory.sopa_del_huerto, 1);
 });
 
 test('cocinar en casa consume los ingredientes y conserva y permite vender el plato', () => {
@@ -3271,6 +3315,7 @@ test('el compost se prepara con cosechas, se guarda y no se vende', () => {
     const state = newState();
     const recipe = rules.COOKING_RECIPES.find((item) => item.id === 'compost_basico');
     assert.ok(recipe);
+    rules.discoverCookingRecipesFromConversation(state, 'granjera');
     state.inventory.lechuga = 1;
     state.inventory.zanahoria = 1;
 
@@ -5370,6 +5415,7 @@ test('las gallinas sin alimento no producen y los huevos pendientes no se duplic
 
 test('los huevos se pueden cocinar y vender', () => {
     const state = newState();
+    rules.discoverCookingRecipesFromConversation(state, 'panadero');
     state.location = 'house';
     state.inventory.huevo = 1;
     state.inventory.patata = 1;

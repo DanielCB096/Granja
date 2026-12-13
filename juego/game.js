@@ -615,6 +615,12 @@
             product: { id: 'compost', name: 'Compost', sell: 0, sellable: false }
         }
     ];
+    const INITIAL_COOKING_RECIPE_IDS = Object.freeze(['ensalada_campesina']);
+    const COOKING_RECIPE_DISCOVERIES = Object.freeze([
+        { recipeId: 'sopa_del_huerto', npcId: 'anciana', npcName: 'la Anciana' },
+        { recipeId: 'tortilla_gallinera', npcId: 'panadero', npcName: 'el Panadero' },
+        { recipeId: 'compost_basico', npcId: 'granjera', npcName: 'la Granjera' }
+    ]);
     const VILLAGE_MEAL_TABLE = Object.freeze({
         x: 352,
         y: 234,
@@ -2783,6 +2789,7 @@
             favoriteCookingRecipes: [],
             discoveredFish: [],
             discoveredWildPlants: [],
+            discoveredCookingRecipes: [...INITIAL_COOKING_RECIPE_IDS],
             coins: 24,
             commercialSales: 0,
             dayActivity: emptyDayActivity(),
@@ -5212,13 +5219,49 @@
         return { ok: true, code: 'collected', debris, completed, reward };
     }
 
+    function discoverCookingRecipesFromConversation(state, npcId) {
+        if (!state || typeof state !== 'object') {
+            return [];
+        }
+        if (!Array.isArray(state.discoveredCookingRecipes)) {
+            state.discoveredCookingRecipes = [...INITIAL_COOKING_RECIPE_IDS];
+        }
+        const discovered = new Set(state.discoveredCookingRecipes);
+        const newlyDiscovered = [];
+        for (const discovery of COOKING_RECIPE_DISCOVERIES.filter((item) => item.npcId === npcId)) {
+            const recipe = COOKING_RECIPES.find((item) => item.id === discovery.recipeId);
+            if (recipe && !discovered.has(recipe.id)) {
+                discovered.add(recipe.id);
+                newlyDiscovered.push(recipe);
+            }
+        }
+        state.discoveredCookingRecipes = [...discovered];
+        return newlyDiscovered;
+    }
+
     function getCookingRecipeBook(state, options = {}) {
         const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
         const favoriteIds = new Set(Array.isArray(state && state.favoriteCookingRecipes)
             ? state.favoriteCookingRecipes
             : []);
         const favoritesOnly = options && options.favoritesOnly === true;
+        const discovered = new Set(Array.isArray(state && state.discoveredCookingRecipes)
+            ? state.discoveredCookingRecipes
+            : []);
         return COOKING_RECIPES.filter((recipe) => !favoritesOnly || favoriteIds.has(recipe.id)).map((recipe) => {
+            if (!discovered.has(recipe.id)) {
+                const hint = COOKING_RECIPE_DISCOVERIES.find((item) => item.recipeId === recipe.id);
+                return {
+                    id: recipe.id,
+                    name: 'Receta por descubrir',
+                    known: false,
+                    discoveryHint: hint ? `Habla con ${hint.npcName}.` : 'Pregunta a los vecinos.',
+                    ingredients: [],
+                    product: null,
+                    favorite: false,
+                    canCook: false
+                };
+            }
             const ingredients = Object.entries(recipe.ingredients).map(([itemId, required]) => ({
                 itemId,
                 required,
@@ -5226,6 +5269,7 @@
             }));
             return {
                 ...recipe,
+                known: true,
                 ingredients,
                 favorite: favoriteIds.has(recipe.id),
                 canCook: ingredients.every((ingredient) => ingredient.available >= ingredient.required)
@@ -5263,6 +5307,9 @@
         const recipe = COOKING_RECIPES.find((item) => item.id === recipeId);
         if (!recipe) {
             return { ok: false, code: 'invalid-recipe' };
+        }
+        if (!Array.isArray(state.discoveredCookingRecipes) || !state.discoveredCookingRecipes.includes(recipe.id)) {
+            return { ok: false, code: 'unknown-recipe', recipe };
         }
 
         const missingIngredients = Object.entries(recipe.ingredients)
@@ -6804,6 +6851,12 @@
             }
         }
         state.discoveredFish = [...discoveredFish];
+        const recipeIds = new Set(COOKING_RECIPES.map((recipe) => recipe.id));
+        state.discoveredCookingRecipes = Object.hasOwn(raw, 'discoveredCookingRecipes')
+            ? Array.isArray(raw.discoveredCookingRecipes)
+                ? [...new Set(raw.discoveredCookingRecipes.filter((recipeId) => recipeIds.has(recipeId)))]
+                : [...INITIAL_COOKING_RECIPE_IDS]
+            : COOKING_RECIPES.map((recipe) => recipe.id);
         const birdIds = new Set(BIRD_SPECIES.map((bird) => bird.id));
         state.discoveredBirds = Array.isArray(raw.discoveredBirds)
             ? [...new Set(raw.discoveredBirds.filter((birdId) => birdIds.has(birdId)))]
@@ -7323,6 +7376,7 @@
         collectHarvestShowcaseTip,
         collectHoney,
         cookRecipe,
+        discoverCookingRecipesFromConversation,
         getCookingRecipeBook,
         toggleCookingFavorite,
         getPreservedProductDefinitions,
@@ -7633,6 +7687,7 @@
         birdGuideList: document.getElementById('bird-guide-list'),
         birdGuideOpenButton: document.getElementById('bird-guide-open'),
         birdGuideCloseButton: document.getElementById('bird-guide-close'),
+        cookingOpenButton: document.getElementById('cooking-open'),
         cookingPanel: document.getElementById('cooking-panel'),
         cookingSummary: document.getElementById('cooking-summary'),
         cookingFavoritesToggle: document.getElementById('cooking-favorites-toggle'),
@@ -9728,10 +9783,14 @@
         }
 
         const shouldOpenShop = applyDialogueEffects(dialogue.selected.actions);
+        const learnedRecipes = rules.discoverCookingRecipesFromConversation(state, dialogue.npc.id);
         dialogue = null;
         ui.dialoguePanel.hidden = true;
         updateHud();
         saveGame();
+        if (learnedRecipes.length > 0) {
+            showToast(`Receta aprendida: ${learnedRecipes.map((recipe) => recipe.name).join(', ')}.`);
+        }
         if (shouldOpenShop) {
             openShop();
         }
@@ -10484,14 +10543,18 @@
     }
 
     function renderCooking() {
-        ui.cookingSummary.textContent = 'Prepara platos para vender o compost para acelerar tus cultivos.';
+        const recipes = rules.getCookingRecipeBook(state);
+        const knownCount = recipes.filter((recipe) => recipe.known).length;
+        ui.cookingSummary.textContent = state.location === 'house'
+            ? `${knownCount} de ${recipes.length} recetas conocidas. Cocina en casa o conversa con los vecinos para descubrir más.`
+            : `${knownCount} de ${recipes.length} recetas conocidas. Puedes consultarlas aquí; para cocinar, vuelve a casa.`;
         ui.cookingMessage.textContent = '';
         ui.cookingFavoritesToggle.textContent = cookingFavoritesOnly ? 'Mostrar todas las recetas' : 'Mostrar solo favoritas';
         ui.cookingFavoritesToggle.setAttribute('aria-pressed', String(cookingFavoritesOnly));
         ui.cookingList.replaceChildren();
 
-        const recipes = rules.getCookingRecipeBook(state, { favoritesOnly: cookingFavoritesOnly });
-        if (recipes.length === 0) {
+        const displayRecipes = rules.getCookingRecipeBook(state, { favoritesOnly: cookingFavoritesOnly });
+        if (displayRecipes.length === 0) {
             const emptyMessage = document.createElement('p');
             emptyMessage.className = 'recipe-empty';
             emptyMessage.textContent = 'Todavía no has marcado recetas favoritas.';
@@ -10499,14 +10562,21 @@
             return;
         }
 
-        for (const recipe of recipes) {
+        for (const recipe of displayRecipes) {
             const card = document.createElement('article');
-            card.className = 'recipe-card';
+            card.className = recipe.known ? 'recipe-card' : 'recipe-card undiscovered';
             const details = document.createElement('div');
             details.className = 'recipe-details';
             const title = document.createElement('h3');
             title.textContent = recipe.name;
             const note = document.createElement('p');
+            if (!recipe.known) {
+                note.textContent = recipe.discoveryHint;
+                details.append(title, note);
+                card.append(details);
+                ui.cookingList.append(card);
+                continue;
+            }
             const ingredients = recipe.ingredients.map(({ itemId, required, available }) => {
                 const crop = data.crops.find((item) => item.product.id === itemId);
                 return `${required} ${crop ? crop.product.name.toLowerCase() : itemId} (${available}/${required})`;
@@ -10514,7 +10584,7 @@
             const use = recipe.product.sellable === false
                 ? 'Acelera un cultivo hasta 4 horas'
                 : `Venta: ${recipe.product.sell} monedas`;
-            note.textContent = `Ingredientes: ${ingredients.join(' · ')} · ${use}`;
+            note.textContent = `${recipe.product.name} · Ingredientes: ${ingredients.join(' · ')} · ${use}`;
             details.append(title, note);
 
             const actions = document.createElement('div');
@@ -10542,10 +10612,12 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'recipe-cook-button';
-            button.textContent = !recipe.canCook
+            button.textContent = state.location !== 'house'
+                ? 'Ve a casa para cocinar'
+                : !recipe.canCook
                 ? 'Faltan ingredientes'
                 : recipe.product.sellable === false ? 'Preparar compost' : 'Cocinar';
-            button.disabled = !recipe.canCook;
+            button.disabled = state.location !== 'house' || !recipe.canCook;
             button.addEventListener('click', () => {
                 const result = rules.cookRecipe(state, recipe.id);
                 if (result.ok) {
@@ -10655,10 +10727,7 @@
     }
 
     function openCooking() {
-        if (harvestShowcaseOpen) {
-            return;
-        }
-        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         cookingOpen = true;
@@ -10666,6 +10735,7 @@
         keys.clear();
         renderCooking();
         ui.cookingPanel.hidden = false;
+        ui.cookingOpenButton.setAttribute('aria-expanded', 'true');
         ui.cookingCloseButton.focus();
     }
 
@@ -10673,6 +10743,7 @@
         cookingOpen = false;
         keys.clear();
         ui.cookingPanel.hidden = true;
+        ui.cookingOpenButton.setAttribute('aria-expanded', 'false');
         canvas.focus();
     }
 
@@ -15834,6 +15905,7 @@
         ui.fishGuideCloseButton.addEventListener('click', closeFishGuide);
         ui.birdGuideOpenButton.addEventListener('click', openBirdGuide);
         ui.birdGuideCloseButton.addEventListener('click', closeBirdGuide);
+        ui.cookingOpenButton.addEventListener('click', openCooking);
         ui.compostUseButton.addEventListener('click', () => {
             if (state.inventory.compost < 1) {
                 return;
