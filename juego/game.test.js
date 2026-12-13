@@ -1626,6 +1626,68 @@ test('el almanaque recupera cultivos plantados en partidas antiguas y descarta I
     assert.deepEqual(restored.discoveredCrops, ['patata']);
 });
 
+test('el calendario semanal muestra el crecimiento y las cosechas listas sin alterar la partida', () => {
+    const state = newState();
+    const lettuce = cropsById.lechuga;
+    state.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours - 4, wateredDay: -1 };
+    state.plots[1] = { cropId: 'zanahoria', growthHours: cropsById.zanahoria.growth.hours, wateredDay: -1 };
+    const originalState = structuredClone(state);
+
+    const calendar = rules.getCropCalendar(state, cropsById);
+
+    assert.equal(calendar.weekNumber, 1);
+    assert.equal(calendar.weekStartDay, 1);
+    assert.equal(calendar.weekEndDay, 7);
+    assert.deepEqual(calendar.crops.map((crop) => crop.status), ['growing', 'ready']);
+    assert.equal(calendar.crops[0].remainingHours, 4);
+    assert.equal(calendar.crops[1].remainingHours, 0);
+    assert.equal(calendar.crops[1].productName, cropsById.zanahoria.product.name);
+    assert.deepEqual(state, originalState);
+});
+
+test('el calendario semanal se actualiza al sembrar, cosechar y avanzar de semana', () => {
+    const state = newState();
+    state.day = 7;
+
+    assert.equal(rules.getCropCalendar(state, cropsById).crops.length, 0);
+    assert.equal(rules.plantSeed(state, 0, 'lechuga', cropsById).ok, true);
+    assert.equal(rules.getCropCalendar(state, cropsById).crops[0].status, 'growing');
+
+    state.plots[0].growthHours = cropsById.lechuga.growth.hours;
+    assert.equal(rules.getCropCalendar(state, cropsById).crops[0].status, 'ready');
+    assert.equal(rules.harvestPlot(state, 0, cropsById).ok, true);
+    assert.equal(rules.getCropCalendar(state, cropsById).crops.length, 0);
+
+    state.hour = 23;
+    rules.advanceHours(state, 1, cropsById, evolutions, () => 0.99);
+
+    const nextWeek = rules.getCropCalendar(state, cropsById);
+    assert.equal(state.day, 8);
+    assert.equal(nextWeek.weekNumber, 2);
+    assert.equal(nextWeek.weekStartDay, 8);
+    assert.equal(nextWeek.weekEndDay, 14);
+});
+
+test('el calendario semanal expresa los árboles en días y pausa cultivos fuera de temporada', () => {
+    const state = newState();
+    const fruitTree = rules.FRUIT_TREE_DEFINITIONS[0];
+    const allCropsById = {
+        ...cropsById,
+        ...Object.fromEntries(rules.FRUIT_TREE_DEFINITIONS.map((crop) => [crop.id, crop]))
+    };
+    assert.ok(fruitTree);
+    state.plots[0] = { cropId: fruitTree.id, fruitTreeDays: 1, fruitTreeHarvested: false, wateredDay: -1 };
+    state.plots[1] = { cropId: 'lechuga', growthHours: 3, wateredDay: -1 };
+    state.day = 8;
+
+    const calendar = rules.getCropCalendar(state, allCropsById);
+
+    assert.equal(calendar.crops[0].remainingDays, fruitTree.fruitTree.maturationDays - 1);
+    assert.equal(calendar.crops[0].status, 'growing');
+    assert.equal(calendar.crops[1].status, 'paused');
+    assert.equal(calendar.crops[1].remainingHours, cropsById.lechuga.growth.hours - 3);
+});
+
 test('la selección de semilla exige tener unidades en la mochila', () => {
     const state = newState();
     state.inventory.semilla_zanahoria = 1;
