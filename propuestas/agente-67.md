@@ -1,0 +1,3 @@
+- **Título:** Placas con nombre para decoraciones
+- **Qué podrá hacer el jugador:** asignar, cambiar y quitar una etiqueta breve de cada decoración colocada para reconocer sus rincones de la granja.
+- **Listo cuando:** las etiquetas se editan desde una interacción cercana, se validan para evitar nombres vacíos o demasiado largos, aparecen junto a la decoración y se conservan de forma independiente al guardar y cargar.

@@ -2275,6 +2275,34 @@ test('la colocación rechaza parcelas, obstáculos, posiciones fuera del mapa y 
     assert.equal(state.inventory[decoration.inventoryId], 4);
 });
 
+test('fabricar una caja-nido consume materiales y su colocación valida el espacio', () => {
+    const state = newState();
+    const nestBox = rules.DECORATION_DEFINITIONS.find((item) => item.id === 'caja_nido');
+
+    assert.ok(nestBox);
+    assert.equal(rules.craftDecoration(state, nestBox.id).code, 'not-enough-materials');
+    assert.equal(state.inventory[nestBox.inventoryId], 0);
+
+    for (const [itemId, quantity] of Object.entries(nestBox.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+    assert.equal(rules.craftDecoration(state, nestBox.id).ok, true);
+    assert.equal(state.inventory[nestBox.inventoryId], 1);
+    for (const itemId of Object.keys(nestBox.materials)) {
+        assert.equal(state.inventory[itemId], 0);
+    }
+
+    assert.equal(rules.placeDecoration(state, nestBox.id, { x: 192, y: 192 }).code, 'occupied');
+    assert.equal(state.inventory[nestBox.inventoryId], 1);
+    state.location = 'meadow';
+    assert.equal(rules.placeDecoration(state, nestBox.id, { x: 32, y: 160 }).code, 'wrong-location');
+    assert.equal(state.inventory[nestBox.inventoryId], 1);
+    state.location = 'farm';
+    assert.equal(rules.placeDecoration(state, nestBox.id, { x: 32, y: 160 }).ok, true);
+    assert.equal(state.inventory[nestBox.inventoryId], 0);
+    assert.deepEqual(state.decorations, [{ id: nestBox.id, x: 32, y: 160 }]);
+});
+
 test('la tienda y la mochila rechazan decoraciones desconocidas o sin existencias', () => {
     const state = newState();
     const decoration = rules.DECORATION_DEFINITIONS[0];
@@ -3319,6 +3347,67 @@ test('las aves aparecen solo en su zona, horario y clima', () => {
     assert.deepEqual(rules.getVisibleBirds('meadow', 7, 'rainy').map((bird) => bird.id), ['martin_pescador']);
     assert.deepEqual(rules.getVisibleBirds('forest', 20, 'sunny').map((bird) => bird.id), ['buho']);
     assert.deepEqual(rules.getVisibleBirds('forest', 17.99, 'sunny'), []);
+});
+
+test('las visitas de las cajas-nido cambian de forma reproducible con estación y clima', () => {
+    const nestBoxes = [{ id: 'caja_nido', x: 288, y: 32 }];
+    const visits = [
+        [1, 'sunny', 'carbonero'],
+        [3, 'rainy', 'lavandera'],
+        [8, 'sunny', 'golondrina'],
+        [9, 'rainy', 'vencejo'],
+        [16, 'sunny', 'petirrojo'],
+        [15, 'rainy', 'mirlo'],
+        [22, 'sunny', 'herrerillo'],
+        [24, 'rainy', 'trepador']
+    ];
+
+    for (const [day, weather, birdId] of visits) {
+        const getNestVisitors = () => rules.getVisibleBirds('farm', 7, weather, day, nestBoxes)
+            .filter((bird) => bird.nestOnly)
+            .map((bird) => bird.id);
+        assert.deepEqual(getNestVisitors(), [birdId]);
+        assert.deepEqual(getNestVisitors(), [birdId]);
+    }
+    assert.deepEqual(rules.getVisibleBirds('farm', 7, 'sunny', 1).map((bird) => bird.id), ['gorrion']);
+    assert.deepEqual(rules.getVisibleBirds('farm', 12, 'sunny', 1, nestBoxes).filter((bird) => bird.nestOnly), []);
+});
+
+test('observar un ave de nido registra una sola visita y conserva el nido al cargar', () => {
+    const state = newState();
+    state.decorations = [{ id: 'caja_nido', x: 32, y: 160 }];
+
+    assert.equal(rules.observeBird(state, 'carbonero').ok, true);
+    assert.deepEqual(state.discoveredBirds, ['carbonero']);
+    assert.equal(rules.observeBird(state, 'carbonero').code, 'already-observed');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.decorations, state.decorations);
+    assert.deepEqual(restored.discoveredBirds, ['carbonero']);
+    assert.equal(rules.getVisibleBirds(
+        restored.location,
+        restored.hour,
+        restored.weather,
+        restored.day,
+        restored.decorations
+    ).some((bird) => bird.id === 'carbonero'), true);
+});
+
+test('observar aves de nido exige una caja y las condiciones correctas', () => {
+    const state = newState();
+    state.day = 1;
+    state.hour = 7;
+    state.weather = 'sunny';
+
+    assert.equal(rules.observeBird(state, 'carbonero').code, 'not-available');
+    state.decorations = [{ id: 'caja_nido', x: 32, y: 160 }];
+    state.weather = 'rainy';
+    assert.equal(rules.observeBird(state, 'carbonero').code, 'not-available');
+    state.weather = 'sunny';
+    state.hour = 12;
+    assert.equal(rules.observeBird(state, 'carbonero').code, 'not-available');
+    state.hour = 7;
+    assert.equal(rules.observeBird(state, 'carbonero').ok, true);
 });
 
 test('observar aves exige sus condiciones y no registra dos veces la misma especie', () => {

@@ -35,7 +35,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - Desde el extremo sur del Prado sigue el sendero al Mirador y pulsa `E` junto al telescopio: la Semilla del Norte aparece de 19:00 a 20:00, el Río de Plata de 20:00 a 21:00 y el Zorro Celeste de 21:00 a medianoche. Cada observación se registra una sola vez y se conserva al guardar.
 - En el Bosque de los Susurros sigue el sendero hasta el manantial y habla con Lira, la guía del bosque.
 - `Q`: abrir el menú de semillas y elegir una que tengas en la mochila.
-- En la tienda compra decoraciones; en la granja pulsa `P` para elegir una y `E` para colocarla delante de ti. `Escape` cancela; los edificios, parcelas, vecinos y objetos ocupados no se pueden tapar. En el mismo menú fabrica tintes con bayas, hierbas aromáticas o setas y aplícalos a las decoraciones colocadas.
+- En la tienda compra decoraciones; fabrica una caja-nido con una hierba aromática, un barro y una flor silvestre. En la granja pulsa `P` para elegir una decoración y `E` para colocarla delante de ti. `Escape` cancela; los edificios, parcelas, vecinos y objetos ocupados no se pueden tapar. En el mismo menú fabrica tintes con bayas, hierbas aromáticas o setas y aplícalos a las decoraciones colocadas.
 - Pulsa `O` para abrir el armario y cambiar entre los atuendos desbloqueados al cosechar, completar encargos o cultivar variedades; la selección se guarda.
 - `1`–`4`: seleccionar rápidamente una de las cuatro semillas comunes disponibles.
 - Acércate al tablón junto al huerto y pulsa `E` para consultar los encargos; entrégalos desde tu mochila a cambio de monedas.
@@ -64,7 +64,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - El calendario del almanaque anuncia al visitante especial de la semana y sus productos preferidos; llega cada siete días y paga un 50% extra sobre el precio de mercado por ellos.
 - Consulta los logros desde la mochila para seguir hitos de cosecha, encargos y variedades; el progreso y los desbloqueos se guardan en la partida.
 - Abre el álbum de criaturas desde la mochila para consultar las formas de Brota que has descubierto y pistas de su evolución; Marea solo aparece en el Prado durante un arcoíris matutino posterior a la lluvia.
-- Abre la guía de aves desde la mochila: el gorrión aparece en la granja durante mañanas soleadas, el martín pescador en el Prado durante mañanas lluviosas y el búho en el bosque por la noche. Acércate y pulsa `E` para registrar nombre y hábitat; el progreso se conserva al guardar.
+- Abre la guía de aves desde la mochila: el gorrión aparece en la granja durante mañanas soleadas, el martín pescador en el Prado durante mañanas lluviosas y el búho en el bosque por la noche. Las cajas-nido atraen aves distintas según estación y clima, de 06:00 a 12:00. Acércate y pulsa `E` para registrar nombre y hábitat; el progreso se conserva al guardar.
 - Abre la guía de peces desde la mochila para consultar las especies capturadas, sus horarios, zonas de pesca y precios de venta; las especies pendientes aparecen como desconocidas y el progreso se conserva al guardar.
 - En Villa Semilla encontrarás vecinos, la tienda, la herrería, el ayuntamiento y la posada; el Prado del Río tiene ocho parcelas y conecta con el Bosque de los Susurros y el Mirador.
 - Consulta el clima en la barra superior: cada tercer día llueve y se riegan automáticamente los cultivos que todavía están creciendo y en temporada. Al día siguiente puede aparecer un arcoíris en el Prado del Río durante cuatro horas.
