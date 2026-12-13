@@ -112,6 +112,86 @@ test('cancelar el borrado conserva las ranuras y confirmar identifica la selecci
 
 });
 
+test('las alarmas se crean, editan y quitan sin avanzar la jornada', () => {
+    const state = newState();
+    const original = { day: state.day, hour: state.hour, coins: state.coins, inventory: structuredClone(state.inventory) };
+
+    const first = rules.addDayAlarm(state, '08:30', 'Revisar cultivos');
+    const second = rules.addDayAlarm(state, '12:00', 'Recoger encargos');
+    const third = rules.addDayAlarm(state, '18:15', 'Regar el huerto');
+
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, true);
+    assert.equal(third.ok, true);
+    assert.deepEqual(state.dayAlarms.map((alarm) => alarm.time), ['08:30', '12:00', '18:15']);
+    assert.equal(rules.addDayAlarm(state, '20:00', 'Cuarta alarma').code, 'limit-reached');
+    assert.equal(rules.addDayAlarm(state, '05:30', 'Hora fuera de jornada').code, 'invalid-time');
+    assert.equal(rules.addDayAlarm(state, '09:00', '   ').code, 'invalid-text');
+
+    const updated = rules.updateDayAlarm(state, first.alarm.id, '09:15', 'Comprobar el riego');
+    assert.equal(updated.ok, true);
+    assert.equal(updated.alarm.text, 'Comprobar el riego');
+    assert.equal(rules.removeDayAlarm(state, second.alarm.id).ok, true);
+    assert.deepEqual(state.dayAlarms.map((alarm) => alarm.time), ['09:15', '18:15']);
+    assert.equal(rules.removeDayAlarm(state, second.alarm.id).code, 'alarm-not-found');
+    assert.deepEqual({ day: state.day, hour: state.hour, coins: state.coins, inventory: state.inventory }, original);
+});
+
+test('las alarmas se notifican al cruzar su hora una sola vez y vuelven a sonar al amanecer', () => {
+    const state = newState();
+    state.day = 4;
+    state.hour = 7;
+    const morningAlarm = rules.addDayAlarm(state, '07:30', 'Revisar cultivos');
+    const dawnAlarm = rules.addDayAlarm(state, '06:00', 'Recoger encargos');
+
+    const crossingEvents = rules.advanceHours(state, 0.5, cropsById, evolutions, () => 0.99);
+    const notifications = crossingEvents.filter((event) => event.type === 'day-alarm');
+    assert.deepEqual(notifications, [{
+        type: 'day-alarm',
+        day: 4,
+        alarmId: morningAlarm.alarm.id,
+        time: '07:30',
+        text: 'Revisar cultivos'
+    }]);
+
+    const afterCrossing = rules.advanceHours(state, 0.25, cropsById, evolutions, () => 0.99);
+    assert.equal(afterCrossing.some((event) => event.type === 'day-alarm'), false);
+    const alarmConfiguration = structuredClone(state.dayAlarms);
+
+    state.hour = 23.5;
+    const nextMorningEvents = rules.advanceHours(state, 0.5, cropsById, evolutions, () => 0.99);
+    assert.deepEqual(nextMorningEvents.filter((event) => event.type === 'day-alarm'), [{
+        type: 'day-alarm',
+        day: 5,
+        alarmId: dawnAlarm.alarm.id,
+        time: '06:00',
+        text: 'Recoger encargos'
+    }]);
+    assert.equal(state.day, 5);
+    assert.equal(state.hour, 6);
+    assert.deepEqual(state.dayAlarms, alarmConfiguration);
+});
+
+test('las alarmas se normalizan y permanecen aisladas en cada partida guardada', () => {
+    const firstState = newState();
+    rules.addDayAlarm(firstState, '08:15', 'Revisar cultivos');
+    const firstSlot = rules.createSaveSlot([], firstState);
+    const secondSlot = rules.createSaveSlot(firstSlot.slots, newState());
+
+    const restoredFirst = rules.normalizeState(firstSlot.slot.state, catalog.crops, evolutions, dialogues);
+    const restoredSecond = rules.normalizeState(secondSlot.slot.state, catalog.crops, evolutions, dialogues);
+    const restoredOldSave = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    const restoredInvalid = rules.normalizeState({
+        version: 1,
+        dayAlarms: [{ id: 1, time: '99:99', text: 'Inválida' }, { id: 2, time: '08:00', text: '   ' }]
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restoredFirst.dayAlarms, [{ id: 1, time: '08:15', text: 'Revisar cultivos' }]);
+    assert.deepEqual(restoredSecond.dayAlarms, []);
+    assert.deepEqual(restoredOldSave.dayAlarms, []);
+    assert.deepEqual(restoredInvalid.dayAlarms, []);
+});
+
 test('el nombre de la granja se guarda, se recorta y se restaura al cargar', () => {
     const state = rules.createInitialState(catalog.crops);
     assert.equal(state.farmName, rules.DEFAULT_FARM_NAME);

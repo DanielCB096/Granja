@@ -30,6 +30,8 @@
     const DECORATION_NAME_INTERACTION_RANGE = 56;
     const MAX_MAP_MARKERS = 3;
     const MAX_MAP_MARKER_NAME_LENGTH = 40;
+    const MAX_DAY_ALARMS = 3;
+    const MAX_DAY_ALARM_TEXT_LENGTH = 80;
     const DEFAULT_FARM_NAME = 'Granja Brisa';
     const MAX_FARM_NAME_LENGTH = 24;
     const LOCATION_NAMES = {
@@ -3784,6 +3786,7 @@
             farmLedger: [],
             commercialSales: 0,
             dayActivity: emptyDayActivity(),
+            dayAlarms: [],
             farmStatistics: emptyFarmStatistics(),
             marketPricePercents: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 100])),
             marketPriceTrends: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 'steady'])),
@@ -7934,7 +7937,9 @@
                 }
             }
 
+            const previousHour = state.hour;
             state.hour += elapsed;
+            events.push(...collectDayAlarmEvents(state, state.day, previousHour * 60, state.hour * 60));
             remaining -= elapsed;
             applyCreatureWeatherAffinity(state, evolutionData, events);
             if (state.hour >= 23.999999) {
@@ -7946,6 +7951,7 @@
                 state.dailyHarvestYield = 0;
                 state.day += 1;
                 state.hour = 6;
+                events.push(...collectDayAlarmEvents(state, state.day, -1, 6 * 60));
                 const expeditionDay = advanceMountainExpeditionDay(state);
                 state.capturedFireflies = { day: state.day, ids: [] };
                 state.dayActivity = emptyDayActivity();
@@ -8459,6 +8465,126 @@
         return true;
     }
 
+    function getDayAlarmMinutes(time) {
+        if (typeof time !== 'string' || !/^\d{2}:\d{2}$/.test(time)) {
+            return null;
+        }
+        const [hour, minute] = time.split(':').map(Number);
+        if (hour < 6 || hour > 23 || minute < 0 || minute > 59) {
+            return null;
+        }
+        return hour * 60 + minute;
+    }
+
+    function normalizeDayAlarms(rawAlarms) {
+        if (!Array.isArray(rawAlarms)) {
+            return [];
+        }
+        const alarms = [];
+        const seenIds = new Set();
+        let nextId = 1;
+        for (const rawAlarm of rawAlarms) {
+            if (!rawAlarm || typeof rawAlarm !== 'object' || Array.isArray(rawAlarm) ||
+                getDayAlarmMinutes(rawAlarm.time) === null || typeof rawAlarm.text !== 'string') {
+                continue;
+            }
+            const text = rawAlarm.text.trim().slice(0, MAX_DAY_ALARM_TEXT_LENGTH);
+            if (!text) {
+                continue;
+            }
+            let id = Number.isSafeInteger(rawAlarm.id) && rawAlarm.id > 0 && !seenIds.has(rawAlarm.id)
+                ? rawAlarm.id
+                : null;
+            if (id === null) {
+                while (seenIds.has(nextId)) {
+                    nextId += 1;
+                }
+                id = nextId;
+                nextId += 1;
+            }
+            alarms.push({ id, time: rawAlarm.time, text });
+            seenIds.add(id);
+            if (alarms.length >= MAX_DAY_ALARMS) {
+                break;
+            }
+        }
+        return alarms;
+    }
+
+    function validateDayAlarm(time, text) {
+        if (getDayAlarmMinutes(time) === null) {
+            return { ok: false, code: 'invalid-time' };
+        }
+        if (typeof text !== 'string' || !text.trim() || text.trim().length > MAX_DAY_ALARM_TEXT_LENGTH) {
+            return { ok: false, code: 'invalid-text' };
+        }
+        return { ok: true, time, text: text.trim() };
+    }
+
+    function addDayAlarm(state, time, text) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const validation = validateDayAlarm(time, text);
+        if (!validation.ok) {
+            return validation;
+        }
+        const alarms = normalizeDayAlarms(state.dayAlarms);
+        if (alarms.length >= MAX_DAY_ALARMS) {
+            return { ok: false, code: 'limit-reached' };
+        }
+        const id = alarms.reduce((maxId, alarm) => Math.max(maxId, alarm.id), 0) + 1;
+        const alarm = { id, time: validation.time, text: validation.text };
+        state.dayAlarms = [...alarms, alarm];
+        return { ok: true, code: 'created', alarm };
+    }
+
+    function updateDayAlarm(state, alarmId, time, text) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const alarms = normalizeDayAlarms(state.dayAlarms);
+        const existing = alarms.find((alarm) => alarm.id === alarmId);
+        if (!existing) {
+            return { ok: false, code: 'alarm-not-found' };
+        }
+        const validation = validateDayAlarm(time, text);
+        if (!validation.ok) {
+            return validation;
+        }
+        const alarm = { id: existing.id, time: validation.time, text: validation.text };
+        state.dayAlarms = alarms.map((item) => item.id === alarmId ? alarm : item);
+        return { ok: true, code: 'updated', alarm };
+    }
+
+    function removeDayAlarm(state, alarmId) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const alarms = normalizeDayAlarms(state.dayAlarms);
+        const alarm = alarms.find((item) => item.id === alarmId);
+        if (!alarm) {
+            return { ok: false, code: 'alarm-not-found' };
+        }
+        state.dayAlarms = alarms.filter((item) => item.id !== alarmId);
+        return { ok: true, code: 'removed', alarm };
+    }
+
+    function collectDayAlarmEvents(state, day, fromMinutes, toMinutes) {
+        return normalizeDayAlarms(state && state.dayAlarms)
+            .filter((alarm) => {
+                const alarmMinutes = getDayAlarmMinutes(alarm.time);
+                return alarmMinutes > fromMinutes && alarmMinutes <= toMinutes + 0.000001;
+            })
+            .map((alarm) => ({
+                type: 'day-alarm',
+                day,
+                alarmId: alarm.id,
+                time: alarm.time,
+                text: alarm.text
+            }));
+    }
+
     function normalizeState(raw, crops, evolutions, dialogues) {
         crops = getCropDefinitions(crops);
         if (!raw || typeof raw !== 'object' || raw.version !== 1) {
@@ -8546,6 +8672,7 @@
         state.chickenCoop = normalizeChickenCoop(raw.chickenCoop, state.day);
         state.goatStable = normalizeGoatStable(raw.goatStable, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
+        state.dayAlarms = normalizeDayAlarms(raw.dayAlarms);
         state.weather = weatherForDay(state.day);
         state.weatherJournal = normalizeWeatherJournal(raw.weatherJournal, state.day);
         state.weatherStationBuilt = raw.weatherStationBuilt === true;
@@ -9706,6 +9833,12 @@
         feedChickenCoop,
         canSleep,
         createInitialState,
+        MAX_DAY_ALARMS,
+        MAX_DAY_ALARM_TEXT_LENGTH,
+        addDayAlarm,
+        updateDayAlarm,
+        removeDayAlarm,
+        normalizeDayAlarms,
         recordCoinChange,
         getFarmLedger,
         buildStreamBridge,
@@ -9990,6 +10123,17 @@
         mountainExpeditionMessage: document.getElementById('mountain-expedition-message'),
         mountainExpeditionFindings: document.getElementById('mountain-expedition-findings'),
         mountainExpeditionCloseButton: document.getElementById('mountain-expedition-close'),
+        dayAlarmsOpenButton: document.getElementById('day-alarms-open'),
+        dayAlarmsPanel: document.getElementById('day-alarms-panel'),
+        dayAlarmsSummary: document.getElementById('day-alarms-summary'),
+        dayAlarmsList: document.getElementById('day-alarm-list'),
+        dayAlarmsCloseButton: document.getElementById('day-alarms-close'),
+        dayAlarmForm: document.getElementById('day-alarm-form'),
+        dayAlarmTime: document.getElementById('day-alarm-time'),
+        dayAlarmText: document.getElementById('day-alarm-text'),
+        dayAlarmSaveButton: document.getElementById('day-alarm-save'),
+        dayAlarmCancelButton: document.getElementById('day-alarm-cancel'),
+        dayAlarmMessage: document.getElementById('day-alarm-message'),
         dialogueHistoryOpenButton: document.getElementById('dialogue-history-open'),
         dialogueHistoryPanel: document.getElementById('dialogue-history-panel'),
         dialogueHistoryList: document.getElementById('dialogue-history-list'),
@@ -10475,10 +10619,12 @@
     let explorationJournalOpen = false;
     let mountainExpeditionOpen = false;
     let dialogueHistoryOpen = false;
+    let dayAlarmsOpen = false;
     let farmLedgerOpen = false;
     let farmStatisticsOpen = false;
     let visibleSpontaneousConversationIds = new Set();
     let editingMapMarkerId = null;
+    let editingDayAlarmId = null;
     let sharedMealOpen = false;
     let sharedMealDialogue = null;
     let museumOpen = false;
@@ -10493,6 +10639,7 @@
     let lastTimestamp = 0;
     let saveElapsed = 0;
     let toastTimer = 0;
+    let toastPriority = 0;
     let animationTime = 0;
     let nearbyActionHint = '';
     let follower = { x: 130, y: 200 };
@@ -10583,10 +10730,14 @@
         };
     }
 
-    function showToast(message) {
+    function showToast(message, priority = 0) {
+        if (toastTimer > 0 && toastPriority > priority) {
+            return;
+        }
         ui.toast.textContent = message;
         ui.toast.classList.add('visible');
         toastTimer = 2.8;
+        toastPriority = priority;
     }
 
     function openDaySummary(summary) {
@@ -10684,6 +10835,9 @@
     }
 
     function resetWorldForState(nextState) {
+        if (dayAlarmsOpen) {
+            closeDayAlarmsPanel();
+        }
         if (dialogueHistoryOpen) {
             closeDialogueHistory();
         }
@@ -10795,6 +10949,130 @@
             ui.saveSlotList.append(card);
         }
         ui.saveCreateButton.disabled = saveSlots.length >= SAVE_SLOT_IDS.length;
+    }
+
+    function renderDayAlarms() {
+        const alarms = Array.isArray(state.dayAlarms) ? state.dayAlarms : [];
+        ui.dayAlarmsSummary.textContent = `${alarms.length} de ${rules.MAX_DAY_ALARMS} alarmas configuradas. Se repiten cada jornada y no adelantan el reloj.`;
+        ui.dayAlarmsList.replaceChildren();
+        ui.dayAlarmSaveButton.disabled = editingDayAlarmId === null && alarms.length >= rules.MAX_DAY_ALARMS;
+        if (alarms.length === 0) {
+            const emptyMessage = document.createElement('li');
+            emptyMessage.className = 'day-alarm-empty';
+            emptyMessage.textContent = 'Todavía no hay alarmas configuradas.';
+            ui.dayAlarmsList.append(emptyMessage);
+            return;
+        }
+        for (const alarm of alarms) {
+            const entry = document.createElement('li');
+            entry.className = 'day-alarm-entry';
+            const details = document.createElement('div');
+            details.className = 'day-alarm-entry-details';
+            const time = document.createElement('strong');
+            time.textContent = alarm.time;
+            const text = document.createElement('p');
+            text.textContent = alarm.text;
+            details.append(time, text);
+
+            const actions = document.createElement('div');
+            actions.className = 'day-alarm-entry-actions';
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'quiet-button';
+            editButton.textContent = 'Editar';
+            editButton.setAttribute('aria-label', `Editar alarma de las ${alarm.time}`);
+            editButton.addEventListener('click', () => editDayAlarm(alarm));
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'quiet-button';
+            removeButton.textContent = 'Quitar';
+            removeButton.setAttribute('aria-label', `Quitar alarma de las ${alarm.time}`);
+            removeButton.addEventListener('click', () => removeDayAlarmFromPanel(alarm.id));
+            actions.append(editButton, removeButton);
+            entry.append(details, actions);
+            ui.dayAlarmsList.append(entry);
+        }
+    }
+
+    function editDayAlarm(alarm) {
+        editingDayAlarmId = alarm.id;
+        ui.dayAlarmTime.value = alarm.time;
+        ui.dayAlarmText.value = alarm.text;
+        ui.dayAlarmSaveButton.textContent = 'Guardar alarma';
+        ui.dayAlarmCancelButton.hidden = false;
+        ui.dayAlarmMessage.textContent = `Editando la alarma de las ${alarm.time}.`;
+        renderDayAlarms();
+        ui.dayAlarmTime.focus();
+    }
+
+    function resetDayAlarmForm(message = '') {
+        editingDayAlarmId = null;
+        ui.dayAlarmForm.reset();
+        ui.dayAlarmSaveButton.textContent = 'Añadir alarma';
+        ui.dayAlarmCancelButton.hidden = true;
+        ui.dayAlarmMessage.textContent = message;
+        renderDayAlarms();
+    }
+
+    function submitDayAlarmForm(event) {
+        event.preventDefault();
+        const editing = editingDayAlarmId !== null;
+        const result = editing
+            ? rules.updateDayAlarm(state, editingDayAlarmId, ui.dayAlarmTime.value, ui.dayAlarmText.value)
+            : rules.addDayAlarm(state, ui.dayAlarmTime.value, ui.dayAlarmText.value);
+        if (!result.ok) {
+            const messages = {
+                'invalid-time': 'Elige una hora entre las 06:00 y las 23:59.',
+                'invalid-text': `Escribe un recordatorio de hasta ${rules.MAX_DAY_ALARM_TEXT_LENGTH} caracteres.`,
+                'limit-reached': `Solo puedes configurar ${rules.MAX_DAY_ALARMS} alarmas.`,
+                'alarm-not-found': 'Esa alarma ya no está disponible.'
+            };
+            ui.dayAlarmMessage.textContent = messages[result.code] || 'No se pudo guardar la alarma.';
+            return;
+        }
+        resetDayAlarmForm(editing ? 'Alarma actualizada.' : 'Alarma añadida.');
+        saveGame();
+    }
+
+    function removeDayAlarmFromPanel(alarmId) {
+        const result = rules.removeDayAlarm(state, alarmId);
+        if (!result.ok) {
+            ui.dayAlarmMessage.textContent = 'Esa alarma ya no está disponible.';
+            return;
+        }
+        if (editingDayAlarmId === alarmId) {
+            resetDayAlarmForm('Alarma eliminada.');
+        } else {
+            renderDayAlarms();
+            ui.dayAlarmMessage.textContent = 'Alarma eliminada.';
+        }
+        saveGame();
+    }
+
+    function openDayAlarmsPanel() {
+        if (dayAlarmsOpen || document.querySelector('dialog[open]')) {
+            return;
+        }
+        dayAlarmsOpen = true;
+        ui.dayAlarmsOpenButton.setAttribute('aria-expanded', 'true');
+        resetDayAlarmForm();
+        ui.dayAlarmsPanel.showModal();
+        ui.dayAlarmTime.focus();
+        keys.clear();
+    }
+
+    function closeDayAlarmsPanel() {
+        if (!dayAlarmsOpen) {
+            return;
+        }
+        dayAlarmsOpen = false;
+        ui.dayAlarmsOpenButton.setAttribute('aria-expanded', 'false');
+        resetDayAlarmForm();
+        keys.clear();
+        if (ui.dayAlarmsPanel.open) {
+            ui.dayAlarmsPanel.close();
+        }
+        ui.dayAlarmsOpenButton.focus();
     }
 
     function renderPocketMap() {
@@ -11771,7 +12049,9 @@
         }
         const crop = cropById(state.selectedSeed) || data.crops[0];
         updateReadyHarvestCounter();
-        ui.dayTime.textContent = `Día ${state.day} · ${String(Math.floor(state.hour)).padStart(2, '0')}:00`;
+        const hour = Math.floor(state.hour);
+        const minute = Math.min(59, Math.floor((state.hour - hour) * 60 + 0.000001));
+        ui.dayTime.textContent = `Día ${state.day} · ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
         const season = rules.getSeasonForDay(state.day);
         ui.season.textContent = season.name;
         ui.season.dataset.season = season.id;
@@ -16782,6 +17062,10 @@
                 }
             }
         }
+        const alarmEvents = events.filter((event) => event.type === 'day-alarm');
+        if (alarmEvents.length > 0) {
+            showToast(alarmEvents.map((event) => `Alarma ${event.time}: ${event.text}`).join(' · '), 1);
+        }
     }
 
     function moveInput() {
@@ -16954,7 +17238,7 @@
             setPrompt();
             return;
         }
-        if (daySummaryOpen || dialogueHistoryOpen || farmLedgerOpen || cropRotationJournalOpen || fireflyGuideOpen || butterflyGuideOpen) {
+        if (daySummaryOpen || dayAlarmsOpen || dialogueHistoryOpen || farmLedgerOpen || cropRotationJournalOpen || fireflyGuideOpen || butterflyGuideOpen) {
             setPrompt();
             return;
         }
@@ -16974,6 +17258,7 @@
             toastTimer -= delta;
             if (toastTimer <= 0) {
                 ui.toast.classList.remove('visible');
+                toastPriority = 0;
             }
         }
         saveElapsed += delta;
@@ -19656,6 +19941,9 @@
     }
 
     function onKeyDown(event) {
+        if (dayAlarmsOpen) {
+            return;
+        }
         if (farmStatisticsOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -20039,6 +20327,14 @@
             event.preventDefault();
             closeMountainExpedition();
         });
+        ui.dayAlarmsOpenButton.addEventListener('click', openDayAlarmsPanel);
+        ui.dayAlarmsCloseButton.addEventListener('click', closeDayAlarmsPanel);
+        ui.dayAlarmsPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeDayAlarmsPanel();
+        });
+        ui.dayAlarmForm.addEventListener('submit', submitDayAlarmForm);
+        ui.dayAlarmCancelButton.addEventListener('click', () => resetDayAlarmForm('Edición cancelada.'));
         ui.dialogueHistoryOpenButton.addEventListener('click', openDialogueHistory);
         ui.dialogueHistoryCloseButton.addEventListener('click', closeDialogueHistory);
         ui.farmLedgerOpenButton.addEventListener('click', openFarmLedger);

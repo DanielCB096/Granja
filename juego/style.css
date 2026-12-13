@@ -219,6 +219,22 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .farm-ledger-entries { display: grid; gap: 3px; margin: 0; padding-left: 18px; color: #657766; font-size: 0.78rem; }
 .farm-ledger-income { color: #315640; }
 .farm-ledger-expense { color: #86553b; }
+.day-alarms-panel { width: min(600px, calc(100vw - 32px)); }
+.day-alarms-summary, .day-alarm-message { min-height: 1.2em; margin: 0 0 8px; color: #657766; font-size: 0.84rem; }
+.day-alarm-form { display: grid; gap: 8px; margin-bottom: 12px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #f5f8ee; }
+.day-alarm-fields { display: grid; grid-template-columns: minmax(105px, 0.65fr) minmax(0, 1.35fr); gap: 8px; }
+.day-alarm-fields label { display: grid; gap: 4px; color: #536857; font-size: 0.78rem; font-weight: 800; }
+.day-alarm-fields input { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
+.day-alarm-form-actions, .day-alarm-entry-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.day-alarm-form-actions button, .day-alarm-entry-actions button { padding: 7px 10px; font-size: 0.78rem; }
+.day-alarm-form-actions button:disabled, .day-alarm-entry-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
+.day-alarm-message { margin: 0; }
+.day-alarm-list { display: grid; gap: 7px; max-height: min(48vh, 360px); overflow-y: auto; margin: 0; padding: 2px; list-style: none; }
+.day-alarm-entry { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #e2e8db; border-radius: 9px; padding: 9px 10px; background: #fbfcf5; }
+.day-alarm-entry-details { min-width: 0; }
+.day-alarm-entry-details strong { color: #315640; }
+.day-alarm-entry-details p { margin: 2px 0 0; color: #657766; font-size: 0.82rem; overflow-wrap: anywhere; }
+.day-alarm-empty { margin: 0; padding: 8px; color: #657766; font-size: 0.84rem; }
 .dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .postcard-album-panel[hidden], .bird-guide-panel[hidden], .fish-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .chicken-coop-panel[hidden], .goat-stable-panel[hidden], .snail-race-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
