@@ -2870,6 +2870,75 @@ test('el pico y las vetas guardan su progreso y normalizan datos inválidos', ()
     assert.equal(invalid.mineralVeinReadyDays.unknown_vein, undefined);
 });
 
+test('minar una veta puede encontrar una geoda además del mineral', () => {
+    const state = newState();
+    const vein = rules.MINERAL_VEIN_DEFINITIONS[0];
+    state.location = 'meadow';
+    state.player = { x: vein.x - 16, y: vein.y - 24 };
+
+    const found = rules.mineMineral(state, vein.id, () => 0);
+
+    assert.equal(found.ok, true);
+    assert.equal(found.geodeFound, true);
+    assert.equal(state.inventory[rules.GEODE_DEFINITION.id], 1);
+    assert.equal(state.inventory[vein.mineralId], 1);
+
+    const missedState = newState();
+    missedState.location = 'meadow';
+    missedState.player = { x: vein.x - 16, y: vein.y - 24 };
+    const missed = rules.mineMineral(missedState, vein.id, () => 1);
+    assert.equal(missed.geodeFound, false);
+    assert.equal(missedState.inventory[rules.GEODE_DEFINITION.id], 0);
+});
+
+test('abrir una geoda consume una unidad en la herrería y registra su contenido', () => {
+    const state = newState();
+    state.inventory[rules.GEODE_DEFINITION.id] = 1;
+
+    assert.equal(rules.openGeode(state, () => 0).code, 'wrong-location');
+    placeAtSmithy(state);
+    state.player = { x: 300, y: 200 };
+    assert.equal(rules.openGeode(state, () => 0).code, 'too-far');
+    assert.equal(state.inventory[rules.GEODE_DEFINITION.id], 1);
+
+    placeAtSmithy(state);
+    const opened = rules.openGeode(state, () => 0);
+
+    assert.equal(opened.ok, true);
+    assert.equal(opened.content.id, 'mineral_cobre');
+    assert.equal(state.inventory[rules.GEODE_DEFINITION.id], 0);
+    assert.equal(state.inventory.mineral_cobre, 1);
+    assert.equal(rules.openGeode(state, () => 0).code, 'no-geodes');
+    assert.equal(rules.getGeodeCollection(state).find((item) => item.id === opened.content.id).discovered, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.inventory.mineral_cobre, 1);
+    assert.deepEqual(restored.discoveredGeodeContents, ['mineral_cobre']);
+});
+
+test('las gemas halladas en geodas se pueden colocar y el registro elimina ids inválidos', () => {
+    const state = newState();
+    placeAtSmithy(state);
+    state.inventory[rules.GEODE_DEFINITION.id] = 1;
+    const gem = rules.GEODE_REWARD_DEFINITIONS.find((item) => item.decorationId);
+    const opened = rules.openGeode(state, () =>
+        (rules.GEODE_REWARD_DEFINITIONS.indexOf(gem) + 0.1) / rules.GEODE_REWARD_DEFINITIONS.length
+    );
+
+    assert.equal(opened.content.id, gem.id);
+    assert.equal(state.inventory[gem.id], 1);
+    state.location = 'farm';
+    assert.equal(rules.selectDecoration(state, gem.decorationId).ok, true);
+    assert.equal(rules.placeDecoration(state, gem.decorationId, { x: 32, y: 160 }).ok, true);
+
+    const restored = rules.normalizeState({
+        ...state,
+        discoveredGeodeContents: [gem.id, 'contenido_desconocido', gem.id]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.decorations, [{ id: gem.decorationId, x: 32, y: 160 }]);
+    assert.deepEqual(restored.discoveredGeodeContents, [gem.id]);
+});
+
 test('las mejoras del monumento consumen minerales extraídos en la mina', () => {
     const state = newState();
     const stage = rules.FARM_MONUMENT_STAGES.find((item) =>
