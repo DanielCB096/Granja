@@ -46,6 +46,7 @@ Si el coordinador te asigna una carpeta y rama propias:
 - Trabaja solo dentro de esa carpeta; no toques otros worktrees ni `main`.
 - Al terminar, borra `TAREA.txt`, haz `git add -A` y `git commit` en tu rama. Nunca `push` ni `merge`.
 - No edites `PROPUESTAS_JUEGO.md`: el coordinador consolida estados y propuestas.
+- No leas ni escribas en `C:\proyectos\proyectos\Granja` (main) ni en otros worktrees. No abras navegadores ni aplicaciones externas.
 - Deja tu idea nueva en `propuestas/agente-NN.md`.
 - La suite completa debe quedar verde dentro de tu worktree antes del commit.
 
