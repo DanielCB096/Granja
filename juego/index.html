@@ -434,6 +434,32 @@
           <p id="chicken-coop-message" class="chicken-coop-message" aria-live="polite"></p>
         </section>
 
+        <section id="snail-race-panel" class="overlay-panel snail-race-panel" hidden aria-labelledby="snail-race-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">HUERTO · CARRERAS</p>
+              <h2 id="snail-race-title">Carrera de caracoles</h2>
+            </div>
+            <button id="snail-race-close" class="quiet-button" type="button" aria-label="Cerrar carreras de caracoles">Cerrar</button>
+          </div>
+          <p id="snail-race-summary" class="snail-race-summary"></p>
+          <div class="snail-race-selectors">
+            <label for="snail-race-snail">Tu caracol
+              <select id="snail-race-snail" aria-label="Elegir caracol para la carrera"></select>
+            </label>
+            <label for="snail-race-event">Circuito
+              <select id="snail-race-event" aria-label="Elegir circuito"></select>
+            </label>
+          </div>
+          <div id="snail-race-track" class="snail-race-track" role="group" aria-label="Progreso del circuito"></div>
+          <div class="snail-race-actions">
+            <button id="snail-race-train" class="quiet-button" type="button">Entrenar</button>
+            <button id="snail-race-start" class="action-button" type="button">Preparar carrera</button>
+            <button id="snail-race-advance" class="action-button" type="button" hidden>Acelerar <kbd>Espacio</kbd></button>
+          </div>
+          <p id="snail-race-message" class="snail-race-message" aria-live="polite"></p>
+        </section>
+
         <section id="save-panel" class="overlay-panel save-panel" hidden aria-label="Gestión de partidas">
           <div class="panel-heading">
             <div>
@@ -598,6 +624,7 @@
           <p>En la granja, acércate al cofre junto a la casa y pulsa <kbd>E</kbd> para guardar o retirar semillas, cosechas y objetos.</p>
           <p><kbd>G</kbd> regalar un producto al vecino cercano</p>
           <p><kbd>E</kbd> consultar el tablón de encargos</p>
+          <p>En el puesto de carreras del huerto, elige y entrena un caracol, prepara un circuito y pulsa <kbd>Espacio</kbd> o «Acelerar» para avanzar.</p>
           <p>Acércate al monumento central de la granja y pulsa <kbd>E</kbd> para construirlo con monedas y materiales y obtener descuentos permanentes en semillas.</p>
           <p>Compra semillas de Manzanilla del valle, Lavanda del prado o Caléndula serrana y plántalas cerca de una colmena; riégalas hasta que maduren para añadir de 1 a 3 tarros por ciclo de miel, hasta +3 por colmena.</p>
           <p>En la orilla del Prado del Río, pulsa <kbd>E</kbd> para pescar; las especies cambian con la hora.</p>
