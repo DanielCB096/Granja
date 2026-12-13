@@ -1597,6 +1597,37 @@ test('solo se puede pescar junto al río y las especies dependen de la hora', ()
     assert.equal(state.inventory.pescado_luna, 1);
 });
 
+test('la guía registra las capturas y muestra sus horarios, zona y precio', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    state.hour = 8;
+
+    assert.deepEqual(state.discoveredFish, []);
+    assert.equal(rules.catchFish(state).fish.id, 'pescado_carpa');
+
+    const guide = rules.getFishGuide(state);
+    assert.equal(guide.find((fish) => fish.id === 'pescado_carpa').discovered, true);
+    assert.equal(guide.find((fish) => fish.id === 'pescado_carpa').hours, '06:00–12:00');
+    assert.equal(guide.find((fish) => fish.id === 'pescado_carpa').location, 'Prado del Río');
+    assert.equal(guide.find((fish) => fish.id === 'pescado_carpa').sell, 8);
+    assert.equal(guide.find((fish) => fish.id === 'pescado_trucha').discovered, false);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredFish, ['pescado_carpa']);
+    assert.equal(rules.getFishGuide(restored).find((fish) => fish.id === 'pescado_carpa').discovered, true);
+});
+
+test('la guía sanea descubrimientos de peces y recupera capturas de partidas antiguas', () => {
+    const oldSave = newState();
+    oldSave.discoveredFish = ['pescado_trucha', 'pescado-trucho', 'pescado_trucha'];
+    oldSave.inventory.pescado_carpa = 1;
+
+    const restored = rules.normalizeState(oldSave, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.discoveredFish, ['pescado_trucha', 'pescado_carpa']);
+});
+
 test('el arcoíris solo sale tras la lluvia con una probabilidad del treinta por ciento y dura cuatro horas', () => {
     const rainyDay = {
         day: 3,
