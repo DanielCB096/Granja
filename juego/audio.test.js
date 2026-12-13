@@ -2,13 +2,19 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createAudioManager } = require('./audio.js');
+const { createAudioManager, resolveAmbienceProfile } = require('./audio.js');
 
 class FakeAudioParam {
-    cancelScheduledValues() {}
+    cancelScheduledValues() {
+        this.cancelled = true;
+        this.cancelCount = (this.cancelCount || 0) + 1;
+    }
     exponentialRampToValueAtTime() {}
     linearRampToValueAtTime() {}
-    setTargetAtTime(value) { this.target = value; }
+    setTargetAtTime(value, time, timeConstant) {
+        this.target = value;
+        this.timeConstant = timeConstant;
+    }
     setValueAtTime() {}
 }
 
@@ -19,6 +25,8 @@ class FakeAudioContext {
         this.state = 'running';
         this.oscillators = [];
         this.gains = [];
+        this.filters = [];
+        this.bufferSources = [];
     }
 
     createGain() {
@@ -37,6 +45,22 @@ class FakeAudioContext {
         };
         this.oscillators.push(oscillator);
         return oscillator;
+    }
+
+    createBiquadFilter() {
+        const filter = { connect() {}, frequency: new FakeAudioParam(), type: null };
+        this.filters.push(filter);
+        return filter;
+    }
+
+    createBuffer() {
+        return { getChannelData: () => new Float32Array(16) };
+    }
+
+    createBufferSource() {
+        const source = { connect() {}, start() { this.started = true; }, loop: false };
+        this.bufferSources.push(source);
+        return source;
     }
 
     close() {
@@ -126,6 +150,79 @@ test('permite continuar sin Web Audio disponible', () => {
     assert.equal(manager.getMusicVolume(), 45);
     assert.equal(manager.getEffectsVolume(), 20);
     assert.equal(manager.play('confirm'), false);
+    assert.equal(manager.setAmbience({ location: 'forest', hour: 21, weather: 'rainy' }), false);
     assert.equal(manager.isEnabled(), true);
+    manager.destroy();
+});
+
+test('cambia el paisaje sonoro según zona, hora y clima', () => {
+    const granjaDeDia = resolveAmbienceProfile({ location: 'farm', hour: 8, weather: 'sunny' });
+    const granjaLluviosa = resolveAmbienceProfile({ location: 'farm', hour: 8, weather: 'rainy' });
+    const pradoDeNoche = resolveAmbienceProfile({ location: 'meadow', hour: 21, weather: 'sunny' });
+
+    assert.notEqual(granjaDeDia.key, granjaLluviosa.key);
+    assert.notEqual(granjaDeDia.key, pradoDeNoche.key);
+    assert.ok(granjaLluviosa.rainLevel > granjaDeDia.rainLevel);
+    assert.equal(resolveAmbienceProfile({ location: 'desconocido', hour: 12, weather: 'tormenta' }).location, 'farm');
+});
+
+test('define paisajes para todas las zonas, franjas del día y climas', () => {
+    const locations = ['farm', 'house', 'village', 'meadow', 'forest', 'lookout', 'greenhouse', 'grandma-house'];
+    const profiles = locations.flatMap((location) => [2, 7, 12, 18].flatMap((hour) => ['sunny', 'rainy']
+        .map((weather) => resolveAmbienceProfile({ location, hour, weather }))));
+
+    assert.equal(profiles.length, 64);
+    assert.equal(new Set(profiles.map((profile) => profile.key)).size, 64);
+    assert.ok(profiles.every((profile) => profile.toneFrequencies.length === 2 && profile.airLevel > 0));
+    assert.ok(profiles.filter((profile) => profile.weather === 'sunny').every((profile) => profile.rainLevel === 0));
+    assert.ok(profiles.filter((profile) => profile.weather === 'rainy').every((profile) => profile.rainLevel > 0));
+});
+
+test('mantiene una sola fuente ambiental y suaviza sus cambios', () => {
+    let context;
+    class RecordingAudioContext extends FakeAudioContext {
+        constructor() {
+            super();
+            context = this;
+        }
+    }
+
+    const manager = createAudioManager(RecordingAudioContext);
+
+    assert.equal(manager.setAmbience({ location: 'farm', hour: 8, weather: 'sunny' }), true);
+    assert.equal(context.bufferSources.length, 1);
+    assert.equal(context.oscillators.length, 2);
+    assert.ok(context.gains[4].gain.cancelled);
+    const firstTransitionCount = context.gains[4].gain.cancelCount;
+    assert.equal(manager.setAmbience({ location: 'farm', hour: 8, weather: 'sunny' }), true);
+    assert.equal(context.gains[4].gain.cancelCount, firstTransitionCount);
+    assert.equal(context.bufferSources.length, 1);
+    assert.equal(manager.setAmbience({ location: 'meadow', hour: 21, weather: 'rainy' }), true);
+    assert.equal(context.bufferSources.length, 1);
+    assert.ok(context.gains[4].gain.cancelled);
+    assert.equal(context.gains[4].gain.timeConstant, 0.65);
+    assert.ok(context.filters.length >= 2);
+
+    manager.destroy();
+});
+
+test('el volumen ambiental respeta su ajuste y el silencio global', () => {
+    let context;
+    class RecordingAudioContext extends FakeAudioContext {
+        constructor() {
+            super();
+            context = this;
+        }
+    }
+
+    const manager = createAudioManager(RecordingAudioContext);
+    assert.equal(manager.setAmbience({ location: 'forest', hour: 22, weather: 'sunny' }), true);
+    assert.equal(manager.setAmbienceVolume(42), 42);
+    assert.equal(manager.getAmbienceVolume(), 42);
+    assert.equal(context.gains[3].gain.target, 0.42);
+    assert.equal(manager.setEnabled(false), false);
+    assert.equal(context.gains[0].gain.target, 0);
+    assert.equal(manager.setEnabled(true), true);
+    assert.equal(manager.getAmbienceVolume(), 42);
     manager.destroy();
 });
