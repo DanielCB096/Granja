@@ -165,6 +165,15 @@
             fruitTree: { maturationDays: 5, regrowDays: 3, leafColor: '#668d61', fruitColor: '#e9799b' }
         }
     ];
+    const FRUIT_BASKET_RECIPE = Object.freeze({
+        product: Object.freeze({ id: 'cesta_frutal', name: 'Cesta de fruta', sellable: false }),
+        ingredients: Object.freeze({ manzana: 1, pera: 1, cereza: 1 })
+    });
+    const FRUIT_BASKET_FRUIT_NAMES = Object.freeze({
+        manzana: 'manzana',
+        pera: 'pera',
+        cereza: 'cereza'
+    });
     const FARM_EXPANSION_PLOT_POSITIONS = [
         { x: 486, y: 207 },
         { x: 532, y: 207 },
@@ -858,6 +867,27 @@
         maestro: 23,
         guardia: 25,
         posadera: 27
+    });
+    const FRUIT_BASKET_PREFERENCES = Object.freeze({
+        granjero: 'manzana',
+        granjera: 'cereza',
+        tendero: 'pera',
+        alcalde: 'manzana',
+        herrera: 'cereza',
+        anciana: 'pera',
+        nina: 'cereza',
+        nino: 'manzana',
+        medica: 'pera',
+        pescador: 'cereza',
+        panadero: 'manzana',
+        maestro: 'pera',
+        guardia: 'cereza',
+        posadera: 'pera'
+    });
+    const FRUIT_BASKET_REACTIONS = Object.freeze({
+        manzana: '¡Las manzanas crujientes son mis favoritas!',
+        pera: '¡Qué dulces están las peras!',
+        cereza: '¡Las cerezas son mi debilidad!'
     });
     const CALENDAR_DAYS = 28;
     const SEASONS = Object.freeze([
@@ -1864,9 +1894,31 @@
             .filter((recipe) => recipe.product.sellable !== false)
             .map((recipe) => recipe.product);
         const seen = new Set();
-        return cropProducts.concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, cookedProducts)
+        return cropProducts.concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, cookedProducts, [FRUIT_BASKET_RECIPE.product])
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id))
             .map((item) => ({ id: item.id, name: item.name }));
+    }
+
+    function craftFruitBasket(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+
+        const missing = Object.entries(FRUIT_BASKET_RECIPE.ingredients)
+            .filter(([itemId, quantity]) => !Number.isInteger(state.inventory[itemId]) || state.inventory[itemId] < quantity)
+            .map(([itemId]) => itemId);
+        if (missing.length > 0) {
+            return { ok: false, code: 'insufficient-fruit', missing };
+        }
+
+        for (const [itemId, quantity] of Object.entries(FRUIT_BASKET_RECIPE.ingredients)) {
+            consumeCropQualityInventory(state, itemId, quantity);
+            state.inventory[itemId] -= quantity;
+        }
+        const basketId = FRUIT_BASKET_RECIPE.product.id;
+        state.inventory[basketId] = (Number.isInteger(state.inventory[basketId]) ? state.inventory[basketId] : 0) + 1;
+        return { ok: true, code: 'crafted', item: { ...FRUIT_BASKET_RECIPE.product }, count: state.inventory[basketId] };
     }
 
     function getInventoryItemsByCategory(state, crops, category = 'all') {
@@ -1937,6 +1989,16 @@
         if (!Number.isInteger(count) || count < 1) {
             return { ok: false, code: 'no-item', friendship: state.friendship[npcId], gained: 0, birthday: false, rumorBonus: 0 };
         }
+        const isFruitBasket = itemId === FRUIT_BASKET_RECIPE.product.id;
+        if (isFruitBasket) {
+            if (!state.fruitBasketDeliveries || typeof state.fruitBasketDeliveries !== 'object' ||
+                Array.isArray(state.fruitBasketDeliveries)) {
+                state.fruitBasketDeliveries = {};
+            }
+            if (Object.hasOwn(state.fruitBasketDeliveries, npcId)) {
+                return { ok: false, code: 'already-delivered', friendship: state.friendship[npcId], gained: 0, birthday: false, rumorBonus: 0 };
+            }
+        }
         if (!state.friendshipGiftedDay || typeof state.friendshipGiftedDay !== 'object' || Array.isArray(state.friendshipGiftedDay)) {
             state.friendshipGiftedDay = {};
         }
@@ -1960,18 +2022,28 @@
         consumeCropQualityInventory(state, itemId, 1);
         state.friendshipGiftedDay[npcId] = state.day;
         state.friendship[npcId] = next;
+        if (isFruitBasket) {
+            state.fruitBasketDeliveries[npcId] = { day: state.day, favoriteFruit: FRUIT_BASKET_PREFERENCES[npcId] };
+        }
         if (fulfillsRumor) {
             state.dailyRumors.completed = true;
         }
         const rumorBonus = fulfillsRumor ? Math.max(0, next - Math.min(MAX_FRIENDSHIP, current + baseGain)) : 0;
-        return {
+        const result = {
             ok: true,
-            code: fulfillsRumor ? 'rumor-gifted' : birthday ? 'birthday-gift' : 'gifted',
+            code: isFruitBasket
+                ? fulfillsRumor ? 'rumor-basket-gifted' : 'fruit-basket-gifted'
+                : fulfillsRumor ? 'rumor-gifted' : birthday ? 'birthday-gift' : 'gifted',
             friendship: next,
             gained: next - current,
             birthday,
             rumorBonus
         };
+        if (isFruitBasket) {
+            result.favoriteFruit = FRUIT_BASKET_PREFERENCES[npcId];
+            result.reaction = FRUIT_BASKET_REACTIONS[result.favoriteFruit];
+        }
+        return result;
     }
 
     function applyDialogueActionsToState(state, actions) {
@@ -2156,6 +2228,7 @@
                 ...Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 0])),
                 ...Object.fromEntries(MINERAL_DEFINITIONS.map((mineral) => [mineral.id, 0])),
                 ...Object.fromEntries(COOKING_RECIPES.map((recipe) => [recipe.product.id, 0])),
+                [FRUIT_BASKET_RECIPE.product.id]: 0,
                 ...Object.fromEntries(getPreservedProductDefinitions(crops).map((product) => [product.id, 0])),
                 ...Object.fromEntries(DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(DYE_RECIPE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
@@ -2189,6 +2262,7 @@
             friendship: Object.fromEntries(NPC_LAYOUT.map((npc) => [npc.id, 0])),
             friendshipTalkedDay: {},
             friendshipGiftedDay: {},
+            fruitBasketDeliveries: {},
             upgrades: { wateringCan: false },
             farmExpansionLevel: 0,
             beehives: [],
@@ -5187,6 +5261,7 @@
         inventoryIds.add(STONE_PATH_DEFINITION.inventoryId);
         inventoryIds.add(HONEY_PRODUCT.id);
         inventoryIds.add(CHICKEN_EGG_PRODUCT.id);
+        inventoryIds.add(FRUIT_BASKET_RECIPE.product.id);
         for (const mineral of MINERAL_DEFINITIONS) {
             inventoryIds.add(mineral.id);
         }
@@ -5597,6 +5672,10 @@
         const rawFriendshipGiftedDay = raw.friendshipGiftedDay && typeof raw.friendshipGiftedDay === 'object' && !Array.isArray(raw.friendshipGiftedDay)
             ? raw.friendshipGiftedDay
             : {};
+        const rawFruitBasketDeliveries = raw.fruitBasketDeliveries && typeof raw.fruitBasketDeliveries === 'object' &&
+            !Array.isArray(raw.fruitBasketDeliveries)
+            ? raw.fruitBasketDeliveries
+            : {};
         for (const npc of NPC_LAYOUT) {
             const friendship = rawFriendship[npc.id];
             state.friendship[npc.id] = Number.isFinite(friendship)
@@ -5611,6 +5690,14 @@
             const giftedDay = rawFriendshipGiftedDay[npcId];
             if (Number.isInteger(giftedDay) && giftedDay > 0 && giftedDay <= state.day) {
                 state.friendshipGiftedDay[npcId] = giftedDay;
+            }
+            const delivery = rawFruitBasketDeliveries[npcId];
+            if (delivery && typeof delivery === 'object' && !Array.isArray(delivery) &&
+                Number.isInteger(delivery.day) && delivery.day > 0 && delivery.day <= state.day) {
+                state.fruitBasketDeliveries[npcId] = {
+                    day: delivery.day,
+                    favoriteFruit: FRUIT_BASKET_PREFERENCES[npcId]
+                };
             }
         }
         state.upgrades = {
@@ -6003,6 +6090,8 @@
         CHICKEN_COOP_COST,
         CHICKEN_COOP_SITE,
         COOKING_RECIPES,
+        FRUIT_BASKET_PREFERENCES,
+        FRUIT_BASKET_RECIPE,
         INVENTORY_CATEGORIES,
         FRUIT_TREE_DEFINITIONS,
         SPRINKLER_DEFINITION,
@@ -6103,6 +6192,7 @@
         buyUpgrade,
         upgradeTool,
         chooseFarmSpecialization,
+        craftFruitBasket,
         contributeToGreenhouse,
         buildFishPond,
         buildChickenCoop,
@@ -6457,6 +6547,8 @@
         giftPanel: document.getElementById('gift-panel'),
         giftTitle: document.getElementById('gift-title'),
         giftSummary: document.getElementById('gift-summary'),
+        giftBasketRecipe: document.getElementById('gift-basket-recipe'),
+        giftCraftBasketButton: document.getElementById('gift-craft-basket'),
         giftList: document.getElementById('gift-list'),
         giftCloseButton: document.getElementById('gift-close'),
         shopPanel: document.getElementById('shop-panel'),
@@ -9663,17 +9755,31 @@
                 : birthday
                     ? '¡Hoy es su cumpleaños! El regalo dará el doble de amistad.'
                     : `Amistad actual: ${friendship}/${rules.MAX_FRIENDSHIP}. Puedes regalarle un producto una vez al día.`;
+        const basketDelivery = state.fruitBasketDeliveries[npc.id];
+        if (basketDelivery) {
+            const favoriteFruit = FRUIT_BASKET_FRUIT_NAMES[basketDelivery.favoriteFruit];
+            ui.giftSummary.textContent += ` Ya descubriste que prefiere la ${favoriteFruit}.`;
+        }
         if (fulfillsRumor && requestedItem && !alreadyGifted && friendship < rules.MAX_FRIENDSHIP) {
             ui.giftSummary.textContent += ` Petición de la pizarra: ${requestedItem.name.toLowerCase()} da +1 amistad adicional.`;
         }
+        const basketIngredients = Object.entries(FRUIT_BASKET_RECIPE.ingredients);
+        const basketIngredientCounts = basketIngredients.map(([itemId, quantity]) => {
+            const count = Number.isInteger(state.inventory[itemId]) ? state.inventory[itemId] : 0;
+            return `${quantity} ${FRUIT_BASKET_FRUIT_NAMES[itemId]} (tienes ${count})`;
+        });
+        ui.giftBasketRecipe.textContent = `Receta de la cesta: ${basketIngredientCounts.join(', ')}.`;
+        ui.giftCraftBasketButton.disabled = !basketIngredients.every(([itemId, quantity]) =>
+            Number.isInteger(state.inventory[itemId]) && state.inventory[itemId] >= quantity);
         ui.giftList.replaceChildren();
 
         for (const item of rules.getGiftItems(data.crops)) {
             const count = state.inventory[item.id] || 0;
+            const basketAlreadyDelivered = item.id === FRUIT_BASKET_RECIPE.product.id && Boolean(basketDelivery);
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'gift-choice';
-            button.disabled = count < 1 || alreadyGifted || friendship >= rules.MAX_FRIENDSHIP;
+            button.disabled = count < 1 || alreadyGifted || friendship >= rules.MAX_FRIENDSHIP || basketAlreadyDelivered;
             const fulfillsThisRumor = fulfillsRumor && item.id === request.itemId;
             button.textContent = `${item.name} · ×${count}${fulfillsThisRumor ? ' · Pedido' : ''}`;
             button.setAttribute('aria-label', `Regalar ${item.name}, tienes ${count}`);
@@ -9681,15 +9787,23 @@
                 const result = rules.giveGift(state, npc.id, item.id, data.crops);
                 if (result.ok) {
                     playAudio('reward');
-                    showToast(result.rumorBonus
-                        ? `¡Petición cumplida! ${npc.name.es} ganó ${result.gained} de amistad, incluida la bonificación.`
-                        : result.birthday
-                            ? `¡Regalo de cumpleaños! ${npc.name.es} ganó ${result.gained} de amistad.`
-                            : `${npc.name.es} recibió ${item.name.toLowerCase()} y ganó ${result.gained} de amistad.`);
+                    let message;
+                    if (item.id === FRUIT_BASKET_RECIPE.product.id) {
+                        message = `${npc.name.es}: «${result.reaction}» Ganó ${result.gained} de amistad.`;
+                    } else if (result.rumorBonus) {
+                        message = `¡Petición cumplida! ${npc.name.es} ganó ${result.gained} de amistad, incluida la bonificación.`;
+                    } else if (result.birthday) {
+                        message = `¡Regalo de cumpleaños! ${npc.name.es} ganó ${result.gained} de amistad.`;
+                    } else {
+                        message = `${npc.name.es} recibió ${item.name.toLowerCase()} y ganó ${result.gained} de amistad.`;
+                    }
+                    showToast(message);
                     updateHud();
                     saveGame();
                 } else if (result.code === 'already-gifted') {
                     showToast('Este vecino ya recibió un regalo hoy.');
+                } else if (result.code === 'already-delivered') {
+                    showToast(`${npc.name.es} ya recibió una cesta y su recompensa.`);
                 } else if (result.code === 'maxed') {
                     showToast('La amistad ya está al máximo; conservas el producto.');
                 } else {
@@ -9699,6 +9813,21 @@
             });
             ui.giftList.append(button);
         }
+    }
+
+    function craftFruitBasketFromMenu() {
+        const result = rules.craftFruitBasket(state);
+        if (!result.ok) {
+            const missing = (result.missing || []).map((itemId) => FRUIT_BASKET_FRUIT_NAMES[itemId] || itemId);
+            showToast(missing.length ? `Te falta: ${missing.join(', ')}.` : 'No se pudo preparar la cesta.');
+            return;
+        }
+
+        playAudio('reward');
+        showToast('Preparaste una cesta con una manzana, una pera y una cereza.');
+        updateHud();
+        saveGame();
+        renderGiftMenu();
     }
 
     function openGiftMenu() {
@@ -13471,6 +13600,7 @@
         document.getElementById('dialogue-next').addEventListener('click', advanceDialogue);
         ui.giftOpenButton.addEventListener('click', openGiftMenu);
         ui.giftCloseButton.addEventListener('click', closeGiftMenu);
+        ui.giftCraftBasketButton.addEventListener('click', craftFruitBasketFromMenu);
         document.getElementById('shop-close').addEventListener('click', closeShop);
         ui.forgeCloseButton.addEventListener('click', closeForge);
         ui.travelingMerchantCloseButton.addEventListener('click', closeShop);

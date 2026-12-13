@@ -3374,6 +3374,118 @@ test('solo los productos de cultivo, pesca, recolección y cocina se pueden rega
     assert.ok(!giftIds.includes('carta_granjero'));
 });
 
+test('preparar una cesta consume una manzana, una pera y una cereza', () => {
+    const state = newState();
+    state.inventory.manzana = 2;
+    state.inventory.pera = 1;
+    state.inventory.cereza = 3;
+
+    const result = rules.craftFruitBasket(state);
+
+    assert.equal(result.ok, true);
+    assert.equal(state.inventory.manzana, 1);
+    assert.equal(state.inventory.pera, 0);
+    assert.equal(state.inventory.cereza, 2);
+    assert.equal(state.inventory.cesta_frutal, 1);
+    assert.ok(rules.getGiftItems(catalog.crops).some((item) => item.id === 'cesta_frutal'));
+});
+
+test('cada vecino tiene una preferencia de fruta y se representan las tres variedades', () => {
+    assert.deepEqual(Object.keys(rules.FRUIT_BASKET_PREFERENCES).sort(), Object.keys(rules.NPC_BIRTHDAYS).sort());
+    assert.deepEqual([...new Set(Object.values(rules.FRUIT_BASKET_PREFERENCES))].sort(), ['cereza', 'manzana', 'pera']);
+});
+
+test('una cesta no se prepara si falta alguna fruta y no consume ingredientes', () => {
+    const state = newState();
+    state.inventory.manzana = 2;
+    state.inventory.pera = 1;
+    state.inventory.cereza = 0;
+
+    const result = rules.craftFruitBasket(state);
+
+    assert.equal(result.code, 'insufficient-fruit');
+    assert.equal(state.inventory.manzana, 2);
+    assert.equal(state.inventory.pera, 1);
+    assert.equal(state.inventory.cereza, 0);
+    assert.equal(state.inventory.cesta_frutal, 0);
+});
+
+test('una cesta respeta el regalo diario y queda disponible si ya se regaló otro producto', () => {
+    const state = newState();
+    state.day = 2;
+    state.inventory.manzana = 1;
+    state.inventory.pera = 1;
+    state.inventory.cereza = 1;
+    assert.equal(rules.craftFruitBasket(state).ok, true);
+    const regularGift = catalog.crops[0].product.id;
+    state.inventory[regularGift] = 1;
+    assert.equal(rules.giveGift(state, 'granjero', regularGift, catalog.crops).ok, true);
+
+    const basket = rules.giveGift(state, 'granjero', 'cesta_frutal', catalog.crops);
+
+    assert.equal(basket.code, 'already-gifted');
+    assert.equal(state.inventory.cesta_frutal, 1);
+    assert.equal(state.fruitBasketDeliveries.granjero, undefined);
+});
+
+test('la cesta revela gustos distintos y solo recompensa una vez a cada vecino', () => {
+    const state = newState();
+    state.day = 2;
+    state.inventory.manzana = 2;
+    state.inventory.pera = 2;
+    state.inventory.cereza = 2;
+    rules.craftFruitBasket(state);
+    rules.craftFruitBasket(state);
+
+    const appleLover = rules.giveGift(state, 'granjero', 'cesta_frutal', catalog.crops);
+    const pearLover = rules.giveGift(state, 'tendero', 'cesta_frutal', catalog.crops);
+
+    assert.equal(appleLover.ok, true);
+    assert.equal(appleLover.favoriteFruit, 'manzana');
+    assert.equal(pearLover.ok, true);
+    assert.equal(pearLover.favoriteFruit, 'pera');
+    assert.notEqual(appleLover.reaction, pearLover.reaction);
+    assert.equal(state.friendship.granjero, 1);
+    assert.equal(state.friendship.tendero, 1);
+    assert.equal(state.inventory.cesta_frutal, 0);
+
+    state.day = 3;
+    state.inventory.cesta_frutal = 1;
+    const repeatedDelivery = rules.giveGift(state, 'granjero', 'cesta_frutal', catalog.crops);
+    assert.equal(repeatedDelivery.code, 'already-delivered');
+    assert.equal(state.inventory.cesta_frutal, 1);
+    assert.equal(state.friendship.granjero, 1);
+});
+
+test('el registro de cestas entregadas se conserva y sanea al cargar', () => {
+    const state = newState();
+    state.day = 4;
+    state.inventory.manzana = 2;
+    state.inventory.pera = 2;
+    state.inventory.cereza = 2;
+    assert.equal(rules.craftFruitBasket(state).ok, true);
+    assert.equal(rules.craftFruitBasket(state).ok, true);
+    assert.equal(rules.giveGift(state, 'granjero', 'cesta_frutal', catalog.crops).ok, true);
+
+    const serialized = JSON.parse(JSON.stringify(state));
+    const restored = rules.normalizeState(serialized, catalog.crops, evolutions, dialogues);
+    const corrupted = rules.normalizeState({
+        ...serialized,
+        fruitBasketDeliveries: {
+            ...serialized.fruitBasketDeliveries,
+            granjero: { day: 4, favoriteFruit: 'cereza' },
+            tendero: { day: 8 },
+            npc_inexistente: { day: 3 }
+        }
+    }, catalog.crops, evolutions, dialogues);
+    const legacy = rules.normalizeState({ version: 1, day: 4 }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.fruitBasketDeliveries, { granjero: { day: 4, favoriteFruit: 'manzana' } });
+    assert.deepEqual(corrupted.fruitBasketDeliveries, { granjero: { day: 4, favoriteFruit: 'manzana' } });
+    assert.equal(restored.inventory.cesta_frutal, 1);
+    assert.deepEqual(legacy.fruitBasketDeliveries, {});
+});
+
 test('regalar consume un producto, da un punto normal y no se repite el mismo día', () => {
     const state = rules.createInitialState(catalog.crops);
     const productId = catalog.crops[0].product.id;
