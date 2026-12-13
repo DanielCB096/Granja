@@ -823,6 +823,14 @@
             <button class="control-binding" data-control-action="right" type="button">Derecha</button>
             <button class="control-binding" data-control-action="interact" type="button">Interactuar</button>
           </div>
+          <fieldset class="accessibility-settings">
+            <legend>Accesibilidad visual</legend>
+            <label class="high-contrast-setting" for="high-contrast-toggle">
+              <input id="high-contrast-toggle" type="checkbox">
+              Activar modo de alto contraste
+            </label>
+            <p class="accessibility-settings-help">Aumenta el contraste de textos, avisos y paneles sin cambiar el arte del juego.</p>
+          </fieldset>
           <label class="control-speed-label" for="control-speed">Velocidad de movimiento <output id="control-speed-value" for="control-speed">112 px/s</output></label>
           <input id="control-speed" type="range" min="70" max="180" step="1" value="112" aria-label="Velocidad de movimiento">
           <fieldset class="audio-settings">
