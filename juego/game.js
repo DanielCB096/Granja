@@ -1698,6 +1698,10 @@
             state.hour < RAINBOW_END_HOUR);
     }
 
+    function isNighttime(hour) {
+        return Number.isFinite(hour) && (hour >= 20 || hour < 6);
+    }
+
     function getRareSpeciesRumor(state) {
         const day = state && Number.isInteger(state.day) && state.day > 0 ? state.day : 1;
         const weather = state && ['sunny', 'rainy'].includes(state.weather) ? state.weather : weatherForDay(day);
@@ -6032,6 +6036,7 @@
         collectChickenCoopEggs,
         collectFishPondOutput,
         isRainbowActive,
+        isNighttime,
         getRareSpeciesRumor,
         meetRainbowCreature,
         feedChickenCoop,
@@ -12714,7 +12719,7 @@
     }
 
     function drawNightLights() {
-        if ((state.hour < 20 && state.hour >= 6) || state.location === 'house' ||
+        if (!isNighttime(state.hour) || state.location === 'house' ||
             state.location === 'grandma-house' || state.location === 'lookout') {
             return;
         }
@@ -12736,8 +12741,11 @@
             ctx.fillRect(x, y + 6, 18, 2);
         }
 
+        if (state.location === 'farm') {
+            drawFarmHouseLantern();
+        }
         const lanterns = state.location === 'farm'
-            ? [[112, 116], [604, 123]]
+            ? [[604, 123]]
             : state.location === 'village'
                 ? [[119, 133], [245, 129], [370, 133], [637, 133], [119, 369]]
                 : [[111, 131]];
@@ -12749,6 +12757,19 @@
             ctx.fillStyle = '#fff0bd';
             ctx.fillRect(x + 1, y + 2, 2, 3);
         }
+    }
+
+    function drawFarmHouseLantern() {
+        const x = 112;
+        const y = 116;
+        ctx.fillStyle = 'rgba(255, 195, 97, 0.1)';
+        ctx.fillRect(x - 11, y - 8, 26, 28);
+        ctx.fillStyle = 'rgba(255, 205, 112, 0.18)';
+        ctx.fillRect(x - 6, y - 4, 16, 20);
+        ctx.fillStyle = '#f3d37e';
+        ctx.fillRect(x, y, 4, 8);
+        ctx.fillStyle = '#fff0bd';
+        ctx.fillRect(x + 1, y + 2, 2, 3);
     }
 
     function drawAmbientDetails() {
