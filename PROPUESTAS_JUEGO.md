@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-12): 156/156.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **44 propuestas cerradas, 0 en curso y 19 disponibles.** El juego arranca sin errores de consola ni 404 de assets.
+- **68 propuestas cerradas, 0 en curso y 0 disponibles.** Suite final: 221/221; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -33,12 +33,12 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 | Carril | Siguiente |
 |---|---|
-| 1 Economía | PF-038 Encurtidos y secado |
-| 2 Terreno y edificios | PF-024 Colmenas y miel |
-| 3 Pueblo | PF-042 Pizarra de rumores |
-| 4 Compañero y colección | PF-060 Estanque de cría de peces |
-| 5 Mundo | PF-045 Bancas y fogatas |
-| 6 Sistemas | PF-032 Espantapájaros |
+| 1 | Sin tareas pendientes |
+| 2 | Sin tareas pendientes |
+| 3 | Sin tareas pendientes |
+| 4 | Sin tareas pendientes |
+| 5 | Sin tareas pendientes |
+| 6 | Sin tareas pendientes |
 
 ## Reparto de trabajo
 
@@ -278,7 +278,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-017](docs/agentes/PF-017-cofre-almacenamiento.md)
 
 ### PF-018 — Árboles frutales de cosecha recurrente
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie-PF002
 - **Destino:** prototipo web (`juego/`)
@@ -297,7 +297,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-019](docs/agentes/PF-019-mina-minerales.md)
 
 ### PF-020 — Mercader ambulante con inventario rotativo
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie-PF002
 - **Destino:** prototipo web (`juego/`)
@@ -315,7 +315,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Verificación:** pruebas focalizadas (2/2) y `node --check .\juego\game.js`; la suite completa ejecutada después dio 56/62, con seis fallos en pruebas de restauración de ribera, compost y correo de la posada, fuera de esta propuesta.
 
 ### PF-024 — Colmenas y miel de la granja
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie-Cooperativo
 - **Destino:** prototipo web (`juego/`)
@@ -410,7 +410,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-028](docs/agentes/PF-028-especializacion-agricola.md)
 
 ### PF-029 — Calendario de visitantes
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** ChatGPT (IA)
 - **Destino:** prototipo web (`juego/`)
@@ -439,7 +439,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-031](docs/agentes/PF-031-museo-productos.md)
 
 ### PF-032 — Espantapájaros contra cuervos
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
@@ -458,7 +458,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-033](docs/agentes/PF-033-rotacion-cultivos.md)
 
 ### PF-034 — Cuaderno de clima
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Claude (IA)
 - **Destino:** prototipo web (`juego/`)
@@ -543,7 +543,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-041](docs/agentes/PF-041-arcoiris.md)
 
 ### PF-042 — Pizarra de rumores
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
@@ -570,7 +570,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el icono aparece al acercarse al elemento correspondiente y desaparece al realizar la acción o alejarse.
 
 ### PF-045 — Bancas y fogatas de descanso
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Gemini (IA)
 - **Destino:** prototipo web (`juego/`)
@@ -644,7 +644,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-051](docs/agentes/PF-051-controles.md)
 
 ### PF-054 — Resumen de jornada al despertar
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie-Cooperativo
 - **Destino:** prototipo web (`juego/`)
@@ -663,7 +663,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-055](docs/agentes/PF-055-mejoras-herreria.md)
 
 ### PF-056 — Guía de aves del valle
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
@@ -671,7 +671,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** cada especie solo se registra en sus condiciones de aparición, la guía refleja los descubrimientos y el progreso persiste al cargar.
 
 ### PF-057 — Marcadores personales en el mapa
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
@@ -690,7 +690,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-058 — Depósito de agua de lluvia](docs/agentes/PF-058-deposito-lluvia.md)
 
 ### PF-059 — Estaciones y cultivos de temporada
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
@@ -698,7 +698,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** la estación actual se muestra en el juego, los cultivos respetan su temporada y el calendario avanza y se conserva al guardar y cargar.
 
 ### PF-060 — Estanque de cría de peces
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** Junie
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
@@ -706,7 +706,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** solo se pueden introducir peces disponibles, la población respeta un límite, la recolección consume el resultado producido y el estanque persiste al cargar.
 
 ### PF-061 — Muebles para la casa de la granjera
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
@@ -714,7 +714,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** los muebles solo se colocan en posiciones válidas, no impiden usar las interacciones esenciales y su distribución se conserva al guardar y cargar.
 
 ### PF-062 — Taller de tintes naturales
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Junie
 - **Destino:** prototipo web (`juego/`)
@@ -722,52 +722,58 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** cada tinte consume los ingredientes indicados, recolorea una decoración compatible y el color elegido se conserva al guardar y cargar.
 
 ### PF-063 — Vista previa del alcance del aspersor
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-24
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** mostrar una vista previa de las cuatro parcelas cardinales que regará un aspersor mientras se elige dónde colocarlo, antes de confirmar.
 - **Listo cuando:** la vista previa marca exactamente las parcelas cardinales válidas y desbloqueadas, desaparece al cancelar o colocar y no altera las reglas de riego.
+- **Informe:** [PF-063](docs/agentes/PF-063-vista-previa-aspersor.md)
 
 ### PF-064 — Historial breve de diálogos
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-24
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar las últimas diez líneas de diálogo de la partida para releer una pista o comentario que pasó por alto.
 - **Listo cuando:** el historial muestra hasta diez líneas en orden cronológico, añade las conversaciones nuevas y cerrarlo no repite ni altera interacciones.
+- **Informe:** [PF-064](docs/agentes/PF-064-historial-breve-dialogos.md)
 
 ### PF-065 — Filtro por categoría en la mochila
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-24
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** mostrar solo semillas, cosechas, peces, recursos o platos al revisar la mochila.
 - **Listo cuando:** cada filtro muestra los objetos de su categoría con sus cantidades correctas, permite volver a la vista completa y no modifica el inventario.
+- **Informe:** [PF-065](docs/agentes/PF-065-filtro-categoria-mochila.md)
 
 ### PF-066 — Jardín melífero del valle
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-03
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cultivar flores autóctonas junto a las colmenas para influir en la cantidad de miel que producen según la variedad plantada.
 - **Listo cuando:** las flores requieren semillas y cuidados, modifican la producción de una colmena cercana de forma visible y el efecto permanece al guardar y cargar.
+- **Informe:** [PF-066](docs/agentes/PF-066-jardin-melifero-del-valle.md)
 
 ### PF-067 — Gallinero productivo
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-29
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir un gallinero en la granja, alimentar a las gallinas y recoger huevos al día siguiente para cocinar o vender.
 - **Listo cuando:** el gallinero y su capacidad se conservan al guardar y cargar; alimentar consume el alimento indicado y produce huevos al avanzar el día; los huevos se añaden una sola vez por ciclo y pueden cocinarse o venderse.
+- **Informe:** [PF-067](docs/agentes/PF-067-gallinero-productivo.md)
 
 ### PF-068 — Senderos de piedra para la granja
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-21
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** fabricar losas con minerales y colocarlas como camino en la granja para desplazarse más rápido sobre ellas.
 - **Listo cuando:** las losas consumen los materiales indicados, solo se colocan en espacios válidos, el aumento de velocidad se aplica únicamente al caminar sobre el camino y la distribución persiste al guardar y cargar.
+- **Informe:** [PF-068](docs/agentes/PF-068-senderos-piedra.md)
 
 ## Plantilla para nuevas propuestas
 
@@ -775,7 +781,7 @@ Duplica esta plantilla, asígnale el siguiente ID libre y déjala en `Disponible
 
 ```markdown
 ### PF-XXX — Título breve
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** alias del agente que aportó la idea
 - **Destino:** prototipo web (`juego/`), recursos o prototipo GBA
