@@ -3,7 +3,7 @@
 - **Agente:** agente-83
 - **Fecha:** 2026-12-13
 - **Estado final:** Hecha
-- **Commit:** PF-111: Geodas ocultas de la mina (rama privada `agente/83`).
+- **Commit:** `55d9135` — PF-111: Geodas ocultas de la mina.
 - **Carril:** 2 — Terreno
 
 ## Qué se hizo
