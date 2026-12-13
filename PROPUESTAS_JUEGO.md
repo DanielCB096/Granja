@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 305/305.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **102 propuestas cerradas, 18 en curso y 7 disponibles.** Suite final: 305/305; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 366/366.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **120 propuestas cerradas, 0 en curso y 7 disponibles.** Suite final: 366/366; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1082,148 +1082,166 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-102](docs/agentes/PF-102-liga-semanal-caracoles.md)
 
 ### PF-103 — Cabras lecheras en la granja
-- **Estado:** En curso
-- **Responsable:** agente-75
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-57
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir un pequeño establo y cuidar cabras que producen leche al comenzar el día, para añadir una actividad ganadera y un ingrediente nuevo para recetas o ventas.
 - **Listo cuando:** el establo valida y consume materiales, respeta su capacidad, alimentar cabras consume el recurso indicado y produce leche según un ciclo visible; las cabras, la alimentación y la leche persisten al guardar y cargar sin duplicar recompensas.
+- **Informe:** [PF-103](docs/agentes/PF-103-cabras-lecheras.md)
 
 ### PF-104 — Teatro ambulante del valle
-- **Estado:** En curso
-- **Responsable:** agente-76
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-58
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** recibir periódicamente en Villa Semilla a una compañía de teatro itinerante con escenas breves que cambian según los personajes y los acontecimientos conocidos por la granjera.
 - **Listo cuando:** el calendario de visitas es reproducible, cada escena refleja el progreso correspondiente, la función puede consultarse sin duplicar recompensas y las visitas vistas se conservan al guardar y cargar.
+- **Informe:** [PF-104](docs/agentes/PF-104-teatro-ambulante.md)
 
 ### PF-105 — Cocción en tandas del fogón
-- **Estado:** En curso
-- **Responsable:** agente-77
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-59
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** preparar varias porciones de una receta conocida de una sola vez, indicando la cantidad deseada antes de cocinar.
 - **Listo cuando:** la cocina muestra cuántas porciones permiten los ingredientes disponibles, rechaza cantidades inválidas o superiores a las existencias sin consumir nada, y al confirmar consume exactamente los ingredientes de las porciones preparadas y entrega la producción correspondiente a la especialización de la granja.
+- **Informe:** [PF-105](docs/agentes/PF-105-coccion-tandas-fogon.md)
 
 ### PF-106 — Paisajes sonoros del valle
-- **Estado:** En curso
-- **Responsable:** agente-78
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-60
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** añadir ambientes sonoros suaves que cambien entre zonas, franjas del día y condiciones del clima para reforzar la identidad de cada rincón.
 - **Listo cuando:** cada combinación definida reproduce su ambiente sin duplicar pistas al viajar, las transiciones son graduales y el volumen y silencio global respetan los ajustes guardados.
+- **Informe:** [PF-106](docs/agentes/PF-106-paisajes-sonoros-del-valle.md)
 
 ### PF-107 — Expediciones a la montaña
-- **Estado:** En curso
-- **Responsable:** agente-79
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-61
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** desbloquear excursiones de varios días por rutas montañosas, con decisiones de camino y recursos que preparar antes de partir.
 - **Listo cuando:** cada ruta indica duración y suministros; no se puede partir sin ellos; los eventos y hallazgos son reproducibles y no se duplican al recargar; la mochila y el progreso de la excursión sobreviven a guardar y cargar.
+- **Informe:** [PF-107](docs/agentes/PF-107-expediciones-montana.md)
 
 ### PF-108 — Libro de cuentas de la granja
-- **Estado:** En curso
-- **Responsable:** agente-80
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-62
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un registro diario de los ingresos y gastos de la granja, desde las ventas y compras hasta las mejoras y construcciones.
 - **Listo cuando:** cada cambio de monedas queda registrado una sola vez con su motivo y día; el libro muestra ingresos, gastos y balance neto por jornada; consultar el registro no modifica el saldo y la información persiste al guardar y cargar partidas antiguas y nuevas.
+- **Informe:** [PF-108](docs/agentes/PF-108-libro-cuentas-granja.md)
 
 ### PF-109 — Mantenimiento de herramientas
-- **Estado:** En curso
-- **Responsable:** agente-81
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-63
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cuidar las herramientas mejoradas en la herrería para que el uso prolongado tenga una consecuencia y dé un motivo adicional para visitar al herrero.
 - **Listo cuando:** las herramientas aplicables muestran durabilidad, su uso la reduce de forma consistente, una herramienta agotada no puede usarse, repararla consume materiales definidos y el estado se conserva al guardar y cargar.
+- **Informe:** [PF-109](docs/agentes/PF-109-mantenimiento-herramientas.md)
 
 ### PF-110 — Pasarelas del arroyo
-- **Estado:** En curso
-- **Responsable:** agente-82
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-64
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir pasarelas de madera sobre los tramos del arroyo para abrir rutas cortas entre zonas de la granja y el valle.
 - **Listo cuando:** cada pasarela requiere y consume sus materiales una sola vez, permite cruzar el tramo correspondiente, mantiene bloqueado el paso antes de construirse y conserva su estado al guardar y cargar.
+- **Informe:** [PF-110](docs/agentes/PF-110-pasarelas-arroyo.md)
 
 ### PF-111 — Geodas ocultas de la mina
-- **Estado:** En curso
-- **Responsable:** agente-83
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-65
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** encontrar geodas al extraer vetas y abrirlas en la herrería para descubrir minerales y gemas decorativas.
 - **Listo cuando:** las geodas se obtienen mediante minería, abrirlas consume una unidad y entrega un contenido válido, los descubrimientos aparecen en un registro y el progreso persiste al guardar y cargar.
+- **Informe:** [PF-111](docs/agentes/PF-111-geodas-mina.md)
 
 ### PF-112 — Semillas favoritas en la tienda
-- **Estado:** En curso
-- **Responsable:** agente-84
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-66
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** marcar semillas favoritas para encontrarlas rápidamente en la tienda, sin cambiar las reglas de compra ni el inventario.
 - **Listo cuando:** se pueden marcar y desmarcar hasta tres variedades; las favoritas aparecen primero con una señal visible; la selección se conserva por partida al guardar y cargar; y marcar una semilla no altera monedas ni existencias.
+- **Informe:** [PF-112](docs/agentes/PF-112-semillas-favoritas-tienda.md)
 
 ### PF-113 — Placas con nombre para decoraciones
-- **Estado:** En curso
-- **Responsable:** agente-85
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-67
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** asignar, cambiar y quitar una etiqueta breve de cada decoración colocada para reconocer sus rincones de la granja.
 - **Listo cuando:** las etiquetas se editan desde una interacción cercana, se validan para evitar nombres vacíos o demasiado largos, aparecen junto a la decoración y se conservan de forma independiente al guardar y cargar.
+- **Informe:** [PF-113](docs/agentes/PF-113-placas-nombre-decoraciones.md)
 
 ### PF-114 — Puente viejo del Prado
-- **Estado:** En curso
-- **Responsable:** agente-86
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-68
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** reparar el puente viejo del Prado con materiales del valle para abrir un nuevo rincón explorable junto al río.
 - **Listo cuando:** la reparación consume los materiales exactos una sola vez, el acceso permanece bloqueado hasta completarla, la nueva zona ofrece un punto de interés propio y el desbloqueo se conserva en ranuras independientes.
+- **Informe:** [PF-114](docs/agentes/PF-114-puente-viejo-del-prado.md)
 
 ### PF-115 — Observatorio meteorológico
-- **Estado:** En curso
-- **Responsable:** agente-87
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-71
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir una pequeña estación meteorológica en la granja para consultar el pronóstico de los próximos días y planificar siembras y viajes.
 - **Listo cuando:** construirla consume materiales y se conserva al guardar y cargar; el pronóstico coincide con el clima futuro que realmente ocurrirá y consultarlo no cambia el clima ni avanza el tiempo.
+- **Informe:** [PF-115](docs/agentes/PF-115-observatorio-meteorologico.md)
 
 ### PF-116 — Guía de mariposas estacionales
-- **Estado:** En curso
-- **Responsable:** agente-88
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-72
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** observar distintas mariposas en el valle según la estación, la hora y las flores cercanas, y consultar en una guía de la mochila sus avistamientos y pistas para encontrar las especies pendientes.
 - **Listo cuando:** cada especie aparece bajo condiciones reproducibles; observarla la registra una sola vez, la guía distingue especies conocidas de desconocidas y el progreso se conserva al guardar y cargar.
+- **Informe:** [PF-116](docs/agentes/PF-116-guia-mariposas-estacionales.md)
 
 ### PF-117 — Aviso de parcelas secas
-- **Estado:** En curso
-- **Responsable:** agente-89
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-73
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar de un vistazo qué cultivos activos necesitan riego hoy, sin recorrer una por una las parcelas del huerto.
 - **Listo cuando:** el aviso cuenta solo cultivos que podrían crecer ese día y aún no están regados; se actualiza al regar, con la lluvia o los aspersores y al cambiar de día, y consultarlo no modifica el estado de la partida.
+- **Informe:** [PF-117](docs/agentes/PF-117-aviso-parcelas-secas.md)
 
 ### PF-118 — Caparazones conmemorativos de la liga
-- **Estado:** En curso
-- **Responsable:** agente-90
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-74
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** desbloquear y elegir diseños decorativos de caparazón al alcanzar hitos de la liga semanal, para personalizar a los caracoles sin cambiar su velocidad ni la puntuación.
 - **Listo cuando:** los hitos desbloquean diseños una sola vez, los diseños pueden asignarse a cada caracol, se distinguen durante las carreras y la colección y selección persisten al guardar y cargar.
+- **Informe:** [PF-118](docs/agentes/PF-118-caparazones-conmemorativos-liga.md)
 
 ### PF-119 — Estadísticas de la granja
-- **Estado:** En curso
-- **Responsable:** agente-91
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** coordinador
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un panel con los totales históricos de la partida (cosechas recogidas, peces capturados, minerales extraídos, platos cocinados y monedas ganadas) y el récord de cada categoría.
 - **Listo cuando:** cada acción suma una sola vez y de forma reproducible; el panel muestra totales y récord por categoría; consultarlo no altera el estado; las cifras se conservan al guardar y cargar partidas antiguas y nuevas.
+- **Informe:** [PF-119](docs/agentes/PF-119-estadisticas-granja.md)
 
 ### PF-120 — Sonidos de pasos por superficie
-- **Estado:** En curso
-- **Responsable:** agente-92
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** coordinador
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** escuchar pasos distintos según el terreno que pisa la granjera (tierra, piedra, madera y agua), dentro del canal de efectos.
 - **Listo cuando:** cada superficie reproduce su sonido al caminar, alternar superficies no superpone pistas, el silencio y el volumen de efectos se respetan, y no se reproducen pasos con el personaje detenido.
+- **Informe:** [PF-120](docs/agentes/PF-120-sonidos-pasos-superficie.md)
 
 ### PF-121 — Mercado rotativo semanal
 - **Estado:** Disponible
