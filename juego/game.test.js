@@ -4903,3 +4903,80 @@ test('los nombres de parcela sobreviven a la cosecha y al guardado y se sanea te
     const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
     assert.equal(oldSave.plots[0].name, '');
 });
+
+test('entrenar caracoles mejora su paso una vez al día hasta el nivel máximo', () => {
+    const state = newState();
+
+    assert.equal(rules.trainSnail(state, 'caracol-inexistente').code, 'invalid-snail');
+    assert.equal(rules.trainSnail(state, 'canela').training, 1);
+    assert.equal(rules.trainSnail(state, 'canela').code, 'already-trained-today');
+    state.day = 2;
+    assert.equal(rules.trainSnail(state, 'canela').training, 2);
+    state.day = 3;
+    assert.equal(rules.trainSnail(state, 'canela').training, 3);
+    state.day = 4;
+    assert.equal(rules.trainSnail(state, 'canela').code, 'fully-trained');
+    assert.equal(rules.getSnailRaceProgress(state).snails.find((snail) => snail.id === 'canela').training, 3);
+});
+
+test('una carrera concede su premio una sola vez y conserva el progreso terminado', () => {
+    const state = newState();
+    const startingCoins = state.coins;
+
+    assert.equal(rules.prepareSnailRace(state, 'circuito-inexistente').code, 'invalid-event');
+    assert.equal(rules.selectSnailForRace(state, 'canela').ok, true);
+    const prepared = rules.prepareSnailRace(state, 'sendero-hojas');
+    assert.equal(prepared.ok, true);
+    assert.equal(prepared.snail.id, 'canela');
+    assert.equal(rules.prepareSnailRace(state, 'vuelta-calabazas').code, 'race-in-progress');
+
+    let result;
+    while (state.snailRace.activeRace) {
+        result = rules.advanceSnailRace(state);
+    }
+    assert.equal(result.code, 'race-finished');
+    assert.equal(result.result.place, 1);
+    assert.equal(result.result.reward, rules.SNAIL_RACE_EVENTS[0].reward);
+    assert.equal(state.coins, startingCoins + result.result.reward);
+    assert.equal(rules.prepareSnailRace(state, 'sendero-hojas').code, 'already-completed');
+    assert.equal(rules.advanceSnailRace(state).code, 'no-race');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.snailRace, state.snailRace);
+    assert.equal(restored.coins, state.coins);
+});
+
+test('una carrera en curso se reanuda al cargar y la normalización sanea datos inválidos', () => {
+    const state = newState();
+    rules.selectSnailForRace(state, 'musgo');
+    rules.prepareSnailRace(state, 'gran-premio-huerto');
+    rules.advanceSnailRace(state);
+    rules.advanceSnailRace(state);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.snailRace.activeRace, state.snailRace.activeRace);
+    assert.equal(restored.snailRace.selectedSnailId, 'musgo');
+    assert.equal(rules.advanceSnailRace(restored).code, 'racing');
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.snailRace.training.lima, 0);
+    assert.equal(oldSave.snailRace.activeRace, null);
+    const corruptedSave = rules.normalizeState({
+        ...state,
+        snailRace: {
+            ...state.snailRace,
+            selectedSnailId: 'desconocido',
+            selectedEventId: 'circuito-falso',
+            training: { lima: 99, canela: -2 },
+            trainedDay: { lima: state.day + 1 },
+            completedEventIds: ['sendero-hojas', 'evento-falso'],
+            activeRace: { eventId: 'sendero-hojas', snailId: 'desconocido', playerDistance: 1, rivalDistance: 1, turn: 1 }
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(corruptedSave.snailRace.selectedSnailId, 'lima');
+    assert.equal(corruptedSave.snailRace.selectedEventId, 'sendero-hojas');
+    assert.equal(corruptedSave.snailRace.training.lima, rules.SNAIL_RACE_MAX_TRAINING);
+    assert.equal(corruptedSave.snailRace.training.canela, 0);
+    assert.deepEqual(corruptedSave.snailRace.completedEventIds, ['sendero-hojas']);
+    assert.equal(corruptedSave.snailRace.activeRace, null);
+});

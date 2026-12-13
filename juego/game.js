@@ -60,6 +60,19 @@
     const HOUSE_PRESERVING_STATION = { x: 300, y: 260 };
     const FARM_MONUMENT_POSITION = { x: 370, y: 110 };
     const FARM_MONUMENT_BLOCKER = { x: 370, y: 110, w: 48, h: 56 };
+    const SNAIL_RACE_STALL = Object.freeze({ x: 392, y: 352, width: 88, height: 38, centerX: 436, centerY: 371, interactionRadius: 54 });
+    const SNAIL_RACE_SNAILS = Object.freeze([
+        Object.freeze({ id: 'lima', name: 'Lima', style: 'Paso constante', speed: 0.9 }),
+        Object.freeze({ id: 'canela', name: 'Canela', style: 'Salida veloz', speed: 1.05 }),
+        Object.freeze({ id: 'musgo', name: 'Musgo', style: 'Ritmo paciente', speed: 0.95 })
+    ]);
+    const SNAIL_RACE_EVENTS = Object.freeze([
+        Object.freeze({ id: 'sendero-hojas', name: 'Sendero de hojas', distance: 8, rivalSpeed: 0.9, reward: 24 }),
+        Object.freeze({ id: 'vuelta-calabazas', name: 'Vuelta de calabazas', distance: 10, rivalSpeed: 1.05, reward: 36 }),
+        Object.freeze({ id: 'gran-premio-huerto', name: 'Gran premio del huerto', distance: 12, rivalSpeed: 1.2, reward: 52 })
+    ]);
+    const SNAIL_RACE_MAX_TRAINING = 3;
+    const SNAIL_RACE_TRAINING_BONUS = 0.15;
     const RAINWATER_TANK_POSITION = { x: 392, y: 278 };
     const GREENHOUSE_BUILD_SITE = { x: 480, y: 165 };
     const GREENHOUSE_DOOR = { x: 590, y: 160 };
@@ -2245,6 +2258,218 @@
         return { ok: true, code: 'updated', name: normalizedName };
     }
 
+    function createEmptySnailRace() {
+        return {
+            selectedSnailId: SNAIL_RACE_SNAILS[0].id,
+            selectedEventId: SNAIL_RACE_EVENTS[0].id,
+            training: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0])),
+            trainedDay: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0])),
+            completedEventIds: [],
+            activeRace: null,
+            lastResult: null
+        };
+    }
+
+    function normalizeSnailRace(rawRace, day) {
+        const race = createEmptySnailRace();
+        if (!rawRace || typeof rawRace !== 'object' || Array.isArray(rawRace)) {
+            return race;
+        }
+        const snailIds = new Set(SNAIL_RACE_SNAILS.map((snail) => snail.id));
+        const eventIds = new Set(SNAIL_RACE_EVENTS.map((event) => event.id));
+        if (snailIds.has(rawRace.selectedSnailId)) {
+            race.selectedSnailId = rawRace.selectedSnailId;
+        }
+        if (eventIds.has(rawRace.selectedEventId)) {
+            race.selectedEventId = rawRace.selectedEventId;
+        }
+        const rawTraining = rawRace.training && typeof rawRace.training === 'object' && !Array.isArray(rawRace.training)
+            ? rawRace.training
+            : {};
+        const rawTrainedDay = rawRace.trainedDay && typeof rawRace.trainedDay === 'object' && !Array.isArray(rawRace.trainedDay)
+            ? rawRace.trainedDay
+            : {};
+        for (const snail of SNAIL_RACE_SNAILS) {
+            race.training[snail.id] = Number.isInteger(rawTraining[snail.id])
+                ? Math.max(0, Math.min(SNAIL_RACE_MAX_TRAINING, rawTraining[snail.id]))
+                : 0;
+            race.trainedDay[snail.id] = Number.isInteger(rawTrainedDay[snail.id]) &&
+                rawTrainedDay[snail.id] > 0 && rawTrainedDay[snail.id] <= day
+                ? rawTrainedDay[snail.id]
+                : 0;
+        }
+        race.completedEventIds = Array.isArray(rawRace.completedEventIds)
+            ? [...new Set(rawRace.completedEventIds.filter((eventId) => eventIds.has(eventId)))]
+            : [];
+        const rawActiveRace = rawRace.activeRace && typeof rawRace.activeRace === 'object' &&
+            !Array.isArray(rawRace.activeRace) ? rawRace.activeRace : null;
+        const activeEvent = rawActiveRace && SNAIL_RACE_EVENTS.find((event) => event.id === rawActiveRace.eventId);
+        if (activeEvent && snailIds.has(rawActiveRace.snailId) &&
+            !race.completedEventIds.includes(activeEvent.id) &&
+            Number.isFinite(rawActiveRace.playerDistance) && Number.isFinite(rawActiveRace.rivalDistance) &&
+            Number.isInteger(rawActiveRace.turn) && rawActiveRace.turn >= 0) {
+            race.activeRace = {
+                eventId: activeEvent.id,
+                snailId: rawActiveRace.snailId,
+                playerDistance: Math.max(0, Math.min(activeEvent.distance,
+                    Math.round(rawActiveRace.playerDistance * 100) / 100)),
+                rivalDistance: Math.max(0, Math.min(activeEvent.distance,
+                    Math.round(rawActiveRace.rivalDistance * 100) / 100)),
+                turn: Math.min(1000, rawActiveRace.turn)
+            };
+        }
+        const rawResult = rawRace.lastResult && typeof rawRace.lastResult === 'object' &&
+            !Array.isArray(rawRace.lastResult) ? rawRace.lastResult : null;
+        const resultEvent = rawResult && SNAIL_RACE_EVENTS.find((event) => event.id === rawResult.eventId);
+        if (resultEvent && snailIds.has(rawResult.snailId) && race.completedEventIds.includes(resultEvent.id) &&
+            Number.isInteger(rawResult.place) && rawResult.place >= 1 && rawResult.place <= 3 &&
+            Number.isFinite(rawResult.reward) && Number.isInteger(rawResult.turn) && rawResult.turn > 0) {
+            race.lastResult = {
+                eventId: resultEvent.id,
+                snailId: rawResult.snailId,
+                place: rawResult.place,
+                reward: Math.max(0, Math.min(resultEvent.reward, Math.floor(rawResult.reward))),
+                turn: Math.min(1000, rawResult.turn)
+            };
+        }
+        return race;
+    }
+
+    function getSnailRaceProgress(state) {
+        const day = Number.isInteger(state && state.day) && state.day > 0 ? state.day : 1;
+        const race = normalizeSnailRace(state && state.snailRace, day);
+        return {
+            selectedSnailId: race.selectedSnailId,
+            selectedEventId: race.selectedEventId,
+            snails: SNAIL_RACE_SNAILS.map((snail) => ({
+                ...snail,
+                training: race.training[snail.id],
+                trainedToday: race.trainedDay[snail.id] === day
+            })),
+            events: SNAIL_RACE_EVENTS.map((event) => ({
+                ...event,
+                completed: race.completedEventIds.includes(event.id)
+            })),
+            completedEventIds: race.completedEventIds,
+            activeRace: race.activeRace,
+            lastResult: race.lastResult
+        };
+    }
+
+    function selectSnailForRace(state, snailId) {
+        const snail = SNAIL_RACE_SNAILS.find((item) => item.id === snailId);
+        if (!state || !state.snailRace) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!snail) {
+            return { ok: false, code: 'invalid-snail' };
+        }
+        if (state.snailRace.activeRace) {
+            return { ok: false, code: 'race-in-progress' };
+        }
+        state.snailRace.selectedSnailId = snail.id;
+        return { ok: true, code: 'snail-selected', snail };
+    }
+
+    function selectSnailRaceEvent(state, eventId) {
+        const event = SNAIL_RACE_EVENTS.find((item) => item.id === eventId);
+        if (!state || !state.snailRace) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!event) {
+            return { ok: false, code: 'invalid-event' };
+        }
+        if (state.snailRace.activeRace) {
+            return { ok: false, code: 'race-in-progress' };
+        }
+        state.snailRace.selectedEventId = event.id;
+        return { ok: true, code: 'event-selected', event };
+    }
+
+    function trainSnail(state, snailId) {
+        const snail = SNAIL_RACE_SNAILS.find((item) => item.id === snailId);
+        if (!state || !state.snailRace) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!snail) {
+            return { ok: false, code: 'invalid-snail' };
+        }
+        if (state.snailRace.activeRace) {
+            return { ok: false, code: 'race-in-progress' };
+        }
+        const training = state.snailRace.training[snail.id] || 0;
+        if (training >= SNAIL_RACE_MAX_TRAINING) {
+            return { ok: false, code: 'fully-trained', training };
+        }
+        const day = Number.isInteger(state.day) && state.day > 0 ? state.day : 1;
+        if (state.snailRace.trainedDay[snail.id] === day) {
+            return { ok: false, code: 'already-trained-today', training };
+        }
+        state.snailRace.training[snail.id] = training + 1;
+        state.snailRace.trainedDay[snail.id] = day;
+        return { ok: true, code: 'trained', snail, training: training + 1 };
+    }
+
+    function prepareSnailRace(state, eventId) {
+        if (!state || !state.snailRace) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.snailRace.activeRace) {
+            return { ok: false, code: 'race-in-progress' };
+        }
+        const event = SNAIL_RACE_EVENTS.find((item) => item.id === eventId);
+        if (!event) {
+            return { ok: false, code: 'invalid-event' };
+        }
+        if (state.snailRace.completedEventIds.includes(event.id)) {
+            return { ok: false, code: 'already-completed', event };
+        }
+        const snail = SNAIL_RACE_SNAILS.find((item) => item.id === state.snailRace.selectedSnailId);
+        if (!snail) {
+            return { ok: false, code: 'invalid-snail' };
+        }
+        state.snailRace.selectedEventId = event.id;
+        state.snailRace.activeRace = {
+            eventId: event.id,
+            snailId: snail.id,
+            playerDistance: 0,
+            rivalDistance: 0,
+            turn: 0
+        };
+        return { ok: true, code: 'race-prepared', event, snail };
+    }
+
+    function advanceSnailRace(state) {
+        const race = state && state.snailRace && state.snailRace.activeRace;
+        if (!race) {
+            return { ok: false, code: 'no-race' };
+        }
+        const event = SNAIL_RACE_EVENTS.find((item) => item.id === race.eventId);
+        const snail = SNAIL_RACE_SNAILS.find((item) => item.id === race.snailId);
+        if (!event || !snail) {
+            return { ok: false, code: 'invalid-race' };
+        }
+        const training = state.snailRace.training[snail.id] || 0;
+        const pace = snail.speed + training * SNAIL_RACE_TRAINING_BONUS;
+        const roundDistance = (distance) => Math.round(distance * 100) / 100;
+        race.playerDistance = Math.min(event.distance, roundDistance(race.playerDistance + pace));
+        race.rivalDistance = Math.min(event.distance, roundDistance(race.rivalDistance + event.rivalSpeed));
+        race.turn += 1;
+        if (race.playerDistance < event.distance) {
+            return { ok: true, code: 'racing', race: { ...race } };
+        }
+        const playerTurns = Math.ceil(event.distance / pace - 1e-10);
+        const rivalTurns = Math.ceil(event.distance / event.rivalSpeed - 1e-10);
+        const place = playerTurns < rivalTurns ? 1 : playerTurns === rivalTurns ? 2 : 3;
+        const reward = [event.reward, Math.floor(event.reward / 2), Math.floor(event.reward / 4)][place - 1];
+        const result = { eventId: event.id, snailId: snail.id, place, reward, turn: race.turn };
+        state.snailRace.completedEventIds.push(event.id);
+        state.snailRace.activeRace = null;
+        state.snailRace.lastResult = result;
+        state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + reward;
+        return { ok: true, code: 'race-finished', result };
+    }
+
     function createInitialState(crops) {
         const cropDefinitions = getCropDefinitions(crops);
         return {
@@ -2321,6 +2546,7 @@
             museumDonations: [],
             dailyOrders: createDailyOrders(1, cropDefinitions),
             mapMarkers: [],
+            snailRace: createEmptySnailRace(),
             dailyRumors: createDailyRumors(1, cropDefinitions),
             observedConstellations: [],
             plots: ALL_PLOT_POSITIONS.map(() => emptyPlot()),
@@ -5374,6 +5600,7 @@
 
         state.farmName = normalizeFarmName(raw.farmName);
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
+        state.snailRace = normalizeSnailRace(raw.snailRace, state.day);
         state.fishPond = normalizeFishPond(raw.fishPond, state.day);
         state.chickenCoop = normalizeChickenCoop(raw.chickenCoop, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
@@ -6232,6 +6459,10 @@
         RAINWATER_TANK_CAPACITY,
         RAINWATER_TANK_COST,
         RAINWATER_TANK_POSITION,
+        SNAIL_RACE_EVENTS,
+        SNAIL_RACE_MAX_TRAINING,
+        SNAIL_RACE_SNAILS,
+        SNAIL_RACE_STALL,
         FARM_EXPANSION_DEFINITIONS,
         FARM_EXPANSION_PLOT_POSITIONS,
         FARM_MONUMENT_BLOCKER,
@@ -6462,6 +6693,12 @@
         travelToLocation,
         updateMapMarker,
         withdrawFromStorageChest,
+        advanceSnailRace,
+        getSnailRaceProgress,
+        prepareSnailRace,
+        selectSnailForRace,
+        selectSnailRaceEvent,
+        trainSnail,
         upgradeFarmMonument,
         waterPlot
     };
@@ -6659,6 +6896,16 @@
         chickenCoopActions: document.getElementById('chicken-coop-actions'),
         chickenCoopMessage: document.getElementById('chicken-coop-message'),
         chickenCoopCloseButton: document.getElementById('chicken-coop-close'),
+        snailRacePanel: document.getElementById('snail-race-panel'),
+        snailRaceSummary: document.getElementById('snail-race-summary'),
+        snailRaceSnail: document.getElementById('snail-race-snail'),
+        snailRaceEvent: document.getElementById('snail-race-event'),
+        snailRaceTrack: document.getElementById('snail-race-track'),
+        snailRaceTrainButton: document.getElementById('snail-race-train'),
+        snailRaceStartButton: document.getElementById('snail-race-start'),
+        snailRaceAdvanceButton: document.getElementById('snail-race-advance'),
+        snailRaceMessage: document.getElementById('snail-race-message'),
+        snailRaceCloseButton: document.getElementById('snail-race-close'),
         productList: document.getElementById('product-list'),
         saveStatus: document.getElementById('save-status'),
         saveManageButton: document.getElementById('new-game'),
@@ -6876,6 +7123,7 @@
     let assets;
     const tintedDecorationCanvases = new Map();
     let dialogue = null;
+    let snailRaceUiMessage = '';
     let giftMenuOpen = false;
     let giftMenuNpcId = null;
     let shopOpen = false;
@@ -7843,6 +8091,12 @@
 
     function setPrompt() {
         ui.giftOpenButton.hidden = true;
+        if (!ui.snailRacePanel.hidden) {
+            ui.prompt.textContent = state.snailRace.activeRace
+                ? 'Carrera en curso · pulsa Espacio o «Acelerar» para avanzar; Escape cierra el panel.'
+                : 'Puesto de carreras · elige y entrena un caracol o prepara un circuito.';
+            return;
+        }
         if (forgeOpen) {
             ui.prompt.textContent = 'Herrería abierta · pulsa Escape para cerrar.';
         }
@@ -7990,6 +8244,8 @@
             ui.prompt.textContent = state.fishPond.built
                 ? 'E · Gestionar el estanque de cría de peces'
                 : `E · Construir el estanque de cría · ${FISH_POND_COST} monedas`;
+        } else if (target.type === 'snail-race-stall') {
+            ui.prompt.textContent = 'E · Competir en la carrera de caracoles';
         } else if (target.type === 'chicken-coop') {
             ui.prompt.textContent = state.chickenCoop.built
                 ? 'E · Gestionar el gallinero'
@@ -8216,6 +8472,10 @@
         if (state.location === 'farm' && state.greenhouseBuilt &&
             distanceTo(GREENHOUSE_DOOR.x, GREENHOUSE_DOOR.y) < 44) {
             return { type: 'greenhouse-door' };
+        }
+        if (state.location === 'farm' &&
+            distanceTo(SNAIL_RACE_STALL.centerX, SNAIL_RACE_STALL.centerY) < SNAIL_RACE_STALL.interactionRadius) {
+            return { type: 'snail-race-stall' };
         }
         if (state.location === 'farm' && distanceTo(GREENHOUSE_BUILD_SITE.x, GREENHOUSE_BUILD_SITE.y) < 52) {
             return { type: 'greenhouse-project' };
@@ -9456,6 +9716,145 @@
         ui.chickenCoopPanel.hidden = true;
         canvas.focus();
         setPrompt();
+    }
+
+    function renderSnailRacePanel() {
+        const progress = rules.getSnailRaceProgress(state);
+        const race = progress.activeRace;
+        const event = progress.events.find((item) => item.id === (race ? race.eventId : progress.selectedEventId));
+        const snail = progress.snails.find((item) => item.id === (race ? race.snailId : progress.selectedSnailId));
+        const completedCount = progress.completedEventIds.length;
+        ui.snailRaceSummary.textContent = race
+            ? `${snail.name} · ${event.name} · ${completedCount}/${progress.events.length} circuitos con premio cobrado.`
+            : `${snail.name} · ${snail.style} · Entrenamiento ${snail.training}/${SNAIL_RACE_MAX_TRAINING} · ` +
+                `${completedCount}/${progress.events.length} circuitos completados.`;
+
+        ui.snailRaceSnail.replaceChildren();
+        for (const candidate of progress.snails) {
+            const option = document.createElement('option');
+            option.value = candidate.id;
+            option.textContent = `${candidate.name} · ${candidate.style} · Entrenamiento ${candidate.training}/${SNAIL_RACE_MAX_TRAINING}`;
+            ui.snailRaceSnail.append(option);
+        }
+        ui.snailRaceSnail.value = progress.selectedSnailId;
+        ui.snailRaceSnail.disabled = Boolean(race);
+
+        ui.snailRaceEvent.replaceChildren();
+        for (const candidate of progress.events) {
+            const option = document.createElement('option');
+            option.value = candidate.id;
+            option.textContent = `${candidate.name} · ${candidate.distance} pasos${candidate.completed ? ' · premio cobrado' : ''}`;
+            ui.snailRaceEvent.append(option);
+        }
+        ui.snailRaceEvent.value = race ? race.eventId : progress.selectedEventId;
+        ui.snailRaceEvent.disabled = Boolean(race);
+
+        const distance = event ? event.distance : 1;
+        const playerDistance = race ? race.playerDistance : 0;
+        const rivalDistance = race ? race.rivalDistance : 0;
+        ui.snailRaceTrack.replaceChildren();
+        for (const laneData of [
+            { name: snail.name, distance: playerDistance },
+            { name: 'Rival', distance: rivalDistance }
+        ]) {
+            const lane = document.createElement('div');
+            lane.className = 'snail-race-lane';
+            const label = document.createElement('span');
+            label.textContent = laneData.name;
+            const bar = document.createElement('progress');
+            bar.max = distance;
+            bar.value = laneData.distance;
+            bar.setAttribute('aria-label', `${laneData.name}: ${laneData.distance} de ${distance} pasos`);
+            const value = document.createElement('strong');
+            value.textContent = `${Math.floor(laneData.distance)}/${distance}`;
+            lane.append(label, bar, value);
+            ui.snailRaceTrack.append(lane);
+        }
+        const selectedEvent = progress.events.find((item) => item.id === progress.selectedEventId);
+        const selectedSnail = progress.snails.find((item) => item.id === progress.selectedSnailId);
+        ui.snailRaceTrainButton.disabled = Boolean(race) || selectedSnail.training >= SNAIL_RACE_MAX_TRAINING || selectedSnail.trainedToday;
+        ui.snailRaceTrainButton.textContent = selectedSnail.training >= SNAIL_RACE_MAX_TRAINING
+            ? 'Entrenamiento completo'
+            : selectedSnail.trainedToday ? 'Ya entrenó hoy' : `Entrenar · ${selectedSnail.training}/${SNAIL_RACE_MAX_TRAINING}`;
+        ui.snailRaceStartButton.hidden = Boolean(race);
+        ui.snailRaceStartButton.disabled = Boolean(selectedEvent && selectedEvent.completed);
+        ui.snailRaceAdvanceButton.hidden = !race;
+        ui.snailRaceMessage.textContent = snailRaceUiMessage;
+    }
+
+    function openSnailRacePanel() {
+        if (state.location !== 'farm' || distanceTo(SNAIL_RACE_STALL.centerX, SNAIL_RACE_STALL.centerY) >= SNAIL_RACE_STALL.interactionRadius ||
+            dialogue || !ui.savePanel.hidden) {
+            return;
+        }
+        const race = state.snailRace.activeRace;
+        snailRaceUiMessage = race
+            ? 'Carrera en curso: pulsa Espacio o «Acelerar» para avanzar.'
+            : 'Elige un caracol y un circuito. Entrena una vez al día para aumentar su paso.';
+        keys.clear();
+        renderSnailRacePanel();
+        ui.snailRacePanel.hidden = false;
+        ui.snailRaceCloseButton.focus();
+    }
+
+    function closeSnailRacePanel() {
+        keys.clear();
+        ui.snailRacePanel.hidden = true;
+        canvas.focus();
+        setPrompt();
+    }
+
+    function handleSnailRaceTraining() {
+        const selection = rules.selectSnailForRace(state, ui.snailRaceSnail.value);
+        const result = selection.ok ? rules.trainSnail(state, ui.snailRaceSnail.value) : selection;
+        if (!result.ok) {
+            snailRaceUiMessage = result.code === 'already-trained-today'
+                ? 'Este caracol ya entrenó hoy.'
+                : result.code === 'fully-trained' ? 'Este caracol completó su entrenamiento.' : 'No se pudo entrenar al caracol.';
+        } else {
+            snailRaceUiMessage = `${result.snail.name} entrenó. Su paso mejora en las carreras.`;
+            playAudio('reward');
+            saveGame();
+        }
+        renderSnailRacePanel();
+    }
+
+    function handlePrepareSnailRace() {
+        const snailSelection = rules.selectSnailForRace(state, ui.snailRaceSnail.value);
+        const eventSelection = rules.selectSnailRaceEvent(state, ui.snailRaceEvent.value);
+        const result = !snailSelection.ok ? snailSelection : !eventSelection.ok ? eventSelection :
+            rules.prepareSnailRace(state, ui.snailRaceEvent.value);
+        if (!result.ok) {
+            snailRaceUiMessage = result.code === 'already-completed'
+                ? 'Este circuito ya entregó su premio. Elige otro para competir.'
+                : 'No se pudo preparar la carrera.';
+        } else {
+            snailRaceUiMessage = `¡${result.snail.name} está en la línea de salida de ${result.event.name}! Pulsa Espacio o «Acelerar».`;
+            saveGame();
+        }
+        renderSnailRacePanel();
+    }
+
+    function handleSnailRaceAdvance() {
+        const result = rules.advanceSnailRace(state);
+        if (!result.ok) {
+            snailRaceUiMessage = 'Prepara un circuito antes de acelerar.';
+            renderSnailRacePanel();
+            return;
+        }
+        if (result.code === 'racing') {
+            snailRaceUiMessage = `Turno ${result.race.turn}: tu caracol lleva ${result.race.playerDistance} de ` +
+                `${SNAIL_RACE_EVENTS.find((event) => event.id === result.race.eventId).distance} pasos.`;
+        } else {
+            const place = ['1.º', '2.º', '3.º'][result.result.place - 1];
+            const event = SNAIL_RACE_EVENTS.find((item) => item.id === result.result.eventId);
+            const snail = SNAIL_RACE_SNAILS.find((item) => item.id === result.result.snailId);
+            snailRaceUiMessage = `${snail.name} terminó ${place} en ${event.name}. Premio: ${result.result.reward} monedas.`;
+            playAudio('reward');
+            updateHud();
+        }
+        saveGame();
+        renderSnailRacePanel();
     }
 
     function renderMuseumPanel() {
@@ -10731,6 +11130,9 @@
         if (daySummaryOpen) {
             return;
         }
+        if (!ui.snailRacePanel.hidden) {
+            return;
+        }
         if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || fishGuideOpen) {
             return;
         }
@@ -10847,6 +11249,10 @@
             showToast(state.location === 'house'
                 ? 'Acércate a la puerta o a la cama.'
                 : 'Acércate a una parcela, a un vecino, a la casa o a la orilla del río.');
+            return;
+        }
+        if (target.type === 'snail-race-stall') {
+            openSnailRacePanel();
             return;
         }
         if (target.type === 'rainwater-tank') {
@@ -11442,7 +11848,7 @@
             setPrompt();
             return;
         }
-        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !fishGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !fishGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden && ui.snailRacePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             updateReadyHarvestCounter();
@@ -12434,6 +12840,49 @@
         }
     }
 
+    function drawSnailRaceStall() {
+        const { centerX: x, centerY: y } = SNAIL_RACE_STALL;
+        ctx.fillStyle = '#725238';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 44, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#b98a53';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 39, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#789456';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 31, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#e2c57f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 35, 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (const snailX of [x - 17, x, x + 17]) {
+            ctx.fillStyle = '#d7c49a';
+            ctx.beginPath();
+            ctx.ellipse(snailX, y - 1, 5, 3, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#8b7352';
+            ctx.beginPath();
+            ctx.arc(snailX - 1, y - 3, 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.fillStyle = '#fff0c8';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('CARRERA DE CARACOLES', x, y - 21);
+        const target = findInteractionTarget();
+        if (target && target.type === 'snail-race-stall') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(x, y, 47, 21, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    }
+
     function drawGreenhouseBuildSite() {
         const progress = rules.getGreenhouseProgress(state);
         const { x, y } = GREENHOUSE_BUILD_SITE;
@@ -12496,6 +12945,7 @@
             drawRainwaterTank();
             drawFarmFishPond();
             drawFarmChickenCoop();
+            drawSnailRaceStall();
             drawGreenhouseBuildSite();
             ctx.fillStyle = '#6f8e4d';
             ctx.fillRect(92, 113, 28, 12);
@@ -13488,6 +13938,18 @@
     }
 
     function onKeyDown(event) {
+        if (!ui.snailRacePanel.hidden) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeSnailRacePanel();
+            } else if (event.code === 'Space') {
+                event.preventDefault();
+                if (!event.repeat) {
+                    handleSnailRaceAdvance();
+                }
+            }
+            return;
+        }
         if (dialogueHistoryOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -13921,6 +14383,26 @@
         ui.storageChestCloseButton.addEventListener('click', closeStorageChest);
         ui.fishPondCloseButton.addEventListener('click', closeFishPond);
         ui.chickenCoopCloseButton.addEventListener('click', closeChickenCoopPanel);
+        ui.snailRaceCloseButton.addEventListener('click', closeSnailRacePanel);
+        ui.snailRaceSnail.addEventListener('change', () => {
+            const result = rules.selectSnailForRace(state, ui.snailRaceSnail.value);
+            if (result.ok) {
+                snailRaceUiMessage = `${result.snail.name} seleccionado para competir.`;
+                saveGame();
+            }
+            renderSnailRacePanel();
+        });
+        ui.snailRaceEvent.addEventListener('change', () => {
+            const result = rules.selectSnailRaceEvent(state, ui.snailRaceEvent.value);
+            if (result.ok) {
+                snailRaceUiMessage = `${result.event.name} seleccionado.`;
+                saveGame();
+            }
+            renderSnailRacePanel();
+        });
+        ui.snailRaceTrainButton.addEventListener('click', handleSnailRaceTraining);
+        ui.snailRaceStartButton.addEventListener('click', handlePrepareSnailRace);
+        ui.snailRaceAdvanceButton.addEventListener('click', handleSnailRaceAdvance);
         ui.seedMenuOpenButton.addEventListener('click', openSeedMenu);
         ui.seedMenuCloseButton.addEventListener('click', closeSeedMenu);
         for (const button of ui.inventoryCategoryButtons) {
