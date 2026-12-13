@@ -7992,6 +7992,35 @@ test('el buzón cobra un paquete de semillas y lo entrega tras dos cambios de d�
     assert.equal(saved.inventory[crop.seed.id], packageSize);
 });
 
+test('la carga entrega pedidos de semillas vencidos sin duplicarlos al volver a cargar', () => {
+    const crop = cropsById.lechuga;
+    const packageSize = rules.SEED_ORDER_PACKAGE_SIZE;
+    const orders = [
+        { cropId: crop.id, quantity: packageSize, placedDay: 1, deliveryDay: 3 },
+        { cropId: crop.id, quantity: packageSize, placedDay: 3, deliveryDay: 5 }
+    ];
+    const loaded = rules.normalizeState({
+        version: 1,
+        day: 5,
+        inventory: { [crop.seed.id]: 2 },
+        seedOrders: orders
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.equal(loaded.inventory[crop.seed.id], 2 + packageSize * orders.length);
+    assert.deepEqual(loaded.seedOrders, []);
+    assert.deepEqual(rules.takeSeedOrderDeliveryNotices(loaded), orders.map(() => ({
+        type: 'seed-order-delivered',
+        cropId: crop.id,
+        cropName: crop.name,
+        quantity: packageSize
+    })));
+
+    const reloaded = rules.normalizeState(JSON.parse(JSON.stringify(loaded)), catalog.crops, evolutions, dialogues);
+    assert.equal(reloaded.inventory[crop.seed.id], 2 + packageSize * orders.length);
+    assert.deepEqual(reloaded.seedOrders, []);
+    assert.deepEqual(reloaded.seedOrderDeliveryNotices, []);
+});
+
 test('el buzón rechaza pedidos lejanos, inválidos o sin monedas sin alterar el estado', () => {
     const state = rules.createInitialState(catalog.crops);
     const crop = cropsById.lechuga;
@@ -8026,6 +8055,17 @@ test('el buzón rechaza pedidos lejanos, inválidos o sin monedas sin alterar el
 test('los pedidos de semillas antiguos se normalizan y los corruptos se descartan', () => {
     const legacy = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
     assert.deepEqual(legacy.seedOrders, []);
+    assert.deepEqual(legacy.seedOrderDeliveryNotices, []);
+
+    const crop = cropsById.lechuga;
+    const untouched = rules.normalizeState({
+        version: 1,
+        day: 2,
+        inventory: { [crop.seed.id]: 7 },
+        seedOrders: []
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(untouched.inventory[crop.seed.id], 7);
+    assert.deepEqual(untouched.seedOrderDeliveryNotices, []);
 
     const validOrder = {
         cropId: 'lechuga',
