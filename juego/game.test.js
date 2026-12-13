@@ -2812,6 +2812,56 @@ test('las decoraciones solo se colocan en espacios libres de la granja', () => {
     assert.equal(rules.isDecorationPositionAvailable(restored, { x: 32, y: 160 }), false);
 });
 
+test('las placas de las decoraciones cercanas se pueden poner, cambiar y quitar', () => {
+    const state = newState();
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    state.decorations = [{ id: decoration.id, x: 32, y: 160 }];
+    state.player = { x: 32, y: 152 };
+
+    const named = rules.setDecorationName(state, 0, '  Rincón verde  ');
+    assert.equal(named.ok, true);
+    assert.equal(named.name, 'Rincón verde');
+    assert.equal(state.decorations[0].name, 'Rincón verde');
+
+    const changed = rules.setDecorationName(state, 0, 'Flores');
+    assert.equal(changed.name, 'Flores');
+    assert.equal(state.decorations[0].name, 'Flores');
+
+    const removed = rules.setDecorationName(state, 0, null);
+    assert.equal(removed.code, 'removed');
+    assert.equal(Object.hasOwn(state.decorations[0], 'name'), false);
+});
+
+test('las placas rechazan nombres vacíos, demasiado largos y decoraciones lejanas', () => {
+    const state = newState();
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    state.decorations = [{ id: decoration.id, x: 32, y: 160, name: 'Rincón' }];
+    state.player = { x: 32, y: 152 };
+
+    assert.equal(rules.setDecorationName(state, 0, '   ').code, 'empty-name');
+    assert.equal(rules.setDecorationName(state, 0, 'A'.repeat(rules.MAX_DECORATION_NAME_LENGTH + 1)).code, 'name-too-long');
+    state.player = { x: 400, y: 300 };
+    assert.equal(rules.setDecorationName(state, 0, 'Otro').code, 'too-far');
+    assert.equal(state.decorations[0].name, 'Rincón');
+});
+
+test('la carga conserva las placas válidas y descarta las que exceden el límite', () => {
+    const state = newState();
+    const decoration = rules.DECORATION_DEFINITIONS[0];
+    const restored = rules.normalizeState({
+        ...state,
+        decorations: [
+            { id: decoration.id, x: 32, y: 160, name: '  Rincón verde  ' },
+            { id: decoration.id, x: 96, y: 160, name: 'A'.repeat(rules.MAX_DECORATION_NAME_LENGTH + 1) }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.decorations, [
+        { id: decoration.id, x: 32, y: 160, name: 'Rincón verde' },
+        { id: decoration.id, x: 96, y: 160 }
+    ]);
+});
+
 test('la colocación rechaza parcelas, obstáculos, posiciones fuera del mapa y otras zonas', () => {
     const state = newState();
     const decoration = rules.DECORATION_DEFINITIONS[0];
