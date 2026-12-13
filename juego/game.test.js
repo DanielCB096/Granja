@@ -6369,3 +6369,100 @@ test('la lista de luciérnagas capturadas se reinicia al cambiar de día', () =>
     assert.deepEqual(state.capturedFireflies, { day: 2, ids: [] });
     assert.equal(state.inventory[rules.FIREFLY_ITEM.id], 1);
 });
+
+test('el libro de cuentas agrupa los movimientos por día sin alterar el saldo', () => {
+    const state = newState();
+    state.day = 3;
+
+    assert.equal(rules.recordCoinChange(state, 18, 'Venta de productos'), true);
+    assert.equal(rules.recordCoinChange(state, -7, 'Compra de semillas'), true);
+    state.day = 4;
+    assert.equal(rules.recordCoinChange(state, 5, 'Recompensa de encargo'), true);
+    const coins = state.coins;
+
+    assert.deepEqual(rules.getFarmLedger(state), [
+        {
+            day: 4,
+            income: 5,
+            expenses: 0,
+            net: 5,
+            entries: [{ day: 4, type: 'ingreso', amount: 5, reason: 'Recompensa de encargo' }]
+        },
+        {
+            day: 3,
+            income: 18,
+            expenses: 7,
+            net: 11,
+            entries: [
+                { day: 3, type: 'ingreso', amount: 18, reason: 'Venta de productos' },
+                { day: 3, type: 'gasto', amount: 7, reason: 'Compra de semillas' }
+            ]
+        }
+    ]);
+    assert.equal(state.coins, coins);
+});
+
+test('las compras y ventas anotan cada cambio de monedas una sola vez', () => {
+    const state = newState();
+    const crop = cropsById.lechuga;
+    state.coins = 100;
+
+    const purchase = rules.buySeed(state, crop, 2);
+    assert.equal(purchase.ok, true);
+    assert.deepEqual(state.farmLedger, [{
+        day: state.day,
+        type: 'gasto',
+        amount: purchase.cost,
+        reason: 'Compra de semillas en la tienda'
+    }]);
+
+    state.inventory[crop.product.id] = 2;
+    state.cropQualityInventory[crop.product.id] = { normal: 2, buena: 0, excepcional: 0 };
+    const sale = rules.sellProduce(state, catalog.crops);
+    assert.equal(sale.total > 0, true);
+    assert.deepEqual(state.farmLedger[1], {
+        day: state.day,
+        type: 'ingreso',
+        amount: sale.total,
+        reason: 'Venta de productos de la mochila'
+    });
+    assert.equal(rules.sellProduce(state, catalog.crops).total, 0);
+    assert.equal(state.farmLedger.length, 2);
+});
+
+test('el libro persiste al normalizar y los guardados antiguos o corruptos se sanean', () => {
+    const state = newState();
+    state.day = 5;
+    rules.recordCoinChange(state, 12, 'Venta de cosecha');
+    rules.recordCoinChange(state, -3, 'Construcción');
+
+    const restored = rules.normalizeState(structuredClone(state), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.farmLedger, state.farmLedger);
+    assert.deepEqual(rules.normalizeState({ version: 1, day: 9, coins: 40 }, catalog.crops, evolutions, dialogues)
+        .farmLedger, []);
+
+    const corrupted = rules.normalizeState({
+        version: 1,
+        day: 2,
+        farmLedger: [
+            { day: 1, type: 'ingreso', amount: 8, reason: 'Venta' },
+            { day: 3, type: 'gasto', amount: 2, reason: 'Día futuro' },
+            { day: 2, type: 'otro', amount: 2, reason: 'Tipo inválido' },
+            { day: 2, type: 'gasto', amount: -1, reason: 'Cantidad inválida' },
+            { day: 2, type: 'gasto', amount: 2, reason: '   ' }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.farmLedger, [{ day: 1, type: 'ingreso', amount: 8, reason: 'Venta' }]);
+});
+
+test('un movimiento inválido no cambia las monedas ni crea entradas', () => {
+    const state = newState();
+    const coins = state.coins;
+
+    assert.equal(rules.recordCoinChange(state, 0, 'Sin cambio'), false);
+    assert.equal(rules.recordCoinChange(state, 1.5, 'Importe fraccionario'), false);
+    assert.equal(rules.recordCoinChange(state, -coins - 1, 'Gasto sin fondos'), false);
+    assert.equal(rules.recordCoinChange(state, 5, ''), false);
+    assert.equal(state.coins, coins);
+    assert.deepEqual(state.farmLedger, []);
+});
