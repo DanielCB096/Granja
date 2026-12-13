@@ -411,6 +411,10 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .chicken-coop-actions { display: grid; gap: 8px; margin: 2px 0; }
 .chicken-coop-actions button { min-height: 42px; border: 0; border-radius: 8px; padding: 8px 12px; background: #deebd5; color: #315640; font-size: 0.84rem; font-weight: 800; }
 .chicken-coop-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
+.farm-animal-care-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid #e2e8db; border-radius: 9px; padding: 8px 10px; background: #fbfcf5; }
+.farm-animal-care-row p { margin: 0; color: #536857; font-size: 0.82rem; font-weight: 700; }
+.farm-animal-care-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.farm-animal-care-actions button { min-height: 34px; padding: 6px 9px; font-size: 0.78rem; }
 .chicken-coop-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .save-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .save-panel-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }

@@ -6760,6 +6760,7 @@ test('la incubadora consume materiales y añade una gallina al tercer amanecer i
     state.coins = 200;
     state.player = { x: rules.CHICKEN_COOP_SITE.x - 16, y: rules.CHICKEN_COOP_SITE.y - 24 };
     rules.buildChickenCoop(state);
+    assert.deepEqual(state.chickenCoop.animals.map((animal) => animal.id), ['chicken-1', 'chicken-2', 'chicken-3']);
     state.location = 'house';
     assert.equal(rules.incubateChickenEgg(state).code, 'wrong-location');
     state.location = 'farm';
@@ -6789,6 +6790,9 @@ test('la incubadora consume materiales y añade una gallina al tercer amanecer i
     assert.equal(state.chickenCoop.incubationReadyDay, null);
     assert.deepEqual(hatchEvents.filter((event) => event.type === 'chicken-coop-chick-hatched'), [
         { type: 'chicken-coop-chick-hatched', quantity: 1 }
+    ]);
+    assert.deepEqual(state.chickenCoop.animals.map((animal) => animal.id), [
+        'chicken-1', 'chicken-2', 'chicken-3', 'chicken-4'
     ]);
     rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
     assert.equal(state.chickenCoop.chickens, rules.CHICKEN_COOP_CAPACITY + 1);
@@ -7802,4 +7806,102 @@ test('el amanecer presenta un suceso reproducible y no permite dormir antes de d
     const unchangedState = structuredClone(state);
     assert.equal(rules.sleep(state, cropsById, evolutions, () => 0.99).code, 'expedition-choice-pending');
     assert.deepEqual(state, unchangedState);
+});
+
+test('el cuidado individual de gallinas y cabras aumenta la afinidad una vez al día', () => {
+    const state = newState();
+    state.coins = 200;
+    state.player = { x: rules.CHICKEN_COOP_SITE.x - 16, y: rules.CHICKEN_COOP_SITE.y - 24 };
+    assert.equal(rules.buildChickenCoop(state).ok, true);
+    const [firstChicken, secondChicken] = state.chickenCoop.animals;
+
+    assert.equal(rules.petFarmAnimal(state, 'chicken', firstChicken.id).affinity, 1);
+    assert.equal(rules.petFarmAnimal(state, 'chicken', firstChicken.id).code, 'already-petted');
+    assert.equal(rules.petFarmAnimal(state, 'chicken', secondChicken.id).affinity, 1);
+    state.inventory.maiz = 2;
+    assert.equal(rules.feedChickenCoop(state, 1, firstChicken.id).affinity, 2);
+    assert.equal(rules.feedChickenCoop(state, 1, firstChicken.id).code, 'already-fed');
+    assert.equal(rules.feedChickenCoop(state, 1, secondChicken.id).affinity, 2);
+    assert.equal(firstChicken.affinity, 2);
+    assert.equal(secondChicken.affinity, 2);
+
+    const goatState = newState();
+    placeAtGoatStable(goatState);
+    goatState.coins = rules.GOAT_STABLE_DEFINITION.cost;
+    provideGoatStableMaterials(goatState);
+    assert.equal(rules.buildGoatStable(goatState).ok, true);
+    const [firstGoat, secondGoat] = goatState.goatStable.animals;
+    assert.equal(rules.petFarmAnimal(goatState, 'goat', firstGoat.id).affinity, 1);
+    assert.equal(firstGoat.affinity, 1);
+    assert.equal(secondGoat.affinity, 0);
+    goatState.inventory.zanahoria = 1;
+    assert.equal(rules.feedGoatStable(goatState, 1, secondGoat.id).affinity, 1);
+    assert.equal(rules.feedGoatStable(goatState, 1, secondGoat.id).code, 'already-fed');
+    firstGoat.affinity = rules.ANIMAL_AFFINITY_REWARD_THRESHOLDS[0] - 1;
+    goatState.day += 1;
+    const goatReward = rules.petFarmAnimal(goatState, 'goat', firstGoat.id);
+    assert.equal(goatReward.reward.id, 'queso_cabra');
+    assert.equal(goatState.inventory.queso_cabra, 1);
+});
+
+test('los premios de afinidad son únicos por umbral y sobreviven al guardar y cargar', () => {
+    const state = newState();
+    state.coins = 200;
+    state.player = { x: rules.CHICKEN_COOP_SITE.x - 16, y: rules.CHICKEN_COOP_SITE.y - 24 };
+    assert.equal(rules.buildChickenCoop(state).ok, true);
+    const chicken = state.chickenCoop.animals[0];
+    chicken.affinity = rules.ANIMAL_AFFINITY_REWARD_THRESHOLDS[0] - 1;
+
+    const firstReward = rules.petFarmAnimal(state, 'chicken', chicken.id);
+    assert.equal(firstReward.reward.id, 'pluma_dorada');
+    assert.equal(state.inventory.pluma_dorada, 1);
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(rules.petFarmAnimal(restored, 'chicken', chicken.id).code, 'already-petted');
+    assert.equal(restored.inventory.pluma_dorada, 1);
+
+    let result;
+    for (let affinity = firstReward.affinity + 1; affinity <= rules.ANIMAL_AFFINITY_MAX; affinity += 1) {
+        restored.day += 1;
+        result = rules.petFarmAnimal(restored, 'chicken', chicken.id);
+        assert.equal(result.affinity, affinity);
+    }
+    assert.equal(result.reward.id, 'huevo_dorado');
+    assert.equal(restored.inventory.huevo_dorado, 1);
+    const reloaded = rules.normalizeState(JSON.parse(JSON.stringify(restored)), catalog.crops, evolutions, dialogues);
+    assert.equal(reloaded.inventory.pluma_dorada, 1);
+    assert.equal(reloaded.inventory.huevo_dorado, 1);
+    assert.equal(reloaded.chickenCoop.animals[0].affinity, rules.ANIMAL_AFFINITY_MAX);
+});
+
+test('la afinidad individual se normaliza al cargar guardados antiguos o dañados', () => {
+    const oldSave = rules.normalizeState({
+        version: 1,
+        day: 4,
+        chickenCoop: { built: true, chickens: 2 },
+        goatStable: { built: true, goats: 2 }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.chickenCoop.animals.map((animal) => animal.affinity), [0, 0]);
+    assert.deepEqual(oldSave.goatStable.animals.map((animal) => animal.affinity), [0, 0]);
+
+    const corruptedSave = rules.normalizeState({
+        version: 1,
+        day: 4,
+        goatStable: {
+            built: true,
+            goats: 2,
+            animals: [
+                { id: 'cabrita-falsa', affinity: 99, lastPetDay: 8, rewardsClaimed: [3, 99] },
+                { id: 'duplicada', affinity: -4, lastFeedDay: -1, rewardsClaimed: 'falso' },
+                { id: 'extra', affinity: 6 }
+            ]
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(corruptedSave.goatStable.animals.length, 2);
+    assert.equal(corruptedSave.goatStable.animals[0].id, 'goat-1');
+    assert.equal(corruptedSave.goatStable.animals[0].affinity, rules.ANIMAL_AFFINITY_MAX);
+    assert.equal(corruptedSave.goatStable.animals[0].lastPetDay, null);
+    assert.deepEqual(corruptedSave.goatStable.animals[0].rewardsClaimed, [3, 6]);
+    assert.equal(corruptedSave.goatStable.animals[1].affinity, 0);
+    assert.equal(corruptedSave.goatStable.animals[1].lastFeedDay, null);
+    assert.deepEqual(corruptedSave.goatStable.animals[1].rewardsClaimed, []);
 });
