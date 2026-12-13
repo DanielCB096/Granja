@@ -56,12 +56,12 @@ Repo local: `C:\proyectos\proyectos\pixelfx` (Node 24, sin `npm install`). Skill
 - Exportar para Granja: `node tools/render.mjs <fx> --sheet` → PNG + JSON; cargarlo como asset. Granja no tiene build: evitar imports npm.
 - Crear uno nuevo: `node tools/new.mjs <categoria>/<nombre>`, luego `render.mjs` y `check.mjs`.
 
-## Límites de los agentes aislados
+## Único límite: la carpeta main
 
-- Trabaja **solo dentro de tu worktree**. No leas, escribas ni hagas `cd` a `C:\proyectos\proyectos\Granja` (main) ni a otros worktrees.
-- **No abras navegadores, editores, exploradores ni aplicaciones externas.** Solo comandos dentro de tu carpeta: `node`, `git` y lectura/escritura de archivos del worktree.
-- Si necesitas algo de fuera (un asset, una dependencia, una captura), no lo copies ni lo abras: repórtalo y detente.
-- No hagas `push` ni `merge`.
+- Trabaja en tu worktree (`C:\proyectos\proyectos\Granja-agentes\agente-NN`).
+- **No accedas a `C:\proyectos\proyectos\Granja`** (main): ni leer, ni escribir, ni `cd`, ni `git -C` sobre ella.
+- Todo lo demás está permitido: ejecutar `node`, `git`, `python`, abrir el navegador o usar cualquier herramienta que tu tarea necesite.
+- No hagas `push` ni `merge` (los merges los hace el coordinador).
 
 ## Más contexto
 
