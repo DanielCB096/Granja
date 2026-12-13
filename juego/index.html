@@ -22,6 +22,7 @@
         <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
         <button id="weather-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="weather-journal-panel">Cuaderno del clima</button>
         <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
+        <button id="farm-ledger-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-ledger-panel">Libro de cuentas <kbd>L</kbd></button>
         <button id="exploration-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="exploration-journal-panel">Álbum de paseos</button>
         <button id="cooking-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="cooking-panel">Recetario</button>
         <button id="controls-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="controls-panel">Controles <kbd>K</kbd></button>
@@ -104,6 +105,18 @@
           </div>
           <p id="crop-rotation-journal-summary" class="crop-rotation-journal-summary" aria-live="polite"></p>
           <ul id="crop-rotation-journal-list" class="crop-rotation-journal-list" aria-label="Historial y rendimiento estimado de cada parcela"></ul>
+        </dialog>
+
+        <dialog id="farm-ledger-panel" class="dialogue-history-panel farm-ledger-panel" aria-labelledby="farm-ledger-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">ECONOMÍA DE LA GRANJA</p>
+              <h2 id="farm-ledger-title">Libro de cuentas</h2>
+            </div>
+            <button id="farm-ledger-close" class="quiet-button" type="button" aria-label="Cerrar libro de cuentas">Cerrar</button>
+          </div>
+          <p id="farm-ledger-summary" class="farm-ledger-summary" aria-live="polite"></p>
+          <ul id="farm-ledger-list" class="farm-ledger-list" aria-label="Ingresos, gastos y balance neto por jornada"></ul>
         </dialog>
 
         <section id="gift-panel" class="overlay-panel gift-panel" hidden aria-label="Regalar productos o preparar una cesta para un vecino">
