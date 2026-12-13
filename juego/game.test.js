@@ -164,6 +164,14 @@ test('los controles rechazan teclas duplicadas o reservadas y limitan la velocid
     assert.deepEqual(invalid.keys, defaults.keys);
 });
 
+test('el aviso cercano muestra la acción disponible y oculta instrucciones sin acción', () => {
+    assert.equal(rules.getNearbyActionHint('E · Hablar con Lira · G · Regalar'), 'Hablar con Lira');
+    assert.equal(rules.getNearbyActionHint('E · Pescar junto al río'), 'Pescar junto al río');
+    assert.equal(rules.getNearbyActionHint('E · Cosechar lechuga · excepcional'), 'Cosechar lechuga');
+    assert.equal(rules.getNearbyActionHint('Pico agotado por hoy · se recarga mañana'), '');
+    assert.equal(rules.getNearbyActionHint(null), '');
+});
+
 test('las preferencias de controles persisten fuera del guardado de las partidas', () => {
     const values = new Map();
     const storage = {
