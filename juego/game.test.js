@@ -4153,6 +4153,81 @@ test('una receta desconocida o sin ingredientes no modifica la mochila', () => {
     assert.deepEqual(state.inventory, inventoryBefore);
 });
 
+test('las conversaciones descubren recetas estacionales con temporada e ingredientes visibles', () => {
+    const state = newState();
+    const seasonalRecipes = [
+        { npcId: 'pescador', id: 'tarta_frutos_primavera', day: 1, seasonId: 'primavera', seasonName: 'Primavera', ingredients: ['fresa', 'bayas_silvestres'] },
+        { npcId: 'maestro', id: 'guiso_maiz_verano', day: 8, seasonId: 'verano', seasonName: 'Verano', ingredients: ['maiz', 'tomate'] },
+        { npcId: 'medica', id: 'crema_calabaza_otono', day: 15, seasonId: 'otono', seasonName: 'Otoño', ingredients: ['calabaza', 'seta_del_prado'] },
+        { npcId: 'posadera', id: 'sopa_hongo_invierno', day: 22, seasonId: 'invierno', seasonName: 'Invierno', ingredients: ['hongo_luminoso', 'zanahoria'] }
+    ];
+
+    for (const seasonalRecipe of seasonalRecipes) {
+        const hidden = rules.getCookingRecipeBook(state).find((recipe) => recipe.id === seasonalRecipe.id);
+        assert.equal(hidden.known, false);
+        assert.equal(hidden.seasonId, seasonalRecipe.seasonId);
+        assert.equal(hidden.seasonName, seasonalRecipe.seasonName);
+        assert.deepEqual(hidden.ingredients.map((ingredient) => ingredient.itemId), seasonalRecipe.ingredients);
+        assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, seasonalRecipe.npcId)
+            .map((recipe) => recipe.id), [seasonalRecipe.id]);
+        assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, seasonalRecipe.npcId), []);
+
+        state.day = seasonalRecipe.day;
+        const learned = rules.getCookingRecipeBook(state).find((recipe) => recipe.id === seasonalRecipe.id);
+        assert.equal(learned.known, true);
+        assert.equal(learned.seasonName, seasonalRecipe.seasonName);
+        assert.deepEqual(learned.ingredients.map((ingredient) => ingredient.itemId), seasonalRecipe.ingredients);
+    }
+});
+
+test('las recetas estacionales se cocinan solo en su estación y consumen una vez los ingredientes', () => {
+    const state = newState();
+    state.location = 'house';
+    state.day = 8;
+    rules.discoverCookingRecipesFromConversation(state, 'maestro');
+    state.inventory.maiz = 1;
+    state.inventory.tomate = 1;
+
+    const recipe = rules.getCookingRecipeBook(state).find((item) => item.id === 'guiso_maiz_verano');
+    assert.equal(recipe.seasonName, 'Verano');
+    assert.equal(recipe.inSeason, true);
+    assert.equal(recipe.canCook, true);
+    const cooked = rules.cookRecipe(state, recipe.id);
+    assert.equal(cooked.code, 'cooked');
+    assert.equal(state.inventory.maiz, 0);
+    assert.equal(state.inventory.tomate, 0);
+    assert.equal(state.inventory[recipe.product.id], 1);
+
+    state.day = 7;
+    state.inventory.maiz = 1;
+    state.inventory.tomate = 1;
+    const inventoryBefore = { ...state.inventory };
+    const unavailable = rules.getCookingRecipeBook(state).find((item) => item.id === recipe.id);
+    assert.equal(unavailable.inSeason, false);
+    assert.equal(unavailable.canCook, false);
+    assert.equal(rules.cookRecipe(state, recipe.id).code, 'out-of-season');
+    assert.deepEqual(state.inventory, inventoryBefore);
+});
+
+test('el recetario conserva recetas estacionales y migra guardados antiguos sin aprendizaje accidental', () => {
+    const state = newState();
+    const seasonalIds = [
+        ...rules.discoverCookingRecipesFromConversation(state, 'pescador').map((recipe) => recipe.id),
+        ...rules.discoverCookingRecipesFromConversation(state, 'maestro').map((recipe) => recipe.id),
+        ...rules.discoverCookingRecipesFromConversation(state, 'medica').map((recipe) => recipe.id),
+        ...rules.discoverCookingRecipesFromConversation(state, 'posadera').map((recipe) => recipe.id)
+    ];
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredCookingRecipes.slice(-seasonalIds.length), seasonalIds);
+
+    const oldSave = rules.normalizeState({ version: 1, discoveredCookingRecipes: ['ensalada_campesina', 'sopa_del_huerto'] },
+        catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.discoveredCookingRecipes, ['ensalada_campesina', 'sopa_del_huerto']);
+    const legacyWithDish = rules.normalizeState({ version: 1, inventory: { tarta_frutos_primavera: 1 } },
+        catalog.crops, evolutions, dialogues);
+    assert.ok(legacyWithDish.discoveredCookingRecipes.includes('tarta_frutos_primavera'));
+});
+
 test('el encurtido tarda dos días, persiste en la partida y se vende por encima del producto fresco', () => {
     const state = rules.createInitialState(catalog.crops);
     const crop = cropsById.tomate;
