@@ -706,8 +706,10 @@ test('las calidades persisten, dan precios distintos y los guardados antiguos qu
     const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
     assert.deepEqual(restored.cropQualityInventory[crop.product.id], { normal: 1, buena: 1, excepcional: 1 });
     const sale = rules.sellProduce(restored, catalog.crops);
-    const expectedTotal = rules.HARVEST_QUALITIES.reduce((total, quality) =>
-        total + rules.getHarvestQualityPrice(crop.product, quality.id), 0);
+    const expectedTotal = rules.HARVEST_QUALITIES.reduce((total, quality) => {
+        const basePrice = rules.getHarvestQualityPrice(crop.product, quality.id);
+        return total + rules.getWeeklyMarketSalePrice(restored, crop.product, basePrice, catalog.crops);
+    }, 0);
     assert.equal(sale.quantity, 3);
     assert.equal(sale.total, expectedTotal);
     assert.equal(restored.inventory[crop.product.id], 0);
@@ -742,8 +744,12 @@ test('proteger productos y calidades evita su venta y conserva la protección al
     assert.equal(restored.protectedProducts[fish.id], true);
     const sale = rules.sellProduce(restored, catalog.crops);
     assert.equal(sale.quantity, 4);
-    assert.equal(sale.total, rules.getHarvestQualityPrice(lettuce, 'normal') +
-        rules.getHarvestQualityPrice(lettuce, 'buena') + 2 * carrot.sell);
+    const lettuceNormalPrice = rules.getWeeklyMarketSalePrice(restored, lettuce,
+        rules.getHarvestQualityPrice(lettuce, 'normal'), catalog.crops);
+    const lettuceGoodPrice = rules.getWeeklyMarketSalePrice(restored, lettuce,
+        rules.getHarvestQualityPrice(lettuce, 'buena'), catalog.crops);
+    const carrotPrice = rules.getWeeklyMarketSalePrice(restored, carrot, carrot.sell, catalog.crops);
+    assert.equal(sale.total, lettuceNormalPrice + lettuceGoodPrice + 2 * carrotPrice);
     assert.equal(restored.inventory[lettuce.id], 1);
     assert.equal(restored.inventory[fish.id], 2);
     assert.deepEqual(restored.cropQualityInventory[lettuce.id], { normal: 0, buena: 0, excepcional: 1 });
@@ -751,12 +757,13 @@ test('proteger productos y calidades evita su venta y conserva la protección al
     assert.equal(rules.setProductProtection(restored, lettuce.id, false, catalog.crops, 'excepcional').ok, true);
     const finalSale = rules.sellProduce(restored, catalog.crops);
     assert.equal(finalSale.quantity, 1);
-    assert.equal(finalSale.total, rules.getHarvestQualityPrice(lettuce, 'excepcional'));
+    assert.equal(finalSale.total, rules.getWeeklyMarketSalePrice(restored, lettuce,
+        rules.getHarvestQualityPrice(lettuce, 'excepcional'), catalog.crops));
     assert.equal(restored.inventory[lettuce.id], 0);
     assert.equal(rules.setProductProtection(restored, fish.id, false, catalog.crops).ok, true);
     const fishSale = rules.sellProduce(restored, catalog.crops);
     assert.equal(fishSale.quantity, 2);
-    assert.equal(fishSale.total, 2 * fish.sell);
+    assert.equal(fishSale.total, 2 * rules.getWeeklyMarketSalePrice(restored, fish, fish.sell, catalog.crops));
 });
 
 test('la protección solo admite productos vendibles y normaliza guardados viejos o corruptos', () => {
@@ -3355,7 +3362,9 @@ test('la tienda cobra el precio del catálogo y la venta devuelve monedas', () =
     const result = rules.sellProduce(state, catalog.crops);
 
     assert.equal(result.quantity, 3);
-    assert.equal(result.total, 3 * cropsById.lechuga.product.sell);
+    const lettucePrice = rules.getWeeklyMarketSalePrice(state, cropsById.lechuga.product,
+        cropsById.lechuga.product.sell, catalog.crops);
+    assert.equal(result.total, 3 * lettucePrice);
     assert.equal(state.inventory.lechuga, 0);
     assert.equal(state.coins, 24 - carrot.seed.buy * 2 + result.total);
 });
@@ -3485,7 +3494,7 @@ test('el mercado baja el precio del cultivo vendido en cantidad y conserva la te
     state.inventory[crop.product.id] = 10;
 
     const sale = rules.sellProduce(state, catalog.crops);
-    assert.equal(sale.total, basePrice * 10);
+    assert.equal(sale.total, rules.getWeeklyMarketSalePrice(state, crop.product, basePrice, catalog.crops) * 10);
     assert.equal(rules.getCropMarketQuote(state, crop).pricePercent, 100);
 
     state.hour = 20;
@@ -3551,21 +3560,100 @@ test('solo el visitante del día paga la prima anunciada además del precio de m
 
     state.day = 6;
     assert.equal(rules.getVisitorBonusPercent(state, targetCrop.product.id), 0);
+    const targetWeeklyPrice = rules.getWeeklyMarketSalePrice(state, targetCrop.product, targetBasePrice, catalog.crops);
+    const tomatoBasePrice = rules.getHarvestQualityPrice(cropsById.tomate.product, 'normal', 120);
+    const tomatoWeeklyPrice = rules.getWeeklyMarketSalePrice(state, cropsById.tomate.product,
+        tomatoBasePrice, catalog.crops);
     const beforeVisit = rules.sellProduce(state, catalog.crops);
-    assert.equal(beforeVisit.total, targetBasePrice * 2 + rules.getHarvestQualityPrice(cropsById.tomate.product, 'normal', 120));
+    assert.equal(beforeVisit.total, targetWeeklyPrice * 2 + tomatoWeeklyPrice);
 
     state.day = 7;
     state.inventory[targetCrop.product.id] = 2;
     state.inventory.tomate = 1;
     const expectedVisitorPrice = Math.ceil(targetBasePrice * 1.5);
     assert.equal(rules.getVisitorSalePrice(state, targetCrop.product), expectedVisitorPrice);
+    const expectedVisitorWeeklyPrice = rules.getWeeklyMarketSalePrice(state, targetCrop.product,
+        expectedVisitorPrice, catalog.crops);
     const visitSale = rules.sellProduce(state, catalog.crops);
     assert.equal(rules.getVisitorBonusPercent(state, targetCrop.product.id), 50);
     assert.equal(rules.getVisitorBonusPercent(state, 'tomate'), 0);
-    assert.equal(visitSale.total, expectedVisitorPrice * 2 + rules.getHarvestQualityPrice(cropsById.tomate.product, 'normal', 120));
+    assert.equal(visitSale.total, expectedVisitorWeeklyPrice * 2 + tomatoWeeklyPrice);
     assert.equal(visitSale.visitorBonus, (expectedVisitorPrice - targetBasePrice) * 2);
+    assert.equal(visitSale.weeklyMarketBonus,
+        (expectedVisitorWeeklyPrice - expectedVisitorPrice) * 2 + tomatoWeeklyPrice - tomatoBasePrice);
     assert.equal(visitSale.quantity, 3);
     assert.equal(state.inventory[targetCrop.product.id], 0);
+});
+
+test('el mercado semanal ofrece dos productos reproducibles y normaliza la semana guardada', () => {
+    const firstWeek = rules.getWeeklyMarket(1, catalog.crops);
+    const lastDayOfFirstWeek = rules.getWeeklyMarket(7, catalog.crops);
+    const secondWeek = rules.getWeeklyMarket(8, catalog.crops);
+
+    assert.equal(firstWeek.productIds.length, 2);
+    assert.deepEqual(firstWeek.productIds, lastDayOfFirstWeek.productIds);
+    assert.equal(firstWeek.week, 1);
+    assert.equal(secondWeek.week, 2);
+    assert.notDeepEqual(firstWeek.productIds, secondWeek.productIds);
+    assert.ok(firstWeek.productIds.every((id) => rules.getSellableProducts(catalog.crops)
+        .some((product) => product.id === id)));
+
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 8;
+    state.weeklyMarket = { week: secondWeek.week, productIds: [...secondWeek.productIds] };
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.weeklyMarket, state.weeklyMarket);
+
+    const corruptSave = rules.normalizeState({
+        ...state,
+        weeklyMarket: { week: 1, productIds: ['producto_desconocido', 'producto_desconocido'] }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corruptSave.weeklyMarket, restored.weeklyMarket);
+
+    const advancingState = rules.createInitialState(catalog.crops);
+    advancingState.day = 7;
+    advancingState.hour = 20;
+    rules.advanceHours(advancingState, 4, cropsById, evolutions, () => 0.99);
+    assert.equal(advancingState.day, 8);
+    assert.deepEqual(advancingState.weeklyMarket, restored.weeklyMarket);
+
+    const oldSave = rules.normalizeState({ version: 1, day: 15 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.weeklyMarket, {
+        week: 3,
+        productIds: rules.getWeeklyMarket(15, catalog.crops).productIds
+    });
+});
+
+test('la oferta semanal solo paga la prima a sus productos y una vez por unidad', () => {
+    const market = rules.getWeeklyMarket(1, catalog.crops);
+    const offeredProduct = market.products[0];
+    const otherProduct = rules.getSellableProducts(catalog.crops)
+        .find((product) => !market.productIds.includes(product.id));
+    const state = rules.createInitialState(catalog.crops);
+    const offeredCrop = catalog.crops.find((crop) => crop.product.id === offeredProduct.id);
+    const otherCrop = catalog.crops.find((crop) => crop.product.id === otherProduct.id);
+    state.inventory[offeredProduct.id] = 2;
+    state.inventory[otherProduct.id] = 1;
+
+    const offeredBasePrice = offeredCrop
+        ? rules.getVisitorSalePrice(state, offeredProduct, 'normal')
+        : offeredProduct.sell;
+    const otherBasePrice = otherCrop
+        ? rules.getVisitorSalePrice(state, otherProduct, 'normal')
+        : otherProduct.sell;
+    const offeredPrice = rules.getWeeklyMarketSalePrice(state, offeredProduct, offeredBasePrice, catalog.crops);
+    assert.equal(rules.getWeeklyMarketBonusPercent(state, offeredProduct.id, catalog.crops), 25);
+    assert.equal(rules.getWeeklyMarketBonusPercent(state, otherProduct.id, catalog.crops), 0);
+
+    const sale = rules.sellProduce(state, catalog.crops);
+    assert.equal(sale.total, offeredPrice * 2 + otherBasePrice);
+    assert.equal(sale.weeklyMarketBonus, (offeredPrice - offeredBasePrice) * 2);
+    assert.equal(sale.quantity, 3);
+    assert.equal(state.inventory[offeredProduct.id], 0);
+
+    const repeatedSale = rules.sellProduce(state, catalog.crops);
+    assert.equal(repeatedSale.quantity, 0);
+    assert.equal(repeatedSale.weeklyMarketBonus, 0);
 });
 
 test('la reputación comercial mejora el pago por ventas y persiste entre partidas', () => {
