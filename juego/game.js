@@ -3053,6 +3053,26 @@
         return Number.isFinite(hour) && (hour >= 20 || hour < 6);
     }
 
+    function getTimeLighting(hour, highContrastEnabled = false) {
+        if (highContrastEnabled) {
+            return { dawn: 0, sunset: 0, night: 0, vignette: 0 };
+        }
+
+        const currentHour = Number.isFinite(hour) ? Math.max(0, Math.min(24, hour)) : 12;
+        const smoothStep = (start, end, value) => {
+            const progress = Math.max(0, Math.min(1, (value - start) / (end - start)));
+            return progress * progress * (3 - 2 * progress);
+        };
+        return {
+            dawn: 0.12 * smoothStep(5, 6, currentHour) * (1 - smoothStep(9, 10, currentHour)),
+            sunset: 0.15 * smoothStep(15, 17, currentHour) * (1 - smoothStep(19, 21, currentHour)),
+            night: currentHour < 6
+                ? 0.35 * (1 - smoothStep(4, 6, currentHour))
+                : 0.35 * smoothStep(18, 20, currentHour),
+            vignette: 0.15
+        };
+    }
+
     function getRareSpeciesRumor(state) {
         const day = state && Number.isInteger(state.day) && state.day > 0 ? state.day : 1;
         const weather = state && ['sunny', 'rainy'].includes(state.weather) ? state.weather : weatherForDay(day);
@@ -11248,6 +11268,7 @@
         collectFishPondOutput,
         isRainbowActive,
         isNighttime,
+        getTimeLighting,
         getRareSpeciesRumor,
         meetRainbowCreature,
         feedChickenCoop,
@@ -21557,21 +21578,42 @@
         });
     }
 
+    function paletteColorWithOpacity(color, opacity) {
+        const channels = [1, 3, 5].map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16));
+        return `rgba(${channels.join(', ')}, ${opacity})`;
+    }
+
     function drawTimeOverlay() {
-        let tint = null;
-        if (state.hour >= 20) {
-            tint = `rgba(27, 42, 75, ${Math.min(0.32, 0.12 + (state.hour - 20) * 0.06)})`;
-        } else if (state.hour < 6) {
-            tint = 'rgba(27, 42, 75, 0.2)';
-        } else if (state.hour < 10) {
-            tint = 'rgba(188, 220, 222, 0.08)';
-        } else if (state.hour >= 16) {
-            tint = 'rgba(229, 164, 94, 0.07)';
-        }
-        if (tint) {
-            ctx.fillStyle = tint;
+        const lighting = rules.getTimeLighting(state.hour, highContrastSettings.enabled);
+        const tints = [
+            [lighting.dawn, CANVAS_PALETTE.acentoUi],
+            [lighting.sunset, CANVAS_PALETTE.florOtono],
+            [lighting.night, CANVAS_PALETTE.piedraOscura]
+        ];
+        ctx.save();
+        for (const [opacity, color] of tints) {
+            if (opacity <= 0) {
+                continue;
+            }
+            ctx.globalAlpha = opacity;
+            ctx.fillStyle = color;
             ctx.fillRect(0, 0, WORLD.width, WORLD.height);
         }
+
+        const centerX = WORLD.width / 2;
+        const centerY = WORLD.height / 2;
+        const vignette = ctx.createRadialGradient(
+            centerX, centerY, 0,
+            centerX, centerY, Math.hypot(centerX, centerY)
+        );
+        const vignetteColor = CANVAS_PALETTE.piedraOscura;
+        vignette.addColorStop(0, paletteColorWithOpacity(vignetteColor, 0));
+        vignette.addColorStop(0.58, paletteColorWithOpacity(vignetteColor, 0));
+        vignette.addColorStop(1, paletteColorWithOpacity(vignetteColor, lighting.vignette));
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = vignette;
+        ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+        ctx.restore();
     }
 
     function drawWeatherOverlay() {

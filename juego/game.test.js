@@ -9043,6 +9043,31 @@ test('la paleta del mundo contiene 32 colores únicos y cubre las estaciones', (
     assert.ok(seasonalColors.every((color) => colors.includes(color)));
 });
 
+test('la luz por hora transiciona con suavidad y respeta el alto contraste', () => {
+    assert.deepEqual(rules.getTimeLighting(6), {
+        dawn: 0.12,
+        sunset: 0,
+        night: 0,
+        vignette: 0.15
+    });
+    assert.equal(rules.getTimeLighting(17).sunset, 0.15);
+    assert.equal(rules.getTimeLighting(22).night, 0.35);
+
+    const dawnTransition = rules.getTimeLighting(9.5).dawn;
+    const sunsetTransition = rules.getTimeLighting(20).sunset;
+    const nightTransition = rules.getTimeLighting(19).night;
+    assert.ok(dawnTransition > 0 && dawnTransition < 0.12);
+    assert.ok(sunsetTransition > 0 && sunsetTransition < 0.15);
+    assert.ok(nightTransition > 0 && nightTransition < 0.35);
+
+    assert.deepEqual(rules.getTimeLighting(22, true), {
+        dawn: 0,
+        sunset: 0,
+        night: 0,
+        vignette: 0
+    });
+});
+
 test('el terreno y los edificios mapean sus colores hex a la paleta', () => {
     const drawingRanges = [
         ['function drawGround()', 'function drawHouseInterior()'],
