@@ -7248,6 +7248,87 @@ test('las funciones vistas del teatro se guardan y descartan fechas duplicadas o
     assert.equal(rules.getTravelingTheaterVisit(restored).watched, true);
 });
 
+test('el cuaderno conserva el guion visto aunque cambie el progreso y se restaure la partida', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.location = 'village';
+    state.day = 5;
+    const startingCoins = state.coins;
+    const performance = rules.attendTravelingTheater(state);
+
+    assert.equal(performance.ok, true);
+    assert.deepEqual(rules.getTravelingTheaterJournal(state), [{
+        id: 'teatro-5',
+        day: 5,
+        calendarDay: 5,
+        sceneId: 'inicio',
+        title: 'La granja en escena',
+        lines: performance.visit.lines
+    }]);
+
+    state.day = 12;
+    state.greenhouseBuilt = true;
+    const dayBeforeConsultation = state.day;
+    const coinsBeforeConsultation = state.coins;
+    const journal = rules.getTravelingTheaterJournal(state);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(state.coins, startingCoins + rules.THEATER_ATTENDANCE_REWARD);
+    assert.equal(state.day, dayBeforeConsultation);
+    assert.equal(state.coins, coinsBeforeConsultation);
+    assert.deepEqual(journal[0].lines, performance.visit.lines);
+    assert.deepEqual(rules.getTravelingTheaterJournal(restored), journal);
+});
+
+test('el cuaderno normaliza guiones sin asistencia, fechas repetidas y contenido corrupto', () => {
+    const restored = rules.normalizeState({
+        version: 1,
+        day: 19,
+        watchedTheaterShows: [5, 12, 12, 19, 6, 20],
+        theaterJournal: [
+            {
+                day: 12,
+                sceneId: 'invernadero',
+                title: 'Un techo para las semillas',
+                lines: [{ speaker: 'Alcalde', text: 'Una función archivada.' }]
+            },
+            {
+                day: 5,
+                sceneId: 'inicio',
+                title: 'La granja en escena',
+                lines: [{ speaker: 'Narradora', text: 'La primera historia.' }]
+            },
+            {
+                day: 12,
+                sceneId: 'inicio',
+                title: 'Duplicada',
+                lines: [{ speaker: 'Narradora', text: 'No debe repetirse.' }]
+            },
+            {
+                day: 19,
+                sceneId: 'escena-inventada',
+                title: 'No vista',
+                lines: [{ speaker: 'Narradora', text: 'No debe aparecer.' }]
+            },
+            {
+                day: 5,
+                sceneId: 'inicio',
+                title: 'Guion roto',
+                lines: [{ speaker: '', text: 'Sin intérprete.' }]
+            }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.watchedTheaterShows, [5, 12, 19]);
+    assert.deepEqual(rules.getTravelingTheaterJournal(restored).map((entry) => [entry.day, entry.title]), [
+        [5, 'La granja en escena'],
+        [12, 'Un techo para las semillas']
+    ]);
+    assert.deepEqual(rules.getTravelingTheaterJournal(null), []);
+    const legacy = rules.normalizeState({ version: 1, day: 12, watchedTheaterShows: [5] },
+        catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getTravelingTheaterJournal(legacy), []);
+});
+
 test('el libro de cuentas agrupa los movimientos por día sin alterar el saldo', () => {
     const state = newState();
     state.day = 3;

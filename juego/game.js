@@ -1541,6 +1541,49 @@
             showDay <= day && isTravelingTheaterVisitDay(showDay)))].sort((first, second) => first - second);
     }
 
+    function normalizeTravelingTheaterJournal(rawJournal, watchedShows, day) {
+        if (!Array.isArray(rawJournal)) {
+            return [];
+        }
+        const watchedDays = new Set(normalizeWatchedTheaterShows(watchedShows, day));
+        const recordedDays = new Set();
+        const journal = [];
+        for (const entry of rawJournal) {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+                !Number.isInteger(entry.day) || !watchedDays.has(entry.day) || recordedDays.has(entry.day) ||
+                !TRAVELING_THEATER_SCENES.some((scene) => scene.id === entry.sceneId) ||
+                typeof entry.title !== 'string' || !entry.title.trim() || entry.title.length > 120 ||
+                !Array.isArray(entry.lines) || entry.lines.length < 1 || entry.lines.length > 20) {
+                continue;
+            }
+            const lines = entry.lines.map((line) => ({
+                speaker: line && typeof line.speaker === 'string' ? line.speaker : '',
+                text: line && typeof line.text === 'string' ? line.text : ''
+            }));
+            if (lines.some((line) => !line.speaker.trim() || line.speaker.length > 80 ||
+                !line.text.trim() || line.text.length > 1200)) {
+                continue;
+            }
+            recordedDays.add(entry.day);
+            journal.push({
+                id: `teatro-${entry.day}`,
+                day: entry.day,
+                calendarDay: getCalendarDay(entry.day),
+                sceneId: entry.sceneId,
+                title: entry.title,
+                lines
+            });
+        }
+        return journal.sort((first, second) => first.day - second.day);
+    }
+
+    function getTravelingTheaterJournal(state) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return [];
+        }
+        return normalizeTravelingTheaterJournal(state.theaterJournal, state.watchedTheaterShows, state.day);
+    }
+
     function getTravelingTheaterScene(state) {
         const progressState = state && typeof state === 'object' ? state : {};
         const scene = TRAVELING_THEATER_SCENES.find((entry) => entry.condition(progressState)) ||
@@ -1590,6 +1633,15 @@
             return { ok: true, code: 'already-watched', visit, reward: 0 };
         }
         state.watchedTheaterShows.push(state.day);
+        state.theaterJournal = getTravelingTheaterJournal(state);
+        state.theaterJournal.push({
+            id: `teatro-${visit.day}`,
+            day: visit.day,
+            calendarDay: visit.calendarDay,
+            sceneId: visit.sceneId,
+            title: visit.title,
+            lines: visit.lines.map((line) => ({ ...line }))
+        });
         const reward = THEATER_ATTENDANCE_REWARD;
         state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + reward;
         return { ok: true, code: 'watched', visit, reward };
@@ -3832,6 +3884,7 @@
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
             watchedTheaterShows: [],
+            theaterJournal: [],
             discoveredBirds: [],
             discoveredButterflies: [],
             discoveredObservatoryFireflies: [],
@@ -8531,6 +8584,9 @@
         state.farmName = normalizeFarmName(raw.farmName);
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
         state.watchedTheaterShows = normalizeWatchedTheaterShows(raw.watchedTheaterShows, state.day);
+        state.theaterJournal = normalizeTravelingTheaterJournal(
+            raw.theaterJournal, state.watchedTheaterShows, state.day
+        );
         state.mountainExpedition = normalizeMountainExpedition(raw.mountainExpedition, state.day);
         state.snailRace = normalizeSnailRace(raw.snailRace, state.day);
         const fireflyIds = new Set(FIREFLY_LOCATIONS.map((item) => item.id));
@@ -9760,6 +9816,7 @@
         getCalendarDay,
         getTravelingTheaterScene,
         getTravelingTheaterVisit,
+        getTravelingTheaterJournal,
         isTravelingTheaterVisitDay,
         attendTravelingTheater,
         getSowingPlan,
@@ -10177,6 +10234,9 @@
         inventorySortButtons: [...document.querySelectorAll('[data-inventory-sort]')],
         wildPlantHerbariumSummary: document.getElementById('wild-plant-herbarium-summary'),
         wildPlantHerbariumList: document.getElementById('wild-plant-herbarium-list'),
+        theaterJournalDetails: document.querySelector('.theater-journal'),
+        theaterJournalCount: document.getElementById('theater-journal-count'),
+        theaterJournalList: document.getElementById('theater-journal-list'),
         chickenCoopPanel: document.getElementById('chicken-coop-panel'),
         chickenCoopSummary: document.getElementById('chicken-coop-summary'),
         chickenCoopActions: document.getElementById('chicken-coop-actions'),
@@ -11694,6 +11754,47 @@
         }
     }
 
+    function renderTravelingTheaterJournal() {
+        const journal = rules.getTravelingTheaterJournal(state);
+        ui.theaterJournalCount.textContent = String(journal.length);
+        const journalKey = JSON.stringify(journal);
+        if (ui.theaterJournalList.dataset.journal === journalKey) {
+            return;
+        }
+        const journalWasOpen = ui.theaterJournalDetails.open;
+        const openDays = new Set([...ui.theaterJournalList.querySelectorAll('details[open]')]
+            .map((details) => details.dataset.theaterDay));
+        ui.theaterJournalList.dataset.journal = journalKey;
+        ui.theaterJournalList.replaceChildren();
+        if (journal.length === 0) {
+            const empty = document.createElement('li');
+            empty.textContent = 'Aún no has visto ninguna función del teatro.';
+            ui.theaterJournalList.append(empty);
+            ui.theaterJournalDetails.open = journalWasOpen;
+            return;
+        }
+        for (const performance of journal) {
+            const entry = document.createElement('li');
+            entry.className = 'theater-journal-entry';
+            const details = document.createElement('details');
+            const summary = document.createElement('summary');
+            const script = document.createElement('ol');
+            details.dataset.theaterDay = String(performance.day);
+            details.open = openDays.has(String(performance.day));
+            summary.textContent = `Día ${performance.day} · ${performance.title}`;
+            script.className = 'theater-journal-lines';
+            for (const line of performance.lines) {
+                const lineEntry = document.createElement('li');
+                lineEntry.textContent = `${line.speaker}: ${line.text}`;
+                script.append(lineEntry);
+            }
+            details.append(summary, script);
+            entry.append(details);
+            ui.theaterJournalList.append(entry);
+        }
+        ui.theaterJournalDetails.open = journalWasOpen;
+    }
+
     function updateCreatureRefugeCard() {
         const refuge = state.creatureRefuge;
         const availableZones = Object.entries(CREATURE_REFUGE_ZONES)
@@ -11890,6 +11991,7 @@
             }
         }
         renderWildPlantHerbarium();
+        renderTravelingTheaterJournal();
 
         const activeMail = MAIL_ROUTE.find((mail) => state.quests[mail.questId] === 'active');
         const activeMailRecipient = activeMail && rules.getNpcLayout(state.hour)
