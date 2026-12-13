@@ -180,6 +180,7 @@
     const SEED_PRESS_DURATION_DAYS = 1;
     const SEED_PRESS_INPUT_CROPS = 3;
     const SEED_PRESS_OUTPUT_SEEDS = 2;
+    const SEED_PRESS_BUILD_COST = 60;
     const CHICKEN_COOP_SITE = Object.freeze({ x: 570, y: 350 });
     const CHICKEN_COOP_BLOCKER = Object.freeze({ x: 544, y: 314, w: 52, h: 32 });
     const CHICKEN_COOP_INTERACTION_RADIUS = 58;
@@ -3778,6 +3779,7 @@
             discoveredFish: [],
             discoveredWildPlants: [],
             discoveredCookingRecipes: [...INITIAL_COOKING_RECIPE_IDS],
+            recipeBookVersion: 1,
             coins: 24,
             farmLedger: [],
             commercialSales: 0,
@@ -7260,9 +7262,13 @@
         if (state.seedPressBuilt === true) {
             return { ok: false, code: 'already-built' };
         }
+        if (state.coins < SEED_PRESS_BUILD_COST) {
+            return { ok: false, code: 'not-enough-coins', cost: SEED_PRESS_BUILD_COST };
+        }
+        recordCoinChange(state, -SEED_PRESS_BUILD_COST, 'Construcción de la prensa de semillas');
         state.seedPressBuilt = true;
         state.seedPressBatch = null;
-        return { ok: true, code: 'built', site: FARM_SEED_PRESS_SITE };
+        return { ok: true, code: 'built', site: FARM_SEED_PRESS_SITE, cost: SEED_PRESS_BUILD_COST };
     }
 
     function startSeedPress(state, cropId, cropsById) {
@@ -9118,11 +9124,18 @@
         }
         state.discoveredFish = [...discoveredFish];
         const recipeIds = new Set(COOKING_RECIPES.map((recipe) => recipe.id));
-        state.discoveredCookingRecipes = Object.hasOwn(raw, 'discoveredCookingRecipes')
-            ? Array.isArray(raw.discoveredCookingRecipes)
-                ? [...new Set(raw.discoveredCookingRecipes.filter((recipeId) => recipeIds.has(recipeId)))]
-                : [...INITIAL_COOKING_RECIPE_IDS]
-            : COOKING_RECIPES.map((recipe) => recipe.id);
+        if (Array.isArray(raw.discoveredCookingRecipes)) {
+            state.discoveredCookingRecipes = [...new Set(raw.discoveredCookingRecipes.filter((recipeId) => recipeIds.has(recipeId)))];
+        } else {
+            const discoveredRecipes = new Set(INITIAL_COOKING_RECIPE_IDS);
+            for (const recipe of COOKING_RECIPES) {
+                if ((state.inventory[recipe.product.id] || 0) > 0) {
+                    discoveredRecipes.add(recipe.id);
+                }
+            }
+            state.discoveredCookingRecipes = [...discoveredRecipes];
+        }
+        state.recipeBookVersion = 1;
         const birdIds = new Set(BIRD_SPECIES.map((bird) => bird.id));
         state.discoveredBirds = Array.isArray(raw.discoveredBirds)
             ? [...new Set(raw.discoveredBirds.filter((birdId) => birdIds.has(birdId)))]
@@ -9551,6 +9564,7 @@
         CREATURE_REFUGE_FOOD_IDS,
         FARM_SEED_PRESS_SITE,
         SEED_PRESS_DURATION_DAYS,
+        SEED_PRESS_BUILD_COST,
         SEED_PRESS_INPUT_CROPS,
         SEED_PRESS_OUTPUT_SEEDS,
         FISHING_SPOT,
@@ -12112,7 +12126,7 @@
         } else if (target.type === 'seed-press') {
             ui.prompt.textContent = state.seedPressBuilt
                 ? 'E · Usar la prensa de semillas'
-                : 'E · Construir la prensa de semillas';
+                : `E · Construir la prensa de semillas · ${SEED_PRESS_BUILD_COST} monedas`;
         } else if (target.type === 'snail-race-stall') {
             ui.prompt.textContent = 'E · Competir en la carrera de caracoles';
         } else if (target.type === 'chicken-coop') {
@@ -16174,7 +16188,9 @@
                     playAudio('error');
                     showToast(result.code === 'too-far'
                         ? 'Acércate a la prensa para construirla.'
-                        : 'No se pudo construir la prensa de semillas.');
+                        : result.code === 'not-enough-coins'
+                            ? `Necesitas ${SEED_PRESS_BUILD_COST} monedas para construir la prensa.`
+                            : 'No se pudo construir la prensa de semillas.');
                     return;
                 }
                 playAudio('plant');

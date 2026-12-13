@@ -3621,7 +3621,12 @@ test('las conversaciones enseñan recetas una sola vez y el descubrimiento se co
         catalog.crops, evolutions, dialogues);
     assert.deepEqual(invalid.discoveredCookingRecipes, ['sopa_del_huerto']);
     const legacy = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
-    assert.deepEqual(legacy.discoveredCookingRecipes, rules.COOKING_RECIPES.map((recipe) => recipe.id));
+    assert.deepEqual(legacy.discoveredCookingRecipes, ['ensalada_campesina']);
+    assert.equal(legacy.recipeBookVersion, 1);
+
+    const legacyCook = rules.normalizeState({ version: 1, inventory: { sopa_del_huerto: 1 } },
+        catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacyCook.discoveredCookingRecipes, ['ensalada_campesina', 'sopa_del_huerto']);
 });
 
 test('el recetario muestra las recetas conocidas y sus cantidades sin modificar la mochila', () => {
@@ -3907,7 +3912,11 @@ test('la prensa de semillas se construye una vez en la granja y exige proximidad
     state.player.x += 200;
     assert.equal(rules.buildSeedPress(state).code, 'too-far');
     state.player = { x: site.centerX - 16, y: site.centerY - 24 };
+    state.coins = rules.SEED_PRESS_BUILD_COST - 1;
+    assert.equal(rules.buildSeedPress(state).code, 'not-enough-coins');
+    state.coins = 100;
     assert.equal(rules.buildSeedPress(state).ok, true);
+    assert.equal(state.coins, 100 - rules.SEED_PRESS_BUILD_COST);
     assert.equal(rules.buildSeedPress(state).code, 'already-built');
 });
 
@@ -3916,6 +3925,7 @@ test('la prensa consume tres cosechas y entrega dos semillas al día siguiente t
     const crop = cropsById.tomate;
     const site = rules.FARM_SEED_PRESS_SITE;
     state.player = { x: site.centerX - 16, y: site.centerY - 24 };
+    state.coins = 100;
     assert.equal(rules.buildSeedPress(state).ok, true);
     state.inventory[crop.product.id] = 2;
     state.cropQualityInventory[crop.product.id].normal = 3;
