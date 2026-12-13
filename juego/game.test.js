@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const rules = require('./game.js');
 
+const gameSource = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalogo.json'), 'utf8'));
 const dialogues = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dialogos.json'), 'utf8'));
 const evolutions = JSON.parse(fs.readFileSync(
@@ -9024,4 +9025,37 @@ test('el vivero rechaza variedades desconocidas o materiales insuficientes sin c
     assert.equal(restored.inventory.semilla_manzano, 1);
     assert.equal(rules.reproduceFruitSapling(state, 'manzano').code, 'already-has-sapling');
     assert.equal(state.inventory.semilla_manzano, 1);
+});
+
+test('la paleta del mundo contiene 32 colores únicos y cubre las estaciones', () => {
+    const palette = rules.CANVAS_PALETTE;
+    const colors = Object.values(palette);
+    const seasonalColors = Object.values(rules.SEASON_GROUND_PALETTES).flatMap((season) => [
+        ...season.tiles,
+        season.highlight,
+        season.shadow,
+        season.accent
+    ]);
+
+    assert.equal(colors.length, 32);
+    assert.equal(new Set(colors).size, 32);
+    assert.ok(Object.isFrozen(palette));
+    assert.ok(seasonalColors.every((color) => colors.includes(color)));
+});
+
+test('el terreno y los edificios mapean sus colores hex a la paleta', () => {
+    const drawingRanges = [
+        ['function drawGround()', 'function drawHouseInterior()'],
+        ['function drawBuilding(', 'function drawFarmMonument()'],
+        ['function drawBuildings()', 'function drawSprite(']
+    ].map(([startMarker, endMarker]) => {
+        const start = gameSource.indexOf(startMarker);
+        const end = gameSource.indexOf(endMarker, start);
+        assert.ok(start >= 0, `No se encontró ${startMarker}`);
+        assert.ok(end > start, `No se encontró ${endMarker}`);
+        return gameSource.slice(start, end);
+    });
+    const hexColors = drawingRanges.flatMap((source) => source.match(/#[0-9a-f]{6}\b/gi) || []);
+
+    assert.equal(hexColors.length, 0, `Se encontraron ${hexColors.length} literales hex.`);
 });
