@@ -3348,6 +3348,87 @@ test('la guía de aves conserva descubrimientos y sanea guardados antiguos o cor
     assert.deepEqual(corrupted.discoveredBirds, ['gorrion']);
 });
 
+test('el comedero solo se coloca en un espacio libre una vez y conserva su estado', () => {
+    const state = newState();
+    const feeder = rules.BIRD_FEEDER_DEFINITION;
+    const startingCoins = state.coins;
+
+    assert.equal(rules.buyDecoration(state, feeder.id).ok, true);
+    assert.equal(state.coins, startingCoins - feeder.cost);
+    assert.equal(rules.buyDecoration(state, feeder.id).code, 'already-owned');
+
+    assert.equal(rules.selectDecoration(state, feeder.id).code, 'selected');
+    assert.equal(rules.placeDecoration(state, feeder.id, { x: 737, y: 160 }).code, 'invalid-position');
+    assert.equal(rules.placeDecoration(state, feeder.id, { x: 480, y: 192 }).ok, true);
+    assert.deepEqual(state.decorations, [{ id: feeder.id, x: 480, y: 192, feedDay: null }]);
+    assert.equal(state.inventory[feeder.inventoryId], 0);
+
+    state.inventory[feeder.inventoryId] = 1;
+    assert.equal(rules.placeDecoration(state, feeder.id, { x: 512, y: 192 }).code, 'already-placed');
+    state.decorations[0].feedDay = state.day;
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.decorations, state.decorations);
+
+    const corrupted = rules.normalizeState({
+        ...state,
+        decorations: [
+            { id: feeder.id, x: 480, y: 192, feedDay: 99 },
+            { id: feeder.id, x: 512, y: 192, feedDay: 1 }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.decorations, [{ id: feeder.id, x: 480, y: 192, feedDay: null }]);
+});
+
+test('rellenar el comedero consume una semilla y atrae aves según la hora y el clima', () => {
+    const state = newState();
+    const feeder = rules.BIRD_FEEDER_DEFINITION;
+    state.decorations = [{ id: feeder.id, x: 480, y: 192, feedDay: null }];
+    state.player = { x: 520, y: 184 };
+
+    assert.deepEqual(rules.getVisibleBirds('farm', 7, 'sunny', state)
+        .filter((bird) => bird.feederOnly).map((bird) => bird.id), []);
+    const filled = rules.refillBirdFeeder(state, 0, catalog.crops);
+    assert.equal(filled.ok, true);
+    assert.equal(filled.seed.id, 'semilla_lechuga');
+    assert.equal(state.inventory.semilla_lechuga, 0);
+    assert.equal(state.decorations[0].feedDay, state.day);
+    assert.equal(rules.refillBirdFeeder(state, 0, catalog.crops).code, 'already-filled');
+    assert.equal(state.inventory.semilla_lechuga, 0);
+
+    assert.deepEqual(rules.getVisibleBirds('farm', 7, 'sunny', state)
+        .filter((bird) => bird.feederOnly).map((bird) => bird.id), ['jilguero']);
+    assert.equal(rules.observeBird(state, 'jilguero').ok, true);
+    state.hour = 12;
+    state.weather = 'rainy';
+    assert.deepEqual(rules.getVisibleBirds('farm', 12, 'rainy', state)
+        .filter((bird) => bird.feederOnly).map((bird) => bird.id), ['carbonero']);
+    assert.equal(rules.observeBird(state, 'carbonero').ok, true);
+    assert.deepEqual(state.discoveredBirds, ['jilguero', 'carbonero']);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredBirds, ['jilguero', 'carbonero']);
+    assert.deepEqual(restored.decorations, state.decorations);
+    restored.day += 1;
+    assert.deepEqual(rules.getVisibleBirds('farm', 12, 'rainy', restored)
+        .filter((bird) => bird.feederOnly), []);
+});
+
+test('el comedero rechaza el rellenado sin proximidad, en otra zona o sin semillas', () => {
+    const state = newState();
+    const feeder = rules.BIRD_FEEDER_DEFINITION;
+    state.decorations = [{ id: feeder.id, x: 480, y: 192, feedDay: null }];
+
+    assert.equal(rules.refillBirdFeeder(state, 0, catalog.crops).code, 'too-far');
+    state.player = { x: 520, y: 184 };
+    state.location = 'meadow';
+    assert.equal(rules.refillBirdFeeder(state, 0, catalog.crops).code, 'wrong-location');
+    state.location = 'farm';
+    state.inventory.semilla_lechuga = 0;
+    assert.equal(rules.refillBirdFeeder(state, 0, catalog.crops).code, 'no-seeds');
+    assert.equal(state.decorations[0].feedDay, null);
+    assert.equal(rules.refillBirdFeeder(state, 1, catalog.crops).code, 'invalid-feeder');
+});
+
 test('todos los NPC del catálogo están colocados en el mapa y dentro de sus límites', () => {
     const npcIds = new Set([...dialogues.npcs.map((npc) => npc.id), rules.FOREST_GUIDE.id]);
     const layoutIds = new Set(rules.NPC_LAYOUT.map((npc) => npc.id));
