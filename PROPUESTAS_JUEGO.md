@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-12): 156/156.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **100 propuestas cerradas, 2 en curso y 0 disponibles.** Suite final: 301/301; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 305/305.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **102 propuestas cerradas, 0 en curso y 0 disponibles.** Suite final: 305/305; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -992,20 +992,22 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-092](docs/agentes/PF-092-recetario-descubrimientos-valle.md)
 
 ### PF-093 — Prensa de semillas
-- **Estado:** En curso
-- **Responsable:** agente-65
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-38
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir una prensa en la granja y convertir tres unidades de un cultivo en dos semillas de esa misma variedad tras un día de trabajo.
 - **Listo cuando:** la prensa solo acepta cultivos válidos, consume exactamente tres unidades, entrega las semillas correctas al terminar y conserva el progreso y el producto al guardar y cargar.
+- **Informe:** [PF-093](docs/agentes/PF-093-prensa-semillas.md)
 
 ### PF-094 — Incubadora de pollitos
-- **Estado:** En curso
-- **Responsable:** agente-66
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-39
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** incubar huevos del gallinero durante varios días para criar pollitos y ampliar la cantidad de gallinas.
 - **Listo cuando:** la incubación consume el huevo y los materiales indicados, tarda el número de días previsto, respeta la capacidad máxima del gallinero y conserva el progreso al guardar y cargar.
+- **Informe:** [PF-094](docs/agentes/PF-094-incubadora-pollitos.md)
 
 ### PF-095 — Nidos de observación para aves
 - **Estado:** Hecha

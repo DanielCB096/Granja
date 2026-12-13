@@ -8911,7 +8911,7 @@
     async function loadAssets() {
         const cropEntries = await Promise.all(data.crops.map(async (crop) => [
             crop.id,
-            crop.fruitTree ? null : await optionalBitmap(`../${crop.sprite}`)
+            crop.fruitTree || !crop.sprite ? null : await optionalBitmap(`../${crop.sprite}`)
         ]));
         const npcEntries = await Promise.all(NPC_LAYOUT.map(async (npc) => [
             npc.id,
