@@ -172,6 +172,9 @@ test('atender una visita consume un alimento favorito y entrega un premio irrepe
     assert.equal(result.preferenceFound, true);
     assert.equal(state.inventory[visitor.preferenceItemId], 0);
     assert.equal(state.coins, coinsBeforeCare + visitor.rewardCoins);
+    assert.deepEqual(rules.getFarmStatistics(state).find((item) => item.id === 'coinsEarned'), {
+        id: 'coinsEarned', label: 'Monedas ganadas', total: visitor.rewardCoins, record: visitor.rewardCoins
+    });
     assert.ok(state.creatureRefuge.discoveredSpecies.includes(visitor.id));
     assert.ok(state.creatureRefuge.discoveredPreferences.includes(visitor.id));
     assert.equal(rules.careForCreatureRefugeVisitor(state, visitor.preferenceItemId).code, 'already-attended');
@@ -6467,6 +6470,9 @@ test('una carrera concede su premio una sola vez y conserva el progreso terminad
     assert.equal(result.result.place, 1);
     assert.equal(result.result.reward, rules.SNAIL_RACE_EVENTS[0].reward);
     assert.equal(state.coins, startingCoins + result.result.reward);
+    assert.deepEqual(rules.getFarmStatistics(state).find((item) => item.id === 'coinsEarned'), {
+        id: 'coinsEarned', label: 'Monedas ganadas', total: result.result.reward, record: result.result.reward
+    });
     assert.equal(rules.prepareSnailRace(state, 'sendero-hojas').code, 'already-completed');
     assert.equal(rules.advanceSnailRace(state).code, 'no-race');
 
@@ -7101,4 +7107,129 @@ test('los avistamientos de mariposas sobreviven al guardado y se sanea el progre
 
     const legacy = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
     assert.deepEqual(legacy.discoveredButterflies, []);
+});
+
+test('las estadísticas empiezan en cero y consultarlas no altera la partida', () => {
+    const state = newState();
+    const originalStatistics = structuredClone(state.farmStatistics);
+
+    assert.deepEqual(rules.getFarmStatistics(state), [
+        { id: 'harvests', label: 'Cosechas recogidas', total: 0, record: 0 },
+        { id: 'fishCaught', label: 'Peces capturados', total: 0, record: 0 },
+        { id: 'mineralsMined', label: 'Minerales extraídos', total: 0, record: 0 },
+        { id: 'dishesCooked', label: 'Platos cocinados', total: 0, record: 0 },
+        { id: 'coinsEarned', label: 'Monedas ganadas', total: 0, record: 0 }
+    ]);
+    rules.getFarmStatistics(state);
+    assert.deepEqual(state.farmStatistics, originalStatistics);
+});
+
+test('las estadísticas cuentan una vez las cosechas, peces, minerales y platos exitosos', () => {
+    const state = newState();
+    const lettuce = cropsById.lechuga;
+    const tomato = cropsById.tomate;
+
+    assert.equal(rules.harvestPlot(state, 0, cropsById).code, 'empty');
+    assert.equal(rules.catchFish(state).code, 'not-at-water');
+
+    state.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+    const lettuceHarvest = rules.harvestPlot(state, 0, cropsById);
+    state.plots[1] = { cropId: tomato.id, growthHours: tomato.growth.hours, wateredDay: -1 };
+    const tomatoHarvest = rules.harvestPlot(state, 1, cropsById);
+    assert.equal(lettuceHarvest.ok, true);
+    assert.equal(tomatoHarvest.ok, true);
+    assert.equal(rules.harvestPlot(state, 0, cropsById).ok, false);
+
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    assert.equal(rules.catchFish(state).ok, true);
+    assert.equal(rules.catchFish(state).ok, true);
+
+    const vein = rules.MINERAL_VEIN_DEFINITIONS[0];
+    state.player = { x: vein.x - 16, y: vein.y - 24 };
+    assert.equal(rules.mineMineral(state, vein.id).ok, true);
+    assert.equal(rules.mineMineral(state, vein.id).code, 'not-ready');
+
+    state.location = 'house';
+    state.farmSpecializationId = 'agricultura_artesanal';
+    const recipe = rules.COOKING_RECIPES[0];
+    state.discoveredCookingRecipes = [...new Set([...state.discoveredCookingRecipes, recipe.id])];
+    for (const [itemId, quantity] of Object.entries(recipe.ingredients)) {
+        state.inventory[itemId] = (state.inventory[itemId] || 0) + quantity;
+    }
+    const cooked = rules.cookRecipe(state, recipe.id);
+    assert.equal(cooked.ok, true);
+    assert.equal(cooked.quantity, 2);
+    for (const itemId of Object.keys(recipe.ingredients)) {
+        state.inventory[itemId] = 0;
+    }
+    assert.equal(rules.cookRecipe(state, recipe.id).code, 'not-enough-ingredients');
+
+    const statistics = Object.fromEntries(rules.getFarmStatistics(state).map((item) => [item.id, item]));
+    assert.equal(statistics.harvests.total, lettuceHarvest.quantity + tomatoHarvest.quantity);
+    assert.equal(statistics.harvests.record, Math.max(lettuceHarvest.quantity, tomatoHarvest.quantity));
+    assert.deepEqual(statistics.fishCaught, {
+        id: 'fishCaught', label: 'Peces capturados', total: 2, record: 1
+    });
+    assert.deepEqual(statistics.mineralsMined, {
+        id: 'mineralsMined', label: 'Minerales extraídos', total: 1, record: 1
+    });
+    assert.deepEqual(statistics.dishesCooked, {
+        id: 'dishesCooked', label: 'Platos cocinados', total: 2, record: 2
+    });
+});
+
+test('las monedas ganadas suman ingresos confirmados y guardan el mayor ingreso individual', () => {
+    const state = newState();
+    state.inventory.lechuga = 3;
+
+    const sale = rules.sellProduce(state, catalog.crops);
+    const afterSale = rules.getFarmStatistics(state).find((item) => item.id === 'coinsEarned');
+    assert.ok(sale.total > 0);
+    assert.equal(afterSale.total, sale.total);
+    assert.equal(afterSale.record, sale.total);
+
+    assert.equal(rules.sellProduce(state, catalog.crops).total, 0);
+    assert.deepEqual(rules.getFarmStatistics(state).find((item) => item.id === 'coinsEarned'), afterSale);
+});
+
+test('las estadísticas históricas persisten y normalizan guardados antiguos o inválidos', () => {
+    const state = newState();
+    state.farmStatistics = {
+        harvests: { total: 9, record: 4 },
+        fishCaught: { total: 3, record: 2 },
+        mineralsMined: { total: 5, record: 3 },
+        dishesCooked: { total: 7, record: 2 },
+        coinsEarned: { total: 840, record: 210 }
+    };
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.farmStatistics, state.farmStatistics);
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.farmStatistics, {
+        harvests: { total: 0, record: 0 },
+        fishCaught: { total: 0, record: 0 },
+        mineralsMined: { total: 0, record: 0 },
+        dishesCooked: { total: 0, record: 0 },
+        coinsEarned: { total: 0, record: 0 }
+    });
+
+    const invalid = rules.normalizeState({
+        ...state,
+        farmStatistics: {
+            harvests: { total: -5, record: 2 },
+            fishCaught: { total: 2.9, record: 50 },
+            mineralsMined: 'inválido',
+            dishesCooked: { total: 7, record: -2 },
+            coinsEarned: { total: 300, record: 125.8 }
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(invalid.farmStatistics, {
+        harvests: { total: 0, record: 0 },
+        fishCaught: { total: 2, record: 2 },
+        mineralsMined: { total: 0, record: 0 },
+        dishesCooked: { total: 7, record: 0 },
+        coinsEarned: { total: 300, record: 125 }
+    });
 });

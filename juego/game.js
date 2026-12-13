@@ -3016,6 +3016,54 @@
         state.achievementStats[stat] = current + 1;
     }
 
+    const FARM_STATISTIC_DEFINITIONS = [
+        { id: 'harvests', label: 'Cosechas recogidas' },
+        { id: 'fishCaught', label: 'Peces capturados' },
+        { id: 'mineralsMined', label: 'Minerales extraídos' },
+        { id: 'dishesCooked', label: 'Platos cocinados' },
+        { id: 'coinsEarned', label: 'Monedas ganadas' }
+    ];
+
+    function emptyFarmStatistics() {
+        return Object.fromEntries(FARM_STATISTIC_DEFINITIONS.map(({ id }) => [id, { total: 0, record: 0 }]));
+    }
+
+    function normalizeFarmStatistics(rawStatistics) {
+        const source = rawStatistics && typeof rawStatistics === 'object' && !Array.isArray(rawStatistics)
+            ? rawStatistics
+            : {};
+        return Object.fromEntries(FARM_STATISTIC_DEFINITIONS.map(({ id }) => {
+            const rawEntry = source[id] && typeof source[id] === 'object' && !Array.isArray(source[id])
+                ? source[id]
+                : {};
+            const total = Number.isFinite(rawEntry.total) ? Math.max(0, Math.floor(rawEntry.total)) : 0;
+            const record = Number.isFinite(rawEntry.record)
+                ? Math.max(0, Math.min(total, Math.floor(rawEntry.record)))
+                : 0;
+            return [id, { total, record }];
+        }));
+    }
+
+    function recordFarmStatistic(state, id, amount) {
+        if (!state || typeof state !== 'object' || !FARM_STATISTIC_DEFINITIONS.some((item) => item.id === id) ||
+            !Number.isFinite(amount) || amount < 1) {
+            return;
+        }
+        const quantity = Math.floor(amount);
+        if (quantity < 1) {
+            return;
+        }
+        const statistics = normalizeFarmStatistics(state.farmStatistics);
+        const current = statistics[id];
+        statistics[id] = { total: current.total + quantity, record: Math.max(current.record, quantity) };
+        state.farmStatistics = statistics;
+    }
+
+    function getFarmStatistics(state) {
+        const statistics = normalizeFarmStatistics(state && state.farmStatistics);
+        return FARM_STATISTIC_DEFINITIONS.map(({ id, label }) => ({ id, label, ...statistics[id] }));
+    }
+
     function emptyDayActivity() {
         return { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 };
     }
@@ -3040,6 +3088,9 @@
         const activity = normalizeDayActivity(state.dayActivity);
         activity[key] += Math.floor(amount);
         state.dayActivity = activity;
+        if (key === 'coinsEarned') {
+            recordFarmStatistic(state, 'coinsEarned', amount);
+        }
     }
 
     function getCommercialReputation(sales) {
@@ -3468,6 +3519,7 @@
         state.snailRace.activeRace = null;
         state.snailRace.lastResult = result;
         recordCoinChange(state, reward, 'Premio de carrera de caracoles');
+        recordDayActivity(state, 'coinsEarned', reward);
         return { ok: true, code: 'race-finished', result, unlockedShells };
     }
 
@@ -3561,6 +3613,7 @@
             farmLedger: [],
             commercialSales: 0,
             dayActivity: emptyDayActivity(),
+            farmStatistics: emptyFarmStatistics(),
             marketPricePercents: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 100])),
             marketPriceTrends: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 'steady'])),
             marketSalesHistory: [],
@@ -4649,6 +4702,7 @@
         discoverCrop(state, crop.id);
         incrementAchievementStat(state, 'harvests');
         recordDayActivity(state, 'harvestedProducts', quantity);
+        recordFarmStatistic(state, 'harvests', quantity);
         plot.rotationHistory = rotationHistory;
         plot.rotationYieldRemainder = rotationYieldRemainder;
         if (crop.fruitTree) {
@@ -5744,6 +5798,7 @@
                 : FISH_DEFINITIONS[2];
         state.inventory[fish.id] = (state.inventory[fish.id] || 0) + 1;
         discoverFish(state, fish.id);
+        recordFarmStatistic(state, 'fishCaught', 1);
         return { ok: true, code: 'caught', fish, quantity: 1 };
     }
 
@@ -5876,6 +5931,7 @@
                 refuge.discoveredPreferences.push(visit.id);
             }
             recordCoinChange(state, visit.rewardCoins, 'Recompensa por cuidar una criatura favorita');
+            recordDayActivity(state, 'coinsEarned', visit.rewardCoins);
         }
         return {
             ok: true,
@@ -6420,6 +6476,7 @@
         state.mineralVeinReadyDays[vein.id] = nextAvailableDay;
         state.miningToolUsesRemaining = remainingUses - 1;
         consumeToolDurability(state, 'pickaxe');
+        recordFarmStatistic(state, 'mineralsMined', 1);
         return { ok: true, code: 'mined', vein, mineral, quantity: 1, nextAvailableDay, remainingUses: remainingUses - 1 };
     }
 
@@ -6620,6 +6677,7 @@
         const outputPerServing = state.farmSpecializationId === 'agricultura_artesanal' ? 2 : 1;
         const quantity = servings * outputPerServing;
         state.inventory[recipe.product.id] = (state.inventory[recipe.product.id] || 0) + quantity;
+        recordFarmStatistic(state, 'dishesCooked', quantity);
         return { ok: true, code: 'cooked', recipe, product: recipe.product, servings, outputPerServing, quantity };
     }
 
@@ -7818,6 +7876,7 @@
         state.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : state.coins;
         state.farmLedger = normalizeFarmLedger(raw.farmLedger, state.day);
         state.dayActivity = normalizeDayActivity(raw.dayActivity);
+        state.farmStatistics = normalizeFarmStatistics(raw.farmStatistics);
         const cropProductIds = crops.map((crop) => crop.product.id);
         const rawMarketPricePercents = raw.marketPricePercents && typeof raw.marketPricePercents === 'object' &&
             !Array.isArray(raw.marketPricePercents) ? raw.marketPricePercents : {};
@@ -8934,6 +8993,7 @@
         getVisibleButterflies,
         getButterflyGuide,
         getFishGuide,
+        getFarmStatistics,
         getWildPlantHerbarium,
         getFireflyGuide,
         getVisibleObservatoryFireflies,
@@ -9166,6 +9226,10 @@
         farmLedgerSummary: document.getElementById('farm-ledger-summary'),
         farmLedgerList: document.getElementById('farm-ledger-list'),
         farmLedgerCloseButton: document.getElementById('farm-ledger-close'),
+        farmStatisticsOpenButton: document.getElementById('farm-statistics-open'),
+        farmStatisticsPanel: document.getElementById('farm-statistics-panel'),
+        farmStatisticsList: document.getElementById('farm-statistics-list'),
+        farmStatisticsCloseButton: document.getElementById('farm-statistics-close'),
         dayTime: document.getElementById('day-time'),
         season: document.getElementById('season'),
         weather: document.getElementById('weather'),
@@ -9625,6 +9689,7 @@
     let explorationJournalOpen = false;
     let dialogueHistoryOpen = false;
     let farmLedgerOpen = false;
+    let farmStatisticsOpen = false;
     let visibleSpontaneousConversationIds = new Set();
     let editingMapMarkerId = null;
     let sharedMealOpen = false;
@@ -10250,6 +10315,54 @@
         }
         ui.explorationJournalOpenButton.setAttribute('aria-expanded', 'false');
         ui.explorationJournalOpenButton.focus();
+    }
+
+    function renderFarmStatistics() {
+        ui.farmStatisticsList.replaceChildren();
+        for (const statistic of rules.getFarmStatistics(state)) {
+            const item = document.createElement('li');
+            item.className = 'farm-statistics-entry';
+            const heading = document.createElement('h3');
+            heading.textContent = statistic.label;
+            const details = document.createElement('p');
+            const unit = statistic.id === 'coinsEarned' ? 'monedas' : 'unidades';
+            const total = statistic.total.toLocaleString('es-ES');
+            const record = statistic.record.toLocaleString('es-ES');
+            details.textContent = `Total: ${total} ${unit} · Récord por acción: ${record} ${unit}`;
+            item.append(heading, details);
+            ui.farmStatisticsList.append(item);
+        }
+    }
+
+    function openFarmStatisticsPanel() {
+        if (farmStatisticsOpen || cropRotationJournalOpen || explorationJournalOpen || dialogueHistoryOpen || daySummaryOpen ||
+            pocketMapOpen || weatherJournalOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || chickenCoopOpen ||
+            harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen ||
+            decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen ||
+            postcardAlbumOpen || birdGuideOpen || fireflyGuideOpen || fishGuideOpen || cookingOpen || preservingOpen ||
+            seedPressOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
+            !ui.snailRacePanel.hidden || !ui.savePanel.hidden) {
+            return;
+        }
+        farmStatisticsOpen = true;
+        keys.clear();
+        renderFarmStatistics();
+        ui.farmStatisticsPanel.showModal();
+        ui.farmStatisticsOpenButton.setAttribute('aria-expanded', 'true');
+        ui.farmStatisticsCloseButton.focus();
+    }
+
+    function closeFarmStatisticsPanel() {
+        if (!farmStatisticsOpen) {
+            return;
+        }
+        farmStatisticsOpen = false;
+        keys.clear();
+        if (ui.farmStatisticsPanel.open) {
+            ui.farmStatisticsPanel.close();
+        }
+        ui.farmStatisticsOpenButton.setAttribute('aria-expanded', 'false');
+        ui.farmStatisticsOpenButton.focus();
     }
 
     function renderDialogueHistory() {
@@ -18294,6 +18407,13 @@
     }
 
     function onKeyDown(event) {
+        if (farmStatisticsOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeFarmStatisticsPanel();
+            }
+            return;
+        }
         if (!ui.snailRacePanel.hidden) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -18662,6 +18782,12 @@
         ui.farmLedgerPanel.addEventListener('cancel', (event) => {
             event.preventDefault();
             closeFarmLedger();
+        });
+        ui.farmStatisticsOpenButton.addEventListener('click', openFarmStatisticsPanel);
+        ui.farmStatisticsCloseButton.addEventListener('click', closeFarmStatisticsPanel);
+        ui.farmStatisticsPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeFarmStatisticsPanel();
         });
         ui.pocketMapMarkerForm.addEventListener('submit', savePocketMapMarker);
         ui.pocketMapMarkerCancelButton.addEventListener('click', () => resetPocketMapMarkerForm('Edición cancelada.'));

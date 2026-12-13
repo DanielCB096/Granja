@@ -84,6 +84,18 @@
           <ol id="dialogue-history-list" class="dialogue-history-list" aria-label="Últimas líneas de diálogo, de la más antigua a la más reciente"></ol>
         </dialog>
 
+        <dialog id="farm-statistics-panel" class="dialogue-history-panel farm-statistics-panel" aria-labelledby="farm-statistics-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">CUADERNO DE LA GRANJA</p>
+              <h2 id="farm-statistics-title">Estadísticas de la granja</h2>
+            </div>
+            <button id="farm-statistics-close" class="quiet-button" type="button" aria-label="Cerrar estadísticas de la granja">Cerrar</button>
+          </div>
+          <p class="farm-statistics-summary">Totales históricos de esta partida. El récord indica el mayor resultado en una acción.</p>
+          <ul id="farm-statistics-list" class="farm-statistics-list" aria-label="Totales y récords históricos de la granja"></ul>
+        </dialog>
+
         <dialog id="exploration-journal-panel" class="dialogue-history-panel exploration-journal-panel" aria-labelledby="exploration-journal-title">
           <div class="panel-heading">
             <div>
@@ -789,6 +801,7 @@
           <button id="outfit-menu-open" class="quiet-button seed-menu-button" type="button">Cambiar atuendo <kbd>O</kbd></button>
           <button id="almanac-open" class="quiet-button seed-menu-button" type="button">Abrir almanaque</button>
           <button id="dialogue-history-open" class="quiet-button seed-menu-button" type="button" aria-expanded="false" aria-controls="dialogue-history-panel">Historial de diálogos</button>
+          <button id="farm-statistics-open" class="quiet-button seed-menu-button" type="button" aria-expanded="false" aria-controls="farm-statistics-panel">Estadísticas de la granja</button>
           <button id="achievement-open" class="quiet-button seed-menu-button" type="button">Ver logros</button>
           <button id="creature-album-open" class="quiet-button seed-menu-button" type="button">Álbum de criaturas</button>
           <button id="postcard-album-open" class="quiet-button seed-menu-button" type="button">Álbum de postales</button>
