@@ -349,14 +349,14 @@ test('el cofre valida cantidades, conserva calidades y permite transferencias de
     assert.equal(rules.depositToStorageChest(state, productId, 2, catalog.crops).ok, true);
     assert.equal(state.inventory[seedId], 1);
     assert.equal(state.storageChest[seedId], 2);
-    assert.deepEqual(state.cropQualityInventory[productId], { normal: 0, buena: 0, excepcional: 1 });
-    assert.deepEqual(state.storageChestCropQualityInventory[productId], { normal: 1, buena: 1, excepcional: 0 });
+    assert.deepEqual(state.cropQualityInventory[productId], { normal: 0, buena: 0, excepcional: 1, dorada: 0 });
+    assert.deepEqual(state.storageChestCropQualityInventory[productId], { normal: 1, buena: 1, excepcional: 0, dorada: 0 });
 
     assert.equal(rules.withdrawFromStorageChest(state, productId, 1, catalog.crops).ok, true);
     assert.equal(state.inventory[productId], 2);
     assert.equal(state.storageChest[productId], 1);
-    assert.deepEqual(state.cropQualityInventory[productId], { normal: 1, buena: 0, excepcional: 1 });
-    assert.deepEqual(state.storageChestCropQualityInventory[productId], { normal: 0, buena: 1, excepcional: 0 });
+    assert.deepEqual(state.cropQualityInventory[productId], { normal: 1, buena: 0, excepcional: 1, dorada: 0 });
+    assert.deepEqual(state.storageChestCropQualityInventory[productId], { normal: 0, buena: 1, excepcional: 0, dorada: 0 });
     assert.equal(rules.withdrawFromStorageChest(state, seedId, 3, catalog.crops).code, 'not-enough-items');
     assert.equal(state.inventory[seedId], 1);
     assert.ok(Object.values(state.inventory).every((count) => count >= 0));
@@ -583,6 +583,51 @@ test('la calidad de la cosecha mejora con riego continuo, hierba cercana y lluvi
     assert.equal(harvest(19, 1, 'rainy').quality.id, 'excepcional');
 });
 
+test('las cosechas doradas son raras, se venden mejor y su secuencia persiste al cargar', () => {
+    const crop = { ...cropsById.lechuga, growth: { ...cropsById.lechuga.growth, yield: 1 } };
+    const definitions = { ...cropsById, lechuga: crop };
+    const state = rules.createInitialState(catalog.crops);
+    state.harvestSeed = 1;
+    state.plots[0] = { cropId: crop.id, growthHours: crop.growth.hours };
+
+    const harvest = rules.harvestPlot(state, 0, definitions);
+
+    assert.equal(harvest.goldenQuantity, 1);
+    assert.equal(harvest.quantity, 1);
+    assert.equal(state.cropQualityInventory[crop.product.id].dorada, 1);
+    assert.equal(state.inventory[crop.product.id], 1);
+    assert.equal(rules.HARVEST_GOLDEN_CHANCE, 0.1);
+    const defaultSeed = rules.createInitialState(catalog.crops).harvestSeed;
+    assert.equal(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).harvestSeed, defaultSeed);
+    assert.equal(rules.normalizeState({ version: 1, harvestSeed: -1 }, catalog.crops, evolutions, dialogues).harvestSeed, defaultSeed);
+
+    const ordinaryState = rules.createInitialState(catalog.crops);
+    ordinaryState.harvestSeed = 0x80000000;
+    ordinaryState.plots[0] = { cropId: crop.id, growthHours: crop.growth.hours };
+    const ordinaryHarvest = rules.harvestPlot(ordinaryState, 0, definitions);
+    assert.equal(ordinaryHarvest.goldenQuantity, 0);
+    assert.equal(ordinaryState.cropQualityInventory[crop.product.id][ordinaryHarvest.quality.id], 1);
+    assert.equal(ordinaryState.cropQualityInventory[crop.product.id].dorada, 0);
+
+    const restored = rules.normalizeState(structuredClone(state), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.harvestSeed, state.harvestSeed);
+    assert.equal(restored.cropQualityInventory[crop.product.id].dorada, 1);
+    state.plots[1] = { cropId: crop.id, growthHours: crop.growth.hours };
+    restored.plots[1] = { cropId: crop.id, growthHours: crop.growth.hours };
+    const nextHarvest = rules.harvestPlot(state, 1, definitions);
+    const loadedNextHarvest = rules.harvestPlot(restored, 1, definitions);
+    assert.equal(loadedNextHarvest.goldenQuantity, nextHarvest.goldenQuantity);
+    assert.equal(restored.harvestSeed, state.harvestSeed);
+
+    const goldenOnly = rules.createInitialState(catalog.crops);
+    goldenOnly.inventory[crop.product.id] = 1;
+    goldenOnly.cropQualityInventory[crop.product.id].dorada = 1;
+    const sale = rules.sellProduce(goldenOnly, catalog.crops);
+    assert.equal(sale.quantity, 1);
+    assert.equal(sale.total, rules.getHarvestQualityPrice(crop.product, 'dorada'));
+    assert.ok(sale.total > rules.getHarvestQualityPrice(crop.product, 'normal'));
+});
+
 test('el riego consecutivo y la lluvia mantienen la racha, pero un día seco la reinicia', () => {
     const state = rules.createInitialState(catalog.crops);
     state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
@@ -704,21 +749,22 @@ test('las calidades persisten, dan precios distintos y los guardados antiguos qu
     state.cropQualityInventory[crop.product.id] = { normal: 1, buena: 1, excepcional: 1 };
 
     const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
-    assert.deepEqual(restored.cropQualityInventory[crop.product.id], { normal: 1, buena: 1, excepcional: 1 });
-    const sale = rules.sellProduce(restored, catalog.crops);
+    assert.deepEqual(restored.cropQualityInventory[crop.product.id], { normal: 1, buena: 1, excepcional: 1, dorada: 0 });
     const expectedTotal = rules.HARVEST_QUALITIES.reduce((total, quality) =>
-        total + rules.getHarvestQualityPrice(crop.product, quality.id), 0);
+        total + restored.cropQualityInventory[crop.product.id][quality.id] *
+            rules.getHarvestQualityPrice(crop.product, quality.id), 0);
+    const sale = rules.sellProduce(restored, catalog.crops);
     assert.equal(sale.quantity, 3);
     assert.equal(sale.total, expectedTotal);
     assert.equal(restored.inventory[crop.product.id], 0);
-    assert.deepEqual(restored.cropQualityInventory[crop.product.id], { normal: 0, buena: 0, excepcional: 0 });
+    assert.deepEqual(restored.cropQualityInventory[crop.product.id], { normal: 0, buena: 0, excepcional: 0, dorada: 0 });
 
     const oldSave = rules.normalizeState({
         ...state,
         cropQualityInventory: undefined,
         inventory: { ...state.inventory, [crop.product.id]: 3 }
     }, catalog.crops, evolutions, dialogues);
-    assert.deepEqual(oldSave.cropQualityInventory[crop.product.id], { normal: 3, buena: 0, excepcional: 0 });
+    assert.deepEqual(oldSave.cropQualityInventory[crop.product.id], { normal: 3, buena: 0, excepcional: 0, dorada: 0 });
 });
 
 test('proteger productos y calidades evita su venta y conserva la protección al cargar', () => {
@@ -746,7 +792,7 @@ test('proteger productos y calidades evita su venta y conserva la protección al
         rules.getHarvestQualityPrice(lettuce, 'buena') + 2 * carrot.sell);
     assert.equal(restored.inventory[lettuce.id], 1);
     assert.equal(restored.inventory[fish.id], 2);
-    assert.deepEqual(restored.cropQualityInventory[lettuce.id], { normal: 0, buena: 0, excepcional: 1 });
+    assert.deepEqual(restored.cropQualityInventory[lettuce.id], { normal: 0, buena: 0, excepcional: 1, dorada: 0 });
 
     assert.equal(rules.setProductProtection(restored, lettuce.id, false, catalog.crops, 'excepcional').ok, true);
     const finalSale = rules.sellProduce(restored, catalog.crops);
@@ -791,7 +837,7 @@ test('entregar un encargo consume existencias sin dejar calidades desincronizada
 
     assert.equal(rules.deliverOrder(state, order.id, cropsById).ok, true);
     assert.equal(state.inventory[crop.product.id], 0);
-    assert.deepEqual(state.cropQualityInventory[crop.product.id], { normal: 0, buena: 0, excepcional: 0 });
+    assert.deepEqual(state.cropQualityInventory[crop.product.id], { normal: 0, buena: 0, excepcional: 0, dorada: 0 });
 });
 
 test('los logros muestran progreso de variedades y encargos completados', () => {
@@ -5734,7 +5780,7 @@ test('las donaciones respetan la calidad cosechada y sobreviven a la normalizaci
     state.cropQualityInventory.lechuga = { normal: 1, buena: 1, excepcional: 0 };
 
     assert.equal(rules.donateMuseumProduct(state, 'lechuga', catalog.crops).ok, true);
-    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0 });
+    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0, dorada: 0 });
 
     const saved = {
         ...state,
@@ -5745,7 +5791,7 @@ test('las donaciones respetan la calidad cosechada y sobreviven a la normalizaci
     assert.deepEqual(restored.museumDonations, ['lechuga']);
     assert.equal(rules.getMuseumProgress(restored, catalog.crops).donated, 1);
     assert.equal(restored.inventory.lechuga, 1);
-    assert.deepEqual(restored.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0 });
+    assert.deepEqual(restored.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0, dorada: 0 });
 });
 
 test('la feria aparece cada siete días del calendario de 28 días', () => {
@@ -5773,7 +5819,7 @@ test('el concurso de cosecha paga según el cultivo y solo admite una participac
     assert.equal(entry.ok, true);
     assert.equal(entry.reward, Math.ceil(lettuce.sell * 1.5));
     assert.equal(state.inventory.lechuga, 1);
-    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 1, buena: 0, excepcional: 0 });
+    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 1, buena: 0, excepcional: 0, dorada: 0 });
     assert.equal(state.coins, 24 + entry.reward);
     assert.deepEqual(state.seasonalFairAwards, [{ day: 7, activityId: 'harvest' }]);
 
@@ -5863,7 +5909,7 @@ test('la vitrina acepta cultivos y platos, consume uno y conserva la calidad de 
     const placed = rules.placeHarvestShowcase(state, 'lechuga', catalog.crops);
     assert.equal(placed.ok, true);
     assert.equal(state.inventory.lechuga, 1);
-    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0 });
+    assert.deepEqual(state.cropQualityInventory.lechuga, { normal: 0, buena: 1, excepcional: 0, dorada: 0 });
     assert.equal(state.harvestShowcase.itemId, 'lechuga');
     assert.equal(state.harvestShowcase.placedDay, state.day);
     assert.equal(rules.placeHarvestShowcase(state, 'ensalada_campesina', catalog.crops).code, 'display-occupied');
