@@ -4175,3 +4175,36 @@ test('la miel aparece en el cofre y se vende como producto', () => {
     assert.equal(state.inventory.miel, 0);
     assert.equal(state.storageChest.miel, 1);
 });
+
+test('el historial de diálogos conserva las diez últimas líneas en orden cronológico', () => {
+    const state = newState();
+    const lines = Array.from({ length: 12 }, (_, index) => ({
+        speaker: `Vecino ${index + 1}`,
+        text: `Línea ${index + 1}`
+    }));
+
+    const history = rules.addDialogueHistory(state, lines);
+
+    assert.deepEqual(history, lines.slice(-10));
+    assert.deepEqual(state.dialogueHistory, lines.slice(-10));
+    assert.equal(state.friendship.granjera, 0);
+});
+
+test('el historial de diálogos normaliza partidas antiguas y descarta entradas inválidas', () => {
+    const validLines = Array.from({ length: 12 }, (_, index) => ({
+        speaker: `Vecino ${index + 1}`,
+        text: `Comentario ${index + 1}`
+    }));
+    const savedLines = [
+        validLines[0],
+        null,
+        { speaker: 'Lira', text: '   ' },
+        ...validLines.slice(1)
+    ];
+
+    const restored = rules.normalizeState({ version: 1, dialogueHistory: savedLines }, catalog.crops, evolutions, dialogues);
+    const oldSave = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.dialogueHistory, validLines.slice(-10));
+    assert.deepEqual(oldSave.dialogueHistory, []);
+});
