@@ -4161,6 +4161,16 @@
         }));
     }
 
+    function exportFarmLedgerCsv(state) {
+        const entries = normalizeFarmLedger(state && state.farmLedger, state && state.day);
+        const escapeCsvValue = (value) => `"${String(value).replace(/"/g, '""')}"`;
+        const rows = [
+            ['Día', 'Tipo', 'Importe (monedas)', 'Motivo'],
+            ...entries.map((entry) => [entry.day, entry.type, entry.amount, entry.reason])
+        ];
+        return '\uFEFF' + rows.map((row) => row.map(escapeCsvValue).join(',')).join('\r\n');
+    }
+
     function createInitialState(crops) {
         const cropDefinitions = getCropDefinitions(crops);
         return {
@@ -10728,6 +10738,7 @@
         normalizeDayAlarms,
         recordCoinChange,
         getFarmLedger,
+        exportFarmLedgerCsv,
         buildStreamBridge,
         getStreamBridgeBlockers,
         getMeadowBridgeBlockers,
@@ -11041,6 +11052,7 @@
         farmLedgerPanel: document.getElementById('farm-ledger-panel'),
         farmLedgerSummary: document.getElementById('farm-ledger-summary'),
         farmLedgerList: document.getElementById('farm-ledger-list'),
+        farmLedgerExportButton: document.getElementById('farm-ledger-export'),
         farmLedgerCloseButton: document.getElementById('farm-ledger-close'),
         farmStatisticsOpenButton: document.getElementById('farm-statistics-open'),
         farmStatisticsPanel: document.getElementById('farm-statistics-panel'),
@@ -12586,6 +12598,19 @@
         }
         ui.farmLedgerOpenButton.setAttribute('aria-expanded', 'false');
         ui.farmLedgerOpenButton.focus();
+    }
+
+    function downloadFarmLedgerCsv() {
+        const csv = rules.exportFarmLedgerCsv(state);
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'libro-de-cuentas.csv';
+        link.hidden = true;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
     }
 
     function openWeatherJournal() {
@@ -21596,6 +21621,7 @@
         ui.dialogueHistoryOpenButton.addEventListener('click', openDialogueHistory);
         ui.dialogueHistoryCloseButton.addEventListener('click', closeDialogueHistory);
         ui.farmLedgerOpenButton.addEventListener('click', openFarmLedger);
+        ui.farmLedgerExportButton.addEventListener('click', downloadFarmLedgerCsv);
         ui.farmLedgerCloseButton.addEventListener('click', closeFarmLedger);
         ui.farmLedgerPanel.addEventListener('cancel', (event) => {
             event.preventDefault();

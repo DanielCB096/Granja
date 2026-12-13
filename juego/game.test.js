@@ -8104,6 +8104,49 @@ test('el libro de cuentas agrupa los movimientos por día sin alterar el saldo',
     assert.equal(state.coins, coins);
 });
 
+test('el CSV del libro conserva cada movimiento, los encabezados españoles y el saldo', () => {
+    const state = newState();
+    state.day = 3;
+    rules.recordCoinChange(state, 18, 'Venta de productos');
+    rules.recordCoinChange(state, -7, 'Compra de semillas');
+    state.day = 4;
+    rules.recordCoinChange(state, 5, 'Recompensa de encargo');
+    const snapshot = structuredClone(state);
+
+    assert.equal(rules.exportFarmLedgerCsv(state), '\uFEFF"Día","Tipo","Importe (monedas)","Motivo"\r\n' +
+        '"3","ingreso","18","Venta de productos"\r\n' +
+        '"3","gasto","7","Compra de semillas"\r\n' +
+        '"4","ingreso","5","Recompensa de encargo"');
+    assert.deepEqual(state, snapshot);
+});
+
+test('el CSV del libro escapa delimitadores y comillas del motivo', () => {
+    const state = newState();
+    state.day = 2;
+    rules.recordCoinChange(state, 9, 'Venta, "especial" de café');
+
+    assert.equal(rules.exportFarmLedgerCsv(state), '\uFEFF"Día","Tipo","Importe (monedas)","Motivo"\r\n' +
+        '"2","ingreso","9","Venta, ""especial"" de café"');
+});
+
+test('el CSV del libro vacío conserva los encabezados y el BOM de UTF-8', () => {
+    assert.equal(rules.exportFarmLedgerCsv(newState()), '\uFEFF"Día","Tipo","Importe (monedas)","Motivo"');
+});
+
+test('el CSV del libro omite movimientos inválidos y de días futuros', () => {
+    const state = newState();
+    state.day = 2;
+    state.farmLedger = [
+        { day: 1, type: 'ingreso', amount: 4, reason: 'Venta válida' },
+        { day: 3, type: 'gasto', amount: 2, reason: 'Día futuro' },
+        { day: 2, type: 'otro', amount: 2, reason: 'Tipo inválido' },
+        { day: 2, type: 'gasto', amount: 1.5, reason: 'Importe inválido' }
+    ];
+
+    assert.equal(rules.exportFarmLedgerCsv(state), '\uFEFF"Día","Tipo","Importe (monedas)","Motivo"\r\n' +
+        '"1","ingreso","4","Venta válida"');
+});
+
 test('las compras y ventas anotan cada cambio de monedas una sola vez', () => {
     const state = newState();
     const crop = cropsById.lechuga;
