@@ -221,7 +221,14 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .dye-actions { display: flex; flex: 0 0 auto; gap: 5px; }
 .dye-actions button { padding: 7px 8px; }
 .outfit-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
-.orders-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.orders-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
+.farm-name-form { flex: 0 0 auto; display: grid; gap: 6px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #fbfcf5; }
+.farm-name-form label { display: grid; gap: 5px; color: #536857; font-size: 0.8rem; font-weight: 800; }
+.farm-name-form input { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
+.farm-name-help, .farm-name-message { margin: 0; color: #657766; font-size: 0.76rem; }
+.farm-name-actions { display: flex; justify-content: flex-start; }
+.farm-name-actions button { padding: 7px 10px; font-size: 0.78rem; }
+.farm-name-message { min-height: 1.2em; }
 .rumor-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
 .rumor-summary, .rumor-progress { margin: 0; color: #657766; font-size: 0.86rem; }
 .rumor-card { border: 1px solid #e2e8db; border-radius: 10px; padding: 12px; background: #f5f8ee; }

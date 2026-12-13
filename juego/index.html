@@ -204,11 +204,21 @@
         <section id="orders-panel" class="overlay-panel orders-panel" hidden aria-label="Encargos diarios">
           <div class="panel-heading">
             <div>
-              <p class="panel-kicker">TABLÓN DEL PUEBLO</p>
-              <h2>Encargos del día</h2>
+              <p class="panel-kicker">TABLÓN DE ENTRADA</p>
+              <h2>Encargos y nombre de la granja</h2>
             </div>
             <button id="orders-close" class="quiet-button" type="button" aria-label="Cerrar encargos">Cerrar</button>
           </div>
+          <form id="farm-name-form" class="farm-name-form">
+            <label for="farm-name-input">Nombre para el letrero
+              <input id="farm-name-input" type="text" maxlength="24" required autocomplete="off" aria-describedby="farm-name-help farm-name-message">
+            </label>
+            <p id="farm-name-help" class="farm-name-help">Entre 1 y 24 caracteres. Se guardará en esta partida.</p>
+            <div class="farm-name-actions">
+              <button class="action-button" type="submit">Guardar nombre</button>
+            </div>
+            <p id="farm-name-message" class="farm-name-message" aria-live="polite"></p>
+          </form>
           <p id="orders-summary" class="orders-summary"></p>
           <div id="orders-list" class="order-list" aria-label="Pedidos disponibles"></div>
           <p id="orders-message" class="orders-message" aria-live="polite"></p>
