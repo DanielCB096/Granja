@@ -4155,6 +4155,7 @@
             harvestSeed: INITIAL_HARVEST_SEED,
             rainbowDay: null,
             favoriteCookingRecipes: [],
+            cookingBatchHistory: [],
             favoriteSeeds: [],
             discoveredFish: [],
             fishRecords: {},
@@ -7675,6 +7676,69 @@
         return { ok: true, code: favorite ? 'favorited' : 'unfavorited', recipe, favorite };
     }
 
+    function normalizeCookingBatchHistory(rawHistory, currentDay) {
+        if (!Array.isArray(rawHistory)) {
+            return [];
+        }
+        const recipeById = new Map(COOKING_RECIPES.map((recipe) => [recipe.id, recipe]));
+        return rawHistory.map((entry) => {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+                return null;
+            }
+            const recipe = recipeById.get(entry.recipeId);
+            if (!recipe || !Number.isInteger(entry.day) || entry.day < 1 || entry.day > currentDay ||
+                !Number.isSafeInteger(entry.servings) || entry.servings < 1 ||
+                !Number.isSafeInteger(entry.quantity) || entry.quantity < 1) {
+                return null;
+            }
+            return {
+                recipeId: recipe.id,
+                day: entry.day,
+                servings: entry.servings,
+                quantity: entry.quantity
+            };
+        }).filter(Boolean);
+    }
+
+    function getCookingBatchHistory(state) {
+        const currentDay = Number.isInteger(state && state.day) && state.day > 0
+            ? state.day
+            : Number.MAX_SAFE_INTEGER;
+        return normalizeCookingBatchHistory(state && state.cookingBatchHistory, currentDay)
+            .map((entry, index) => {
+                const recipe = COOKING_RECIPES.find((item) => item.id === entry.recipeId);
+                return {
+                    ...entry,
+                    recipeName: recipe.name,
+                    productId: recipe.product.id,
+                    productName: recipe.product.name,
+                    index
+                };
+            })
+            .sort((left, right) => right.day - left.day || right.index - left.index)
+            .map(({ index, ...entry }) => entry);
+    }
+
+    function getCookingBatchSummary(state) {
+        const totals = new Map();
+        for (const batch of getCookingBatchHistory(state)) {
+            const total = totals.get(batch.recipeId) || {
+                recipeId: batch.recipeId,
+                recipeName: batch.recipeName,
+                productId: batch.productId,
+                productName: batch.productName,
+                batches: 0,
+                servings: 0,
+                quantity: 0
+            };
+            total.batches += 1;
+            total.servings += batch.servings;
+            total.quantity += batch.quantity;
+            totals.set(batch.recipeId, total);
+        }
+        return COOKING_RECIPES.map((recipe) => totals.get(recipe.id)).filter(Boolean);
+    }
+
     function cookRecipe(state, recipeId, servings = 1) {
         if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
             return { ok: false, code: 'invalid-state' };
@@ -7720,6 +7784,15 @@
         const quantity = servings * outputPerServing;
         state.inventory[recipe.product.id] = (state.inventory[recipe.product.id] || 0) + quantity;
         recordFarmStatistic(state, 'dishesCooked', quantity);
+        if (!Array.isArray(state.cookingBatchHistory)) {
+            state.cookingBatchHistory = [];
+        }
+        state.cookingBatchHistory.push({
+            recipeId: recipe.id,
+            day: Number.isInteger(state.day) && state.day > 0 ? state.day : 1,
+            servings,
+            quantity
+        });
         return { ok: true, code: 'cooked', recipe, product: recipe.product, servings, outputPerServing, quantity };
     }
 
@@ -9767,6 +9840,7 @@
             }
             state.discoveredCookingRecipes = [...discoveredRecipes];
         }
+        state.cookingBatchHistory = normalizeCookingBatchHistory(raw.cookingBatchHistory, state.day);
         state.recipeBookVersion = 1;
         const birdIds = new Set(BIRD_SPECIES.map((bird) => bird.id));
         state.discoveredBirds = Array.isArray(raw.discoveredBirds)
@@ -10364,6 +10438,8 @@
         collectHarvestShowcaseTip,
         collectHoney,
         cookRecipe,
+        getCookingBatchHistory,
+        getCookingBatchSummary,
         discoverCookingRecipesFromConversation,
         getCookingRecipeBook,
         toggleCookingFavorite,
@@ -10773,6 +10849,8 @@
         cookingSummary: document.getElementById('cooking-summary'),
         cookingFavoritesToggle: document.getElementById('cooking-favorites-toggle'),
         cookingList: document.getElementById('cooking-list'),
+        cookingHistorySummary: document.getElementById('cooking-history-summary'),
+        cookingHistoryList: document.getElementById('cooking-history-list'),
         cookingMessage: document.getElementById('cooking-message'),
         cookingCloseButton: document.getElementById('cooking-close'),
         preservingPanel: document.getElementById('preserving-panel'),
@@ -14434,6 +14512,34 @@
         }
     }
 
+    function renderCookingBatchHistory() {
+        const history = rules.getCookingBatchHistory(state);
+        const summary = rules.getCookingBatchSummary(state);
+        ui.cookingHistorySummary.textContent = summary.length > 0
+            ? summary.map((entry) => `${entry.recipeName}: ${entry.batches} ${entry.batches === 1 ? 'tanda' : 'tandas'} · ${entry.servings} ${entry.servings === 1 ? 'porción' : 'porciones'} · ${entry.quantity} ${entry.productName.toLowerCase()}`).join(' | ')
+            : 'Aún no has preparado ninguna tanda.';
+        ui.cookingHistoryList.replaceChildren();
+        if (history.length === 0) {
+            const emptyMessage = document.createElement('p');
+            emptyMessage.className = 'recipe-empty';
+            emptyMessage.textContent = 'Las tandas que cocines aparecerán aquí.';
+            ui.cookingHistoryList.append(emptyMessage);
+            return;
+        }
+
+        for (const batch of history) {
+            const entry = document.createElement('article');
+            entry.className = 'cooking-history-entry';
+            const title = document.createElement('h4');
+            title.textContent = batch.recipeName;
+            const details = document.createElement('p');
+            const output = batch.quantity === 1 ? batch.productName.toLowerCase() : `${batch.productName.toLowerCase()} (${batch.quantity})`;
+            details.textContent = `Día ${batch.day} · ${batch.servings} ${batch.servings === 1 ? 'porción' : 'porciones'} · ${output}`;
+            entry.append(title, details);
+            ui.cookingHistoryList.append(entry);
+        }
+    }
+
     function renderCooking() {
         const recipes = rules.getCookingRecipeBook(state);
         const knownCount = recipes.filter((recipe) => recipe.known).length;
@@ -14444,6 +14550,7 @@
         ui.cookingFavoritesToggle.textContent = cookingFavoritesOnly ? 'Mostrar todas las recetas' : 'Mostrar solo favoritas';
         ui.cookingFavoritesToggle.setAttribute('aria-pressed', String(cookingFavoritesOnly));
         ui.cookingList.replaceChildren();
+        renderCookingBatchHistory();
 
         const displayRecipes = rules.getCookingRecipeBook(state, { favoritesOnly: cookingFavoritesOnly });
         if (displayRecipes.length === 0) {
