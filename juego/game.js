@@ -374,6 +374,12 @@
             effect: 'Riega una cuadrícula de 3 × 3.'
         }
     };
+    const TOOL_DURABILITY_MAX = 10;
+    const TOOL_REPAIR_DEFINITIONS = {
+        pickaxe: { materials: { mineral_cobre: 1 } },
+        hoe: { materials: { mineral_cobre: 1 } },
+        wateringCan: { materials: { mineral_hierro: 1 } }
+    };
     const HOE_BASE_INTERACTION_RANGE = 43;
     const HOE_UPGRADED_INTERACTION_RANGE = 60;
     const PICKAXE_UPGRADE_DAILY_USES = 2;
@@ -3156,6 +3162,7 @@
             miningToolUsesRemaining: MINING_TOOL_USES_PER_DAY,
             miningToolUsesDay: 1,
             toolUpgrades: { pickaxe: 0, hoe: 0, wateringCan: 0 },
+            toolDurability: { pickaxe: 0, hoe: 0, wateringCan: 0 },
             riverDebrisCollected: [],
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
@@ -3632,7 +3639,11 @@
         if ((state.inventory[seedId] || 0) < 1) {
             return { ok: false, code: 'no-seeds' };
         }
+        if (!hasToolDurability(state, 'hoe')) {
+            return { ok: false, code: 'tool-broken', toolId: 'hoe' };
+        }
 
+        consumeToolDurability(state, 'hoe');
         state.inventory[seedId] -= 1;
         plot.cropId = cropId;
         plot.growthHours = 0;
@@ -3670,7 +3681,11 @@
         if (!plot.weed) {
             return { ok: false, code: 'no-weeds' };
         }
+        if (!hasToolDurability(state, 'hoe')) {
+            return { ok: false, code: 'tool-broken', toolId: 'hoe' };
+        }
 
+        consumeToolDurability(state, 'hoe');
         plot.weed = false;
         let seedId = null;
         const seedCrops = Object.values(cropsById || {}).filter((crop) => crop && crop.seed && !crop.greenhouseOnly);
@@ -3758,6 +3773,9 @@
         if (usesTankWater && tank.water < plotsToWater.length) {
             return { ok: false, code: 'no-water', crop };
         }
+        if (!hasToolDurability(state, 'wateringCan')) {
+            return { ok: false, code: 'tool-broken', toolId: 'wateringCan' };
+        }
         if (usesTankWater) {
             tank.water -= plotsToWater.length;
         }
@@ -3766,6 +3784,7 @@
             candidatePlot.wateredDay = state.day;
             notePlotWatered(candidatePlot, state.day);
         }
+        consumeToolDurability(state, 'wateringCan');
         return { ok: true, code: 'watered', crop, wateredCount: plotsToWater.length };
     }
 
@@ -4337,6 +4356,31 @@
         return Number.isInteger(level) ? Math.max(0, Math.min(1, level)) : 0;
     }
 
+    function getToolDurability(state, toolId) {
+        if (getToolUpgradeLevel(state, toolId) < 1) {
+            return null;
+        }
+        const durability = state && state.toolDurability && state.toolDurability[toolId];
+        return Number.isInteger(durability)
+            ? Math.max(0, Math.min(TOOL_DURABILITY_MAX, durability))
+            : TOOL_DURABILITY_MAX;
+    }
+
+    function hasToolDurability(state, toolId) {
+        const durability = getToolDurability(state, toolId);
+        return durability === null || durability > 0;
+    }
+
+    function consumeToolDurability(state, toolId) {
+        if (getToolUpgradeLevel(state, toolId) < 1) {
+            return;
+        }
+        if (!state.toolDurability || typeof state.toolDurability !== 'object' || Array.isArray(state.toolDurability)) {
+            state.toolDurability = {};
+        }
+        state.toolDurability[toolId] = Math.max(0, getToolDurability(state, toolId) - 1);
+    }
+
     function getToolUpgradeProgress(state) {
         const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
         return Object.entries(TOOL_UPGRADE_DEFINITIONS).map(([id, upgrade]) => {
@@ -4349,13 +4393,27 @@
                 }));
             const level = getToolUpgradeLevel(state, id);
             const owned = level >= 1;
+            const repairMaterials = TOOL_REPAIR_DEFINITIONS[id].materials;
+            const missingRepairMaterials = Object.entries(repairMaterials)
+                .filter(([itemId, quantity]) => (Number.isFinite(inventory[itemId]) ? inventory[itemId] : 0) < quantity)
+                .map(([itemId, quantity]) => ({
+                    itemId,
+                    quantity,
+                    available: Number.isFinite(inventory[itemId]) ? Math.max(0, Math.floor(inventory[itemId])) : 0
+                }));
+            const durability = getToolDurability(state, id);
             return {
                 id,
                 ...upgrade,
                 level,
                 owned,
                 missingMaterials,
-                canUpgrade: !owned && missingMaterials.length === 0
+                canUpgrade: !owned && missingMaterials.length === 0,
+                repairMaterials,
+                missingRepairMaterials,
+                durability,
+                maxDurability: TOOL_DURABILITY_MAX,
+                canRepair: owned && durability < TOOL_DURABILITY_MAX && missingRepairMaterials.length === 0
             };
         });
     }
@@ -4402,10 +4460,53 @@
             state.toolUpgrades = { pickaxe: 0, hoe: 0, wateringCan: 0 };
         }
         state.toolUpgrades[toolId] = 1;
+        if (!state.toolDurability || typeof state.toolDurability !== 'object' || Array.isArray(state.toolDurability)) {
+            state.toolDurability = { pickaxe: 0, hoe: 0, wateringCan: 0 };
+        }
+        state.toolDurability[toolId] = TOOL_DURABILITY_MAX;
         if (toolId === 'pickaxe' && state.miningToolUsesDay === state.day) {
             state.miningToolUsesRemaining = Math.min(getMiningToolLimit(state), previousMiningUses + PICKAXE_UPGRADE_DAILY_USES);
         }
         return { ok: true, code: 'upgraded', upgrade, effect: upgrade.effect };
+    }
+
+    function repairTool(state, toolId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const upgrade = TOOL_UPGRADE_DEFINITIONS[toolId];
+        const repair = TOOL_REPAIR_DEFINITIONS[toolId];
+        if (!upgrade || !repair) {
+            return { ok: false, code: 'invalid-tool' };
+        }
+        if (state.location !== 'village') {
+            return { ok: false, code: 'wrong-location', upgrade };
+        }
+        if (!isAtSmithy(state)) {
+            return { ok: false, code: 'too-far', upgrade };
+        }
+        if (getToolUpgradeLevel(state, toolId) < 1) {
+            return { ok: false, code: 'not-upgraded', upgrade };
+        }
+        if (getToolDurability(state, toolId) >= TOOL_DURABILITY_MAX) {
+            return { ok: false, code: 'full-durability', upgrade };
+        }
+        const missingMaterials = Object.entries(repair.materials)
+            .filter(([itemId, quantity]) => (Number.isFinite(state.inventory[itemId]) ? state.inventory[itemId] : 0) < quantity)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(state.inventory[itemId]) ? Math.max(0, Math.floor(state.inventory[itemId])) : 0
+            }));
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', upgrade, missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(repair.materials)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        state.toolDurability[toolId] = TOOL_DURABILITY_MAX;
+        return { ok: true, code: 'repaired', upgrade, materials: repair.materials, durability: TOOL_DURABILITY_MAX };
     }
 
     function getFarmExpansionProgress(state) {
@@ -5765,6 +5866,9 @@
         if (remainingUses < 1) {
             return { ok: false, code: 'no-tool-uses', vein, remainingUses };
         }
+        if (!hasToolDurability(state, 'pickaxe')) {
+            return { ok: false, code: 'tool-broken', toolId: 'pickaxe' };
+        }
 
         const mineral = MINERAL_DEFINITIONS.find((item) => item.id === vein.mineralId);
         if (!mineral) {
@@ -5777,6 +5881,7 @@
         const nextAvailableDay = state.day + vein.respawnDays;
         state.mineralVeinReadyDays[vein.id] = nextAvailableDay;
         state.miningToolUsesRemaining = remainingUses - 1;
+        consumeToolDurability(state, 'pickaxe');
         return { ok: true, code: 'mined', vein, mineral, quantity: 1, nextAvailableDay, remainingUses: remainingUses - 1 };
     }
 
@@ -7095,6 +7200,17 @@
             toolId,
             Number.isInteger(rawToolUpgrades[toolId]) ? Math.max(0, Math.min(1, rawToolUpgrades[toolId])) : 0
         ]));
+        const rawToolDurability = raw.toolDurability && typeof raw.toolDurability === 'object' && !Array.isArray(raw.toolDurability)
+            ? raw.toolDurability
+            : {};
+        state.toolDurability = Object.fromEntries(Object.keys(TOOL_UPGRADE_DEFINITIONS).map((toolId) => {
+            const durability = rawToolDurability[toolId];
+            return [toolId, state.toolUpgrades[toolId] > 0
+                ? Number.isFinite(durability)
+                    ? Math.max(0, Math.min(TOOL_DURABILITY_MAX, Math.floor(durability)))
+                    : TOOL_DURABILITY_MAX
+                : 0];
+        }));
         state.miningToolUsesDay = state.day;
         state.miningToolUsesRemaining = raw.miningToolUsesDay === state.day && Number.isFinite(raw.miningToolUsesRemaining)
             ? Math.max(0, Math.min(getMiningToolLimit(state), Math.floor(raw.miningToolUsesRemaining)))
@@ -8103,6 +8219,8 @@
         MINERAL_VEIN_DEFINITIONS,
         MINING_TOOL_USES_PER_DAY,
         TOOL_UPGRADE_DEFINITIONS,
+        TOOL_DURABILITY_MAX,
+        TOOL_REPAIR_DEFINITIONS,
         UPGRADE_DEFINITIONS,
         WILD_RESOURCE_DEFINITIONS,
         SEASONS,
@@ -8137,6 +8255,7 @@
         buyTravelingMerchantProduct,
         buyUpgrade,
         upgradeTool,
+        repairTool,
         chooseFarmSpecialization,
         craftFruitBasket,
         contributeToGreenhouse,
@@ -8221,6 +8340,7 @@
         getCommercialReputation,
         getToolUpgradeLevel,
         getToolUpgradeProgress,
+        getToolDurability,
         getMiningToolLimit,
         getHoeInteractionRange,
         getSeasonalFairProgress,
@@ -10191,7 +10311,7 @@
                 ? 'Ya es tarde para descansar sin pasar al día siguiente.'
                 : `E · Descansar en ${target.spot.type === 'bench' ? 'la banca' : 'la fogata'} · ${REST_DURATION_HOURS} horas`;
         } else if (target.type === 'forge') {
-            ui.prompt.textContent = 'E · Mejorar herramientas en la herrería';
+            ui.prompt.textContent = 'E · Mejorar o reparar herramientas en la herrería';
         } else if (target.type === 'greenhouse-project') {
             const progress = rules.getGreenhouseProgress(state);
             ui.prompt.textContent = progress.built
@@ -10331,11 +10451,15 @@
             const mineral = MINERAL_DEFINITIONS.find((item) => item.id === vein.mineralId);
             const readyDay = state.mineralVeinReadyDays[target.id];
             const remainingUses = rules.getMiningToolUsesRemaining(state);
+            const durability = rules.getToolDurability(state, 'pickaxe');
             ui.prompt.textContent = readyDay > state.day
                 ? `${vein.name} · disponible el día ${readyDay}`
+                : durability === 0
+                    ? 'Pico agotado · repáralo en la herrería'
                 : remainingUses < 1
                     ? 'Pico agotado por hoy · se recarga mañana'
-                    : `E · Picar ${mineral.name.toLowerCase()} · pico ${remainingUses}/${rules.getMiningToolLimit(state)}`;
+                    : `E · Picar ${mineral.name.toLowerCase()} · pico ${remainingUses}/${rules.getMiningToolLimit(state)}` +
+                        (durability === null ? '' : ` · durabilidad ${durability}/${rules.TOOL_DURABILITY_MAX}`);
         } else if (target.type === 'cooking-station') {
             ui.prompt.textContent = 'E · Cocinar en casa';
         } else if (target.type === 'preserving-station') {
@@ -10353,10 +10477,16 @@
         } else if (target.type === 'plot') {
             const plot = state.plots[target.index];
             const crop = plot.cropId && cropById(plot.cropId);
+            const hoeDurability = rules.getToolDurability(state, 'hoe');
+            const hoeHint = hoeDurability === null ? '' : ` · azada ${hoeDurability}/${rules.TOOL_DURABILITY_MAX}`;
             if (plot.weed) {
-                ui.prompt.textContent = 'E · Quitar hierbas con la azada';
+                ui.prompt.textContent = hoeDurability === 0
+                    ? 'Azada agotada · repárala en la herrería'
+                    : `E · Quitar hierbas con la azada${hoeHint}`;
             } else if (!crop) {
-                ui.prompt.textContent = `E · Plantar ${cropById(state.selectedSeed).name.toLowerCase()}`;
+                ui.prompt.textContent = hoeDurability === 0
+                    ? 'Azada agotada · repárala en la herrería'
+                    : `E · Plantar ${cropById(state.selectedSeed).name.toLowerCase()}${hoeHint}`;
             } else if (isPlotReadyToHarvest(state, target.index, cropsById)) {
                 ui.prompt.textContent = `E · Cosechar ${crop.name.toLowerCase()}`;
             } else if (crop.fruitTree) {
@@ -10369,11 +10499,17 @@
                 ui.prompt.textContent = `${crop.name} · fruta en ${remainingDays} ${remainingDays === 1 ? 'día' : 'días'}`;
             } else if (plot.wateredDay === state.day) {
                 ui.prompt.textContent = `${crop.name} · regada hoy`;
+            } else if (rules.getToolDurability(state, 'wateringCan') === 0) {
+                ui.prompt.textContent = 'Regadera agotada · repárala en la herrería';
             } else if (state.rainwaterTank && state.rainwaterTank.built && state.weather !== 'rainy' &&
                 state.rainwaterTank.water < 1) {
                 ui.prompt.textContent = 'Depósito vacío · espera a la lluvia para regar';
             } else {
-                ui.prompt.textContent = `E · Regar ${crop.name.toLowerCase()}`;
+                const wateringCanDurability = rules.getToolDurability(state, 'wateringCan');
+                const wateringCanHint = wateringCanDurability === null
+                    ? ''
+                    : ` · regadera ${wateringCanDurability}/${rules.TOOL_DURABILITY_MAX}`;
+                ui.prompt.textContent = `E · Regar ${crop.name.toLowerCase()}${wateringCanHint}`;
             }
         } else if (target.type === 'bed') {
             ui.prompt.textContent = state.hour >= 20 ? 'E · Dormir y comenzar un nuevo día' : 'La casa · vuelve cuando anochezca para dormir.';
@@ -10923,33 +11059,44 @@
             const title = document.createElement('h3');
             title.textContent = upgrade.name;
             const note = document.createElement('p');
-            const materials = Object.entries(upgrade.materials).map(([itemId, quantity]) => {
+            const requiredMaterials = upgrade.owned ? upgrade.repairMaterials : upgrade.materials;
+            const materials = Object.entries(requiredMaterials).map(([itemId, quantity]) => {
                 const mineral = MINERAL_DEFINITIONS.find((item) => item.id === itemId);
                 const available = state.inventory[itemId] || 0;
                 return `${mineral ? mineral.name.toLowerCase() : itemId} ${available}/${quantity}`;
             });
-            note.textContent = `${upgrade.effect} Coste: ${materials.join(' · ')}.`;
+            note.textContent = upgrade.owned
+                ? `${upgrade.effect} Durabilidad: ${upgrade.durability}/${upgrade.maxDurability}. Reparación: ${materials.join(' · ')}.`
+                : `${upgrade.effect} Coste: ${materials.join(' · ')}.`;
             details.append(title, note);
 
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'order-deliver-button';
-            button.textContent = upgrade.owned ? 'Mejorada' : 'Mejorar';
-            button.disabled = upgrade.owned || !upgrade.canUpgrade;
+            button.textContent = upgrade.owned
+                ? upgrade.durability >= upgrade.maxDurability ? 'En buen estado' : 'Reparar'
+                : 'Mejorar';
+            button.disabled = upgrade.owned ? !upgrade.canRepair : !upgrade.canUpgrade;
             button.addEventListener('click', () => {
-                const result = rules.upgradeTool(state, upgrade.id);
+                const result = upgrade.owned
+                    ? rules.repairTool(state, upgrade.id)
+                    : rules.upgradeTool(state, upgrade.id);
                 if (result.ok) {
                     playAudio('reward');
                     updateHud();
                     saveGame();
                     renderForge();
-                    ui.forgeMessage.textContent = `${result.upgrade.name}: ${result.effect}`;
+                    ui.forgeMessage.textContent = result.code === 'repaired'
+                        ? `${result.upgrade.name} reparada: durabilidad ${result.durability}/${TOOL_DURABILITY_MAX}.`
+                        : `${result.upgrade.name}: ${result.effect}`;
                 } else if (result.code === 'not-enough-materials') {
-                    ui.forgeMessage.textContent = 'Te faltan minerales para esa mejora.';
+                    ui.forgeMessage.textContent = upgrade.owned
+                        ? 'Te faltan minerales para reparar esa herramienta.'
+                        : 'Te faltan minerales para esa mejora.';
                 } else if (result.code === 'already-owned') {
                     ui.forgeMessage.textContent = 'Esa herramienta ya está mejorada.';
                 } else {
-                    ui.forgeMessage.textContent = 'Acércate a la puerta de la herrería para mejorar herramientas.';
+                    ui.forgeMessage.textContent = 'Acércate a la puerta de la herrería para mantener tus herramientas.';
                 }
             });
             card.append(details, button);
@@ -10961,7 +11108,7 @@
         forgeOpen = true;
         playAudio('menu');
         keys.clear();
-        ui.forgeMessage.textContent = 'Las mejoras son permanentes y se pagan con minerales.';
+        ui.forgeMessage.textContent = 'Las mejoras y reparaciones se pagan con minerales.';
         renderForge();
         ui.forgePanel.hidden = false;
         ui.forgeCloseButton.focus();
@@ -14133,13 +14280,18 @@
             const result = rules.mineMineral(state, target.id);
             if (result.ok) {
                 playAudio('reward');
-                showToast(`Picaste ${result.mineral.name.toLowerCase()}. Usos de pico restantes hoy: ${result.remainingUses}.`);
+                showToast(`Picaste ${result.mineral.name.toLowerCase()}. Usos hoy: ${result.remainingUses}.` +
+                    (rules.getToolDurability(state, 'pickaxe') === null
+                        ? ''
+                        : ` Durabilidad: ${rules.getToolDurability(state, 'pickaxe')}/${rules.TOOL_DURABILITY_MAX}.`));
                 updateHud();
                 saveGame();
             } else if (result.code === 'not-ready') {
                 showToast(`La veta volverá a estar lista el día ${result.nextAvailableDay}.`);
             } else if (result.code === 'no-tool-uses') {
                 showToast('El pico se ha agotado hoy; se recargará mañana.');
+            } else if (result.code === 'tool-broken') {
+                showToast('El pico está roto; repáralo en la herrería.');
             }
             return;
         }
@@ -14172,7 +14324,8 @@
                 showToast(result.ok
                     ? seedCrop ? `Quitaste la hierba con la azada y encontraste una semilla de ${seedCrop.name.toLowerCase()}.`
                         : 'Quitaste la hierba con la azada.'
-                    : 'No hay hierbas que quitar aquí.');
+                    : result.code === 'tool-broken' ? 'La azada está rota; repárala en la herrería.'
+                        : 'No hay hierbas que quitar aquí.');
                 updateHud();
                 saveGame();
                 return;
@@ -14213,7 +14366,8 @@
                         : result.code === 'greenhouse-only' ? 'Esta variedad solo puede plantarse dentro del invernadero.'
                             : result.code === 'out-of-season'
                                 ? `${crop.name} solo se planta en ${getCropSeasonLabel(crop).replace('Temporadas: ', '').toLowerCase()}.`
-                                : result.code === 'locked' ? 'Este bancal aún está cerrado.' : 'La parcela ya está ocupada.');
+                                : result.code === 'tool-broken' ? 'La azada está rota; repárala en la herrería.'
+                                    : result.code === 'locked' ? 'Este bancal aún está cerrado.' : 'La parcela ya está ocupada.');
                 if (result.ok) {
                     announceAchievementUnlocks(result.newlyUnlockedAchievements);
                 }
@@ -14251,6 +14405,8 @@
                     showToast(`${crop.name} descansa fuera de temporada: ${getCropSeasonLabel(crop).replace('Temporadas: ', '').toLowerCase()}.`);
                 } else if (result.code === 'no-water') {
                     showToast('No queda agua en el depósito. Espera al próximo día lluvioso.');
+                } else if (result.code === 'tool-broken') {
+                    showToast('La regadera está rota; repárala en la herrería.');
                 } else {
                     showToast('Todavía no está lista. Riégala cada día.');
                 }
