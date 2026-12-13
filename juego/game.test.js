@@ -6767,6 +6767,66 @@ test('entrenar caracoles mejora su paso una vez al día hasta el nivel máximo',
     assert.equal(rules.getSnailRaceProgress(state).snails.find((snail) => snail.id === 'canela').training, 3);
 });
 
+test('el patrocinio consume un cultivo una vez y acelera solo la carrera patrocinada al cargar', () => {
+    const state = newState();
+    state.inventory.lechuga = 2;
+
+    const sponsored = rules.sponsorSnailRace(state, 'lechuga', catalog.crops);
+    assert.equal(sponsored.ok, true);
+    assert.equal(sponsored.item.name, 'Lechuga');
+    assert.equal(state.inventory.lechuga, 1);
+    assert.deepEqual(state.snailRace.sponsorship, { snailId: 'lima', itemId: 'lechuga' });
+    assert.equal(rules.sponsorSnailRace(state, 'lechuga', catalog.crops).code, 'sponsorship-pending');
+    assert.equal(state.inventory.lechuga, 1);
+
+    const savedPending = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(savedPending.snailRace.sponsorship, state.snailRace.sponsorship);
+    assert.equal(rules.prepareSnailRace(savedPending, 'sendero-hojas').ok, true);
+    assert.equal(savedPending.snailRace.sponsorship, null);
+    assert.equal(savedPending.snailRace.activeRace.sponsorItemId, 'lechuga');
+    assert.equal(savedPending.snailRace.activeRace.sponsorBonus, rules.SNAIL_RACE_SPONSOR_BONUS);
+    assert.equal(rules.advanceSnailRace(savedPending).race.playerDistance, 1.05);
+
+    const savedRace = rules.normalizeState(JSON.parse(JSON.stringify(savedPending)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(savedRace.snailRace.activeRace, savedPending.snailRace.activeRace);
+    let result;
+    while (savedRace.snailRace.activeRace) {
+        result = rules.advanceSnailRace(savedRace);
+    }
+    assert.equal(result.code, 'race-finished');
+
+    assert.equal(rules.prepareSnailRace(savedRace, 'vuelta-calabazas').ok, true);
+    assert.equal(savedRace.snailRace.activeRace.sponsorItemId, null);
+    assert.equal(rules.advanceSnailRace(savedRace).race.playerDistance, 0.9);
+});
+
+test('el patrocinio admite platos y rechaza objetos ajenos, sin existencias o durante una carrera', () => {
+    const state = newState();
+
+    assert.equal(rules.sponsorSnailRace(state, 'mineral_cobre', catalog.crops).code, 'invalid-item');
+    assert.equal(rules.sponsorSnailRace(state, 'ensalada_campesina', catalog.crops).code, 'not-enough-items');
+    state.inventory.ensalada_campesina = 1;
+    const sponsored = rules.sponsorSnailRace(state, 'ensalada_campesina', catalog.crops);
+    assert.equal(sponsored.ok, true);
+    assert.equal(sponsored.item.name, 'Ensalada campesina');
+    assert.equal(state.inventory.ensalada_campesina, 0);
+    assert.equal(rules.selectSnailForRace(state, 'canela').code, 'sponsorship-pending');
+
+    assert.equal(rules.prepareSnailRace(state, 'sendero-hojas').ok, true);
+    assert.equal(rules.sponsorSnailRace(state, 'lechuga', catalog.crops).code, 'race-in-progress');
+    assert.equal(rules.selectSnailForRace(state, 'canela').code, 'race-in-progress');
+
+    const corrupted = rules.normalizeState({
+        ...state,
+        snailRace: {
+            ...state.snailRace,
+            activeRace: { ...state.snailRace.activeRace, sponsorItemId: 'objeto-falso', sponsorBonus: 99 }
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(corrupted.snailRace.activeRace.sponsorItemId, null);
+    assert.equal(corrupted.snailRace.activeRace.sponsorBonus, 0);
+});
+
 test('una carrera concede su premio una sola vez y conserva el progreso terminado', () => {
     const state = newState();
     const startingCoins = state.coins;
