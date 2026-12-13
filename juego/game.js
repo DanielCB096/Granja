@@ -91,6 +91,12 @@
         Object.freeze({ id: 'vuelta-calabazas', name: 'Vuelta de calabazas', distance: 10, rivalSpeed: 1.05, reward: 36 }),
         Object.freeze({ id: 'gran-premio-huerto', name: 'Gran premio del huerto', distance: 12, rivalSpeed: 1.2, reward: 52 })
     ]);
+    const SNAIL_RACE_SHELLS = Object.freeze([
+        Object.freeze({ id: 'natural', name: 'Caparazón natural', color: '#98704f', milestonePoints: 0 }),
+        Object.freeze({ id: 'bronce', name: 'Bronce del huerto', color: '#b87333', milestonePoints: 3 }),
+        Object.freeze({ id: 'plata', name: 'Plata de la liga', color: '#aeb8c1', milestonePoints: 6 }),
+        Object.freeze({ id: 'oro', name: 'Oro de la liga', color: '#d7ad35', milestonePoints: 9 })
+    ]);
     const SNAIL_RACE_PLACE_POINTS = Object.freeze([3, 2, 1]);
     const SNAIL_RACE_WEEKLY_PRIZE = 60;
     const SNAIL_RACE_MAX_TRAINING = 3;
@@ -2826,6 +2832,8 @@
             selectedEventId: SNAIL_RACE_EVENTS[0].id,
             training: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0])),
             trainedDay: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 0])),
+            unlockedShellIds: ['natural'],
+            selectedShellBySnail: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 'natural'])),
             leagueWeek: getSnailRaceWeek(day),
             leaguePoints: createSnailRacePoints(),
             prizeHistory: [],
@@ -2864,6 +2872,23 @@
                 rawTrainedDay[snail.id] > 0 && rawTrainedDay[snail.id] <= day
                 ? rawTrainedDay[snail.id]
                 : 0;
+        }
+        const shellIds = new Set(SNAIL_RACE_SHELLS.map((shell) => shell.id));
+        const unlockedShellIds = new Set(['natural']);
+        for (const shellId of Array.isArray(rawRace.unlockedShellIds) ? rawRace.unlockedShellIds : []) {
+            if (shellIds.has(shellId)) {
+                unlockedShellIds.add(shellId);
+            }
+        }
+        race.unlockedShellIds = SNAIL_RACE_SHELLS
+            .filter((shell) => unlockedShellIds.has(shell.id))
+            .map((shell) => shell.id);
+        const rawSelectedShellBySnail = rawRace.selectedShellBySnail && typeof rawRace.selectedShellBySnail === 'object' &&
+            !Array.isArray(rawRace.selectedShellBySnail) ? rawRace.selectedShellBySnail : {};
+        for (const snail of SNAIL_RACE_SNAILS) {
+            race.selectedShellBySnail[snail.id] = unlockedShellIds.has(rawSelectedShellBySnail[snail.id])
+                ? rawSelectedShellBySnail[snail.id]
+                : 'natural';
         }
         const rawLeaguePoints = rawRace.leaguePoints && typeof rawRace.leaguePoints === 'object' &&
             !Array.isArray(rawRace.leaguePoints) ? rawRace.leaguePoints : {};
@@ -2939,12 +2964,18 @@
             weeklyPrize: SNAIL_RACE_WEEKLY_PRIZE,
             standings: getSnailRaceStandings(race),
             prizeHistory: race.prizeHistory,
+            shells: SNAIL_RACE_SHELLS.map((shell) => ({
+                ...shell,
+                unlocked: race.unlockedShellIds.includes(shell.id)
+            })),
             selectedSnailId: race.selectedSnailId,
             selectedEventId: race.selectedEventId,
             snails: SNAIL_RACE_SNAILS.map((snail) => ({
                 ...snail,
                 training: race.training[snail.id],
-                trainedToday: race.trainedDay[snail.id] === day
+                trainedToday: race.trainedDay[snail.id] === day,
+                shellId: race.selectedShellBySnail[snail.id],
+                shell: SNAIL_RACE_SHELLS.find((shell) => shell.id === race.selectedShellBySnail[snail.id])
             })),
             events: SNAIL_RACE_EVENTS.map((event) => ({
                 ...event,
@@ -2996,6 +3027,48 @@
         }
         state.snailRace.selectedSnailId = snail.id;
         return { ok: true, code: 'snail-selected', snail };
+    }
+
+    function selectSnailShell(state, snailId, shellId) {
+        if (!state || !state.snailRace) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!Array.isArray(state.snailRace.unlockedShellIds) || !state.snailRace.selectedShellBySnail ||
+            typeof state.snailRace.selectedShellBySnail !== 'object' || Array.isArray(state.snailRace.selectedShellBySnail)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const snail = SNAIL_RACE_SNAILS.find((item) => item.id === snailId);
+        if (!snail) {
+            return { ok: false, code: 'invalid-snail' };
+        }
+        const shell = SNAIL_RACE_SHELLS.find((item) => item.id === shellId);
+        if (!shell) {
+            return { ok: false, code: 'invalid-shell' };
+        }
+        if (state.snailRace.activeRace) {
+            return { ok: false, code: 'race-in-progress' };
+        }
+        if (!state.snailRace.unlockedShellIds.includes(shell.id)) {
+            return { ok: false, code: 'locked-shell', shell };
+        }
+        state.snailRace.selectedShellBySnail[snail.id] = shell.id;
+        return { ok: true, code: 'shell-selected', snail, shell };
+    }
+
+    function unlockSnailRaceShells(race) {
+        const highestWeeklyScore = Math.max(0, ...SNAIL_RACE_SNAILS.map((snail) => race.leaguePoints[snail.id] || 0));
+        const unlockedShellIds = new Set(race.unlockedShellIds);
+        const newlyUnlocked = [];
+        for (const shell of SNAIL_RACE_SHELLS) {
+            if (shell.milestonePoints > 0 && highestWeeklyScore >= shell.milestonePoints && !unlockedShellIds.has(shell.id)) {
+                unlockedShellIds.add(shell.id);
+                newlyUnlocked.push(shell);
+            }
+        }
+        race.unlockedShellIds = SNAIL_RACE_SHELLS
+            .filter((shell) => unlockedShellIds.has(shell.id))
+            .map((shell) => shell.id);
+        return newlyUnlocked;
     }
 
     function selectSnailRaceEvent(state, eventId) {
@@ -3093,10 +3166,11 @@
         const result = { eventId: event.id, snailId: snail.id, place, points, reward, turn: race.turn };
         state.snailRace.completedEventIds.push(event.id);
         state.snailRace.leaguePoints[snail.id] += points;
+        const unlockedShells = unlockSnailRaceShells(state.snailRace);
         state.snailRace.activeRace = null;
         state.snailRace.lastResult = result;
         state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + reward;
-        return { ok: true, code: 'race-finished', result };
+        return { ok: true, code: 'race-finished', result, unlockedShells };
     }
 
     function createInitialState(crops) {
@@ -8045,6 +8119,7 @@
         SNAIL_RACE_EVENTS,
         SNAIL_RACE_MAX_TRAINING,
         SNAIL_RACE_PLACE_POINTS,
+        SNAIL_RACE_SHELLS,
         SNAIL_RACE_SNAILS,
         SNAIL_RACE_WEEKLY_PRIZE,
         SNAIL_RACE_STALL,
@@ -8326,6 +8401,7 @@
         getSnailRaceProgress,
         prepareSnailRace,
         selectSnailForRace,
+        selectSnailShell,
         selectSnailRaceEvent,
         trainSnail,
         upgradeFarmMonument,
@@ -8577,6 +8653,7 @@
         snailRaceSnail: document.getElementById('snail-race-snail'),
         snailRaceEvent: document.getElementById('snail-race-event'),
         snailRaceTrack: document.getElementById('snail-race-track'),
+        snailRaceShellCollection: document.getElementById('snail-race-shell-collection'),
         snailRaceTrainButton: document.getElementById('snail-race-train'),
         snailRaceStartButton: document.getElementById('snail-race-start'),
         snailRaceAdvanceButton: document.getElementById('snail-race-advance'),
@@ -12201,24 +12278,64 @@
         const rivalDistance = race ? race.rivalDistance : 0;
         ui.snailRaceTrack.replaceChildren();
         for (const laneData of [
-            { name: snail.name, distance: playerDistance },
-            { name: 'Rival', distance: rivalDistance }
+            { name: snail.name, distance: playerDistance, shell: snail.shell },
+            { name: 'Rival', distance: rivalDistance, shell: SNAIL_RACE_SHELLS[0] }
         ]) {
             const lane = document.createElement('div');
             lane.className = 'snail-race-lane';
             const label = document.createElement('span');
             label.textContent = laneData.name;
+            const shellPreview = document.createElement('span');
+            shellPreview.className = 'snail-shell-swatch';
+            shellPreview.style.backgroundColor = laneData.shell.color;
+            shellPreview.setAttribute('role', 'img');
+            shellPreview.setAttribute('aria-label', laneData.shell.name);
+            shellPreview.title = laneData.shell.name;
             const bar = document.createElement('progress');
             bar.max = distance;
             bar.value = laneData.distance;
             bar.setAttribute('aria-label', `${laneData.name}: ${laneData.distance} de ${distance} pasos`);
             const value = document.createElement('strong');
             value.textContent = `${Math.floor(laneData.distance)}/${distance}`;
-            lane.append(label, bar, value);
+            lane.append(label, shellPreview, bar, value);
             ui.snailRaceTrack.append(lane);
         }
         const selectedEvent = progress.events.find((item) => item.id === progress.selectedEventId);
         const selectedSnail = progress.snails.find((item) => item.id === progress.selectedSnailId);
+        ui.snailRaceShellCollection.replaceChildren();
+        for (const shell of progress.shells) {
+            const isSelected = selectedSnail.shellId === shell.id;
+            const card = document.createElement('article');
+            card.className = `snail-race-shell-card${shell.unlocked ? '' : ' locked'}${isSelected ? ' selected' : ''}`;
+            const preview = document.createElement('span');
+            preview.className = 'snail-shell-swatch';
+            preview.style.backgroundColor = shell.color;
+            preview.setAttribute('role', 'img');
+            preview.setAttribute('aria-label', shell.name);
+            const details = document.createElement('div');
+            details.className = 'snail-race-shell-details';
+            const name = document.createElement('strong');
+            name.textContent = shell.name;
+            const status = document.createElement('p');
+            status.textContent = shell.unlocked
+                ? isSelected ? `Equipado en ${selectedSnail.name}` : 'Diseño desbloqueado'
+                : `Se desbloquea con ${shell.milestonePoints} puntos semanales`;
+            details.append(name, status);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = !shell.unlocked ? 'Bloqueado' : isSelected ? 'Equipado' : 'Equipar';
+            button.disabled = !shell.unlocked || Boolean(race) || isSelected;
+            button.addEventListener('click', () => {
+                const result = rules.selectSnailShell(state, progress.selectedSnailId, shell.id);
+                if (result.ok) {
+                    snailRaceUiMessage = `${shell.name} equipado en ${result.snail.name}.`;
+                    saveGame();
+                }
+                renderSnailRacePanel();
+            });
+            card.append(preview, details, button);
+            ui.snailRaceShellCollection.append(card);
+        }
         ui.snailRaceTrainButton.disabled = Boolean(race) || selectedSnail.training >= SNAIL_RACE_MAX_TRAINING || selectedSnail.trainedToday;
         ui.snailRaceTrainButton.textContent = selectedSnail.training >= SNAIL_RACE_MAX_TRAINING
             ? 'Entrenamiento completo'
@@ -12302,7 +12419,10 @@
             const event = SNAIL_RACE_EVENTS.find((item) => item.id === result.result.eventId);
             const snail = SNAIL_RACE_SNAILS.find((item) => item.id === result.result.snailId);
             snailRaceUiMessage = `${snail.name} terminó ${place} en ${event.name}: ${result.result.points} puntos de liga · ` +
-                `${result.result.reward} monedas de premio.`;
+                `${result.result.reward} monedas de premio.` +
+                (result.unlockedShells.length > 0
+                    ? ` Nuevo diseño desbloqueado: ${result.unlockedShells.map((shell) => shell.name).join(', ')}.`
+                    : '');
             playAudio('reward');
             updateHud();
         }

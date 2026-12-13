@@ -332,9 +332,23 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .snail-race-selectors label { display: grid; gap: 4px; color: #536857; font-size: 0.78rem; font-weight: 800; }
 .snail-race-selectors select { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
 .snail-race-track { display: grid; gap: 9px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #f5f8ee; }
-.snail-race-lane { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr 48px; align-items: center; gap: 8px; color: #536857; font-size: 0.76rem; }
+.snail-race-lane { display: grid; grid-template-columns: minmax(76px, 1fr) 26px 2fr 48px; align-items: center; gap: 8px; color: #536857; font-size: 0.76rem; }
 .snail-race-lane progress { width: 100%; accent-color: #6b8c5a; }
 .snail-race-lane strong { color: #315640; text-align: right; }
+.snail-race-shells { display: grid; gap: 8px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #f5f8ee; }
+.snail-race-shells h3 { margin: 0 0 4px; color: #315640; font-size: 0.84rem; }
+.snail-race-shells p { margin: 0; color: #657766; font-size: 0.76rem; line-height: 1.4; }
+.snail-race-shell-collection { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 7px; }
+.snail-race-shell-card { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 7px; border: 1px solid #e2e8db; border-radius: 8px; padding: 7px; background: #fbfcf5; }
+.snail-race-shell-card.selected { border-color: #8eaa78; background: #eff6e8; }
+.snail-race-shell-card.locked { background: #f3f4ed; }
+.snail-shell-swatch { display: block; width: 24px; height: 15px; border: 2px solid #694c38; border-radius: 55% 55% 45% 45%; box-shadow: inset 0 -4px rgb(0 0 0 / 15%); }
+.snail-race-shell-card.locked .snail-shell-swatch { filter: grayscale(1); opacity: 0.5; }
+.snail-race-shell-details { min-width: 0; }
+.snail-race-shell-details strong { display: block; color: #3e5944; font-size: 0.76rem; }
+.snail-race-shell-details p { margin-top: 2px; font-size: 0.68rem; }
+.snail-race-shell-card button { border: 0; border-radius: 6px; padding: 6px 7px; background: #deebd5; color: #315640; font-size: 0.68rem; font-weight: 800; }
+.snail-race-shell-card button:disabled { cursor: not-allowed; opacity: 0.55; }
 .snail-race-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .snail-race-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
 .snail-race-message { min-height: 1.3em; font-weight: 700; }
