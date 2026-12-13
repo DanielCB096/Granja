@@ -1338,6 +1338,8 @@
     const SEASONAL_FAIR_DAYS = [7, 14, 21, 28];
     const VISITOR_PRICE_BONUS_PERCENT = 50;
     const WEEKLY_VISITOR_INTERVAL = 7;
+    const WEEKLY_MARKET_INTERVAL = 7;
+    const WEEKLY_MARKET_BONUS_PERCENT = 25;
     const WEEKLY_VISITOR_DEFINITIONS = [
         { id: 'cocinera_viajera', name: 'Cocinera viajera', productIds: ['lechuga', 'zanahoria'] },
         { id: 'comerciante_del_rio', name: 'Comerciante del río', productIds: ['patata', 'tomate'] },
@@ -1631,6 +1633,59 @@
         const regularPrice = getHarvestQualityPrice(product, qualityId, marketPricePercent);
         const visitorBonusPercent = getVisitorBonusPercent(state, product.id);
         return Math.ceil(regularPrice * (100 + visitorBonusPercent) / 100);
+    }
+
+    function getWeeklyMarket(day, crops) {
+        if (!Number.isInteger(day) || day < 1) {
+            return null;
+        }
+        const products = getSellableProducts(crops);
+        if (products.length < 2) {
+            return null;
+        }
+        const week = Math.floor((day - 1) / WEEKLY_MARKET_INTERVAL) + 1;
+        const firstOfferIndex = ((week - 1) * 2) % products.length;
+        const offers = [products[firstOfferIndex], products[(firstOfferIndex + 1) % products.length]];
+        return {
+            week,
+            startDay: (week - 1) * WEEKLY_MARKET_INTERVAL + 1,
+            endDay: week * WEEKLY_MARKET_INTERVAL,
+            productIds: offers.map((product) => product.id),
+            products: offers
+        };
+    }
+
+    function normalizeWeeklyMarket(raw, day, crops) {
+        const market = getWeeklyMarket(day, crops);
+        if (!market) {
+            return null;
+        }
+        if (raw && typeof raw === 'object' && raw.week === market.week && Array.isArray(raw.productIds) &&
+            raw.productIds.length === market.productIds.length &&
+            market.productIds.every((productId, index) => raw.productIds[index] === productId)) {
+            return { week: raw.week, productIds: [...raw.productIds] };
+        }
+        return { week: market.week, productIds: [...market.productIds] };
+    }
+
+    function getWeeklyMarketBonusPercent(state, productId, crops) {
+        if (!state || !Number.isInteger(state.day) || state.day < 1 || typeof productId !== 'string') {
+            return 0;
+        }
+        const market = Array.isArray(crops) ? getWeeklyMarket(state.day, crops) : state.weeklyMarket;
+        const currentWeek = Math.floor((state.day - 1) / WEEKLY_MARKET_INTERVAL) + 1;
+        return market && market.week === currentWeek && Array.isArray(market.productIds) &&
+            market.productIds.includes(productId)
+            ? WEEKLY_MARKET_BONUS_PERCENT
+            : 0;
+    }
+
+    function getWeeklyMarketSalePrice(state, product, basePrice, crops) {
+        if (!product || typeof product.id !== 'string' || !Number.isFinite(basePrice) || basePrice < 0) {
+            return 0;
+        }
+        const bonusPercent = getWeeklyMarketBonusPercent(state, product.id, crops);
+        return Math.ceil(basePrice * (100 + bonusPercent) / 100);
     }
 
     function getSeasonForDay(day) {
@@ -3788,6 +3843,7 @@
             marketPricePercents: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 100])),
             marketPriceTrends: Object.fromEntries(cropDefinitions.map((crop) => [crop.product.id, 'steady'])),
             marketSalesHistory: [],
+            weeklyMarket: normalizeWeeklyMarket(null, 1, cropDefinitions),
             inventory: {
                 semilla_lechuga: 0,
                 [FIREFLY_ITEM.id]: 0,
@@ -7720,6 +7776,8 @@
         let total = 0;
         let quantity = 0;
         let visitorBonus = 0;
+        let weeklyMarketBonus = 0;
+        state.weeklyMarket = normalizeWeeklyMarket(state.weeklyMarket, state.day, crops);
         const cropProductIds = new Set(crops.map((crop) => crop.product.id));
         const products = getSellableProducts(crops);
         for (const product of products) {
@@ -7737,9 +7795,11 @@
                         }
                         const regularPrice = getHarvestQualityPrice(product, quality.id, marketPricePercent);
                         const visitorPrice = getVisitorSalePrice(state, product, quality.id);
+                        const salePrice = getWeeklyMarketSalePrice(state, product, visitorPrice, crops);
                         soldCount += qualityCounts[quality.id];
-                        total += qualityCounts[quality.id] * visitorPrice;
+                        total += qualityCounts[quality.id] * salePrice;
                         visitorBonus += qualityCounts[quality.id] * (visitorPrice - regularPrice);
+                        weeklyMarketBonus += qualityCounts[quality.id] * (salePrice - visitorPrice);
                         qualityCounts[quality.id] = 0;
                     }
                     if (soldCount > 0) {
@@ -7752,14 +7812,16 @@
                         continue;
                     }
                     quantity += count;
-                    total += count * product.sell;
+                    const salePrice = getWeeklyMarketSalePrice(state, product, product.sell, crops);
+                    total += count * salePrice;
+                    weeklyMarketBonus += count * (salePrice - product.sell);
                     state.inventory[product.id] = 0;
                 }
             }
         }
         recordCoinChange(state, total, 'Venta de productos de la mochila');
         recordDayActivity(state, 'coinsEarned', total);
-        return { total, quantity, visitorBonus };
+        return { total, quantity, visitorBonus, weeklyMarketBonus };
     }
 
     function deliverOrder(state, orderId, cropsById) {
@@ -7945,6 +8007,11 @@
                 recordWeatherJournalDay(state, previousDay, previousWeather);
                 state.dailyHarvestYield = 0;
                 state.day += 1;
+                state.weeklyMarket = normalizeWeeklyMarket(
+                    state.weeklyMarket,
+                    state.day,
+                    Object.values(cropsById || {})
+                );
                 state.hour = 6;
                 const expeditionDay = advanceMountainExpeditionDay(state);
                 state.capturedFireflies = { day: state.day, ids: [] };
@@ -8530,6 +8597,7 @@
 
         state.farmName = normalizeFarmName(raw.farmName);
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
+        state.weeklyMarket = normalizeWeeklyMarket(raw.weeklyMarket, state.day, crops);
         state.watchedTheaterShows = normalizeWatchedTheaterShows(raw.watchedTheaterShows, state.day);
         state.mountainExpedition = normalizeMountainExpedition(raw.mountainExpedition, state.day);
         state.snailRace = normalizeSnailRace(raw.snailRace, state.day);
@@ -9766,6 +9834,10 @@
         getWeeklyVisitor,
         getVisitorBonusPercent,
         getVisitorSalePrice,
+        WEEKLY_MARKET_BONUS_PERCENT,
+        getWeeklyMarket,
+        getWeeklyMarketBonusPercent,
+        getWeeklyMarketSalePrice,
         getCropSeasons,
         getSeasonForDay,
         getWildResourceAlmanac,
@@ -10245,6 +10317,8 @@
         geodeOpenButton: document.getElementById('geode-open'),
         geodeCollectionSummary: document.getElementById('geode-collection-summary'),
         geodeCollection: document.getElementById('geode-collection'),
+        weeklyMarketSummary: document.getElementById('weekly-market-summary'),
+        weeklyMarketList: document.getElementById('weekly-market-list'),
         shopList: document.getElementById('shop-list'),
         travelingMerchantPanel: document.getElementById('traveling-merchant-panel'),
         travelingMerchantSummary: document.getElementById('traveling-merchant-summary'),
@@ -15595,7 +15669,41 @@
         return { x: x + stepX, y: y + stepY };
     }
 
+    function renderWeeklyMarketOffers() {
+        const market = rules.getWeeklyMarket(state.day, data.crops);
+        ui.weeklyMarketList.replaceChildren();
+        if (!market) {
+            ui.weeklyMarketSummary.textContent = 'No hay ofertas disponibles esta semana.';
+            return;
+        }
+        state.weeklyMarket = { week: market.week, productIds: [...market.productIds] };
+        ui.weeklyMarketSummary.textContent = `Semana ${market.week} · días ${market.startDay}–${market.endDay} · +${rules.WEEKLY_MARKET_BONUS_PERCENT}% por unidad.`;
+        for (const product of market.products) {
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            const details = document.createElement('span');
+            details.textContent = product.name;
+            const note = document.createElement('small');
+            const crop = data.crops.find((item) => item.product.id === product.id);
+            if (crop) {
+                const prices = HARVEST_QUALITIES.map((quality) => {
+                    const visitorPrice = rules.getVisitorSalePrice(state, product, quality.id);
+                    const salePrice = rules.getWeeklyMarketSalePrice(state, product, visitorPrice, data.crops);
+                    return `${quality.name.toLowerCase()} ${salePrice}`;
+                }).join(' · ');
+                note.textContent = `+${rules.WEEKLY_MARKET_BONUS_PERCENT}% · ${prices} monedas/unidad`;
+            } else {
+                const salePrice = rules.getWeeklyMarketSalePrice(state, product, product.sell, data.crops);
+                note.textContent = `+${rules.WEEKLY_MARKET_BONUS_PERCENT}% · ${salePrice} monedas/unidad`;
+            }
+            details.append(note);
+            row.append(details);
+            ui.weeklyMarketList.append(row);
+        }
+    }
+
     function renderShop() {
+        renderWeeklyMarketOffers();
         ui.shopList.replaceChildren();
         const reputation = rules.getCommercialReputation(state.commercialSales);
         const nextTier = reputation.nextAt
@@ -20361,10 +20469,13 @@
                 const visitorMessage = result.visitorBonus > 0
                     ? ` Incluye ${result.visitorBonus} monedas extra de ${rules.getWeeklyVisitor(state.day, data.crops).name}.`
                     : '';
+                const weeklyMarketMessage = result.weeklyMarketBonus > 0
+                    ? ` Incluye ${result.weeklyMarketBonus} monedas extra del mercado semanal.`
+                    : '';
                 const levelMessage = reputationResult.levelUp
                     ? ` ¡Reputación nivel ${reputationResult.level}/3!`
                     : '';
-                ui.shopMessage.textContent = `Vendiste ${result.quantity} productos por ${totalReceived} monedas.${visitorMessage}${bonusMessage}${levelMessage}`;
+                ui.shopMessage.textContent = `Vendiste ${result.quantity} productos por ${totalReceived} monedas.${visitorMessage}${weeklyMarketMessage}${bonusMessage}${levelMessage}`;
             } else {
                 ui.shopMessage.textContent = 'Aún no tienes cosecha para vender.';
             }
