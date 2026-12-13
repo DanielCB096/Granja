@@ -97,6 +97,24 @@
     const FISH_POND_COST = 80;
     const FISH_POND_CAPACITY = 3;
     const FISH_POND_PRODUCTION_DAYS = 3;
+    const CREATURE_REFUGE_BUILD_COST = 90;
+    const CREATURE_REFUGE_UPGRADE_COST = 160;
+    const CREATURE_REFUGE_MAX_LEVEL = 2;
+    const CREATURE_REFUGE_ZONES = Object.freeze({
+        meadow: 'Prado del Río',
+        forest: 'Bosque de los Susurros'
+    });
+    const CREATURE_REFUGE_SPECIES = Object.freeze([
+        { id: 'brisa', name: 'Brisa', zone: 'meadow', minimumLevel: 1, preferenceItemId: 'fresa', rewardCoins: 12 },
+        { id: 'marea', name: 'Marea', zone: 'meadow', minimumLevel: 1, preferenceItemId: 'zanahoria', rewardCoins: 14 },
+        { id: 'rumi', name: 'Rumi', zone: 'forest', minimumLevel: 1, preferenceItemId: 'lechuga', rewardCoins: 15 },
+        { id: 'zumbi', name: 'Zumbi', zone: 'forest', minimumLevel: 1, preferenceItemId: 'fresa', rewardCoins: 16 },
+        { id: 'brasa', name: 'Brasa', zone: 'meadow', minimumLevel: 2, preferenceItemId: 'lechuga', rewardCoins: 20 },
+        { id: 'terra', name: 'Terra', zone: 'forest', minimumLevel: 2, preferenceItemId: 'zanahoria', rewardCoins: 22 }
+    ].map((species) => Object.freeze(species)));
+    const CREATURE_REFUGE_FOOD_IDS = Object.freeze([
+        ...new Set(CREATURE_REFUGE_SPECIES.map((species) => species.preferenceItemId))
+    ]);
     const CHICKEN_COOP_SITE = Object.freeze({ x: 570, y: 350 });
     const CHICKEN_COOP_BLOCKER = Object.freeze({ x: 544, y: 314, w: 52, h: 32 });
     const CHICKEN_COOP_INTERACTION_RADIUS = 58;
@@ -2703,6 +2721,7 @@
             farmExpansionLevel: 0,
             beehives: [],
             chickenCoop: emptyChickenCoop(),
+            creatureRefuge: emptyCreatureRefuge(),
             farmMonumentStage: 0,
             farmSpecializationId: null,
             greenhouseBuilt: false,
@@ -4555,6 +4574,193 @@
         return { ok: true, code: 'caught', fish, quantity: 1 };
     }
 
+    function emptyCreatureRefuge() {
+        return {
+            built: false,
+            level: 0,
+            zone: 'meadow',
+            visits: [],
+            discoveredSpecies: [],
+            discoveredPreferences: []
+        };
+    }
+
+    function buildCreatureRefuge(state) {
+        if (!state || typeof state !== 'object' || !Number.isFinite(state.coins)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.creatureRefuge && state.creatureRefuge.built) {
+            return { ok: false, code: 'already-built' };
+        }
+        if (state.coins < CREATURE_REFUGE_BUILD_COST) {
+            return { ok: false, code: 'not-enough-coins', cost: CREATURE_REFUGE_BUILD_COST };
+        }
+        state.coins -= CREATURE_REFUGE_BUILD_COST;
+        state.creatureRefuge = { ...emptyCreatureRefuge(), built: true, level: 1 };
+        return { ok: true, code: 'built', cost: CREATURE_REFUGE_BUILD_COST, level: 1 };
+    }
+
+    function upgradeCreatureRefuge(state) {
+        if (!state || typeof state !== 'object' || !Number.isFinite(state.coins)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!state.creatureRefuge || !state.creatureRefuge.built) {
+            return { ok: false, code: 'refuge-not-built' };
+        }
+        if (state.creatureRefuge.level >= CREATURE_REFUGE_MAX_LEVEL) {
+            return { ok: false, code: 'max-level' };
+        }
+        if (state.coins < CREATURE_REFUGE_UPGRADE_COST) {
+            return { ok: false, code: 'not-enough-coins', cost: CREATURE_REFUGE_UPGRADE_COST };
+        }
+        state.coins -= CREATURE_REFUGE_UPGRADE_COST;
+        state.creatureRefuge.level += 1;
+        return { ok: true, code: 'upgraded', cost: CREATURE_REFUGE_UPGRADE_COST, level: state.creatureRefuge.level };
+    }
+
+    function setCreatureRefugeZone(state, zone) {
+        if (!state || typeof state !== 'object' || !state.creatureRefuge) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!Object.hasOwn(CREATURE_REFUGE_ZONES, zone)) {
+            return { ok: false, code: 'invalid-zone' };
+        }
+        if (!Array.isArray(state.exploredLocations) || !state.exploredLocations.includes(zone)) {
+            return { ok: false, code: 'zone-not-explored' };
+        }
+        state.creatureRefuge.zone = zone;
+        return { ok: true, code: 'zone-selected', zone };
+    }
+
+    function getCreatureRefugeVisit(state, zone = state && state.creatureRefuge && state.creatureRefuge.zone) {
+        const refuge = state && state.creatureRefuge;
+        if (!refuge || !refuge.built || !Number.isInteger(state.day) || state.day < 1 ||
+            !Object.hasOwn(CREATURE_REFUGE_ZONES, zone) ||
+            !Array.isArray(state.exploredLocations) || !state.exploredLocations.includes(zone)) {
+            return null;
+        }
+        const previousVisit = (Array.isArray(refuge.visits) ? refuge.visits : [])
+            .find((visit) => visit.day === state.day && visit.zone === zone);
+        if (previousVisit) {
+            const previousSpecies = CREATURE_REFUGE_SPECIES.find((species) => species.id === previousVisit.speciesId);
+            return previousSpecies
+                ? {
+                    ...previousSpecies,
+                    speciesId: previousSpecies.id,
+                    day: state.day,
+                    zone,
+                    attended: true,
+                    foodId: previousVisit.foodId,
+                    rewarded: previousVisit.rewarded
+                }
+                : null;
+        }
+        const candidates = CREATURE_REFUGE_SPECIES.filter((species) =>
+            species.zone === zone && species.minimumLevel <= refuge.level
+        );
+        if (candidates.length === 0) {
+            return null;
+        }
+        const zoneIndex = Object.keys(CREATURE_REFUGE_ZONES).indexOf(zone);
+        const visitor = candidates[(state.day - 1 + zoneIndex) % candidates.length];
+        return { ...visitor, speciesId: visitor.id, day: state.day, zone, attended: false, foodId: null, rewarded: false };
+    }
+
+    function careForCreatureRefugeVisitor(state, foodId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            !Number.isFinite(state.coins) || !Number.isInteger(state.day) || state.day < 1 || !state.creatureRefuge) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!state.creatureRefuge.built) {
+            return { ok: false, code: 'refuge-not-built' };
+        }
+        if (!CREATURE_REFUGE_FOOD_IDS.includes(foodId)) {
+            return { ok: false, code: 'invalid-food' };
+        }
+        const visit = getCreatureRefugeVisit(state);
+        if (!visit) {
+            return { ok: false, code: 'zone-not-explored' };
+        }
+        if (visit.attended) {
+            return { ok: false, code: 'already-attended' };
+        }
+        const available = Number.isFinite(state.inventory[foodId])
+            ? Math.max(0, Math.floor(state.inventory[foodId]))
+            : 0;
+        if (available < 1) {
+            return { ok: false, code: 'no-food', foodId };
+        }
+        consumeCropQualityInventory(state, foodId, 1);
+        state.inventory[foodId] = available - 1;
+        const rewarded = foodId === visit.preferenceItemId;
+        const refuge = state.creatureRefuge;
+        refuge.visits.push({ day: state.day, zone: visit.zone, speciesId: visit.id, foodId, rewarded });
+        if (!refuge.discoveredSpecies.includes(visit.id)) {
+            refuge.discoveredSpecies.push(visit.id);
+        }
+        if (rewarded) {
+            if (!refuge.discoveredPreferences.includes(visit.id)) {
+                refuge.discoveredPreferences.push(visit.id);
+            }
+            state.coins += visit.rewardCoins;
+        }
+        return {
+            ok: true,
+            code: rewarded ? 'rewarded' : 'not-favorite',
+            visitor: visit,
+            rewarded,
+            rewardCoins: rewarded ? visit.rewardCoins : 0,
+            preferenceFound: rewarded
+        };
+    }
+
+    function normalizeCreatureRefuge(rawRefuge, day) {
+        const refuge = emptyCreatureRefuge();
+        if (!rawRefuge || typeof rawRefuge !== 'object' || Array.isArray(rawRefuge) || rawRefuge.built !== true) {
+            return refuge;
+        }
+        refuge.built = true;
+        refuge.level = Number.isInteger(rawRefuge.level)
+            ? Math.max(1, Math.min(CREATURE_REFUGE_MAX_LEVEL, rawRefuge.level))
+            : 1;
+        refuge.zone = Object.hasOwn(CREATURE_REFUGE_ZONES, rawRefuge.zone) ? rawRefuge.zone : 'meadow';
+        const speciesById = new Map(CREATURE_REFUGE_SPECIES.map((species) => [species.id, species]));
+        refuge.discoveredSpecies = Array.isArray(rawRefuge.discoveredSpecies)
+            ? [...new Set(rawRefuge.discoveredSpecies.filter((speciesId) => speciesById.has(speciesId)))]
+            : [];
+        refuge.discoveredPreferences = Array.isArray(rawRefuge.discoveredPreferences)
+            ? [...new Set(rawRefuge.discoveredPreferences.filter((speciesId) => speciesById.has(speciesId)))]
+            : [];
+        const visitKeys = new Set();
+        refuge.visits = (Array.isArray(rawRefuge.visits) ? rawRefuge.visits : []).filter((visit) => {
+            if (!visit || typeof visit !== 'object' || !Number.isInteger(visit.day) || visit.day < 1 || visit.day > day ||
+                !Object.hasOwn(CREATURE_REFUGE_ZONES, visit.zone) || !CREATURE_REFUGE_FOOD_IDS.includes(visit.foodId)) {
+                return false;
+            }
+            const species = speciesById.get(visit.speciesId);
+            const key = `${visit.day}:${visit.zone}`;
+            if (!species || species.zone !== visit.zone || visitKeys.has(key)) {
+                return false;
+            }
+            visitKeys.add(key);
+            if (!refuge.discoveredSpecies.includes(species.id)) {
+                refuge.discoveredSpecies.push(species.id);
+            }
+            if (visit.rewarded === true && visit.foodId === species.preferenceItemId &&
+                !refuge.discoveredPreferences.includes(species.id)) {
+                refuge.discoveredPreferences.push(species.id);
+            }
+            return true;
+        }).map((visit) => ({
+            day: visit.day,
+            zone: visit.zone,
+            speciesId: visit.speciesId,
+            foodId: visit.foodId,
+            rewarded: visit.rewarded === true && visit.foodId === speciesById.get(visit.speciesId).preferenceItemId
+        }));
+        return refuge;
+    }
+
     function emptyFishPond() {
         return {
             built: false,
@@ -6216,6 +6422,7 @@
         if (!state.exploredLocations.includes(state.location)) {
             state.exploredLocations.push(state.location);
         }
+        state.creatureRefuge = normalizeCreatureRefuge(raw.creatureRefuge, state.day);
         state.mapMarkers = normalizeMapMarkers(raw.mapMarkers);
         state.barterCompletedDay = Number.isInteger(raw.barterCompletedDay) &&
             raw.barterCompletedDay > 0 && raw.barterCompletedDay <= state.day ? raw.barterCompletedDay : 0;
@@ -6853,6 +7060,12 @@
         FISH_POND_COST,
         FISH_POND_CAPACITY,
         FISH_POND_PRODUCTION_DAYS,
+        CREATURE_REFUGE_BUILD_COST,
+        CREATURE_REFUGE_UPGRADE_COST,
+        CREATURE_REFUGE_MAX_LEVEL,
+        CREATURE_REFUGE_ZONES,
+        CREATURE_REFUGE_SPECIES,
+        CREATURE_REFUGE_FOOD_IDS,
         FISHING_SPOT,
         RAINBOW_CREATURE_POSITION,
         RAINWATER_PER_RAINY_DAY,
@@ -6964,6 +7177,11 @@
         feedChickenCoop,
         canSleep,
         createInitialState,
+        buildCreatureRefuge,
+        upgradeCreatureRefuge,
+        setCreatureRefugeZone,
+        getCreatureRefugeVisit,
+        careForCreatureRefugeVisitor,
         createSaveSlot,
         collectRiverDebris,
         collectHarvestShowcaseTip,
@@ -7190,6 +7408,14 @@
         companionMeal: document.getElementById('companion-meal'),
         companionCareButton: document.getElementById('companion-care-button'),
         companionCareHint: document.getElementById('companion-care-hint'),
+        creatureRefugeSummary: document.getElementById('creature-refuge-summary'),
+        creatureRefugeZone: document.getElementById('creature-refuge-zone'),
+        creatureRefugeVisitor: document.getElementById('creature-refuge-visitor'),
+        creatureRefugeFood: document.getElementById('creature-refuge-food'),
+        creatureRefugeBuildButton: document.getElementById('creature-refuge-build'),
+        creatureRefugeUpgradeButton: document.getElementById('creature-refuge-upgrade'),
+        creatureRefugeCareButton: document.getElementById('creature-refuge-care'),
+        creatureRefugeDiscoveries: document.getElementById('creature-refuge-discoveries'),
         locationName: document.getElementById('location-name'),
         prompt: document.getElementById('interaction-prompt'),
         objective: document.getElementById('objective'),
@@ -8433,6 +8659,77 @@
         }
     }
 
+    function updateCreatureRefugeCard() {
+        const refuge = state.creatureRefuge;
+        const availableZones = Object.entries(CREATURE_REFUGE_ZONES)
+            .filter(([zone]) => state.exploredLocations.includes(zone));
+        const selectedFoodId = ui.creatureRefugeFood.value;
+        ui.creatureRefugeZone.replaceChildren();
+        const zonePlaceholder = document.createElement('option');
+        zonePlaceholder.value = '';
+        zonePlaceholder.textContent = availableZones.length > 0
+            ? 'Elige una zona explorada'
+            : 'Explora el prado o el bosque';
+        ui.creatureRefugeZone.append(zonePlaceholder);
+        for (const [zone, name] of availableZones) {
+            const option = document.createElement('option');
+            option.value = zone;
+            option.textContent = name;
+            ui.creatureRefugeZone.append(option);
+        }
+        ui.creatureRefugeZone.value = availableZones.some(([zone]) => zone === refuge.zone) ? refuge.zone : '';
+        ui.creatureRefugeZone.disabled = !refuge.built || availableZones.length === 0;
+        ui.creatureRefugeSummary.textContent = refuge.built
+            ? `Refugio de nivel ${refuge.level} · Construir: ${CREATURE_REFUGE_BUILD_COST} monedas · Mejorar: ${CREATURE_REFUGE_UPGRADE_COST} monedas.`
+            : `Un refugio sencillo cuesta ${CREATURE_REFUGE_BUILD_COST} monedas. La mejora cuesta ${CREATURE_REFUGE_UPGRADE_COST}.`;
+        ui.creatureRefugeBuildButton.hidden = refuge.built;
+        ui.creatureRefugeBuildButton.disabled = state.coins < CREATURE_REFUGE_BUILD_COST;
+        ui.creatureRefugeUpgradeButton.hidden = !refuge.built || refuge.level >= CREATURE_REFUGE_MAX_LEVEL;
+        ui.creatureRefugeUpgradeButton.disabled = state.coins < CREATURE_REFUGE_UPGRADE_COST;
+
+        const visit = rules.getCreatureRefugeVisit(state);
+        if (!refuge.built) {
+            ui.creatureRefugeVisitor.textContent = 'Construye el refugio para empezar a atraer criaturas.';
+        } else if (availableZones.length === 0) {
+            ui.creatureRefugeVisitor.textContent = 'Explora el Prado del Río o el Bosque de los Susurros para elegir un hábitat.';
+        } else if (!visit) {
+            ui.creatureRefugeVisitor.textContent = 'Hoy no ha llegado ninguna criatura a esta zona.';
+        } else if (visit.attended) {
+            const preference = refuge.discoveredPreferences.includes(visit.id)
+                ? ` Ya conoces su preferencia: ${cropById(visit.preferenceItemId).product.name.toLowerCase()}.`
+                : '';
+            ui.creatureRefugeVisitor.textContent = `${visit.name} ya recibió atención hoy.${preference}`;
+        } else {
+            const preference = refuge.discoveredPreferences.includes(visit.id)
+                ? ` Le gusta ${cropById(visit.preferenceItemId).product.name.toLowerCase()}.`
+                : ' Su alimento favorito aún es un misterio.';
+            ui.creatureRefugeVisitor.textContent = `Visita de hoy: ${visit.name}.${preference}`;
+        }
+
+        ui.creatureRefugeFood.replaceChildren();
+        for (const foodId of CREATURE_REFUGE_FOOD_IDS) {
+            const crop = cropById(foodId);
+            const count = state.inventory[foodId] || 0;
+            const option = document.createElement('option');
+            option.value = foodId;
+            option.textContent = `${crop.product.name} × ${count}`;
+            ui.creatureRefugeFood.append(option);
+        }
+        ui.creatureRefugeFood.value = CREATURE_REFUGE_FOOD_IDS.includes(selectedFoodId)
+            ? selectedFoodId
+            : CREATURE_REFUGE_FOOD_IDS[0];
+        ui.creatureRefugeFood.disabled = !refuge.built || !visit || visit.attended;
+        ui.creatureRefugeCareButton.disabled = !refuge.built || !visit || visit.attended ||
+            (state.inventory[ui.creatureRefugeFood.value] || 0) < 1;
+
+        const discoveredSpecies = CREATURE_REFUGE_SPECIES
+            .filter((species) => refuge.discoveredSpecies.includes(species.id))
+            .map((species) => species.name);
+        ui.creatureRefugeDiscoveries.textContent = discoveredSpecies.length > 0
+            ? `Especies conocidas: ${discoveredSpecies.join(', ')}.`
+            : 'Aún no has descubierto especies en el refugio.';
+    }
+
     function updateHud() {
         if (!initialized) {
             return;
@@ -8463,6 +8760,7 @@
                     ? 'El riego está disponible; cosechar se desbloquea al evolucionar a Brotón.'
                     : 'Elige una tarea para que tu compañero ayude cada mañana.';
         updateCompanionCareControls();
+        updateCreatureRefugeCard();
         ui.seedActive.textContent = crop.name;
         ui.seedCount.textContent = `${state.inventory[crop.seed.id] || 0} disponibles`;
         const compostCount = state.inventory.compost || 0;
@@ -15156,6 +15454,64 @@
             saveGame();
             playAudio('reward');
             showToast(`Compartiste ${result.meal.name.toLowerCase()} con Brota. Vínculo ${result.bond}/${MAX_COMPANION_BOND}; Brota te responde con un corazón.`);
+        });
+        ui.creatureRefugeZone.addEventListener('change', () => {
+            const result = rules.setCreatureRefugeZone(state, ui.creatureRefugeZone.value);
+            if (!result.ok) {
+                showToast('Solo puedes elegir zonas del valle que ya hayas explorado.');
+                updateHud();
+                return;
+            }
+            updateHud();
+            saveGame();
+            showToast(`El refugio atraerá criaturas del ${CREATURE_REFUGE_ZONES[result.zone]}.`);
+        });
+        ui.creatureRefugeFood.addEventListener('change', updateCreatureRefugeCard);
+        ui.creatureRefugeBuildButton.addEventListener('click', () => {
+            const result = rules.buildCreatureRefuge(state);
+            if (!result.ok) {
+                showToast(result.code === 'not-enough-coins'
+                    ? `Necesitas ${CREATURE_REFUGE_BUILD_COST} monedas para construir el refugio.`
+                    : 'No se pudo construir el refugio.');
+                return;
+            }
+            updateHud();
+            saveGame();
+            playAudio('reward');
+            showToast('Refugio construido. Explora el prado o el bosque y elige su hábitat.');
+        });
+        ui.creatureRefugeUpgradeButton.addEventListener('click', () => {
+            const result = rules.upgradeCreatureRefuge(state);
+            if (!result.ok) {
+                showToast(result.code === 'not-enough-coins'
+                    ? `Necesitas ${CREATURE_REFUGE_UPGRADE_COST} monedas para mejorar el refugio.`
+                    : 'El refugio ya está al máximo nivel.');
+                return;
+            }
+            updateHud();
+            saveGame();
+            playAudio('reward');
+            showToast('Refugio mejorado: ahora puede atraer nuevas especies.');
+        });
+        ui.creatureRefugeCareButton.addEventListener('click', () => {
+            const result = rules.careForCreatureRefugeVisitor(state, ui.creatureRefugeFood.value);
+            if (!result.ok) {
+                const messages = {
+                    'already-attended': 'Ya atendiste a la visita de esta zona hoy.',
+                    'invalid-food': 'Ese alimento no se puede ofrecer en el refugio.',
+                    'no-food': 'No tienes ese alimento en la mochila.',
+                    'refuge-not-built': 'Construye primero el refugio de criaturas.',
+                    'zone-not-explored': 'Elige una zona explorada para el refugio.'
+                };
+                showToast(messages[result.code] || 'No se pudo atender la visita.');
+                return;
+            }
+            updateHud();
+            saveGame();
+            playAudio(result.rewarded ? 'reward' : 'error');
+            showToast(result.rewarded
+                ? `${result.visitor.name} disfrutó su alimento favorito y te dejó ${result.rewardCoins} monedas.`
+                : `${result.visitor.name} no prefirió ese alimento; ya no recibirá otra ofrenda hoy.`);
         });
         document.getElementById('action-button').addEventListener('click', performAction);
         document.getElementById('touch-action').addEventListener('click', performAction);
