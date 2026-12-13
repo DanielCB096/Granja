@@ -2471,6 +2471,20 @@
         return isReadyToHarvest(plot, crop, getEffectiveGrowthHours(state, plotIndex, plot));
     }
 
+    function getReadyFarmHarvestCount(state, cropsById) {
+        if (!state || !Array.isArray(state.plots) || !cropsById || typeof cropsById !== 'object') {
+            return 0;
+        }
+        return ALL_PLOT_POSITIONS.reduce((count, position, index) => {
+            const plot = state.plots[index];
+            if (position.location !== 'farm' || !isFarmPlotUnlocked(state, index) || !plot || !plot.cropId ||
+                !isPlotReadyToHarvest(state, index, cropsById)) {
+                return count;
+            }
+            return count + 1;
+        }, 0);
+    }
+
     function getDailyWeedSpawnRoll(day, plotIndex) {
         const value = Math.sin(day * 12.9898 + (plotIndex + 1) * 78.233) * 43758.5453;
         return value - Math.floor(value);
@@ -6311,6 +6325,7 @@
         getCompanionReaction,
         isCompanionTaskUnlocked,
         getGrowthStage,
+        getReadyFarmHarvestCount,
         isPlayerBlockedBy,
         isFarmPlotUnlocked,
         isCropInSeason,
@@ -6423,6 +6438,7 @@
         season: document.getElementById('season'),
         weather: document.getElementById('weather'),
         coins: document.getElementById('coins'),
+        readyHarvestCount: document.getElementById('ready-harvest-count'),
         companionName: document.getElementById('companion-name'),
         companionTask: document.getElementById('companion-task'),
         companionTaskHint: document.getElementById('companion-task-hint'),
@@ -7549,11 +7565,21 @@
                         : 'Una comida al día fortalece el vínculo y desbloquea reacciones afectuosas.';
     }
 
+    function updateReadyHarvestCounter() {
+        const count = rules.getReadyFarmHarvestCount(state, cropsById);
+        const label = `${count} ${count === 1 ? 'parcela lista' : 'parcelas listas'}`;
+        if (ui.readyHarvestCount.textContent !== label) {
+            ui.readyHarvestCount.textContent = label;
+            ui.readyHarvestCount.dataset.readyHarvests = String(count > 0);
+        }
+    }
+
     function updateHud() {
         if (!initialized) {
             return;
         }
         const crop = cropById(state.selectedSeed) || data.crops[0];
+        updateReadyHarvestCounter();
         ui.dayTime.textContent = `Día ${state.day} · ${String(Math.floor(state.hour)).padStart(2, '0')}:00`;
         const season = rules.getSeasonForDay(state.day);
         ui.season.textContent = season.name;
@@ -11282,6 +11308,7 @@
         if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !fishGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
+            updateReadyHarvestCounter();
             if (events.length > 0) {
                 processEvents(events);
                 updateHud();
