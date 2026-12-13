@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-13): 414/414.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **138 propuestas cerradas, 0 en curso y 0 disponibles.** Suite final: 414/414; el juego arranca sin errores de consola ni 404 de assets.
+- **138 propuestas cerradas, 7 en curso y 0 disponibles.** Suite final: 414/414; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1404,6 +1404,62 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Propuesta:** convertir la pesca instantánea en un desafío breve de tensar y aflojar la línea, con patrones distintos según la especie y el momento.
 - **Listo cuando:** la secuencia de tirones se determina de forma reproducible por especie y condiciones; completar el desafío añade un solo pez; fallar no entrega peces ni permite duplicar capturas; cancelar vuelve al juego sin avanzar el reloj.
 - **Informe:** [PF-138](docs/agentes/PF-138-desafio-pesca-tirones.md)
+
+### PF-139 — Paleta unificada de 32 colores
+- **Estado:** En curso
+- **Responsable:** agente-111
+- **Sugerida por:** Mugiwara
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** definir una paleta cerrada de 32 colores con nombre en `juego/game.js` (pasto, tierra, madera, teja, pared, piedra, agua, acentos de UI) y mapear a ella los colores hex del dibujo en canvas de granja, pueblo, prado y bosque. No se tocan sprites PNG/BMP.
+- **Listo cuando:** quedan como máximo 40 literales hex en el código de dibujo; las cuatro zonas usan los mismos tonos base; la suite sigue en verde y la consola arranca sin errores. Captura antes/después de granja y pueblo en el informe.
+
+### PF-140 — Casas y edificios rediseñados
+- **Estado:** En curso
+- **Responsable:** agente-113
+- **Sugerida por:** Mugiwara
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** redibujar casa, tienda, gallinero, establo, invernadero y herrería con una función común parametrizada por colores: techo del 35–45 % con tejas, alero, vigas, contraventanas, jardinera, puerta arqueada centrada y cimientos de piedra.
+- **Listo cuando:** todos los edificios usan la función común; cada uno se distingue por color sin depender de la etiqueta de texto; la suite sigue en verde y la consola está limpia.
+
+### PF-141 — Sombras proyectadas
+- **Estado:** En curso
+- **Responsable:** agente-114
+- **Sugerida por:** Mugiwara
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** dibujar una elipse de sombra bajo el jugador, vecinos, criaturas y props, y un desplazamiento de sombra (6,4) en los edificios.
+- **Listo cuando:** las sombras aparecen bajo las entidades y edificios, no parpadean entre frames ni recargas, no tapan la interfaz y la suite sigue en verde.
+
+### PF-142 — Suelo con variación
+- **Estado:** En curso
+- **Responsable:** agente-115
+- **Sugerida por:** Mugiwara
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** dar variación determinista al suelo con cuatro verdes, briznas en el 15 % de los tiles, flores en el 3 % y bordes de camino suaves.
+- **Listo cuando:** la variación es estable entre frames y recargas, no cambia colisiones ni posiciones, se ve en granja, pueblo, prado y bosque, y la suite sigue en verde.
+
+### PF-143 — Luz por hora
+- **Estado:** En curso
+- **Responsable:** agente-116
+- **Sugerida por:** Mugiwara
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** añadir una capa de luz por hora: amanecer 12 %, atardecer 15 %, noche 35 % y viñeta del 15 %, respetando el modo de alto contraste.
+- **Listo cuando:** la luz cambia con la hora del juego, no tapa el HUD ni los prompts, el alto contraste sigue legible y la suite sigue en verde.
+
+### PF-144 — Detalles vivos
+- **Estado:** En curso
+- **Responsable:** agente-117
+- **Sugerida por:** Mugiwara
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** animar detalles del mundo: ventanas encendidas de 19:00 a 06:00, humo en chimeneas, agua animada cada 600 ms y partículas por estación.
+- **Listo cuando:** los detalles son deterministas o animados sin fugas, no afectan el rendimiento de forma perceptible, respetan la hora y el clima y la suite sigue en verde.
+
+### PF-145 — Personajes 32×32
+- **Estado:** En curso
+- **Responsable:** agente-112
+- **Sugerida por:** Mugiwara
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** rehacer los sprites de los personajes a 32×32 con contorno de 1 px y balanceo, usando los generadores Python y la skill de arte del proyecto.
+- **Listo cuando:** los sprites se generan a 32×32 en BMP/PNG, `assets.test.js` pasa, se ven en el juego sin 404 ni deformaciones y la suite completa sigue en verde.
 
 ## Plantilla para nuevas propuestas
 
