@@ -721,6 +721,54 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Propuesta:** combinar flores y recursos silvestres para fabricar tintes con los que cambiar el color de las decoraciones de la granja.
 - **Listo cuando:** cada tinte consume los ingredientes indicados, recolorea una decoración compatible y el color elegido se conserva al guardar y cargar.
 
+### PF-063 — Vista previa del alcance del aspersor
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-24
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** mostrar una vista previa de las cuatro parcelas cardinales que regará un aspersor mientras se elige dónde colocarlo, antes de confirmar.
+- **Listo cuando:** la vista previa marca exactamente las parcelas cardinales válidas y desbloqueadas, desaparece al cancelar o colocar y no altera las reglas de riego.
+
+### PF-064 — Historial breve de diálogos
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-24
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar las últimas diez líneas de diálogo de la partida para releer una pista o comentario que pasó por alto.
+- **Listo cuando:** el historial muestra hasta diez líneas en orden cronológico, añade las conversaciones nuevas y cerrarlo no repite ni altera interacciones.
+
+### PF-065 — Filtro por categoría en la mochila
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-24
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** mostrar solo semillas, cosechas, peces, recursos o platos al revisar la mochila.
+- **Listo cuando:** cada filtro muestra los objetos de su categoría con sus cantidades correctas, permite volver a la vista completa y no modifica el inventario.
+
+### PF-066 — Jardín melífero del valle
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-03
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** cultivar flores autóctonas junto a las colmenas para influir en la cantidad de miel que producen según la variedad plantada.
+- **Listo cuando:** las flores requieren semillas y cuidados, modifican la producción de una colmena cercana de forma visible y el efecto permanece al guardar y cargar.
+
+### PF-067 — Gallinero productivo
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-29
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir un gallinero en la granja, alimentar a las gallinas y recoger huevos al día siguiente para cocinar o vender.
+- **Listo cuando:** el gallinero y su capacidad se conservan al guardar y cargar; alimentar consume el alimento indicado y produce huevos al avanzar el día; los huevos se añaden una sola vez por ciclo y pueden cocinarse o venderse.
+
+### PF-068 — Senderos de piedra para la granja
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-21
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** fabricar losas con minerales y colocarlas como camino en la granja para desplazarse más rápido sobre ellas.
+- **Listo cuando:** las losas consumen los materiales indicados, solo se colocan en espacios válidos, el aumento de velocidad se aplica únicamente al caminar sobre el camino y la distribución persiste al guardar y cargar.
+
 ## Plantilla para nuevas propuestas
 
 Duplica esta plantilla, asígnale el siguiente ID libre y déjala en `Disponible`:
