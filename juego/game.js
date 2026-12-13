@@ -50,6 +50,16 @@
         greenhouse: 'El invernadero comunitario conserva cultivos incluso cuando cambia la estación.',
         'grandma-house': 'La casa de la anciana huele a recuerdos y a té recién hecho.'
     });
+    const POSTCARD_DEFINITIONS = Object.freeze([
+        { id: 'postal-granja', location: 'farm', name: 'La primera luz', scene: 'Los bancales de Granja Brisa al comenzar el día.', clue: 'Los cultivos que iniciaron tu aventura.' },
+        { id: 'postal-casa', location: 'house', name: 'Fogón con lluvia', scene: 'El fogón encendido mientras llueve sobre el tejado.', clue: 'Busca un techo de madera junto a los bancales.' },
+        { id: 'postal-villa', location: 'village', name: 'Plaza entre saludos', scene: 'La plaza de Villa Semilla llena de conversaciones.', clue: 'La plaza donde se reúnen los vecinos.' },
+        { id: 'postal-prado', location: 'meadow', name: 'Curva del río', scene: 'El río serpentea entre flores silvestres.', clue: 'Flores y agua al este de Villa Semilla.' },
+        { id: 'postal-bosque', location: 'forest', name: 'Sendero susurrante', scene: 'Un rayo de sol atraviesa los árboles del bosque.', clue: 'Sigue el camino del prado hacia el Bosque de los Susurros.' },
+        { id: 'postal-mirador', location: 'lookout', name: 'Cielo del valle', scene: 'Las constelaciones sobre el valle desde las alturas.', clue: 'En lo alto, al final del camino oriental del prado.' },
+        { id: 'postal-invernadero', location: 'greenhouse', name: 'Verde bajo cristal', scene: 'Las hileras del invernadero comunitario.', clue: 'Una construcción comunitaria junto a la granja.' },
+        { id: 'postal-casa-anciana', location: 'grandma-house', name: 'Té de la montaña', scene: 'Una taza de té junto a la ventana de la montaña.', clue: 'Una casa tranquila al otro lado de Villa Semilla.' }
+    ]);
     const HOUSE_ENTRANCE = { x: 97, y: 150 };
     const HOUSE_EXIT = { x: 384, y: 394 };
     const HOUSE_BED = { x: 600, y: 136 };
@@ -3072,6 +3082,7 @@
             snailRace: createEmptySnailRace(),
             dailyRumors: createDailyRumors(1, cropDefinitions),
             observedConstellations: [],
+            discoveredPostcards: ['postal-granja'],
             plots: ALL_PLOT_POSITIONS.map(() => emptyPlot()),
             sprinklers: [],
             location: 'farm',
@@ -6567,8 +6578,8 @@
         }
         state.location = destination;
         state.player = { ...state.player, ...entry, direction: 0, walking: false };
-        recordLocationVisit(state, destination);
-        return { ok: true, code: 'travelled', destination };
+        const visit = recordLocationVisit(state, destination);
+        return { ok: true, code: 'travelled', destination, postcards: visit.postcards };
     }
 
     function recordLocationVisit(state, location = state && state.location) {
@@ -6587,16 +6598,28 @@
             state.exploredLocationDays = {};
         }
         const day = Number.isInteger(state.day) && state.day > 0 ? state.day : 1;
-        if (state.exploredLocations.includes(location)) {
-            if (!Number.isInteger(state.exploredLocationDays[location]) ||
-                state.exploredLocationDays[location] < 1 || state.exploredLocationDays[location] > day) {
-                state.exploredLocationDays[location] = location === 'farm' ? 1 : day;
-            }
-            return { ok: true, code: 'already-recorded', location, firstVisit: false };
+        const firstVisit = !state.exploredLocations.includes(location);
+        if (firstVisit) {
+            state.exploredLocations.push(location);
+            state.exploredLocationDays[location] = day;
+        } else if (!Number.isInteger(state.exploredLocationDays[location]) ||
+            state.exploredLocationDays[location] < 1 || state.exploredLocationDays[location] > day) {
+            state.exploredLocationDays[location] = location === 'farm' ? 1 : day;
         }
-        state.exploredLocations.push(location);
-        state.exploredLocationDays[location] = day;
-        return { ok: true, code: 'visit-recorded', location, firstVisit: true };
+        if (!Array.isArray(state.discoveredPostcards)) {
+            state.discoveredPostcards = [];
+        }
+        const postcardIds = new Set(state.discoveredPostcards);
+        const postcards = POSTCARD_DEFINITIONS.filter((postcard) => postcard.location === location &&
+            !postcardIds.has(postcard.id));
+        state.discoveredPostcards.push(...postcards.map((postcard) => postcard.id));
+        return {
+            ok: true,
+            code: firstVisit ? 'visit-recorded' : 'already-recorded',
+            location,
+            firstVisit,
+            postcards: postcards.map((postcard) => postcard.id)
+        };
     }
 
     function getExplorationJournal(state) {
@@ -6613,6 +6636,22 @@
         return {
             entries,
             visitedCount: entries.filter((entry) => entry.visited).length,
+            totalCount: entries.length
+        };
+    }
+
+    function getPostcardAlbum(state) {
+        const discovered = new Set(state && Array.isArray(state.discoveredPostcards)
+            ? state.discoveredPostcards
+            : []);
+        const entries = POSTCARD_DEFINITIONS.map((postcard) => ({
+            ...postcard,
+            locationName: LOCATION_NAMES[postcard.location],
+            discovered: discovered.has(postcard.id)
+        }));
+        return {
+            entries,
+            discoveredCount: entries.filter((entry) => entry.discovered).length,
             totalCount: entries.length
         };
     }
@@ -7000,6 +7039,15 @@
             return [location, day];
         }));
         state.creatureRefuge = normalizeCreatureRefuge(raw.creatureRefuge, state.day);
+        const postcardIds = new Set(POSTCARD_DEFINITIONS.map((postcard) => postcard.id));
+        state.discoveredPostcards = Array.isArray(raw.discoveredPostcards)
+            ? [...new Set(raw.discoveredPostcards.filter((postcardId) => postcardIds.has(postcardId)))]
+            : [];
+        for (const postcard of POSTCARD_DEFINITIONS) {
+            if (state.exploredLocations.includes(postcard.location) && !state.discoveredPostcards.includes(postcard.id)) {
+                state.discoveredPostcards.push(postcard.id);
+            }
+        }
         state.mapMarkers = normalizeMapMarkers(raw.mapMarkers);
         state.barterCompletedDay = Number.isInteger(raw.barterCompletedDay) &&
             raw.barterCompletedDay > 0 && raw.barterCompletedDay <= state.day ? raw.barterCompletedDay : 0;
@@ -7853,6 +7901,8 @@
         getWeatherJournal,
         getCropRotationJournal,
         getExplorationJournal,
+        getPostcardAlbum,
+        POSTCARD_DEFINITIONS,
         recordLocationVisit,
         getCropMarketQuote,
         getCropQualityInventory,
@@ -8105,6 +8155,11 @@
         creatureAlbumList: document.getElementById('creature-album-list'),
         creatureAlbumOpenButton: document.getElementById('creature-album-open'),
         creatureAlbumCloseButton: document.getElementById('creature-album-close'),
+        postcardAlbumPanel: document.getElementById('postcard-album-panel'),
+        postcardAlbumSummary: document.getElementById('postcard-album-summary'),
+        postcardAlbumList: document.getElementById('postcard-album-list'),
+        postcardAlbumOpenButton: document.getElementById('postcard-album-open'),
+        postcardAlbumCloseButton: document.getElementById('postcard-album-close'),
         fishGuidePanel: document.getElementById('fish-guide-panel'),
         fishGuideSummary: document.getElementById('fish-guide-summary'),
         fishGuideList: document.getElementById('fish-guide-list'),
@@ -8435,6 +8490,7 @@
     let almanacOpen = false;
     let achievementOpen = false;
     let creatureAlbumOpen = false;
+    let postcardAlbumOpen = false;
     let fishGuideOpen = false;
     let birdGuideOpen = false;
     let fireflyGuideOpen = false;
@@ -8691,6 +8747,9 @@
         if (creatureAlbumOpen) {
             closeCreatureAlbum();
         }
+        if (postcardAlbumOpen) {
+            closePostcardAlbum();
+        }
         if (fishGuideOpen) {
             closeFishGuide();
         }
@@ -8892,7 +8951,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen) {
+        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         pocketMapOpen = true;
@@ -8999,7 +9058,7 @@
         if (explorationJournalOpen || cropRotationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
             controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
-            rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
+            rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || birdGuideOpen || cookingOpen ||
             preservingOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
             !ui.savePanel.hidden) {
             return;
@@ -9076,7 +9135,7 @@
         if (dialogueHistoryOpen || cropRotationJournalOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || fishGuideOpen ||
             storageChestOpen || preservingOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
-            rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
+            rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || birdGuideOpen || cookingOpen ||
             sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
@@ -9104,7 +9163,7 @@
     function openWeatherJournal() {
         if (weatherJournalOpen || cropRotationJournalOpen || pocketMapOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || fishGuideOpen || harvestShowcaseOpen ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen ||
-            achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || seasonalFairOpen || outfitMenuOpen ||
+            achievementOpen || creatureAlbumOpen || postcardAlbumOpen || cookingOpen || sharedMealOpen || seasonalFairOpen || outfitMenuOpen ||
             !ui.savePanel.hidden) {
             return;
         }
@@ -9174,7 +9233,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen) {
+        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         controlsPanelOpen = true;
@@ -9234,7 +9293,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen) {
+        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         saveGame();
@@ -9734,6 +9793,10 @@
         }
         if (birdGuideOpen) {
             ui.prompt.textContent = 'Consulta las especies de aves que has observado.';
+            return;
+        }
+        if (postcardAlbumOpen) {
+            ui.prompt.textContent = 'Consulta las postales que has encontrado y las pistas de las escenas pendientes.';
             return;
         }
         if (fishGuideOpen) {
@@ -10592,7 +10655,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         ordersOpen = true;
@@ -10632,7 +10695,7 @@
 
     function openRumorBoard() {
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || cookingOpen || sharedMealOpen ||
             harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
@@ -10809,7 +10872,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         almanacOpen = true;
@@ -10854,7 +10917,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         achievementOpen = true;
@@ -10949,7 +11012,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         creatureAlbumOpen = true;
@@ -10996,7 +11059,7 @@
     function openFishGuide() {
         if (dialogueHistoryOpen || daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen ||
             decorationMenuOpen || decorationPlacementMode || ordersOpen || rumorBoardOpen || almanacOpen ||
-            achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen ||
+            achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen ||
             sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen ||
             fishPondOpen || chickenCoopOpen || weatherJournalOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
             !ui.savePanel.hidden) {
@@ -11042,7 +11105,7 @@
 
     function openBirdGuide() {
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || sharedMealOpen ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || sharedMealOpen ||
             harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || outfitMenuOpen ||
             pocketMapOpen || controlsPanelOpen || !ui.savePanel.hidden) {
             return;
@@ -11106,6 +11169,51 @@
             ui.fireflyGuidePanel.close();
         }
         ui.fireflyGuideOpenButton.focus();
+    }
+
+    function renderPostcardAlbum() {
+        const album = rules.getPostcardAlbum(state);
+        ui.postcardAlbumSummary.textContent = `${album.discoveredCount} de ${album.totalCount} postales descubiertas. Visita los rincones del valle para completar las escenas.`;
+        ui.postcardAlbumList.replaceChildren();
+
+        for (const postcard of album.entries) {
+            const card = document.createElement('article');
+            card.className = `postcard-card${postcard.discovered ? ' discovered' : ''}`;
+            const title = document.createElement('h3');
+            title.textContent = postcard.discovered ? postcard.name : '???';
+            const scene = document.createElement('p');
+            scene.textContent = postcard.discovered
+                ? `${postcard.scene} Lugar: ${postcard.locationName}.`
+                : 'Escena por descubrir.';
+            const clue = document.createElement('p');
+            clue.textContent = postcard.discovered ? 'Recuerdo guardado en tu álbum.' : `Pista: ${postcard.clue}`;
+            card.append(title, scene, clue);
+            ui.postcardAlbumList.append(card);
+        }
+    }
+
+    function openPostcardAlbum() {
+        if (dialogue || dialogueHistoryOpen || daySummaryOpen || giftMenuOpen || shopOpen || forgeOpen ||
+            travelingMerchantOpen || seedOrderOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
+            ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen ||
+            fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || sharedMealOpen || harvestShowcaseOpen ||
+            seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || fishPondOpen || chickenCoopOpen ||
+            outfitMenuOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        postcardAlbumOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderPostcardAlbum();
+        ui.postcardAlbumPanel.hidden = false;
+        ui.postcardAlbumCloseButton.focus();
+    }
+
+    function closePostcardAlbum() {
+        postcardAlbumOpen = false;
+        keys.clear();
+        ui.postcardAlbumPanel.hidden = true;
+        ui.postcardAlbumOpenButton.focus();
     }
 
     function announceAchievementUnlocks(achievementIds) {
@@ -13064,20 +13172,25 @@
         }
         follower = { x: state.player.x - 28, y: state.player.y + 5 };
         playAudio('travel');
-        showToast(message || `Llegaste a ${LOCATION_NAMES[destination]}.`);
+        const arrivalMessage = message || `Llegaste a ${LOCATION_NAMES[destination]}.`;
+        const postcard = POSTCARD_DEFINITIONS.find((item) => item.id === result.postcards[0]);
+        showToast(postcard ? `${arrivalMessage} Nueva postal: «${postcard.name}».` : arrivalMessage);
         updateHud();
         saveGame();
         return true;
     }
 
     function transitionHouse(entering) {
+        const postcard = POSTCARD_DEFINITIONS.find((item) => item.location === (entering ? 'house' : 'farm'));
+        const alreadyDiscovered = postcard && state.discoveredPostcards.includes(postcard.id);
         const changed = entering ? rules.enterHouse(state) : rules.leaveHouse(state);
         if (!changed) {
             return;
         }
         follower = { x: state.player.x - 26, y: state.player.y + 4 };
         playAudio('door');
-        showToast(entering ? 'Entraste en casa.' : 'Saliste al jardín.');
+        const arrivalMessage = entering ? 'Entraste en casa.' : 'Saliste al jardín.';
+        showToast(postcard && !alreadyDiscovered ? `${arrivalMessage} Nueva postal: «${postcard.name}».` : arrivalMessage);
         saveGame();
     }
 
@@ -13091,7 +13204,7 @@
         if (!ui.snailRacePanel.hidden) {
             return;
         }
-        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || fishGuideOpen || seedOrderOpen) {
+        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || fishGuideOpen || postcardAlbumOpen || seedOrderOpen) {
             return;
         }
         if (preservingOpen) {
@@ -16197,7 +16310,7 @@
             !/^Digit[1-4]$/.test(event.code) && !controlAction) {
             return;
         }
-        if ((rumorBoardOpen || controlsPanelOpen || birdGuideOpen || fishGuideOpen) && event.code !== 'Escape') {
+        if ((rumorBoardOpen || controlsPanelOpen || birdGuideOpen || fishGuideOpen || postcardAlbumOpen) && event.code !== 'Escape') {
             return;
         }
         if ((weatherJournalOpen || fishPondOpen || chickenCoopOpen) && event.code !== 'Escape') {
@@ -16244,7 +16357,9 @@
             event.preventDefault();
             renameNearbyPlot();
         } else if (event.code === 'Escape') {
-            if (fishGuideOpen) {
+            if (postcardAlbumOpen) {
+                closePostcardAlbum();
+            } else if (fishGuideOpen) {
                 closeFishGuide();
             } else if (controlsPanelOpen) {
                 closeControlsPanel();
@@ -16664,6 +16779,8 @@
             event.preventDefault();
             closeFireflyGuide();
         });
+        ui.postcardAlbumOpenButton.addEventListener('click', openPostcardAlbum);
+        ui.postcardAlbumCloseButton.addEventListener('click', closePostcardAlbum);
         ui.compostUseButton.addEventListener('click', () => {
             if (state.inventory.compost < 1) {
                 return;
