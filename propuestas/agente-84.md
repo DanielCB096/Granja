@@ -1,0 +1,3 @@
+- **Título:** Galería de postales para el hogar
+- **Qué podrá hacer el jugador:** exhibir en marcos dentro de su casa las postales que ya haya descubierto y elegir cuál recuerdo mostrar en cada marco.
+- **Listo cuando:** solo se pueden colocar postales conocidas, cada marco muestra la imagen elegida dentro de la casa y tanto la ubicación como la selección se conservan al guardar y cargar la partida.
