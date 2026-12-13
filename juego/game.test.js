@@ -2243,8 +2243,11 @@ test('el herbario oculta los datos hasta recoger cada planta y conserva los desc
         { id: 'flor_silvestre', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false }
     ]);
 
-    state.location = 'meadow';
-    for (const resource of rules.WILD_RESOURCE_DEFINITIONS.filter((item) => item.id !== 'barro')) {
+    const seasonDays = { primavera: 1, verano: 8, otono: 15, invierno: 22 };
+    for (const resourceId of ['bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre']) {
+        const resource = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === resourceId);
+        state.location = resource.location;
+        state.day = seasonDays[resource.seasons[0]];
         state.player = { x: resource.x - 16, y: resource.y - 24 };
         assert.equal(rules.gatherWildResource(state, resource.id).ok, true);
         assert.deepEqual(rules.getWildPlantHerbarium(state).find((item) => item.id === resource.id), {
@@ -2269,6 +2272,78 @@ test('el herbario normaliza descubrimientos inválidos y recupera plantas de gua
     assert.deepEqual(restored.discoveredWildPlants, ['bayas_silvestres', 'hierba_aromatica']);
     assert.equal(rules.getWildPlantHerbarium(restored).find((item) => item.id === 'hierba_aromatica').discovered, true);
     assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).discoveredWildPlants, []);
+});
+
+test('la recolección silvestre respeta la estación y conserva los descubrimientos', () => {
+    const state = newState();
+    const berry = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === 'bayas_silvestres');
+    assert.equal(berry.location, 'meadow');
+    assert.deepEqual(berry.seasons, ['primavera', 'verano']);
+    state.location = 'meadow';
+    state.player = { x: berry.x - 16, y: berry.y - 24 };
+    state.day = 15;
+
+    assert.equal(rules.gatherWildResource(state, berry.id).code, 'out-of-season');
+    assert.equal(state.inventory[berry.id], 0);
+
+    state.day = 8;
+    const result = rules.gatherWildResource(state, berry.id);
+    assert.equal(result.code, 'gathered');
+    assert.ok(state.discoveredWildResources.includes(berry.id));
+    assert.equal(rules.getWildResourceAlmanac(state).find((item) => item.id === berry.id).discovered, true);
+    assert.equal(rules.getWildResourceAlmanac(state).find((item) => item.id === berry.id).available, false);
+
+    state.day = result.nextAvailableDay;
+    assert.equal(rules.getWildResourceAlmanac(state).find((item) => item.id === berry.id).available, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.ok(restored.discoveredWildResources.includes(berry.id));
+    assert.equal(restored.wildResourceReadyDays[berry.id], result.nextAvailableDay);
+});
+
+test('la recolección silvestre distingue los recursos del bosque y del prado', () => {
+    const state = newState();
+    const chestnut = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === 'castana_bosque');
+    assert.equal(chestnut.location, 'forest');
+    state.day = 15;
+    state.player = { x: chestnut.x - 16, y: chestnut.y - 24 };
+
+    assert.equal(rules.gatherWildResource(state, chestnut.id).code, 'not-at-resource');
+    state.location = 'forest';
+    assert.equal(rules.gatherWildResource(state, chestnut.id).code, 'gathered');
+    assert.equal(state.inventory[chestnut.id], 1);
+});
+
+test('el almanaque oculta nombres silvestres y migra los descubrimientos antiguos', () => {
+    const state = newState();
+    const berry = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === 'bayas_silvestres');
+    const hiddenEntry = rules.getWildResourceAlmanac(state).find((item) => item.id === berry.id);
+    assert.equal(hiddenEntry.name, '???');
+    assert.equal(hiddenEntry.discovered, false);
+
+    const oldSave = {
+        ...state,
+        inventory: { ...state.inventory, [berry.id]: 1 },
+        wildResourceReadyDays: { [berry.id]: 12 }
+    };
+    const restored = rules.normalizeState(oldSave, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredWildResources, [berry.id]);
+    assert.equal(restored.wildResourceReadyDays[berry.id], 12);
+    assert.equal(rules.getWildResourceAlmanac(restored).find((item) => item.id === berry.id).name, berry.name);
+});
+
+test('cada recurso silvestre declara una pista y una estación válida en su zona', () => {
+    const seasonIds = [1, 8, 15, 22].map((day) => rules.getSeasonForDay(day).id);
+    const resources = rules.WILD_RESOURCE_DEFINITIONS;
+
+    assert.ok(resources.some((resource) => resource.location === 'meadow'));
+    assert.ok(resources.some((resource) => resource.location === 'forest'));
+    for (const resource of resources) {
+        assert.ok(['meadow', 'forest'].includes(resource.location));
+        assert.ok(resource.seasons.length > 0);
+        assert.ok(resource.seasons.every((seasonId) => seasonIds.includes(seasonId)));
+        assert.ok(resource.hint.length > 0);
+    }
 });
 
 test('minar exige una veta cercana en el Prado, consume usos diarios y entrega su mineral', () => {

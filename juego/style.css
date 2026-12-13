@@ -370,6 +370,9 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .crop-calendar-card.paused { border-style: dashed; background: #f3f4ed; }
 .crop-calendar-empty { margin: 4px 0; color: #899184; font-size: 0.82rem; }
 .crop-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.wild-resource-section { flex: 0 0 auto; margin-top: 8px; }
+.wild-resource-section h3 { margin: 0 0 4px; color: #536857; font-size: 0.9rem; }
+.wild-resource-list { max-height: 180px; }
 .birthday-section { flex: 0 0 auto; margin-top: 8px; }
 .birthday-section h3 { margin: 0 0 4px; color: #536857; font-size: 0.9rem; }
 .birthday-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; max-height: 150px; margin: 2px 0; padding: 2px; }
