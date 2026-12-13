@@ -154,6 +154,18 @@
         { id: 'fogata-prado', type: 'campfire', location: 'meadow', x: 476, y: 324, interactionRadius: 52, drawX: 460, drawY: 308, blocker: { x: 464, y: 307, w: 24, h: 20 } }
     ]);
     const SEASONAL_FAIR_STALL = { x: 148, y: 154, width: 72, centerX: 184, centerY: 184, interactionRadius: 42 };
+    const VILLAGE_TRAVELING_THEATER = Object.freeze({
+        x: 344,
+        y: 306,
+        width: 80,
+        height: 42,
+        centerX: 384,
+        centerY: 340,
+        interactionRadius: 38
+    });
+    const THEATER_FIRST_VISIT_DAY = 5;
+    const THEATER_VISIT_INTERVAL = 7;
+    const THEATER_ATTENDANCE_REWARD = 8;
     const SMITHY_POSITION = { x: 104, y: 136 };
     const SMITHY_INTERACTION_RADIUS = 44;
     const SEASONAL_FAIR_STALL_BLOCKER = { x: 144, y: 166, w: 80, h: 28 };
@@ -1240,6 +1252,121 @@
 
     function getCalendarDay(day) {
         return Number.isInteger(day) && day > 0 ? ((day - 1) % CALENDAR_DAYS) + 1 : null;
+    }
+
+    const TRAVELING_THEATER_SCENES = Object.freeze([
+        {
+            id: 'ribera',
+            title: 'La ribera que volvió a cantar',
+            condition: (state) => state.riverRestorationRewarded === true,
+            lines: [
+                { speaker: 'Narradora', text: 'El río guardó silencio hasta que el valle retiró de sus orillas todo lo que no pertenecía allí.' },
+                { speaker: 'La granjera', text: 'Ahora las plantas vuelven a crecer junto al agua, y el prado recuerda cómo cantar.' }
+            ]
+        },
+        {
+            id: 'invernadero',
+            title: 'Un techo para las semillas',
+            condition: (state) => state.greenhouseBuilt === true,
+            lines: [
+                { speaker: 'Alcalde', text: 'Tres manos distintas levantaron un techo para que ninguna semilla temiera al invierno.' },
+                { speaker: 'Herrera', text: 'Lo que construimos en comunidad seguirá dando fruto cuando cambie la estación.' }
+            ]
+        },
+        {
+            id: 'constelaciones',
+            title: 'El cielo del mirador',
+            condition: (state) => Array.isArray(state.observedConstellations) && state.observedConstellations.length > 0,
+            lines: [
+                { speaker: 'Guía', text: 'Desde el mirador, cada estrella parece señalar un camino distinto.' },
+                { speaker: 'Pescador', text: 'Y hasta el río brilla cuando alguien se detiene a mirar el cielo.' }
+            ]
+        },
+        {
+            id: 'amistad',
+            title: 'Una plaza para escuchar',
+            condition: (state) => state.friendship && state.friendship.alcalde >= 3,
+            lines: [
+                { speaker: 'Alcalde', text: 'Un pueblo no se cuenta por sus edificios, sino por las historias que comparte.' },
+                { speaker: 'Narradora', text: 'La plaza se llena de voces cuando sus vecinos se conocen de verdad.' }
+            ]
+        },
+        {
+            id: 'inicio',
+            title: 'La granja en escena',
+            condition: () => true,
+            lines: [
+                { speaker: 'Narradora', text: `En ${DEFAULT_FARM_NAME}, una semilla pequeña guarda el principio de una gran aventura.` },
+                { speaker: 'Compañía ambulante', text: 'Volveremos pronto con nuevas historias del valle.' }
+            ]
+        }
+    ]);
+
+    function isTravelingTheaterVisitDay(day) {
+        return Number.isInteger(day) && day >= THEATER_FIRST_VISIT_DAY &&
+            (day - THEATER_FIRST_VISIT_DAY) % THEATER_VISIT_INTERVAL === 0;
+    }
+
+    function normalizeWatchedTheaterShows(rawShows, day) {
+        if (!Array.isArray(rawShows)) {
+            return [];
+        }
+        return [...new Set(rawShows.filter((showDay) => Number.isInteger(showDay) &&
+            showDay <= day && isTravelingTheaterVisitDay(showDay)))].sort((first, second) => first - second);
+    }
+
+    function getTravelingTheaterScene(state) {
+        const progressState = state && typeof state === 'object' ? state : {};
+        const scene = TRAVELING_THEATER_SCENES.find((entry) => entry.condition(progressState)) ||
+            TRAVELING_THEATER_SCENES[TRAVELING_THEATER_SCENES.length - 1];
+        const farmName = typeof progressState.farmName === 'string' && progressState.farmName.trim()
+            ? progressState.farmName.trim()
+            : DEFAULT_FARM_NAME;
+        return {
+            id: scene.id,
+            title: scene.title,
+            lines: scene.lines.map((line) => ({
+                speaker: line.speaker,
+                text: line.text.replaceAll(DEFAULT_FARM_NAME, farmName)
+            }))
+        };
+    }
+
+    function getTravelingTheaterVisit(state) {
+        if (!state || typeof state !== 'object' || Array.isArray(state) || !isTravelingTheaterVisitDay(state.day)) {
+            return null;
+        }
+        const scene = getTravelingTheaterScene(state);
+        return {
+            id: `teatro-${state.day}`,
+            day: state.day,
+            calendarDay: getCalendarDay(state.day),
+            sceneId: scene.id,
+            title: scene.title,
+            lines: scene.lines,
+            watched: Array.isArray(state.watchedTheaterShows) && state.watchedTheaterShows.includes(state.day)
+        };
+    }
+
+    function attendTravelingTheater(state) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'village') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        state.watchedTheaterShows = normalizeWatchedTheaterShows(state.watchedTheaterShows, state.day);
+        const visit = getTravelingTheaterVisit(state);
+        if (!visit) {
+            return { ok: false, code: 'no-performance' };
+        }
+        if (visit.watched) {
+            return { ok: true, code: 'already-watched', visit, reward: 0 };
+        }
+        state.watchedTheaterShows.push(state.day);
+        const reward = THEATER_ATTENDANCE_REWARD;
+        state.coins = (Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0) + reward;
+        return { ok: true, code: 'watched', visit, reward };
     }
 
     function getWeeklyVisitor(day, crops) {
@@ -3161,6 +3288,7 @@
             riverDebrisCollected: [],
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
+            watchedTheaterShows: [],
             discoveredBirds: [],
             discoveredObservatoryFireflies: [],
             capturedFireflies: { day: 1, ids: [] },
@@ -7055,6 +7183,7 @@
 
         state.farmName = normalizeFarmName(raw.farmName);
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
+        state.watchedTheaterShows = normalizeWatchedTheaterShows(raw.watchedTheaterShows, state.day);
         state.snailRace = normalizeSnailRace(raw.snailRace, state.day);
         const fireflyIds = new Set(FIREFLY_LOCATIONS.map((item) => item.id));
         const rawCapturedFireflies = raw.capturedFireflies && typeof raw.capturedFireflies === 'object' &&
@@ -8090,6 +8219,10 @@
         VILLAGE_MEAL_TABLE,
         PRODUCT_MUSEUM_DOOR,
         SEASONAL_FAIR_STALL,
+        VILLAGE_TRAVELING_THEATER,
+        THEATER_FIRST_VISIT_DAY,
+        THEATER_VISIT_INTERVAL,
+        THEATER_ATTENDANCE_REWARD,
         SMITHY_POSITION,
         OUTFIT_DEFINITIONS,
         PLOT_POSITIONS,
@@ -8193,6 +8326,10 @@
         findNearbyNpc,
         findNearbyRestSpot,
         getCalendarDay,
+        getTravelingTheaterScene,
+        getTravelingTheaterVisit,
+        isTravelingTheaterVisitDay,
+        attendTravelingTheater,
         getSowingPlan,
         getWeeklyVisitor,
         getVisitorBonusPercent,
@@ -10239,6 +10376,11 @@
         } else if (target.type === 'traveling-merchant') {
             const visit = rules.getTravelingMerchantVisit(state.day, data.crops);
             ui.prompt.textContent = `E · Mercader ambulante · ${visit.products.length} productos hasta agotar existencias`;
+        } else if (target.type === 'traveling-theater') {
+            const visit = rules.getTravelingTheaterVisit(state);
+            ui.prompt.textContent = visit.watched
+                ? `E · Volver a ver «${visit.title}» · ya recibiste la recompensa`
+                : `E · Teatro ambulante · ver «${visit.title}»`;
         } else if (target.type === 'barter-stall') {
             const offer = rules.getDailyBarterOffer(state.day);
             const seller = findNpcData(offer.sellerId);
@@ -10491,6 +10633,11 @@
             VILLAGE_TRAVELING_MERCHANT_STALL.interactionRadius) {
             return { type: 'traveling-merchant' };
         }
+        if (state.location === 'village' && rules.getTravelingTheaterVisit(state) &&
+            distanceTo(VILLAGE_TRAVELING_THEATER.centerX, VILLAGE_TRAVELING_THEATER.centerY) <
+            VILLAGE_TRAVELING_THEATER.interactionRadius) {
+            return { type: 'traveling-theater' };
+        }
         if (state.location === 'farm' && distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) < FISH_POND_INTERACTION_RADIUS) {
             return { type: 'fish-pond' };
         }
@@ -10667,6 +10814,33 @@
         renderDialogueLine();
     }
 
+    function startTravelingTheaterDialogue() {
+        const result = rules.attendTravelingTheater(state);
+        if (!result.ok) {
+            return;
+        }
+        dialogue = {
+            npc: { id: 'compania-teatro', name: { es: 'Compañía ambulante' } },
+            selected: {
+                lines: result.visit.lines.map((line) => ({
+                    speaker: { es: line.speaker },
+                    text: { es: line.text }
+                })),
+                actions: []
+            },
+            index: 0,
+            theater: true,
+            theaterNotice: result.reward > 0
+                ? `Función del día ${state.day} · recibiste ${result.reward} monedas.`
+                : `Función del día ${state.day} · ya vista, sin recompensa adicional.`
+        };
+        playAudio(result.reward > 0 ? 'reward' : 'dialogue');
+        keys.clear();
+        ui.dialoguePanel.hidden = false;
+        updateHud();
+        renderDialogueLine();
+    }
+
     function renderDialogueLine() {
         if (!dialogue) {
             return;
@@ -10677,7 +10851,9 @@
         const text = line.text[language] || line.text.en || '';
         ui.dialogueSpeaker.textContent = speaker;
         ui.dialogueText.textContent = text;
-        ui.dialogueFriendship.textContent = `Amistad: ${state.friendship[dialogue.npc.id] || 0}/${rules.MAX_FRIENDSHIP}`;
+        ui.dialogueFriendship.textContent = dialogue.theater
+            ? dialogue.theaterNotice
+            : `Amistad: ${state.friendship[dialogue.npc.id] || 0}/${rules.MAX_FRIENDSHIP}`;
         rules.addDialogueHistory(state, [{ speaker, text }]);
         saveGame();
     }
@@ -10739,8 +10915,9 @@
             return;
         }
 
+        const isTheater = dialogue.theater === true;
         const shouldOpenShop = applyDialogueEffects(dialogue.selected.actions);
-        const learnedRecipes = rules.discoverCookingRecipesFromConversation(state, dialogue.npc.id);
+        const learnedRecipes = isTheater ? [] : rules.discoverCookingRecipesFromConversation(state, dialogue.npc.id);
         dialogue = null;
         ui.dialoguePanel.hidden = true;
         updateHud();
@@ -13947,6 +14124,10 @@
             openSeasonalFairPanel();
             return;
         }
+        if (target.type === 'traveling-theater') {
+            startTravelingTheaterDialogue();
+            return;
+        }
         if (target.type === 'product-museum') {
             openMuseumPanel();
             return;
@@ -14365,6 +14546,14 @@
             ? [SEASONAL_FAIR_STALL_BLOCKER].filter((blocker) =>
                 !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
+        const theaterBlockers = state.location === 'village' && rules.getTravelingTheaterVisit(state)
+            ? [{
+                x: VILLAGE_TRAVELING_THEATER.x + 5,
+                y: VILLAGE_TRAVELING_THEATER.y + 22,
+                w: VILLAGE_TRAVELING_THEATER.width - 10,
+                h: VILLAGE_TRAVELING_THEATER.height - 22
+            }].filter((blocker) => !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
+            : [];
         const houseFurnitureBlockers = state.location === 'house'
             ? (state.houseFurniture || []).map((item) => ({ ...item, w: WORLD.tile, h: WORLD.tile }))
             : [];
@@ -14389,7 +14578,7 @@
             : state.location === 'grandma-house'
                 ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
                 : (LOCATION_BLOCKERS[state.location] || BLOCKERS)
-                    .concat(fairBlockers, merchantBlockers, npcBlockers, decorationBlockers, chickenCoopBlockers);
+                    .concat(fairBlockers, theaterBlockers, merchantBlockers, npcBlockers, decorationBlockers, chickenCoopBlockers);
         return isPlayerBlockedBy(x, y, sceneBlockers);
     }
 
@@ -15339,6 +15528,36 @@
         }
     }
 
+    function drawVillageTravelingTheater() {
+        if (state.location !== 'village' || !rules.getTravelingTheaterVisit(state)) {
+            return;
+        }
+        const { x, y, width, centerX } = VILLAGE_TRAVELING_THEATER;
+        ctx.fillStyle = '#4d6243';
+        ctx.fillRect(x - 4, y + 37, width + 8, 4);
+        ctx.fillStyle = '#704b35';
+        ctx.fillRect(x + 5, y + 18, width - 10, 20);
+        ctx.fillStyle = '#d4a450';
+        ctx.fillRect(x - 3, y + 1, width + 6, 18);
+        ctx.fillStyle = '#6f4964';
+        ctx.fillRect(x - 3, y + 1, width + 6, 6);
+        ctx.fillStyle = '#f6e8c1';
+        ctx.fillRect(x + 10, y + 5, 8, 11);
+        ctx.fillRect(x + 27, y + 5, 8, 11);
+        ctx.fillRect(x + 44, y + 5, 8, 11);
+        ctx.fillRect(x + 61, y + 5, 8, 11);
+        ctx.fillStyle = '#f6e8c1';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('TEATRO', centerX, y - 6);
+        const target = findInteractionTarget();
+        if (target && target.type === 'traveling-theater') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 8, y - 8, width + 16, 54);
+        }
+    }
+
     function drawRestSpots() {
         const target = findInteractionTarget();
         for (const spot of REST_SPOTS.filter((item) => item.location === state.location)) {
@@ -15698,6 +15917,7 @@
             drawVillageRumorBoard();
             drawVillageMealTable();
             drawSeasonalFairStall();
+            drawVillageTravelingTheater();
         } else if (state.location === 'meadow') {
             drawBuilding(32, 40, 128, 88, '#92724a', '#dbc694', 'COBERTIZO');
             ctx.fillStyle = '#d7bd80';

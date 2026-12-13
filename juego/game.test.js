@@ -6371,3 +6371,72 @@ test('la lista de luciérnagas capturadas se reinicia al cambiar de día', () =>
     assert.deepEqual(state.capturedFireflies, { day: 2, ids: [] });
     assert.equal(state.inventory[rules.FIREFLY_ITEM.id], 1);
 });
+
+test('el teatro ambulante vuelve en fechas fijas y adapta la escena a los hitos conocidos', () => {
+    const state = rules.createInitialState(catalog.crops);
+    assert.equal(rules.getTravelingTheaterVisit(state), null);
+
+    state.day = 5;
+    const firstVisit = rules.getTravelingTheaterVisit(state);
+    assert.equal(firstVisit.day, 5);
+    assert.equal(firstVisit.sceneId, 'inicio');
+    assert.equal(firstVisit.lines.length > 0, true);
+
+    state.day = 12;
+    state.greenhouseBuilt = true;
+    assert.equal(rules.getTravelingTheaterVisit(state).sceneId, 'invernadero');
+
+    state.day = 19;
+    state.riverRestorationRewarded = true;
+    assert.equal(rules.getTravelingTheaterVisit(state).sceneId, 'ribera');
+
+    state.day = 33;
+    assert.equal(rules.getTravelingTheaterVisit(state).day, 33);
+    assert.equal(rules.getTravelingTheaterVisit(state).sceneId, 'ribera');
+});
+
+test('ver la función del teatro paga una vez y permite volver a consultar el guion', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.location = 'village';
+    state.day = 5;
+    const startingCoins = state.coins;
+
+    const firstView = rules.attendTravelingTheater(state);
+    assert.equal(firstView.ok, true);
+    assert.equal(firstView.code, 'watched');
+    assert.equal(firstView.reward, rules.THEATER_ATTENDANCE_REWARD);
+    assert.deepEqual(state.watchedTheaterShows, [5]);
+    assert.equal(state.coins, startingCoins + rules.THEATER_ATTENDANCE_REWARD);
+
+    const repeatedView = rules.attendTravelingTheater(state);
+    assert.equal(repeatedView.ok, true);
+    assert.equal(repeatedView.code, 'already-watched');
+    assert.equal(repeatedView.reward, 0);
+    assert.equal(repeatedView.visit.watched, true);
+    assert.deepEqual(state.watchedTheaterShows, [5]);
+    assert.equal(state.coins, startingCoins + rules.THEATER_ATTENDANCE_REWARD);
+});
+
+test('el teatro no se puede ver fuera de Villa Semilla ni en un día sin función', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 5;
+    assert.equal(rules.attendTravelingTheater(state).code, 'wrong-location');
+
+    state.location = 'village';
+    state.day = 6;
+    assert.equal(rules.attendTravelingTheater(state).code, 'no-performance');
+    assert.deepEqual(state.watchedTheaterShows, []);
+});
+
+test('las funciones vistas del teatro se guardan y descartan fechas duplicadas o inválidas', () => {
+    const legacy = rules.normalizeState({ version: 1, day: 12 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.watchedTheaterShows, []);
+
+    const restored = rules.normalizeState({
+        version: 1,
+        day: 12,
+        watchedTheaterShows: [5, 5, 12, 11, 13, 35, -1, '5']
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.watchedTheaterShows, [5, 12]);
+    assert.equal(rules.getTravelingTheaterVisit(restored).watched, true);
+});
