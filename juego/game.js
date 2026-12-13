@@ -919,13 +919,49 @@
             name: 'Compost casero',
             ingredients: { lechuga: 1, zanahoria: 1 },
             product: { id: 'compost', name: 'Compost', sell: 0, sellable: false }
+        },
+        {
+            id: 'tarta_frutos_primavera',
+            name: 'Tarta de frutos de primavera',
+            seasonId: 'primavera',
+            ingredients: { fresa: 1, bayas_silvestres: 1 },
+            product: { id: 'tarta_frutos_primavera', name: 'Tarta de frutos de primavera', sell: 52 },
+            sharedReaction: 'Las fresas y las bayas saben a los primeros días templados del año.'
+        },
+        {
+            id: 'guiso_maiz_verano',
+            name: 'Guiso de maíz y tomate',
+            seasonId: 'verano',
+            ingredients: { maiz: 1, tomate: 1 },
+            product: { id: 'guiso_maiz_verano', name: 'Guiso de maíz y tomate', sell: 58 },
+            sharedReaction: 'El maíz dulce y el tomate maduro hacen un guiso muy veraniego.'
+        },
+        {
+            id: 'crema_calabaza_otono',
+            name: 'Crema de calabaza y setas',
+            seasonId: 'otono',
+            ingredients: { calabaza: 1, seta_del_prado: 1 },
+            product: { id: 'crema_calabaza_otono', name: 'Crema de calabaza y setas', sell: 64 },
+            sharedReaction: 'La calabaza asada y las setas del prado anuncian el otoño.'
+        },
+        {
+            id: 'sopa_hongo_invierno',
+            name: 'Sopa de hongos del invierno',
+            seasonId: 'invierno',
+            ingredients: { hongo_luminoso: 1, zanahoria: 1 },
+            product: { id: 'sopa_hongo_invierno', name: 'Sopa de hongos del invierno', sell: 70 },
+            sharedReaction: 'El hongo luminoso convierte esta sopa de invierno en algo especial.'
         }
     ];
     const INITIAL_COOKING_RECIPE_IDS = Object.freeze(['ensalada_campesina']);
     const COOKING_RECIPE_DISCOVERIES = Object.freeze([
         { recipeId: 'sopa_del_huerto', npcId: 'anciana', npcName: 'la Anciana' },
         { recipeId: 'tortilla_gallinera', npcId: 'panadero', npcName: 'el Panadero' },
-        { recipeId: 'compost_basico', npcId: 'granjera', npcName: 'la Granjera' }
+        { recipeId: 'compost_basico', npcId: 'granjera', npcName: 'la Granjera' },
+        { recipeId: 'tarta_frutos_primavera', npcId: 'pescador', npcName: 'el Pescador' },
+        { recipeId: 'guiso_maiz_verano', npcId: 'maestro', npcName: 'el Maestro' },
+        { recipeId: 'crema_calabaza_otono', npcId: 'medica', npcName: 'la Médica' },
+        { recipeId: 'sopa_hongo_invierno', npcId: 'posadera', npcName: 'la Posadera' }
     ]);
     const VILLAGE_MEAL_TABLE = Object.freeze({
         x: 352,
@@ -7011,6 +7047,7 @@
 
     function getCookingRecipeBook(state, options = {}) {
         const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
+        const currentSeason = getSeasonForDay(state && state.day);
         const favoriteIds = new Set(Array.isArray(state && state.favoriteCookingRecipes)
             ? state.favoriteCookingRecipes
             : []);
@@ -7019,6 +7056,8 @@
             ? state.discoveredCookingRecipes
             : []);
         return COOKING_RECIPES.filter((recipe) => !favoritesOnly || favoriteIds.has(recipe.id)).map((recipe) => {
+            const season = recipe.seasonId ? SEASONS.find((item) => item.id === recipe.seasonId) : null;
+            const inSeason = !recipe.seasonId || Boolean(season && currentSeason && season.id === currentSeason.id);
             if (!discovered.has(recipe.id)) {
                 const hint = COOKING_RECIPE_DISCOVERIES.find((item) => item.recipeId === recipe.id);
                 return {
@@ -7026,9 +7065,16 @@
                     name: 'Receta por descubrir',
                     known: false,
                     discoveryHint: hint ? `Habla con ${hint.npcName}.` : 'Pregunta a los vecinos.',
-                    ingredients: [],
+                    ingredients: season ? Object.entries(recipe.ingredients).map(([itemId, required]) => ({
+                        itemId,
+                        required,
+                        available: Number.isInteger(inventory[itemId]) ? Math.max(0, inventory[itemId]) : 0
+                    })) : [],
                     product: null,
                     favorite: false,
+                    seasonId: season ? season.id : null,
+                    seasonName: season ? season.name : null,
+                    inSeason,
                     canCook: false
                 };
             }
@@ -7042,11 +7088,13 @@
             return {
                 ...recipe,
                 known: true,
+                seasonName: season ? season.name : null,
+                inSeason,
                 ingredients,
                 favorite: favoriteIds.has(recipe.id),
                 maxServings,
                 outputPerServing: state && state.farmSpecializationId === 'agricultura_artesanal' ? 2 : 1,
-                canCook: maxServings > 0
+                canCook: maxServings > 0 && inSeason
             };
         });
     }
@@ -7090,6 +7138,10 @@
         }
         if (!Number.isInteger(servings) || servings < 1) {
             return { ok: false, code: 'invalid-quantity', recipe };
+        }
+        const season = getSeasonForDay(state.day);
+        if (recipe.seasonId && (!season || season.id !== recipe.seasonId)) {
+            return { ok: false, code: 'out-of-season', recipe, seasonId: recipe.seasonId };
         }
 
         const ingredientEntries = Object.entries(recipe.ingredients);
@@ -13730,6 +13782,13 @@
         ui.cookingFavoritesToggle.textContent = cookingFavoritesOnly ? 'Mostrar todas las recetas' : 'Mostrar solo favoritas';
         ui.cookingFavoritesToggle.setAttribute('aria-pressed', String(cookingFavoritesOnly));
         ui.cookingList.replaceChildren();
+        const getIngredientName = (itemId) => {
+            const crop = data.crops.find((item) => item.product.id === itemId);
+            const wildResource = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === itemId);
+            return (crop ? crop.product.name : wildResource ? wildResource.name : itemId).toLowerCase();
+        };
+        const formatIngredients = (ingredients) => ingredients.map(({ itemId, required, available }) =>
+            `${required} ${getIngredientName(itemId)} (${available}/${required})`).join(' · ');
 
         const displayRecipes = rules.getCookingRecipeBook(state, { favoritesOnly: cookingFavoritesOnly });
         if (displayRecipes.length === 0) {
@@ -13749,16 +13808,16 @@
             title.textContent = recipe.name;
             const note = document.createElement('p');
             if (!recipe.known) {
-                note.textContent = recipe.discoveryHint;
+                const seasonalDetails = recipe.seasonName
+                    ? `Temporada: ${recipe.seasonName} · Ingredientes: ${formatIngredients(recipe.ingredients)}`
+                    : '';
+                note.textContent = [recipe.discoveryHint, seasonalDetails].filter(Boolean).join(' · ');
                 details.append(title, note);
                 card.append(details);
                 ui.cookingList.append(card);
                 continue;
             }
-            const ingredients = recipe.ingredients.map(({ itemId, required, available }) => {
-                const crop = data.crops.find((item) => item.product.id === itemId);
-                return `${required} ${crop ? crop.product.name.toLowerCase() : itemId} (${available}/${required})`;
-            });
+            const ingredients = formatIngredients(recipe.ingredients);
             const use = recipe.product.sellable === false
                 ? 'Acelera un cultivo hasta 4 horas'
                 : `Venta: ${recipe.product.sell} monedas`;
@@ -13766,7 +13825,8 @@
             const outputPerServing = recipe.outputPerServing === 1
                 ? '1 unidad por porción'
                 : `${recipe.outputPerServing} unidades por porción con Agricultura artesanal`;
-            note.textContent = `${recipe.product.name} · Ingredientes: ${ingredients.join(' · ')} · ${use} · ${maxServings} · ${outputPerServing}`;
+            const seasonLabel = recipe.seasonName ? `Temporada: ${recipe.seasonName} · ` : '';
+            note.textContent = `${recipe.product.name} · ${seasonLabel}Ingredientes: ${ingredients} · ${use} · ${maxServings} · ${outputPerServing}`;
             details.append(title, note);
 
             const actions = document.createElement('div');
@@ -13809,6 +13869,8 @@
             button.className = 'recipe-cook-button';
             button.textContent = state.location !== 'house'
                 ? 'Ve a casa para cocinar'
+                : !recipe.inSeason
+                ? `Disponible en ${recipe.seasonName}`
                 : !recipe.canCook
                 ? 'Faltan ingredientes'
                 : recipe.product.sellable === false ? 'Preparar tanda' : 'Cocinar tanda';
@@ -13832,6 +13894,8 @@
                 } else if (result.code === 'not-enough-ingredients') {
                     const portionLabel = result.maxServings === 1 ? 'porción' : 'porciones';
                     ui.cookingMessage.textContent = `Solo puedes preparar ${result.maxServings} ${portionLabel} con los ingredientes disponibles.`;
+                } else if (result.code === 'out-of-season') {
+                    ui.cookingMessage.textContent = `Solo puedes preparar ${recipe.name.toLowerCase()} en ${recipe.seasonName}.`;
                 } else {
                     ui.cookingMessage.textContent = 'No se pudo preparar esa receta.';
                 }
