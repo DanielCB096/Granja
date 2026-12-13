@@ -168,7 +168,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .exploration-journal-entry.visited { border-color: #b7cba8; background: #edf5e6; }
 .exploration-journal-entry h3 { margin: 0 0 3px; color: #315640; font-size: 0.88rem; }
 .exploration-journal-entry p { margin: 0; color: #657766; font-size: 0.82rem; line-height: 1.4; }
-.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .bird-guide-panel[hidden], .fish-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .chicken-coop-panel[hidden], .snail-race-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
+.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .postcard-album-panel[hidden], .bird-guide-panel[hidden], .fish-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .chicken-coop-panel[hidden], .snail-race-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .weather-journal-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
@@ -256,6 +256,13 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .almanac-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
 .achievement-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .creature-album-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.postcard-album-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.postcard-album-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
+.postcard-album-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.postcard-card { min-height: 100px; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #f5f8ee; }
+.postcard-card.discovered { border-color: #b7cba8; background: #edf5e6; }
+.postcard-card h3 { margin: 0 0 5px; color: #315640; font-size: 0.88rem; }
+.postcard-card p { margin: 0 0 4px; color: #657766; font-size: 0.78rem; line-height: 1.4; }
 .bird-guide-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .fish-guide-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .cooking-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }

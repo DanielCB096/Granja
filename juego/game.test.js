@@ -783,6 +783,50 @@ test('el diario normaliza visitas antiguas, duplicadas y de zonas inválidas', (
     );
 });
 
+test('el álbum desbloquea postales al visitar zonas y no las duplica', () => {
+    const state = rules.createInitialState();
+
+    assert.deepEqual(rules.getPostcardAlbum(state).entries.map((entry) => entry.discovered), [
+        true, false, false, false, false, false, false, false
+    ]);
+    assert.equal(rules.travelToLocation(state, 'forest').code, 'unavailable');
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(rules.travelToLocation(state, 'meadow').ok, true);
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+
+    const album = rules.getPostcardAlbum(state);
+    assert.equal(album.discoveredCount, 3);
+    assert.equal(album.totalCount, 8);
+    assert.deepEqual(state.discoveredPostcards, ['postal-granja', 'postal-villa', 'postal-prado']);
+    assert.equal(album.entries.find((entry) => entry.id === 'postal-bosque').discovered, false);
+    assert.match(album.entries.find((entry) => entry.id === 'postal-bosque').clue, /bosque/i);
+});
+
+test('el álbum restaura postales descubiertas y sanea IDs desconocidos en guardados antiguos', () => {
+    const state = rules.createInitialState();
+    state.location = 'village';
+    state.exploredLocations = ['farm', 'village', 'meadow', 'no-existe'];
+    state.discoveredPostcards = ['postal-bosque', 'postal-villa', 'postal-villa', 'postal-falsa'];
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.discoveredPostcards, [
+        'postal-bosque', 'postal-villa', 'postal-granja', 'postal-prado'
+    ]);
+    assert.equal(rules.getPostcardAlbum(restored).discoveredCount, 4);
+});
+
+test('la postal del invernadero requiere haber construido esa zona', () => {
+    const state = rules.createInitialState();
+
+    assert.equal(rules.recordLocationVisit(state, 'greenhouse').code, 'invalid-location');
+    assert.equal(state.discoveredPostcards.includes('postal-invernadero'), false);
+
+    state.greenhouseBuilt = true;
+    assert.equal(rules.recordLocationVisit(state, 'greenhouse').ok, true);
+    assert.equal(state.discoveredPostcards.includes('postal-invernadero'), true);
+});
+
 test('el mapa de bolsillo refleja la ubicación actual y las salidas de cada zona', () => {
     const pocketMap = rules.getPocketMap('meadow');
 
