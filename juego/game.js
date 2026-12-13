@@ -143,6 +143,9 @@
     const CHICKEN_COOP_INTERACTION_RADIUS = 58;
     const CHICKEN_COOP_COST = 90;
     const CHICKEN_COOP_CAPACITY = 3;
+    const CHICKEN_COOP_MAX_CHICKENS = 6;
+    const CHICKEN_EGG_INCUBATION_DAYS = 3;
+    const CHICKEN_EGG_INCUBATION_MAIZE = 1;
     const PRODUCT_MUSEUM_DOOR = { x: 468, y: 112 };
     const REST_DURATION_HOURS = 2;
     const REST_SPOTS = Object.freeze([
@@ -5309,7 +5312,8 @@
             fedToday: 0,
             feedDay: null,
             eggsReady: 0,
-            lastEggDay: null
+            lastEggDay: null,
+            incubationReadyDay: null
         };
     }
 
@@ -5550,6 +5554,48 @@
         return { ok: true, code: 'collected', quantity };
     }
 
+    function incubateChickenEgg(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearChickenCoop(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const coop = state.chickenCoop;
+        if (!coop || !coop.built) {
+            return { ok: false, code: 'coop-not-built' };
+        }
+        if (coop.chickens >= CHICKEN_COOP_MAX_CHICKENS) {
+            return { ok: false, code: 'coop-full', capacity: CHICKEN_COOP_MAX_CHICKENS };
+        }
+        if (coop.incubationReadyDay !== null) {
+            return { ok: false, code: 'incubation-in-progress', readyDay: coop.incubationReadyDay };
+        }
+        const eggs = Number.isFinite(state.inventory[CHICKEN_EGG_PRODUCT.id])
+            ? Math.max(0, Math.floor(state.inventory[CHICKEN_EGG_PRODUCT.id]))
+            : 0;
+        if (eggs < 1) {
+            return { ok: false, code: 'no-egg' };
+        }
+        const maize = Number.isFinite(state.inventory.maiz) ? Math.max(0, Math.floor(state.inventory.maiz)) : 0;
+        if (maize < CHICKEN_EGG_INCUBATION_MAIZE) {
+            return { ok: false, code: 'not-enough-material', itemId: 'maiz', required: CHICKEN_EGG_INCUBATION_MAIZE };
+        }
+        state.inventory[CHICKEN_EGG_PRODUCT.id] = eggs - 1;
+        state.inventory.maiz = maize - CHICKEN_EGG_INCUBATION_MAIZE;
+        coop.incubationReadyDay = state.day + CHICKEN_EGG_INCUBATION_DAYS;
+        return {
+            ok: true,
+            code: 'incubating',
+            readyDay: coop.incubationReadyDay,
+            days: CHICKEN_EGG_INCUBATION_DAYS
+        };
+    }
+
     function advanceChickenCoopDay(state, day, events) {
         const coop = state && state.chickenCoop;
         if (!coop || !coop.built) {
@@ -5564,6 +5610,13 @@
         }
         coop.feedDay = day;
         coop.fedToday = 0;
+        if (Number.isInteger(coop.incubationReadyDay) && coop.incubationReadyDay <= day) {
+            coop.incubationReadyDay = null;
+            if (coop.chickens < CHICKEN_COOP_MAX_CHICKENS) {
+                coop.chickens += 1;
+                events.push({ type: 'chicken-coop-chick-hatched', quantity: 1 });
+            }
+        }
     }
 
     function normalizeChickenCoop(rawCoop, day) {
@@ -5573,7 +5626,7 @@
         }
         coop.built = true;
         coop.chickens = Number.isFinite(rawCoop.chickens)
-            ? Math.max(1, Math.min(CHICKEN_COOP_CAPACITY, Math.floor(rawCoop.chickens)))
+            ? Math.max(1, Math.min(CHICKEN_COOP_MAX_CHICKENS, Math.floor(rawCoop.chickens)))
             : CHICKEN_COOP_CAPACITY;
         coop.eggsReady = Number.isFinite(rawCoop.eggsReady)
             ? Math.max(0, Math.min(coop.capacity, Math.floor(rawCoop.eggsReady)))
@@ -5585,6 +5638,11 @@
         coop.fedToday = rawCoop.feedDay === day && Number.isFinite(rawCoop.fedToday)
             ? Math.max(0, Math.min(coop.chickens, Math.floor(rawCoop.fedToday)))
             : 0;
+        coop.incubationReadyDay = coop.chickens < CHICKEN_COOP_MAX_CHICKENS &&
+            Number.isInteger(rawCoop.incubationReadyDay) && rawCoop.incubationReadyDay > day &&
+            rawCoop.incubationReadyDay <= day + CHICKEN_EGG_INCUBATION_DAYS
+            ? rawCoop.incubationReadyDay
+            : null;
         return coop;
     }
 
@@ -7949,7 +8007,9 @@
         CHICKEN_EGG_PRODUCT,
         CHICKEN_COOP_CAPACITY,
         CHICKEN_COOP_COST,
+        CHICKEN_COOP_MAX_CHICKENS,
         CHICKEN_COOP_SITE,
+        CHICKEN_EGG_INCUBATION_DAYS,
         COOKING_RECIPES,
         FRUIT_BASKET_PREFERENCES,
         FRUIT_BASKET_RECIPE,
@@ -8084,6 +8144,7 @@
         buildChickenCoop,
         catchFish,
         collectChickenCoopEggs,
+        incubateChickenEgg,
         collectFishPondOutput,
         isRainbowActive,
         isNighttime,
@@ -11998,9 +12059,14 @@
         const coop = state.chickenCoop;
         const fedToday = coop.feedDay === state.day ? coop.fedToday : 0;
         const maize = state.inventory.maiz || 0;
+        const eggCount = state.inventory[CHICKEN_EGG_PRODUCT.id] || 0;
+        const incubationStatus = coop.incubationReadyDay
+            ? `Eclosiona el día ${coop.incubationReadyDay}`
+            : 'Incubadora vacía';
         ui.chickenCoopSummary.textContent =
-            `Gallinas: ${coop.chickens}/${coop.capacity} · Alimentadas hoy: ${fedToday}/${coop.chickens} · ` +
-            `Maíz en mochila: ${maize} · Huevos listos: ${coop.eggsReady}/${coop.capacity}.`;
+            `Gallinas: ${coop.chickens}/${CHICKEN_COOP_MAX_CHICKENS} · Alimentadas hoy: ${fedToday}/${coop.chickens} · ` +
+            `Maíz: ${maize} · Huevos en mochila: ${eggCount} · Huevos listos: ${coop.eggsReady}/${coop.capacity} · ` +
+            `${incubationStatus}.`;
         ui.chickenCoopActions.replaceChildren();
 
         const feedButton = document.createElement('button');
@@ -12014,18 +12080,31 @@
         collectButton.textContent = `Recoger huevos · ${coop.eggsReady} listos`;
         collectButton.disabled = coop.eggsReady < 1;
         collectButton.addEventListener('click', () => handleChickenCoopAction('collect'));
-        ui.chickenCoopActions.append(feedButton, collectButton);
+
+        const incubateButton = document.createElement('button');
+        incubateButton.type = 'button';
+        incubateButton.textContent = `Incubar huevo y maíz · ${CHICKEN_EGG_INCUBATION_DAYS} días`;
+        incubateButton.disabled = coop.chickens >= CHICKEN_COOP_MAX_CHICKENS ||
+            coop.incubationReadyDay !== null || eggCount < 1 || maize < CHICKEN_EGG_INCUBATION_MAIZE;
+        incubateButton.addEventListener('click', () => handleChickenCoopAction('incubate'));
+        ui.chickenCoopActions.append(feedButton, collectButton, incubateButton);
     }
 
     function handleChickenCoopAction(action) {
         const result = action === 'feed'
             ? rules.feedChickenCoop(state, 1)
-            : rules.collectChickenCoopEggs(state);
+            : action === 'collect'
+                ? rules.collectChickenCoopEggs(state)
+                : rules.incubateChickenEgg(state);
         if (!result.ok) {
             const messages = {
                 'all-fed': 'Ya alimentaste a todas las gallinas por hoy.',
                 'not-enough-feed': 'Necesitas maíz en la mochila para alimentar a una gallina.',
-                'not-ready': 'Todavía no hay huevos listos para recoger.'
+                'not-ready': 'Todavía no hay huevos listos para recoger.',
+                'no-egg': 'Necesitas un huevo en la mochila para incubar.',
+                'not-enough-material': 'Necesitas un maíz en la mochila para incubar el huevo.',
+                'incubation-in-progress': `Ya hay un huevo incubándose; eclosionará el día ${result.readyDay}.`,
+                'coop-full': 'El gallinero ya tiene el máximo de gallinas.'
             };
             ui.chickenCoopMessage.textContent = messages[result.code] || 'Acércate al gallinero de la granja.';
             renderChickenCoopPanel();
@@ -12033,8 +12112,10 @@
         }
         ui.chickenCoopMessage.textContent = action === 'feed'
             ? 'Alimentaste a una gallina. Pondrá un huevo mañana.'
-            : `Recogiste ${result.quantity} ${result.quantity === 1 ? 'huevo' : 'huevos'}.`;
-        playAudio(action === 'feed' ? 'plant' : 'reward');
+            : action === 'collect'
+                ? `Recogiste ${result.quantity} ${result.quantity === 1 ? 'huevo' : 'huevos'}.`
+                : `Incubaste un huevo con un maíz. Eclosionará el día ${result.readyDay}.`;
+        playAudio(action === 'collect' ? 'reward' : 'plant');
         updateHud();
         saveGame();
         renderChickenCoopPanel();
@@ -14249,6 +14330,12 @@
                 if (chickenCoopOpen) {
                     renderChickenCoopPanel();
                 }
+            } else if (event.type === 'chicken-coop-chick-hatched') {
+                playAudio('reward');
+                showToast('¡Ha nacido un pollito! El gallinero tiene una gallina más.');
+                if (chickenCoopOpen) {
+                    renderChickenCoopPanel();
+                }
             }
         }
     }
@@ -15439,7 +15526,7 @@
         ctx.fillRect(x - 7, y - 19, 14, 20);
         if (coop.built) {
             for (let index = 0; index < coop.chickens; index += 1) {
-                const chickenX = x - 17 + index * 17;
+                const chickenX = x - 24 + index * 10;
                 ctx.fillStyle = '#fff3d4';
                 ctx.fillRect(chickenX, y - 12, 8, 6);
                 ctx.fillStyle = '#e28d45';
@@ -15454,7 +15541,9 @@
         ctx.fillStyle = '#fff0c8';
         ctx.font = 'bold 7px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(coop.built ? `GALLINERO ${coop.eggsReady}/${coop.capacity}` : 'GALLINERO', x, y - 54);
+        ctx.fillText(coop.built
+            ? `GALLINERO ${coop.chickens}/${CHICKEN_COOP_MAX_CHICKENS}`
+            : 'GALLINERO', x, y - 54);
         const target = findInteractionTarget();
         if (target && target.type === 'chicken-coop') {
             ctx.strokeStyle = '#ffed91';
