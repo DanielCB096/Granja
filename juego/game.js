@@ -2722,6 +2722,7 @@
             sprinklers: [],
             location: 'farm',
             exploredLocations: ['farm'],
+            exploredLocationDays: { farm: 1 },
             barterCompletedDay: 0,
             travelingMerchantPurchases: [],
             harvestShowcase: null,
@@ -5864,10 +5865,20 @@
         if (!Array.isArray(state.exploredLocations)) {
             state.exploredLocations = [];
         }
+        if (!state.exploredLocationDays || typeof state.exploredLocationDays !== 'object' ||
+            Array.isArray(state.exploredLocationDays)) {
+            state.exploredLocationDays = {};
+        }
+        const day = Number.isInteger(state.day) && state.day > 0 ? state.day : 1;
         if (state.exploredLocations.includes(location)) {
+            if (!Number.isInteger(state.exploredLocationDays[location]) ||
+                state.exploredLocationDays[location] < 1 || state.exploredLocationDays[location] > day) {
+                state.exploredLocationDays[location] = location === 'farm' ? 1 : day;
+            }
             return { ok: true, code: 'already-recorded', location, firstVisit: false };
         }
         state.exploredLocations.push(location);
+        state.exploredLocationDays[location] = day;
         return { ok: true, code: 'visit-recorded', location, firstVisit: true };
     }
 
@@ -5877,7 +5888,10 @@
             : []);
         const entries = Object.entries(EXPLORATION_NOTES).map(([id, note]) => {
             const visited = exploredLocations.has(id);
-            return { id, name: LOCATION_NAMES[id], visited, note: visited ? note : null };
+            const recordedDay = state && state.exploredLocationDays && state.exploredLocationDays[id];
+            const discoveredDay = visited && Number.isInteger(recordedDay) && recordedDay > 0 &&
+                recordedDay <= state.day ? recordedDay : null;
+            return { id, name: LOCATION_NAMES[id], visited, discoveredDay, note: visited ? note : null };
         });
         return {
             entries,
@@ -6249,6 +6263,15 @@
         if (!state.exploredLocations.includes(state.location)) {
             state.exploredLocations.push(state.location);
         }
+        const rawExploredLocationDays = raw.exploredLocationDays && typeof raw.exploredLocationDays === 'object' &&
+            !Array.isArray(raw.exploredLocationDays) ? raw.exploredLocationDays : {};
+        state.exploredLocationDays = Object.fromEntries(state.exploredLocations.map((location) => {
+            const recordedDay = rawExploredLocationDays[location];
+            const day = Number.isInteger(recordedDay) && recordedDay > 0 && recordedDay <= state.day
+                ? recordedDay
+                : location === 'farm' ? 1 : state.day;
+            return [location, day];
+        }));
         state.mapMarkers = normalizeMapMarkers(raw.mapMarkers);
         state.barterCompletedDay = Number.isInteger(raw.barterCompletedDay) &&
             raw.barterCompletedDay > 0 && raw.barterCompletedDay <= state.day ? raw.barterCompletedDay : 0;
@@ -8103,16 +8126,18 @@
     function renderExplorationJournal() {
         const journal = rules.getExplorationJournal(state);
         ui.explorationJournalSummary.textContent =
-            `Zonas descubiertas: ${journal.visitedCount} de ${journal.totalCount}. Las notas aparecen al visitar cada lugar.`;
+            `Lugares descubiertos: ${journal.visitedCount} de ${journal.totalCount}.`;
         ui.explorationJournalList.replaceChildren();
         for (const entry of journal.entries) {
             const item = document.createElement('li');
-            item.className = `exploration-journal-entry${entry.visited ? ' visited' : ''}`;
+            item.className = `exploration-journal-entry${entry.visited ? ' visited' : ' pending'}`;
             const heading = document.createElement('h3');
             heading.textContent = entry.name;
+            const day = document.createElement('p');
+            day.textContent = entry.discoveredDay ? `Primer paseo: día ${entry.discoveredDay}.` : 'Lugar pendiente';
             const note = document.createElement('p');
-            note.textContent = entry.note || 'Aún no has explorado esta zona.';
-            item.append(heading, note);
+            note.textContent = entry.note || 'Aún no has visitado este lugar.';
+            item.append(heading, day, note);
             ui.explorationJournalList.append(item);
         }
     }
