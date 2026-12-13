@@ -3979,7 +3979,9 @@ test('observar un ave de nido registra una sola visita y conserva el nido al car
     const state = newState();
     state.decorations = [{ id: 'caja_nido', x: 32, y: 160 }];
 
-    assert.equal(rules.observeBird(state, 'carbonero').ok, true);
+    const observed = rules.observeBird(state, 'carbonero');
+    assert.equal(observed.ok, true);
+    assert.equal(observed.bird.habitat, 'Caja-nido de Granja Brisa');
     assert.deepEqual(state.discoveredBirds, ['carbonero']);
     assert.equal(rules.observeBird(state, 'carbonero').code, 'already-observed');
 

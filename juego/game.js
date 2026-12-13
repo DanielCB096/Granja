@@ -1990,17 +1990,19 @@
         if (!bird) {
             return { ok: false, code: 'invalid-bird' };
         }
-        if (!getVisibleBirds(state.location, state.hour, state.weather, state).some((item) => item.id === birdId)) {
+        const visibleBird = getVisibleBirds(state.location, state.hour, state.weather, state)
+            .find((item) => item.id === birdId);
+        if (!visibleBird) {
             return { ok: false, code: 'not-available' };
         }
         if (!Array.isArray(state.discoveredBirds)) {
             state.discoveredBirds = [];
         }
         if (state.discoveredBirds.includes(birdId)) {
-            return { ok: false, code: 'already-observed', bird };
+            return { ok: false, code: 'already-observed', bird: visibleBird };
         }
         state.discoveredBirds.push(birdId);
-        return { ok: true, code: 'observed', bird };
+        return { ok: true, code: 'observed', bird: visibleBird };
     }
 
     function getVisibleObservatoryFireflies(state) {
@@ -14044,7 +14046,7 @@
             const result = rules.refillBirdFeeder(state, target.index, data.crops);
             if (result.ok) {
                 playAudio('plant');
-                showToast(`Rellenaste el comedero con una semilla de ${result.seed.name.toLowerCase()}.`);
+                showToast(`Rellenaste el comedero con ${result.seed.name.toLowerCase()}.`);
                 updateHud();
                 saveGame();
             } else if (result.code === 'already-filled') {

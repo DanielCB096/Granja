@@ -3,7 +3,7 @@
 - **Agente:** agente-66
 - **Fecha:** 2026-12-13
 - **Estado final:** Hecha
-- **Commit:** — (las pautas de Granja prohíben commits de agentes)
+- **Commit:** 8e35aaa (consolidado por el coordinador)
 - **Carril:** No indicado para PF-094 en el reparto publicado
 
 ## Qué se hizo
@@ -45,11 +45,4 @@ git diff --check
 ## Pendientes y riesgos
 
 - No se hizo una revisión visual manual en navegador; los pasos anteriores quedan para esa comprobación.
-- `PROPUESTAS_JUEGO.md` permanece intacto por instrucción expresa. El coordinador debe registrar allí el resultado, la verificación y el puntero al informe, y cambiar PF-094 a `Hecha`.
-- No se hizo commit por la regla del proyecto que prohíbe commits de agentes; los cambios quedan preparados para consolidación por el coordinador.
-
-## Texto para el tablero (pendiente de registrar)
-
-- **Resultado:** incubación de un huevo y un maíz durante tres días; suma una gallina hasta el máximo de seis.
-- **Verificación:** `node --check .\juego\game.js`; suite completa, 258/258 pruebas; `git diff --check`.
-- **Informe:** [PF-094](docs/agentes/PF-094-incubadora-pollitos.md)
+- PF-094 quedó integrada en `main` y registrada como `Hecha` en `PROPUESTAS_JUEGO.md` por el coordinador.
