@@ -507,6 +507,9 @@
         { id: 'flor_silvestre', name: 'Flor silvestre', sell: 0, sellable: false, museumable: false, respawnDays: 2, x: 374, y: 330 },
         { id: 'barro', name: 'Barro', sell: 0, sellable: false, museumable: false, respawnDays: 2, x: 550, y: 358 }
     ];
+    const WILD_PLANT_RESOURCE_IDS = Object.freeze([
+        'bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre'
+    ]);
     const SPRINKLER_DEFINITION = {
         id: 'aspersor_barro',
         name: 'Aspersor de barro',
@@ -1697,6 +1700,18 @@
         }
     }
 
+    function discoverWildPlant(state, resourceId) {
+        if (!WILD_PLANT_RESOURCE_IDS.includes(resourceId)) {
+            return;
+        }
+        if (!Array.isArray(state.discoveredWildPlants)) {
+            state.discoveredWildPlants = [];
+        }
+        if (!state.discoveredWildPlants.includes(resourceId)) {
+            state.discoveredWildPlants.push(resourceId);
+        }
+    }
+
     function discoverCreature(state, speciesId) {
         if (!Array.isArray(state.discoveredCreatures)) {
             state.discoveredCreatures = [];
@@ -1717,6 +1732,21 @@
     function getFishGuide(state) {
         const discovered = new Set(Array.isArray(state && state.discoveredFish) ? state.discoveredFish : []);
         return FISH_DEFINITIONS.map((fish) => ({ ...fish, discovered: discovered.has(fish.id) }));
+    }
+
+    function getWildPlantHerbarium(state) {
+        const discovered = new Set(Array.isArray(state && state.discoveredWildPlants) ? state.discoveredWildPlants : []);
+        return WILD_PLANT_RESOURCE_IDS.map((resourceId) => {
+            const resource = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === resourceId);
+            const isDiscovered = discovered.has(resourceId);
+            return {
+                id: resourceId,
+                name: isDiscovered ? resource.name : 'Desconocida',
+                zone: isDiscovered ? LOCATION_NAMES.meadow : 'Por descubrir',
+                respawnDays: isDiscovered ? resource.respawnDays : null,
+                discovered: isDiscovered
+            };
+        });
     }
 
     function observeBird(state, birdId) {
@@ -2646,6 +2676,7 @@
             dailyHarvestYield: 0,
             rainbowDay: null,
             discoveredFish: [],
+            discoveredWildPlants: [],
             coins: 24,
             commercialSales: 0,
             dayActivity: emptyDayActivity(),
@@ -4893,6 +4924,7 @@
         }
 
         state.inventory[resource.id] = (state.inventory[resource.id] || 0) + 1;
+        discoverWildPlant(state, resource.id);
         const nextAvailableDay = state.day + resource.respawnDays;
         state.wildResourceReadyDays[resource.id] = nextAvailableDay;
         return { ok: true, code: 'gathered', resource, quantity: 1, nextAvailableDay };
@@ -6442,6 +6474,16 @@
         state.discoveredCreatures = Array.isArray(raw.discoveredCreatures)
             ? [...new Set(raw.discoveredCreatures.filter((speciesId) => discoveredSpeciesIds.has(speciesId)))]
             : [];
+        const wildPlantIds = new Set(WILD_PLANT_RESOURCE_IDS);
+        const discoveredWildPlants = new Set(Array.isArray(raw.discoveredWildPlants)
+            ? raw.discoveredWildPlants.filter((resourceId) => wildPlantIds.has(resourceId))
+            : []);
+        for (const resourceId of WILD_PLANT_RESOURCE_IDS) {
+            if (state.inventory[resourceId] > 0) {
+                discoveredWildPlants.add(resourceId);
+            }
+        }
+        state.discoveredWildPlants = [...discoveredWildPlants];
         const fishIds = new Set(FISH_DEFINITIONS.map((fish) => fish.id));
         const discoveredFish = new Set(Array.isArray(raw.discoveredFish)
             ? raw.discoveredFish.filter((fishId) => fishIds.has(fishId))
@@ -6982,6 +7024,7 @@
         getCreatureWeatherAffinity,
         getVisibleBirds,
         getFishGuide,
+        getWildPlantHerbarium,
         getVisibleFireflies,
         giveGift,
         findNearbyNpc,
@@ -7312,6 +7355,8 @@
         fishPondCloseButton: document.getElementById('fish-pond-close'),
         inventoryCategoryButtons: [...document.querySelectorAll('[data-inventory-category]')],
         inventorySortButtons: [...document.querySelectorAll('[data-inventory-sort]')],
+        wildPlantHerbariumSummary: document.getElementById('wild-plant-herbarium-summary'),
+        wildPlantHerbariumList: document.getElementById('wild-plant-herbarium-list'),
         chickenCoopPanel: document.getElementById('chicken-coop-panel'),
         chickenCoopSummary: document.getElementById('chicken-coop-summary'),
         chickenCoopActions: document.getElementById('chicken-coop-actions'),
@@ -8433,6 +8478,25 @@
         }
     }
 
+    function renderWildPlantHerbarium() {
+        const plants = rules.getWildPlantHerbarium(state);
+        const discoveredCount = plants.filter((plant) => plant.discovered).length;
+        ui.wildPlantHerbariumSummary.textContent = `Descubrimientos: ${discoveredCount} de ${plants.length}.`;
+        ui.wildPlantHerbariumList.replaceChildren();
+        for (const plant of plants) {
+            const entry = document.createElement('li');
+            entry.className = 'wild-plant-herbarium-entry';
+            const name = document.createElement('strong');
+            const details = document.createElement('span');
+            name.textContent = plant.name;
+            details.textContent = plant.discovered
+                ? `${plant.zone} · Vuelve a crecer en ${plant.respawnDays} días.`
+                : 'Zona y tiempo de regeneración por descubrir.';
+            entry.append(name, details);
+            ui.wildPlantHerbariumList.append(entry);
+        }
+    }
+
     function updateHud() {
         if (!initialized) {
             return;
@@ -8556,6 +8620,7 @@
                 }
             }
         }
+        renderWildPlantHerbarium();
 
         const activeMail = MAIL_ROUTE.find((mail) => state.quests[mail.questId] === 'active');
         const activeMailRecipient = activeMail && rules.getNpcLayout(state.hour)

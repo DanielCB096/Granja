@@ -2126,6 +2126,47 @@ test('los recursos silvestres reaparecen según el día y se guardan y venden', 
     assert.equal(sale.total, resource.sell * 2);
 });
 
+test('el herbario oculta los datos hasta recoger cada planta y conserva los descubrimientos', () => {
+    const state = newState();
+    const unknownEntries = rules.getWildPlantHerbarium(state);
+
+    assert.deepEqual(unknownEntries.map(({ id, name, zone, respawnDays, discovered }) => ({
+        id, name, zone, respawnDays, discovered
+    })), [
+        { id: 'bayas_silvestres', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'hierba_aromatica', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'seta_del_prado', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'flor_silvestre', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false }
+    ]);
+
+    state.location = 'meadow';
+    for (const resource of rules.WILD_RESOURCE_DEFINITIONS.filter((item) => item.id !== 'barro')) {
+        state.player = { x: resource.x - 16, y: resource.y - 24 };
+        assert.equal(rules.gatherWildResource(state, resource.id).ok, true);
+        assert.deepEqual(rules.getWildPlantHerbarium(state).find((item) => item.id === resource.id), {
+            id: resource.id,
+            name: resource.name,
+            zone: 'Prado del Río',
+            respawnDays: resource.respawnDays,
+            discovered: true
+        });
+    }
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getWildPlantHerbarium(restored), rules.getWildPlantHerbarium(state));
+});
+
+test('el herbario normaliza descubrimientos inválidos y recupera plantas de guardados antiguos', () => {
+    const state = newState();
+    state.discoveredWildPlants = ['bayas_silvestres', 'bayas_silvestres', 'no-es-una-planta'];
+    state.inventory.hierba_aromatica = 1;
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredWildPlants, ['bayas_silvestres', 'hierba_aromatica']);
+    assert.equal(rules.getWildPlantHerbarium(restored).find((item) => item.id === 'hierba_aromatica').discovered, true);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).discoveredWildPlants, []);
+});
+
 test('minar exige una veta cercana en el Prado, consume usos diarios y entrega su mineral', () => {
     const state = newState();
     const veins = rules.MINERAL_VEIN_DEFINITIONS;
