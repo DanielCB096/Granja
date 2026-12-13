@@ -47,6 +47,15 @@ Generadores en la raíz (`generar_*.py`) producen arte y catálogos. `catalogo.j
 
 Hay un grafo en `graphify-out/graph.json` (solo código/docs, sin LLM). Para preguntas de arquitectura usa `graphify query "..."`, `graphify path "A" "B"` o `graphify explain "X"` antes de grep. Tras cambiar código: `graphify update . --no-cluster`.
 
+## Efectos de pixel art (pixelfx)
+
+Repo local: `C:\proyectos\proyectos\pixelfx` (Node 24, sin `npm install`). Skill global en `~/.agents/skills/pixelfx`, ya disponible para Junie y OpenCode.
+
+- Buscar: `node tools/list.mjs <palabra>` desde el repo.
+- Ver: `node tools/render.mjs <fx>` → `records/<fx>/contact.png`.
+- Exportar para Granja: `node tools/render.mjs <fx> --sheet` → PNG + JSON; cargarlo como asset. Granja no tiene build: evitar imports npm.
+- Crear uno nuevo: `node tools/new.mjs <categoria>/<nombre>`, luego `render.mjs` y `check.mjs`.
+
 ## Más contexto
 
 - `METODO.md` — proceso de trabajo multiagente y consolidación.
