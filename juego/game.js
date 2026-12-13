@@ -2765,6 +2765,80 @@
         return { ...rumors, completed: rawRumors.completed === true };
     }
 
+    function createDailyVillageNews(day, crops, dialogues) {
+        const currentDay = Number.isInteger(day) && day > 0 ? day : 1;
+        const birthdays = Object.keys(NPC_BIRTHDAYS)
+            .filter((npcId) => isNpcBirthday(npcId, currentDay))
+            .map((npcId) => {
+                const npc = dialogues && Array.isArray(dialogues.npcs)
+                    ? dialogues.npcs.find((candidate) => candidate.id === npcId)
+                    : null;
+                return npc && npc.name && npc.name.es ? npc.name.es : npcId;
+            });
+        const birthdayNotice = birthdays.length > 0
+            ? ` También ${birthdays.join(' y ')} ${birthdays.length === 1 ? 'cumple' : 'cumplen'} años.`
+            : '';
+
+        if (isSeasonalFairDay(currentDay)) {
+            return {
+                day: currentDay,
+                category: 'acontecimiento',
+                text: `Hoy se celebra la feria de temporada en Villa Semilla.${birthdayNotice}`
+            };
+        }
+        if (birthdays.length > 0) {
+            return {
+                day: currentDay,
+                category: 'cumpleanos',
+                text: `Hoy es el cumpleaños de ${birthdays.join(' y ')}. ¡Pásate a felicitar${birthdays.length === 1 ? 'le' : 'les'}!`
+            };
+        }
+        if (weatherForDay(currentDay) === 'rainy') {
+            return {
+                day: currentDay,
+                category: 'clima',
+                text: 'Aviso del tiempo: hoy se espera lluvia en el valle; prepara tus cultivos.'
+            };
+        }
+
+        const rumor = createDailyRumors(currentDay, crops);
+        const request = rumor.request;
+        const npc = request && dialogues && Array.isArray(dialogues.npcs)
+            ? dialogues.npcs.find((candidate) => candidate.id === request.npcId)
+            : null;
+        const item = request && getGiftItems(crops).find((candidate) => candidate.id === request.itemId);
+        const npcName = npc && npc.name && npc.name.es ? npc.name.es : 'Un vecino';
+        const itemName = item ? item.name.toLowerCase() : 'un producto';
+        return {
+            day: currentDay,
+            category: 'rumor',
+            text: request
+                ? `Se comenta que ${npcName} busca ${itemName}.`
+                : 'La plaza está tranquila; hoy no circulan rumores nuevos.'
+        };
+    }
+
+    function normalizeLastVillageNewsRead(rawNews, day, crops, dialogues) {
+        if (!rawNews || typeof rawNews !== 'object' || Array.isArray(rawNews) ||
+            !Number.isInteger(rawNews.day) || rawNews.day < 1 || rawNews.day > day) {
+            return null;
+        }
+        const news = createDailyVillageNews(rawNews.day, crops, dialogues);
+        return rawNews.category === news.category && rawNews.text === news.text ? news : null;
+    }
+
+    function readVillageNews(state, crops, dialogues) {
+        if (!state || typeof state !== 'object' || !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state', news: null };
+        }
+        const news = createDailyVillageNews(state.day, crops, dialogues);
+        if (state.lastVillageNewsRead && state.lastVillageNewsRead.day === state.day) {
+            return { ok: false, code: 'already-read', news };
+        }
+        state.lastVillageNewsRead = news;
+        return { ok: true, code: 'read', news };
+    }
+
     function createDailyOrders(day, crops) {
         const availableCrops = Array.isArray(crops) ? crops.filter((crop) => !crop.greenhouseOnly) : [];
         const orderCount = Math.min(3, availableCrops.length);
@@ -3867,6 +3941,7 @@
             mapMarkers: [],
             snailRace: createEmptySnailRace(),
             dailyRumors: createDailyRumors(1, cropDefinitions),
+            lastVillageNewsRead: null,
             observedConstellations: [],
             discoveredPostcards: ['postal-granja'],
             plots: ALL_PLOT_POSITIONS.map(() => emptyPlot()),
@@ -9070,6 +9145,7 @@
         state.seedOrders = normalizeSeedOrders(raw.seedOrders, state.day, crops);
         state.dailyOrders = normalizeDailyOrders(raw.dailyOrders, state.day, crops);
         state.dailyRumors = normalizeDailyRumors(raw.dailyRumors, state.day, crops);
+        state.lastVillageNewsRead = normalizeLastVillageNewsRead(raw.lastVillageNewsRead, state.day, crops, dialogues);
 
         const evolutionData = Array.isArray(evolutions) ? evolutions : [];
         const speciesIds = new Set(['brota']);
@@ -9773,6 +9849,8 @@
         getScarecrowProtectedPlotIndices,
         createDailyRumors,
         getDailyRumors: (state, crops) => normalizeDailyRumors(state && state.dailyRumors, state && state.day, crops),
+        createDailyVillageNews,
+        readVillageNews,
         getDailyBarterOffer,
         getTravelingMerchantVisit,
         getHarvestShowcaseItems,
@@ -10063,6 +10141,8 @@
         ordersCloseButton: document.getElementById('orders-close'),
         rumorPanel: document.getElementById('rumor-panel'),
         rumorSummary: document.getElementById('rumor-summary'),
+        villageNewsText: document.getElementById('village-news-text'),
+        villageNewsStatus: document.getElementById('village-news-status'),
         rumorRequest: document.getElementById('rumor-request'),
         rumorSpecies: document.getElementById('rumor-species'),
         rumorProgress: document.getElementById('rumor-progress'),
@@ -12142,7 +12222,7 @@
         } else if (target.type === 'greenhouse-exit') {
             ui.prompt.textContent = 'E · Salir a la granja';
         } else if (target.type === 'rumor-board') {
-            ui.prompt.textContent = 'E · Consultar la pizarra de rumores';
+            ui.prompt.textContent = 'E · Leer noticias del pueblo';
         } else if (target.type === 'storage-chest') {
             ui.prompt.textContent = 'E · Abrir el cofre de la granja';
         } else if (target.type === 'seed-mailbox') {
@@ -13126,6 +13206,14 @@
         const npc = request && findNpcData(request.npcId);
         const item = request && rules.getGiftItems(data.crops).find((candidate) => candidate.id === request.itemId);
         const weatherName = state.weather === 'rainy' ? 'lluvia' : 'sol';
+        const newsRead = rules.readVillageNews(state, data.crops, data.dialogues);
+        ui.villageNewsText.textContent = newsRead.news.text;
+        ui.villageNewsStatus.textContent = newsRead.ok
+            ? `Día ${newsRead.news.day} · Mensaje leído.`
+            : `Día ${newsRead.news.day} · Ya leíste esta noticia.`;
+        if (newsRead.ok) {
+            saveGame();
+        }
         ui.rumorSummary.textContent = `Día ${state.day} · El rumor se renueva cada mañana; hoy hace ${weatherName}.`;
         ui.rumorRequest.textContent = request && npc && item
             ? rumors.completed
@@ -17868,7 +17956,7 @@
         ctx.fillStyle = '#e8d095';
         ctx.font = 'bold 6px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('RUMORES', centerX, y + 14);
+        ctx.fillText('AVISOS', centerX, y + 14);
         ctx.fillStyle = '#fff0c8';
         ctx.fillRect(x + 8, y + 20, 6, 2);
         ctx.fillRect(x + 18, y + 20, 7, 2);
