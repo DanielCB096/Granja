@@ -2657,7 +2657,42 @@
             return { ok: false, code: 'already-observed', bird: visibleBird };
         }
         state.discoveredBirds.push(birdId);
+        if (!state.discoveredBirdHabitats || typeof state.discoveredBirdHabitats !== 'object' ||
+            Array.isArray(state.discoveredBirdHabitats)) {
+            state.discoveredBirdHabitats = {};
+        }
+        state.discoveredBirdHabitats[birdId] = visibleBird.habitat;
         return { ok: true, code: 'observed', bird: visibleBird };
+    }
+
+    function getBirdGuide(state) {
+        const discoveredBirds = new Set(Array.isArray(state && state.discoveredBirds) ? state.discoveredBirds : []);
+        const discoveredBirdHabitats = state && state.discoveredBirdHabitats &&
+            typeof state.discoveredBirdHabitats === 'object' && !Array.isArray(state.discoveredBirdHabitats)
+            ? state.discoveredBirdHabitats
+            : {};
+        const species = new Map();
+        for (const bird of BIRD_SPECIES) {
+            const existing = species.get(bird.id);
+            if (existing) {
+                existing.feederOnly = Boolean(existing.feederOnly || bird.feederOnly);
+                existing.nestOnly = Boolean(existing.nestOnly || bird.nestOnly);
+            } else {
+                species.set(bird.id, { ...bird });
+            }
+        }
+        return [...species.values()].map((bird) => {
+            const discovered = discoveredBirds.has(bird.id);
+            const savedHabitat = discoveredBirdHabitats[bird.id];
+            const hasValidHabitat = BIRD_SPECIES.some((definition) =>
+                definition.id === bird.id && definition.habitat === savedHabitat
+            );
+            return {
+                ...bird,
+                discovered,
+                habitat: discovered && hasValidHabitat ? savedHabitat : bird.habitat
+            };
+        });
     }
 
     function getVisibleButterflies(state) {
@@ -4351,6 +4386,7 @@
             watchedTheaterShows: [],
             theaterJournal: [],
             discoveredBirds: [],
+            discoveredBirdHabitats: {},
             discoveredButterflies: [],
             discoveredObservatoryFireflies: [],
             capturedFireflies: { day: 1, ids: [] },
@@ -10600,6 +10636,16 @@
         state.discoveredBirds = Array.isArray(raw.discoveredBirds)
             ? [...new Set(raw.discoveredBirds.filter((birdId) => birdIds.has(birdId)))]
             : [];
+        const rawBirdHabitats = raw.discoveredBirdHabitats && typeof raw.discoveredBirdHabitats === 'object' &&
+            !Array.isArray(raw.discoveredBirdHabitats)
+            ? raw.discoveredBirdHabitats
+            : {};
+        state.discoveredBirdHabitats = Object.fromEntries(state.discoveredBirds.map((birdId) => {
+            const fallbackHabitat = BIRD_SPECIES.find((bird) => bird.id === birdId).habitat;
+            const savedHabitat = rawBirdHabitats[birdId];
+            const isValidHabitat = BIRD_SPECIES.some((bird) => bird.id === birdId && bird.habitat === savedHabitat);
+            return [birdId, isValidHabitat ? savedHabitat : fallbackHabitat];
+        }));
         const butterflyIds = new Set(BUTTERFLY_SPECIES.map((butterfly) => butterfly.id));
         state.discoveredButterflies = Array.isArray(raw.discoveredButterflies)
             ? [...new Set(raw.discoveredButterflies.filter((butterflyId) => butterflyIds.has(butterflyId)))]
@@ -11266,6 +11312,7 @@
         earnFriendshipByTalking,
         getCreatureWeatherAffinity,
         getVisibleBirds,
+        getBirdGuide,
         BUTTERFLY_SPECIES,
         getVisibleButterflies,
         getButterflyGuide,
@@ -15422,13 +15469,13 @@
     }
 
     function renderBirdGuide() {
-        const discovered = new Set(state.discoveredBirds);
-        const discoveredCount = BIRD_SPECIES.filter((bird) => discovered.has(bird.id)).length;
-        ui.birdGuideSummary.textContent = `${discoveredCount} de ${BIRD_SPECIES.length} aves observadas. Acércate a un ave y pulsa E para registrarla.`;
+        const birds = rules.getBirdGuide(state);
+        const discoveredCount = birds.filter((bird) => bird.discovered).length;
+        ui.birdGuideSummary.textContent = `${discoveredCount} de ${birds.length} aves observadas. Acércate a un ave y pulsa E para registrarla.`;
         ui.birdGuideList.replaceChildren();
 
-        for (const bird of BIRD_SPECIES) {
-            const isDiscovered = discovered.has(bird.id);
+        for (const bird of birds) {
+            const isDiscovered = bird.discovered;
             const card = document.createElement('article');
             card.className = isDiscovered ? 'bird-card' : 'bird-card undiscovered';
             const title = document.createElement('h3');
@@ -15438,9 +15485,13 @@
             const hint = document.createElement('p');
             hint.textContent = isDiscovered
                 ? `Avistamiento registrado en ${bird.habitat}.`
-                : bird.feederOnly
-                    ? 'Rellena el comedero y vuelve en su horario y con el clima adecuado.'
-                    : 'Explora distintas zonas a diferentes horas y con otros climas.';
+                : bird.feederOnly && bird.nestOnly
+                    ? 'Busca esta especie junto al comedero o en una caja-nido, según las condiciones.'
+                    : bird.feederOnly
+                        ? 'Rellena el comedero y vuelve en su horario y con el clima adecuado.'
+                        : bird.nestOnly
+                            ? 'Busca una caja-nido en su estación, horario y clima adecuados.'
+                            : 'Explora distintas zonas a diferentes horas y con otros climas.';
             card.append(title, habitat, hint);
             ui.birdGuideList.append(card);
         }

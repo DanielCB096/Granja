@@ -5231,6 +5231,43 @@ test('observar un ave de nido registra una sola visita y conserva el nido al car
     ).some((bird) => bird.id === 'carbonero'), true);
 });
 
+test('la guía muestra el hábitat del origen observado sin duplicar la especie', () => {
+    const feederState = newState();
+    feederState.hour = 12;
+    feederState.weather = 'rainy';
+    feederState.decorations = [{ id: 'comedero_aves', x: 480, y: 192, feedDay: feederState.day }];
+    const feederObservation = rules.observeBird(feederState, 'carbonero');
+
+    assert.equal(feederObservation.bird.habitat, 'Comedero del jardín');
+    const feederGuide = rules.getBirdGuide(feederState).filter((bird) => bird.id === 'carbonero');
+    assert.equal(feederGuide.length, 1);
+    assert.equal(feederGuide[0].habitat, 'Comedero del jardín');
+
+    const nestState = newState();
+    nestState.decorations = [{ id: 'caja_nido', x: 32, y: 160 }];
+    const nestObservation = rules.observeBird(nestState, 'carbonero');
+
+    assert.equal(nestObservation.bird.habitat, 'Caja-nido de Granja Brisa');
+    const nestGuide = rules.getBirdGuide(nestState).filter((bird) => bird.id === 'carbonero');
+    assert.equal(nestGuide.length, 1);
+    assert.equal(nestGuide[0].habitat, 'Caja-nido de Granja Brisa');
+
+    const restored = rules.normalizeState(nestState, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getBirdGuide(restored).find((bird) => bird.id === 'carbonero').habitat,
+        'Caja-nido de Granja Brisa');
+    assert.deepEqual(restored.discoveredBirdHabitats, { carbonero: 'Caja-nido de Granja Brisa' });
+
+    const legacy = rules.normalizeState({ version: 1, discoveredBirds: ['carbonero'] },
+        catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.discoveredBirdHabitats, { carbonero: 'Comedero del jardín' });
+    const corrupted = rules.normalizeState({
+        version: 1,
+        discoveredBirds: ['carbonero'],
+        discoveredBirdHabitats: { carbonero: 'Hábitat inexistente', 'ave-falsa': 'Bosque' }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.discoveredBirdHabitats, { carbonero: 'Comedero del jardín' });
+});
+
 test('observar aves de nido exige una caja y las condiciones correctas', () => {
     const state = newState();
     state.day = 1;
