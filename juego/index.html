@@ -25,6 +25,7 @@
         <button id="farm-ledger-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-ledger-panel">Libro de cuentas <kbd>L</kbd></button>
         <button id="exploration-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="exploration-journal-panel">Álbum de paseos</button>
         <button id="mountain-expedition-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="mountain-expedition-panel">Expediciones</button>
+        <button id="day-alarms-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="day-alarms-panel">Alarmas</button>
         <button id="cooking-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="cooking-panel">Recetario</button>
         <button id="controls-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="controls-panel">Controles <kbd>K</kbd></button>
         <button id="new-game" class="quiet-button" type="button">Partidas</button>
@@ -148,6 +149,33 @@
           </div>
           <p id="farm-ledger-summary" class="farm-ledger-summary" aria-live="polite"></p>
           <ul id="farm-ledger-list" class="farm-ledger-list" aria-label="Ingresos, gastos y balance neto por jornada"></ul>
+        </dialog>
+
+        <dialog id="day-alarms-panel" class="dialogue-history-panel day-alarms-panel" aria-labelledby="day-alarms-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">RECORDATORIOS DE LA GRANJA</p>
+              <h2 id="day-alarms-title">Alarmas de jornada</h2>
+            </div>
+            <button id="day-alarms-close" class="quiet-button" type="button" aria-label="Cerrar alarmas">Cerrar</button>
+          </div>
+          <p id="day-alarms-summary" class="day-alarms-summary" aria-live="polite"></p>
+          <form id="day-alarm-form" class="day-alarm-form">
+            <div class="day-alarm-fields">
+              <label for="day-alarm-time">Hora
+                <input id="day-alarm-time" name="time" type="time" min="06:00" max="23:59" value="08:00" required>
+              </label>
+              <label for="day-alarm-text">Recordatorio
+                <input id="day-alarm-text" name="text" type="text" maxlength="80" placeholder="Revisar cultivos" required>
+              </label>
+            </div>
+            <div class="day-alarm-form-actions">
+              <button id="day-alarm-save" class="action-button" type="submit">Añadir alarma</button>
+              <button id="day-alarm-cancel" class="quiet-button" type="button" hidden>Cancelar edición</button>
+            </div>
+            <p id="day-alarm-message" class="day-alarm-message" aria-live="polite"></p>
+          </form>
+          <ul id="day-alarm-list" class="day-alarm-list" aria-label="Alarmas configuradas"></ul>
         </dialog>
 
         <section id="gift-panel" class="overlay-panel gift-panel" hidden aria-label="Regalar productos o preparar una cesta para un vecino">
