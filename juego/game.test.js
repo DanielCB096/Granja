@@ -6369,3 +6369,124 @@ test('la lista de luciérnagas capturadas se reinicia al cambiar de día', () =>
     assert.deepEqual(state.capturedFireflies, { day: 2, ids: [] });
     assert.equal(state.inventory[rules.FIREFLY_ITEM.id], 1);
 });
+
+test('las rutas de montaña declaran duración y provisiones, y se desbloquean en orden', () => {
+    const routes = rules.MOUNTAIN_EXPEDITION_ROUTES;
+
+    assert.equal(routes.length, 3);
+    assert.ok(routes.every((route) => route.durationDays > 1 && route.supplies.length > 0));
+    assert.ok(routes.every((route) => route.events.length === route.durationDays));
+    const state = newState();
+    assert.deepEqual(rules.getMountainExpeditionProgress(state).routes.map((route) => route.unlocked), [true, false, false]);
+});
+
+test('una expedición rechaza provisiones insuficientes y consume las necesarias al partir', () => {
+    const state = newState();
+    const route = rules.MOUNTAIN_EXPEDITION_ROUTES[0];
+    const suppliesBefore = structuredClone(state.inventory);
+
+    assert.equal(rules.startMountainExpedition(state, route.id).code, 'not-enough-supplies');
+    assert.deepEqual(state.inventory, suppliesBefore);
+    assert.equal(rules.startMountainExpedition(state, rules.MOUNTAIN_EXPEDITION_ROUTES[1].id).code, 'route-locked');
+
+    for (const supply of route.supplies) {
+        state.inventory[supply.itemId] = supply.quantity;
+    }
+    assert.equal(rules.startMountainExpedition(state, route.id).ok, true);
+    assert.equal(state.mountainExpedition.active.routeId, route.id);
+    assert.ok(route.supplies.every((supply) => state.inventory[supply.itemId] === 0));
+    assert.equal(rules.startMountainExpedition(state, route.id).code, 'expedition-active');
+});
+
+test('la decisión diaria de la expedición persiste y entrega su hallazgo una sola vez', () => {
+    const state = newState();
+    const route = rules.MOUNTAIN_EXPEDITION_ROUTES[0];
+    for (const supply of route.supplies) {
+        state.inventory[supply.itemId] = supply.quantity;
+    }
+    assert.equal(rules.startMountainExpedition(state, route.id).ok, true);
+
+    rules.advanceMountainExpeditionDay(state);
+    const event = rules.getMountainExpeditionProgress(state).active.event;
+    assert.ok(event);
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getMountainExpeditionProgress(restored).active.event, event);
+
+    const choice = event.choices[0];
+    assert.equal(rules.resolveMountainExpeditionChoice(restored, choice.id).ok, true);
+    assert.equal(restored.inventory[choice.rewardItemId], 1);
+    assert.equal(rules.resolveMountainExpeditionChoice(restored, choice.id).code, 'no-pending-choice');
+    assert.equal(restored.inventory[choice.rewardItemId], 1);
+});
+
+test('completar la ruta registra el descubrimiento y desbloquea la siguiente sin duplicar recompensas', () => {
+    const state = newState();
+    const route = rules.MOUNTAIN_EXPEDITION_ROUTES[0];
+    for (const supply of route.supplies) {
+        state.inventory[supply.itemId] = supply.quantity;
+    }
+    assert.equal(rules.startMountainExpedition(state, route.id).ok, true);
+
+    let result;
+    for (let day = 0; day < route.durationDays; day += 1) {
+        rules.advanceMountainExpeditionDay(state);
+        const event = rules.getMountainExpeditionProgress(state).active.event;
+        result = rules.resolveMountainExpeditionChoice(state, event.choices[0].id);
+    }
+
+    assert.equal(result.code, 'expedition-completed');
+    assert.deepEqual(state.mountainExpedition.completedRouteIds, [route.id]);
+    assert.deepEqual(state.mountainExpedition.discoveredFindings, [route.finding.id]);
+    assert.deepEqual(rules.getMountainExpeditionProgress(state).routes.map((item) => item.unlocked), [false, true, false]);
+    assert.equal(rules.startMountainExpedition(state, route.id).code, 'route-completed');
+    assert.deepEqual(rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues)
+        .mountainExpedition, state.mountainExpedition);
+});
+
+test('el guardado de expediciones antiguas o corruptas se sanea', () => {
+    const oldSave = rules.normalizeState({ version: 1, day: 4 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.mountainExpedition, {
+        completedRouteIds: [],
+        discoveredFindings: [],
+        active: null,
+        history: []
+    });
+
+    const corruptSave = rules.normalizeState({
+        version: 1,
+        day: 4,
+        mountainExpedition: {
+            completedRouteIds: ['ruta-inexistente', rules.MOUNTAIN_EXPEDITION_ROUTES[1].id],
+            discoveredFindings: ['hallazgo-inexistente'],
+            active: { routeId: 'ruta-inexistente', daysTravelled: 999, pendingEventId: 'evento-falso' },
+            history: [{ routeId: 'ruta-inexistente', day: -3 }]
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corruptSave.mountainExpedition, {
+        completedRouteIds: [],
+        discoveredFindings: [],
+        active: null,
+        history: []
+    });
+});
+
+test('el amanecer presenta un suceso reproducible y no permite dormir antes de decidir', () => {
+    const state = newState();
+    const route = rules.MOUNTAIN_EXPEDITION_ROUTES[0];
+    for (const supply of route.supplies) {
+        state.inventory[supply.itemId] = supply.quantity;
+    }
+    assert.equal(rules.startMountainExpedition(state, route.id).ok, true);
+    state.hour = 22;
+
+    const firstNight = rules.sleep(state, cropsById, evolutions, () => 0.99);
+    assert.equal(firstNight.ok, true);
+    assert.ok(firstNight.events.some((event) => event.type === 'mountain-expedition-event'));
+    const activeEvent = rules.getMountainExpeditionProgress(state).active.event;
+    assert.equal(activeEvent.id, route.events[0].id);
+    assert.equal(rules.advanceMountainExpeditionDay(state).code, 'choice-pending');
+
+    const unchangedState = structuredClone(state);
+    assert.equal(rules.sleep(state, cropsById, evolutions, () => 0.99).code, 'expedition-choice-pending');
+    assert.deepEqual(state, unchangedState);
+});
