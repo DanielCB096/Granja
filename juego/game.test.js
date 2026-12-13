@@ -6583,6 +6583,90 @@ test('la liga semanal suma puestos una vez, premia al líder y conserva el histo
     assert.deepEqual(rules.getSnailRaceProgress(restored).standings.map(({ points }) => points), [0, 0, 0]);
 });
 
+test('la liga desbloquea una sola vez los caparazones conmemorativos y conserva la colección entre semanas', () => {
+    const state = newState();
+    rules.selectSnailForRace(state, 'canela');
+    rules.trainSnail(state, 'canela');
+    state.day = 2;
+    rules.trainSnail(state, 'canela');
+    state.day = 3;
+    rules.trainSnail(state, 'canela');
+
+    const unlockedByRace = [];
+    for (const event of rules.SNAIL_RACE_EVENTS) {
+        assert.equal(rules.prepareSnailRace(state, event.id).ok, true);
+        let result;
+        while (state.snailRace.activeRace) {
+            result = rules.advanceSnailRace(state);
+        }
+        assert.equal(result.result.place, 1);
+        unlockedByRace.push(result.unlockedShells.map((shell) => shell.id));
+    }
+
+    assert.deepEqual(unlockedByRace, [['bronce'], ['plata'], ['oro']]);
+    assert.deepEqual(state.snailRace.unlockedShellIds, ['natural', 'bronce', 'plata', 'oro']);
+    assert.equal(rules.selectSnailShell(state, 'canela', 'oro').ok, true);
+
+    const legacySave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacySave.snailRace.unlockedShellIds, ['natural']);
+    assert.deepEqual(legacySave.snailRace.selectedShellBySnail, { lima: 'natural', canela: 'natural', musgo: 'natural' });
+    const corruptedSave = rules.normalizeState({
+        ...state,
+        snailRace: {
+            ...state.snailRace,
+            unlockedShellIds: ['natural', 'bronce', 'bronce', 'caparazon-invalido'],
+            selectedShellBySnail: { lima: 'bronce', canela: 'plata', musgo: 'caparazon-invalido' }
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corruptedSave.snailRace.unlockedShellIds, ['natural', 'bronce']);
+    assert.deepEqual(corruptedSave.snailRace.selectedShellBySnail, { lima: 'bronce', canela: 'natural', musgo: 'natural' });
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.snailRace.unlockedShellIds, state.snailRace.unlockedShellIds);
+    assert.deepEqual(restored.snailRace.selectedShellBySnail, state.snailRace.selectedShellBySnail);
+
+    restored.day = 7;
+    restored.hour = 23;
+    rules.advanceHours(restored, 1, cropsById, evolutions, () => 0.99);
+    assert.equal(rules.getSnailRaceProgress(restored).week, 2);
+    assert.deepEqual(restored.snailRace.unlockedShellIds, state.snailRace.unlockedShellIds);
+    assert.equal(restored.snailRace.selectedShellBySnail.canela, 'oro');
+});
+
+test('cada caracol solo equipa caparazones desbloqueados y el diseño no altera la carrera', () => {
+    const state = newState();
+    rules.selectSnailForRace(state, 'canela');
+    assert.equal(rules.selectSnailShell(state, 'canela', 'bronce').code, 'locked-shell');
+    assert.equal(rules.selectSnailShell(state, 'caracol-inexistente', 'natural').code, 'invalid-snail');
+    assert.equal(rules.selectSnailShell(state, 'canela', 'caparazon-inexistente').code, 'invalid-shell');
+
+    assert.equal(rules.prepareSnailRace(state, 'sendero-hojas').ok, true);
+    let firstResult;
+    while (state.snailRace.activeRace) {
+        firstResult = rules.advanceSnailRace(state);
+    }
+    assert.deepEqual(firstResult.unlockedShells.map((shell) => shell.id), ['bronce']);
+
+    const plainState = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    const pointsBeforeSelection = state.snailRace.leaguePoints.canela;
+    const trainingBeforeSelection = state.snailRace.training.canela;
+    assert.equal(rules.selectSnailShell(state, 'canela', 'bronce').ok, true);
+    assert.equal(state.snailRace.leaguePoints.canela, pointsBeforeSelection);
+    assert.equal(state.snailRace.training.canela, trainingBeforeSelection);
+    assert.equal(plainState.snailRace.selectedShellBySnail.canela, 'natural');
+
+    assert.equal(rules.prepareSnailRace(state, 'vuelta-calabazas').ok, true);
+    assert.equal(rules.prepareSnailRace(plainState, 'vuelta-calabazas').ok, true);
+    assert.equal(rules.selectSnailShell(state, 'canela', 'natural').code, 'race-in-progress');
+    let decoratedResult;
+    let plainResult;
+    while (state.snailRace.activeRace) {
+        decoratedResult = rules.advanceSnailRace(state);
+        plainResult = rules.advanceSnailRace(plainState);
+    }
+    assert.deepEqual(decoratedResult.result, plainResult.result);
+});
+
 test('el buzón cobra un paquete de semillas y lo entrega tras dos cambios de día', () => {
     const state = rules.createInitialState(catalog.crops);
     const crop = cropsById.lechuga;
