@@ -700,6 +700,13 @@
         { id: 'pescado_luna', name: 'Pez luna', sell: 18, hours: '18:00–06:00', location: 'Prado del Río', minimumLengthCm: 25, maximumLengthCm: 85 },
         RAINBOW_FISH
     ];
+    const FISHING_CHALLENGE_BASE_PATTERNS = Object.freeze({
+        pescado_carpa: Object.freeze(['tensar', 'aflojar']),
+        pescado_trucha: Object.freeze(['aflojar', 'tensar', 'tensar']),
+        pescado_luna: Object.freeze(['tensar', 'tensar', 'aflojar']),
+        pescado_arcoiris: Object.freeze(['aflojar', 'tensar', 'aflojar', 'tensar'])
+    });
+    const FISHING_CHALLENGE_SESSIONS = new WeakMap();
     const MAIL_ITEMS = [
         { id: 'carta_granjero', name: 'Carta para el granjero' },
         { id: 'carta_guardia', name: 'Carta para la guardia' },
@@ -6662,22 +6669,25 @@
         };
     }
 
-    function catchFish(state, random = Math.random) {
-        const player = state.player;
+    function isAtFishingSpot(state) {
+        const player = state && state.player;
         const nearWater = player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
             Math.hypot(player.x + 16 - FISHING_SPOT.x, player.y + 24 - FISHING_SPOT.y) < 52;
-        if (state.location !== 'meadow' || !nearWater) {
-            return { ok: false, code: 'not-at-water' };
-        }
+        return Boolean(state && state.location === 'meadow' && nearWater);
+    }
 
+    function getFishForCatch(state, random) {
         const rareFish = isRainbowActive(state) && random() < RAINBOW_FISH_CHANCE;
-        const fish = rareFish
+        return rareFish
             ? RAINBOW_FISH
             : state.hour >= 6 && state.hour < 12
-            ? FISH_DEFINITIONS[0]
-            : state.hour >= 12 && state.hour < 18
-                ? FISH_DEFINITIONS[1]
-                : FISH_DEFINITIONS[2];
+                ? FISH_DEFINITIONS[0]
+                : state.hour >= 12 && state.hour < 18
+                    ? FISH_DEFINITIONS[1]
+                    : FISH_DEFINITIONS[2];
+    }
+
+    function recordFishCatch(state, fish, random = Math.random) {
         const sizeRoll = Math.max(0, Math.min(0.999999999, Number(random()) || 0));
         const lengthCm = fish.minimumLengthCm + Math.floor(sizeRoll * (fish.maximumLengthCm - fish.minimumLengthCm + 1));
         if (!state.fishRecords || typeof state.fishRecords !== 'object' || Array.isArray(state.fishRecords)) {
@@ -6692,6 +6702,129 @@
         discoverFish(state, fish.id);
         recordFarmStatistic(state, 'fishCaught', 1);
         return { ok: true, code: 'caught', fish, lengthCm, isRecord, quantity: 1 };
+    }
+
+    function catchFish(state, random = Math.random) {
+        if (!isAtFishingSpot(state)) {
+            return { ok: false, code: 'not-at-water' };
+        }
+
+        return recordFishCatch(state, getFishForCatch(state, random), random);
+    }
+
+    function getFishingChallengePattern(state, fishId) {
+        const basePattern = FISHING_CHALLENGE_BASE_PATTERNS[fishId];
+        if (!basePattern || !state || typeof state !== 'object') {
+            return [];
+        }
+        const hour = Number.isFinite(state.hour) ? Math.floor(state.hour) : 6;
+        const hourSlot = ((hour % 6) + 6) % 6;
+        const hourPatterns = [
+            ['tensar'],
+            ['aflojar'],
+            ['tensar', 'aflojar'],
+            ['aflojar', 'tensar'],
+            ['tensar', 'tensar'],
+            ['aflojar', 'aflojar']
+        ];
+        const weatherAction = state.weather === 'rainy' ? 'aflojar' : 'tensar';
+        const dayAction = Number.isInteger(state.day) && state.day % 2 === 0 ? 'aflojar' : 'tensar';
+        return [...basePattern, ...hourPatterns[hourSlot], weatherAction, dayAction];
+    }
+
+    function startFishingChallenge(state, random = Math.random) {
+        if (!isAtFishingSpot(state)) {
+            return { ok: false, code: 'not-at-water' };
+        }
+
+        const fish = getFishForCatch(state, random);
+        const pattern = getFishingChallengePattern(state, fish.id);
+        const challenge = { fish, pattern, progress: 0, status: 'active' };
+        FISHING_CHALLENGE_SESSIONS.set(challenge, {
+            state,
+            fishId: fish.id,
+            pattern: [...pattern],
+            progress: 0,
+            status: 'active'
+        });
+        return { ok: true, code: 'challenge-started', challenge };
+    }
+
+    function advanceFishingChallenge(challenge, action) {
+        const session = FISHING_CHALLENGE_SESSIONS.get(challenge);
+        if (!session) {
+            return { ok: false, code: 'invalid-challenge' };
+        }
+        if (session.status !== 'active') {
+            return { ok: false, code: 'challenge-not-active' };
+        }
+        if (action !== 'tensar' && action !== 'aflojar') {
+            return { ok: false, code: 'invalid-action' };
+        }
+
+        const expectedAction = session.pattern[session.progress];
+        if (action !== expectedAction) {
+            session.status = 'failed';
+            challenge.status = 'failed';
+            return { ok: false, code: 'wrong-action', expectedAction, progress: session.progress };
+        }
+
+        session.progress += 1;
+        challenge.progress = session.progress;
+        const completed = session.progress === session.pattern.length;
+        if (completed) {
+            session.status = 'completed';
+            challenge.status = 'completed';
+        }
+        return {
+            ok: true,
+            code: completed ? 'challenge-completed' : 'step-correct',
+            progress: session.progress,
+            total: session.pattern.length,
+            completed
+        };
+    }
+
+    function cancelFishingChallenge(challenge) {
+        const session = FISHING_CHALLENGE_SESSIONS.get(challenge);
+        if (!session) {
+            return { ok: false, code: 'invalid-challenge' };
+        }
+        if (session.status !== 'active') {
+            return { ok: false, code: 'challenge-not-active' };
+        }
+        session.status = 'cancelled';
+        challenge.status = 'cancelled';
+        return { ok: true, code: 'cancelled' };
+    }
+
+    function claimFishingChallenge(state, challenge) {
+        const session = FISHING_CHALLENGE_SESSIONS.get(challenge);
+        if (!session) {
+            return { ok: false, code: 'invalid-challenge' };
+        }
+        if (session.state !== state) {
+            return { ok: false, code: 'wrong-state' };
+        }
+        if (session.status === 'claimed') {
+            return { ok: false, code: 'already-claimed' };
+        }
+        if (session.status !== 'completed') {
+            return { ok: false, code: 'challenge-incomplete' };
+        }
+        if (!isAtFishingSpot(state)) {
+            session.status = 'cancelled';
+            challenge.status = 'cancelled';
+            return { ok: false, code: 'not-at-water' };
+        }
+
+        const fish = FISH_DEFINITIONS.find((item) => item.id === session.fishId);
+        if (!fish) {
+            return { ok: false, code: 'invalid-fish' };
+        }
+        session.status = 'claimed';
+        challenge.status = 'claimed';
+        return recordFishCatch(state, fish);
     }
 
     function emptyCreatureRefuge() {
@@ -11063,6 +11196,11 @@
         petFarmAnimal,
         upgradeGoatStable,
         catchFish,
+        startFishingChallenge,
+        getFishingChallengePattern,
+        advanceFishingChallenge,
+        cancelFishingChallenge,
+        claimFishingChallenge,
         collectChickenCoopEggs,
         incubateChickenEgg,
         feedGoatStable,
@@ -11956,6 +12094,7 @@
     let storageChestOpen = false;
     let daySummaryOpen = false;
     let fishPondOpen = false;
+    let fishingChallenge = null;
     let chickenCoopOpen = false;
     let goatStableOpen = false;
     let lastTimestamp = 0;
@@ -13930,7 +14069,7 @@
                 ? 'E · Saludar a Marea'
                 : 'E · Conocer a Marea';
         } else if (target.type === 'fishing-spot') {
-            ui.prompt.textContent = 'E · Pescar junto al río';
+            ui.prompt.textContent = 'Interactuar · Iniciar desafío de pesca';
         } else if (target.type === 'wild-resource') {
             const resource = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === target.id);
             const readyDay = state.wildResourceReadyDays[target.id];
@@ -18034,6 +18173,60 @@
         saveGame();
     }
 
+    function beginFishingChallenge() {
+        const result = rules.startFishingChallenge(state);
+        if (!result.ok) {
+            playAudio('error');
+            showToast('Acércate a la orilla del Prado para pescar.');
+            return;
+        }
+        fishingChallenge = result.challenge;
+        keys.clear();
+        showToast(`¡Pica ${result.challenge.fish.name.toLowerCase()}! Sigue la secuencia de tirones.`);
+    }
+
+    function handleFishingChallengeAction(action) {
+        if (!fishingChallenge) {
+            return;
+        }
+        const result = rules.advanceFishingChallenge(fishingChallenge, action);
+        if (!result.ok) {
+            if (result.code === 'wrong-action') {
+                fishingChallenge = null;
+                keys.clear();
+                playAudio('error');
+                showToast('El pez se soltó. Acércate a la orilla para volver a intentarlo.');
+            }
+            return;
+        }
+        if (!result.completed) {
+            return;
+        }
+
+        const challenge = fishingChallenge;
+        fishingChallenge = null;
+        const catchResult = rules.claimFishingChallenge(state, challenge);
+        if (!catchResult.ok) {
+            playAudio('error');
+            showToast('El pez se escapó antes de llegar a la mochila.');
+            return;
+        }
+        playAudio('reward');
+        showToast(`Pescaste: ${catchResult.fish.name.toLowerCase()}.`);
+        updateHud();
+        saveGame();
+    }
+
+    function cancelActiveFishingChallenge() {
+        if (!fishingChallenge) {
+            return;
+        }
+        rules.cancelFishingChallenge(fishingChallenge);
+        fishingChallenge = null;
+        keys.clear();
+        showToast('Dejaste que el pez se fuera.');
+    }
+
     function performAction() {
         if (daySummaryOpen) {
             return;
@@ -18621,13 +18814,7 @@
             return;
         }
         if (target.type === 'fishing-spot') {
-            const result = rules.catchFish(state);
-            if (result.ok) {
-                playAudio('reward');
-                showToast(`Pescaste: ${result.fish.name.toLowerCase()} de ${result.lengthCm} cm${result.isRecord ? ' · ¡nuevo récord!' : ''}.`);
-                updateHud();
-                saveGame();
-            }
+            beginFishingChallenge();
             return;
         }
         if (target.type === 'wild-resource') {
@@ -21667,6 +21854,58 @@
         ctx.restore();
     }
 
+    function drawFishingChallenge() {
+        if (!fishingChallenge) {
+            return;
+        }
+        const panelWidth = 640;
+        const panelHeight = 170;
+        const panelX = (WORLD.width - panelWidth) / 2;
+        const panelY = (WORLD.height - panelHeight) / 2;
+        const pattern = fishingChallenge.pattern;
+        const cellWidth = 52;
+        const gap = 5;
+        const sequenceWidth = pattern.length * cellWidth + Math.max(0, pattern.length - 1) * gap;
+        const sequenceX = (WORLD.width - sequenceWidth) / 2;
+        const interactKey = controlSettings.keys.interact.replace(/^(Key|Digit)/, '');
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 38, 42, 0.62)';
+        ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+        ctx.fillStyle = '#fffdf2';
+        ctx.strokeStyle = '#315640';
+        ctx.lineWidth = 3;
+        ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+        ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
+        ctx.fillStyle = '#315640';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText(`¡Pica ${fishingChallenge.fish.name}!`, WORLD.width / 2, panelY + 25);
+        ctx.font = '11px sans-serif';
+        ctx.fillText(`${interactKey}/Espacio · Tensar     Q · Aflojar     Esc · Cancelar`,
+            WORLD.width / 2, panelY + 49);
+
+        pattern.forEach((action, index) => {
+            const x = sequenceX + index * (cellWidth + gap);
+            const y = panelY + 68;
+            ctx.fillStyle = index < fishingChallenge.progress
+                ? '#c8e3b2'
+                : index === fishingChallenge.progress ? '#f2d47c' : '#ebe6d3';
+            ctx.fillRect(x, y, cellWidth, 34);
+            ctx.strokeStyle = '#658166';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 0.5, y + 0.5, cellWidth - 1, 33);
+            ctx.fillStyle = '#315640';
+            ctx.font = 'bold 8px sans-serif';
+            ctx.fillText(action === 'tensar' ? 'TENSAR' : 'AFLOJAR', x + cellWidth / 2, y + 18);
+        });
+
+        ctx.font = '10px sans-serif';
+        ctx.fillText(`Tirones: ${fishingChallenge.progress}/${pattern.length}`, WORLD.width / 2, panelY + 128);
+        ctx.restore();
+    }
+
     function render() {
         ctx.clearRect(0, 0, WORLD.width, WORLD.height);
         if (state.location === 'house') {
@@ -21735,7 +21974,11 @@
         drawCompanion();
         drawCharacter(assets.player, state.player.x, state.player.y, state.player.direction || 0, state.player.walking);
         drawPlayerOutfit();
-        drawNearbyActionHint();
+        if (fishingChallenge) {
+            drawFishingChallenge();
+        } else {
+            drawNearbyActionHint();
+        }
     }
 
     function gameLoop(timestamp) {
@@ -21819,6 +22062,23 @@
 
     function onKeyDown(event) {
         if (dayAlarmsOpen) {
+            return;
+        }
+        if (fishingChallenge) {
+            event.preventDefault();
+            if (event.code === 'Escape') {
+                cancelActiveFishingChallenge();
+                return;
+            }
+            if (event.repeat) {
+                return;
+            }
+            const action = event.code === 'KeyQ'
+                ? 'aflojar'
+                : rules.getControlActionForCode(controlSettings, event.code) === 'interact' ? 'tensar' : null;
+            if (action) {
+                handleFishingChallengeAction(action);
+            }
             return;
         }
         if (farmStatisticsOpen) {

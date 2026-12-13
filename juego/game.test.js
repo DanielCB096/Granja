@@ -2626,6 +2626,108 @@ test('solo se puede pescar junto al río y las especies dependen de la hora', ()
     assert.equal(state.inventory.pescado_luna, 1);
 });
 
+test('el desafío de pesca repite el patrón para la misma especie y condiciones', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    state.hour = 8;
+    const challenge = rules.startFishingChallenge(state, () => 0.99);
+    const repeated = rules.startFishingChallenge(structuredClone(state), () => 0.99);
+
+    assert.equal(challenge.ok, true);
+    assert.deepEqual(repeated.challenge.pattern, challenge.challenge.pattern);
+
+    const later = structuredClone(state);
+    later.hour = 10;
+    const laterChallenge = rules.startFishingChallenge(later, () => 0.99);
+    assert.notDeepEqual(laterChallenge.challenge.pattern, challenge.challenge.pattern);
+
+    const rainy = structuredClone(state);
+    rainy.weather = 'rainy';
+    const rainyChallenge = rules.startFishingChallenge(rainy, () => 0.99);
+    assert.notDeepEqual(rainyChallenge.challenge.pattern, challenge.challenge.pattern);
+
+    const laterDay = structuredClone(state);
+    laterDay.day += 1;
+    const laterDayChallenge = rules.startFishingChallenge(laterDay, () => 0.99);
+    assert.notDeepEqual(laterDayChallenge.challenge.pattern, challenge.challenge.pattern);
+
+    const trout = structuredClone(state);
+    trout.hour = 14;
+    const troutChallenge = rules.startFishingChallenge(trout, () => 0.99);
+    assert.equal(troutChallenge.challenge.fish.id, 'pescado_trucha');
+    assert.notDeepEqual(troutChallenge.challenge.pattern, challenge.challenge.pattern);
+});
+
+test('solo completar el patrón de pesca añade una captura y no se puede cobrar dos veces', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    state.hour = 8;
+    const started = rules.startFishingChallenge(state, () => 0.99);
+    const challenge = started.challenge;
+
+    assert.equal(started.ok, true);
+    assert.equal(state.inventory.pescado_carpa || 0, 0);
+    for (const action of challenge.pattern) {
+        assert.equal(rules.advanceFishingChallenge(challenge, action).ok, true);
+        if (challenge.status !== 'completed') {
+            assert.equal(state.inventory.pescado_carpa || 0, 0);
+        }
+    }
+
+    const capture = rules.claimFishingChallenge(state, challenge);
+    assert.equal(capture.ok, true);
+    assert.equal(capture.fish.id, 'pescado_carpa');
+    assert.equal(state.inventory.pescado_carpa, 1);
+    assert.deepEqual(rules.getFarmStatistics(state).find((item) => item.id === 'fishCaught'), {
+        id: 'fishCaught', label: 'Peces capturados', total: 1, record: 1
+    });
+    assert.equal(rules.claimFishingChallenge(state, challenge).code, 'already-claimed');
+    assert.equal(state.inventory.pescado_carpa, 1);
+});
+
+test('el pez arcoíris también requiere completar su patrón antes de capturarlo', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    state.hour = 8;
+    state.day = Array.from({ length: 28 }, (_, index) => index + 1)
+        .find((day) => rules.isRainbowActive({ ...state, day, rainbowDay: day, hour: state.hour }));
+    state.rainbowDay = state.day;
+    const started = rules.startFishingChallenge(state, () => 0);
+
+    assert.equal(started.challenge.fish.id, 'pescado_arcoiris');
+    assert.ok(started.challenge.pattern.length > 0);
+    for (const action of started.challenge.pattern) {
+        rules.advanceFishingChallenge(started.challenge, action);
+    }
+    assert.equal(rules.claimFishingChallenge(state, started.challenge).ok, true);
+    assert.equal(state.inventory.pescado_arcoiris, 1);
+});
+
+test('fallar o cancelar el desafío no entrega peces ni avanza el reloj', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    state.hour = 8;
+    const failed = rules.startFishingChallenge(state, () => 0.99).challenge;
+    const wrongAction = failed.pattern[0] === 'tensar' ? 'aflojar' : 'tensar';
+
+    assert.equal(rules.advanceFishingChallenge(failed, wrongAction).code, 'wrong-action');
+    assert.equal(state.inventory.pescado_carpa || 0, 0);
+    assert.equal(rules.getFarmStatistics(state).find((item) => item.id === 'fishCaught').total, 0);
+    assert.equal(rules.claimFishingChallenge(state, failed).ok, false);
+    assert.equal(rules.advanceFishingChallenge(failed, failed.pattern[0]).ok, false);
+
+    const cancelled = rules.startFishingChallenge(state, () => 0.99).challenge;
+    const clockBefore = { day: state.day, hour: state.hour };
+    assert.equal(rules.cancelFishingChallenge(cancelled).ok, true);
+    assert.deepEqual({ day: state.day, hour: state.hour }, clockBefore);
+    assert.equal(state.inventory.pescado_carpa || 0, 0);
+    assert.equal(rules.claimFishingChallenge(state, cancelled).ok, false);
+});
+
 test('la guía registra las capturas y muestra sus horarios, zona y precio', () => {
     const state = newState();
     state.location = 'meadow';

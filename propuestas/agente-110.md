@@ -1,0 +1,3 @@
+- **Título:** PF-139 — Cebo artesanal del río
+- **Qué podrá hacer el jugador:** fabricar y elegir cebos con recursos silvestres para orientar qué especies pueden picar en cada horario, sin reemplazar el desafío de tirones.
+- **Listo cuando:** cada cebo consume exactamente sus materiales, restringe las especies según condiciones reproducibles y no consume recursos cuando no hay existencias ni se puede iniciar una pesca válida.
