@@ -5772,6 +5772,30 @@ test('la velocidad aumenta solo al caminar sobre un sendero de piedra en la gran
     assert.equal(rules.getStonePathSpeedMultiplier(state), 1);
 });
 
+test('el sonido de los pasos corresponde a tierra, piedra, madera y agua', () => {
+    const state = newState();
+    state.player = { x: 32, y: 136 };
+    assert.equal(rules.getFootstepSurface(state), 'dirt');
+
+    state.stonePaths = [{ x: 32, y: 160 }];
+    assert.equal(rules.getFootstepSurface(state), 'stone');
+
+    state.location = 'house';
+    assert.equal(rules.getFootstepSurface(state), 'wood');
+    state.location = 'grandma-house';
+    assert.equal(rules.getFootstepSurface(state), 'wood');
+
+    state.location = 'village';
+    state.player = { x: 320, y: 150 };
+    assert.equal(rules.getFootstepSurface(state), 'stone');
+
+    state.location = 'meadow';
+    state.player = { x: 704, y: 316 };
+    assert.equal(rules.getFootstepSurface(state), 'water');
+    state.player = { x: 500, y: 190 };
+    assert.equal(rules.getFootstepSurface(state), 'dirt');
+});
+
 test('los senderos de piedra persisten y se sanea el guardado al cargar', () => {
     const state = newState();
     state.inventory.loseta_piedra = 2;
