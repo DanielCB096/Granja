@@ -478,6 +478,11 @@
         { id: 'martin_pescador', name: 'Martín pescador', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 6, untilHour: 12, weather: 'rainy', x: 630, y: 358, color: '#4d91a4' },
         { id: 'buho', name: 'Búho del bosque', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 18, untilHour: 24, weather: null, x: 630, y: 304, color: '#8b7158' }
     ];
+    const OBSERVATORY_FIREFLIES = [
+        { id: 'luciernaga_dorada', name: 'Luciérnaga dorada', habitat: 'Prado del Río', location: 'meadow', fromHour: 20, untilHour: 23, weather: 'sunny', condition: 'Noches despejadas · 20:00–23:00', x: 688, y: 149, color: 'rgba(255, 220, 92, ' },
+        { id: 'luciernaga_azul', name: 'Luciérnaga azul', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 21, untilHour: 24, weather: 'sunny', condition: 'Bosque despejado · 21:00–medianoche', x: 612, y: 222, color: 'rgba(121, 204, 255, ' },
+        { id: 'luciernaga_verde', name: 'Luciérnaga verde', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 20, untilHour: 24, weather: 'rainy', condition: 'Ribera lluviosa · 20:00–medianoche', x: 548, y: 151, color: 'rgba(151, 246, 139, ' }
+    ];
     const FISH_DEFINITIONS = [
         { id: 'pescado_carpa', name: 'Carpa', sell: 8, hours: '06:00–12:00', location: 'Prado del Río' },
         { id: 'pescado_trucha', name: 'Trucha', sell: 12, hours: '12:00–18:00', location: 'Prado del Río' },
@@ -1737,6 +1742,43 @@
         return { ok: true, code: 'observed', bird };
     }
 
+    function getVisibleObservatoryFireflies(state) {
+        if (!state || !Object.hasOwn(LOCATION_NAMES, state.location) || !Number.isFinite(state.hour) ||
+            state.hour < 0 || state.hour >= 24) {
+            return [];
+        }
+        return OBSERVATORY_FIREFLIES.filter((firefly) => firefly.location === state.location &&
+            state.hour >= firefly.fromHour && state.hour < firefly.untilHour && firefly.weather === state.weather);
+    }
+
+    function observeFirefly(state, fireflyId) {
+        const firefly = OBSERVATORY_FIREFLIES.find((item) => item.id === fireflyId);
+        if (!firefly) {
+            return { ok: false, code: 'invalid-firefly' };
+        }
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!getVisibleObservatoryFireflies(state).some((item) => item.id === fireflyId)) {
+            return { ok: false, code: 'not-available' };
+        }
+        if (!Array.isArray(state.discoveredObservatoryFireflies)) {
+            state.discoveredObservatoryFireflies = [];
+        }
+        if (state.discoveredObservatoryFireflies.includes(fireflyId)) {
+            return { ok: false, code: 'already-observed', firefly };
+        }
+        state.discoveredObservatoryFireflies.push(fireflyId);
+        return { ok: true, code: 'observed', firefly };
+    }
+
+    function getFireflyGuide(state) {
+        const discovered = new Set(Array.isArray(state && state.discoveredObservatoryFireflies)
+            ? state.discoveredObservatoryFireflies
+            : []);
+        return OBSERVATORY_FIREFLIES.map((firefly) => ({ ...firefly, discovered: discovered.has(firefly.id) }));
+    }
+
     function getVisibleFireflies(state) {
         if (!state || state.location !== 'meadow' || state.weather !== 'sunny' ||
             !Number.isFinite(state.hour) || state.hour < FIREFLY_START_HOUR || state.hour >= FIREFLY_END_HOUR) {
@@ -2690,6 +2732,7 @@
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
             discoveredBirds: [],
+            discoveredObservatoryFireflies: [],
             capturedFireflies: { day: 1, ids: [] },
             flags: {},
             quests: {},
@@ -6456,6 +6499,10 @@
         state.discoveredBirds = Array.isArray(raw.discoveredBirds)
             ? [...new Set(raw.discoveredBirds.filter((birdId) => birdIds.has(birdId)))]
             : [];
+        const observatoryFireflyIds = new Set(OBSERVATORY_FIREFLIES.map((firefly) => firefly.id));
+        state.discoveredObservatoryFireflies = Array.isArray(raw.discoveredObservatoryFireflies)
+            ? [...new Set(raw.discoveredObservatoryFireflies.filter((fireflyId) => observatoryFireflyIds.has(fireflyId)))]
+            : [];
         const speciesLineage = [];
         let speciesId = state.companion.species;
         while (speciesId && !speciesLineage.includes(speciesId)) {
@@ -6982,6 +7029,8 @@
         getCreatureWeatherAffinity,
         getVisibleBirds,
         getFishGuide,
+        getFireflyGuide,
+        getVisibleObservatoryFireflies,
         getVisibleFireflies,
         giveGift,
         findNearbyNpc,
@@ -7063,6 +7112,7 @@
         normalizeControlSettings,
         observeConstellation,
         observeBird,
+        observeFirefly,
         placeHarvestShowcase,
         placeSharedMeal,
         advanceSharedMeal,
@@ -7262,6 +7312,11 @@
         birdGuideList: document.getElementById('bird-guide-list'),
         birdGuideOpenButton: document.getElementById('bird-guide-open'),
         birdGuideCloseButton: document.getElementById('bird-guide-close'),
+        fireflyGuidePanel: document.getElementById('firefly-guide-panel'),
+        fireflyGuideSummary: document.getElementById('firefly-guide-summary'),
+        fireflyGuideList: document.getElementById('firefly-guide-list'),
+        fireflyGuideOpenButton: document.getElementById('firefly-guide-open'),
+        fireflyGuideCloseButton: document.getElementById('firefly-guide-close'),
         cookingPanel: document.getElementById('cooking-panel'),
         cookingSummary: document.getElementById('cooking-summary'),
         cookingList: document.getElementById('cooking-list'),
@@ -7571,6 +7626,7 @@
     let creatureAlbumOpen = false;
     let fishGuideOpen = false;
     let birdGuideOpen = false;
+    let fireflyGuideOpen = false;
     let cookingOpen = false;
     let preservingOpen = false;
     let controlsPanelOpen = false;
@@ -7827,6 +7883,9 @@
         }
         if (birdGuideOpen) {
             closeBirdGuide();
+        }
+        if (fireflyGuideOpen) {
+            closeFireflyGuide();
         }
         if (cookingOpen) {
             closeCooking();
@@ -8602,6 +8661,10 @@
         if (daySummaryOpen || dialogueHistoryOpen || !ui.savePanel.hidden) {
             return;
         }
+        if (fireflyGuideOpen) {
+            ui.prompt.textContent = 'Cuaderno de luciérnagas abierto · pulsa Escape para cerrar.';
+            return;
+        }
         if (forgeOpen) {
             ui.prompt.textContent = 'Herrería abierta · pulsa Escape para cerrar.';
             return;
@@ -8846,6 +8909,11 @@
             ui.prompt.textContent = state.discoveredBirds.includes(target.id)
                 ? `E · Volver a observar ${bird.name.toLowerCase()}`
                 : 'E · Observar ave';
+        } else if (target.type === 'observatory-firefly') {
+            const firefly = OBSERVATORY_FIREFLIES.find((item) => item.id === target.id);
+            ui.prompt.textContent = state.discoveredObservatoryFireflies.includes(target.id)
+                ? `E · Volver a observar ${firefly.name.toLowerCase()}`
+                : 'E · Observar luciérnaga';
         } else if (target.type === 'firefly') {
             ui.prompt.textContent = `E · Atrapar luciérnaga con la red · ${state.inventory[FIREFLY_ITEM.id] || 0} en la mochila`;
         } else if (target.type === 'firefly-lantern') {
@@ -9077,6 +9145,12 @@
             state.player.x + 16,
             state.player.y + 24
         );
+        const nearbyObservatoryFirefly = rules.getVisibleObservatoryFireflies(state).find((firefly) =>
+            distanceTo(firefly.x, firefly.y) < FIREFLY_CAPTURE_RANGE
+        );
+        if (nearbyObservatoryFirefly) {
+            return { type: 'observatory-firefly', id: nearbyObservatoryFirefly.id };
+        }
         const nearbyFirefly = rules.getVisibleFireflies(state).find((firefly) =>
             distanceTo(firefly.x, firefly.y) < FIREFLY_CAPTURE_RANGE
         );
@@ -9925,6 +9999,52 @@
         keys.clear();
         ui.birdGuidePanel.hidden = true;
         ui.birdGuideOpenButton.focus();
+    }
+
+    function renderFireflyGuide() {
+        const fireflies = rules.getFireflyGuide(state);
+        const discoveredCount = fireflies.filter((firefly) => firefly.discovered).length;
+        ui.fireflyGuideSummary.textContent = `${discoveredCount} de ${fireflies.length} variedades anotadas. Acércate a cada brillo y pulsa E para observarlo.`;
+        ui.fireflyGuideList.replaceChildren();
+
+        for (const firefly of fireflies) {
+            const card = document.createElement('article');
+            card.className = firefly.discovered ? 'firefly-guide-card' : 'firefly-guide-card undiscovered';
+            const title = document.createElement('h3');
+            title.textContent = firefly.discovered ? firefly.name : '???';
+            const habitat = document.createElement('p');
+            habitat.textContent = firefly.discovered ? `Hábitat: ${firefly.habitat}.` : 'Hábitat por descubrir.';
+            const condition = document.createElement('p');
+            condition.textContent = firefly.discovered
+                ? `Avistamiento: ${firefly.condition}.`
+                : `Pista: ${firefly.condition}.`;
+            card.append(title, habitat, condition);
+            ui.fireflyGuideList.append(card);
+        }
+    }
+
+    function openFireflyGuide() {
+        if (fireflyGuideOpen) {
+            return;
+        }
+        fireflyGuideOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderFireflyGuide();
+        ui.fireflyGuidePanel.showModal();
+        ui.fireflyGuideCloseButton.focus();
+    }
+
+    function closeFireflyGuide() {
+        if (!fireflyGuideOpen) {
+            return;
+        }
+        fireflyGuideOpen = false;
+        keys.clear();
+        if (ui.fireflyGuidePanel.open) {
+            ui.fireflyGuidePanel.close();
+        }
+        ui.fireflyGuideOpenButton.focus();
     }
 
     function announceAchievementUnlocks(achievementIds) {
@@ -12122,6 +12242,19 @@
             }
             return;
         }
+        if (target.type === 'observatory-firefly') {
+            const result = rules.observeFirefly(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Anotaste ${result.firefly.name} en el cuaderno de campo.`);
+                renderFireflyGuide();
+                updateHud();
+                saveGame();
+            } else if (result.code === 'already-observed') {
+                showToast(`Ya anotaste ${result.firefly.name} en el cuaderno de campo.`);
+            }
+            return;
+        }
         if (target.type === 'firefly') {
             const result = rules.captureFirefly(state, target.id);
             if (result.ok) {
@@ -12514,7 +12647,7 @@
 
     function update(delta) {
         animationTime += delta;
-        if (daySummaryOpen || dialogueHistoryOpen) {
+        if (daySummaryOpen || dialogueHistoryOpen || fireflyGuideOpen) {
             setPrompt();
             return;
         }
@@ -14589,6 +14722,30 @@
         }
     }
 
+    function drawObservatoryFireflies() {
+        const discovered = new Set(state.discoveredObservatoryFireflies);
+        const target = findInteractionTarget();
+        for (const [index, firefly] of rules.getVisibleObservatoryFireflies(state).entries()) {
+            const x = firefly.x + Math.sin(animationTime * 1.5 + index) * 3;
+            const y = firefly.y + Math.cos(animationTime * 1.2 + index) * 3;
+            const pulse = (Math.sin(animationTime * 3.2 + index) + 1) / 2;
+            drawGlow(x, y, 14 + pulse * 7, firefly.color, 0.22 + pulse * 0.16);
+            ctx.fillStyle = `${firefly.color}1)`;
+            ctx.fillRect(x - 2, y - 2, 4, 4);
+            ctx.fillStyle = '#fffdf2';
+            ctx.fillRect(x - 1, y - 1, 2, 2);
+            ctx.fillStyle = '#f8f2d8';
+            ctx.font = 'bold 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(discovered.has(firefly.id) ? firefly.name : 'Luz', x, y - 8);
+            if (target && target.type === 'observatory-firefly' && target.id === firefly.id) {
+                ctx.strokeStyle = '#fff4b0';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x - 8, y - 8, 16, 16);
+            }
+        }
+    }
+
     function drawRainbowCreature() {
         const { x, y } = RAINBOW_CREATURE_POSITION;
         const image = assets.creatures[RAINBOW_CREATURE_ID];
@@ -14670,6 +14827,7 @@
         drawAmbientDetails();
         drawBirds();
         drawFireflies();
+        drawObservatoryFireflies();
         drawTravelingMerchantStall();
         if (state.location === 'meadow' && rules.isRainbowActive(state)) {
             drawRainbowCreature();
@@ -14769,6 +14927,13 @@
             if (event.code === 'Escape') {
                 event.preventDefault();
                 closeExplorationJournal();
+            }
+            return;
+        }
+        if (fireflyGuideOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeFireflyGuide();
             }
             return;
         }
@@ -15195,6 +15360,12 @@
         ui.fishGuideCloseButton.addEventListener('click', closeFishGuide);
         ui.birdGuideOpenButton.addEventListener('click', openBirdGuide);
         ui.birdGuideCloseButton.addEventListener('click', closeBirdGuide);
+        ui.fireflyGuideOpenButton.addEventListener('click', openFireflyGuide);
+        ui.fireflyGuideCloseButton.addEventListener('click', closeFireflyGuide);
+        ui.fireflyGuidePanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeFireflyGuide();
+        });
         ui.compostUseButton.addEventListener('click', () => {
             if (state.inventory.compost < 1) {
                 return;

@@ -393,6 +393,15 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .bird-card p { margin: 3px 0 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
 .bird-card.undiscovered { border-style: dashed; background: #f3f4ed; }
 .bird-card.undiscovered h3, .bird-card.undiscovered p { color: #899184; }
+.firefly-guide-panel[open] { display: flex; flex-direction: column; }
+.firefly-guide-panel::backdrop { background: #172a1e99; }
+.firefly-guide-summary { margin: 0 0 8px; color: #657766; font-size: 0.86rem; }
+.firefly-guide-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; max-height: min(56vh, 440px); overflow-y: auto; margin: 0; padding: 2px; }
+.firefly-guide-card { border: 1px solid #e2e8db; border-radius: 9px; padding: 10px; background: #f5f8ee; }
+.firefly-guide-card h3 { margin: 0 0 5px; color: #315640; font-size: 0.9rem; }
+.firefly-guide-card p { margin: 3px 0 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
+.firefly-guide-card.undiscovered { border-style: dashed; background: #f3f4ed; }
+.firefly-guide-card.undiscovered h3 { color: #899184; }
 .fish-guide-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .fish-guide-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
 .fish-guide-card { border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #eff6e8; }
