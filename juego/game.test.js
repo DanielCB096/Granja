@@ -95,6 +95,32 @@ test('cancelar el borrado conserva las ranuras y confirmar identifica la selecci
     assert.deepEqual(slots, originalSlots);
     assert.equal(rules.confirmSaveSlotDeletion(slots, 'slot-2', () => true), true);
     assert.equal(rules.confirmSaveSlotDeletion(slots, 'slot-invalida', () => true), false);
+
+});
+
+test('el nombre de la granja se guarda, se recorta y se restaura al cargar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    assert.equal(state.farmName, rules.DEFAULT_FARM_NAME);
+
+    const result = rules.setFarmName(state, '  Valle Verde  ');
+    assert.deepEqual(result, { ok: true, code: 'updated', name: 'Valle Verde' });
+    assert.equal(rules.normalizeState({ ...state }, catalog.crops, evolutions, dialogues).farmName, 'Valle Verde');
+    assert.equal(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).farmName,
+        rules.DEFAULT_FARM_NAME);
+    assert.equal(rules.normalizeState({ version: 1, farmName: 'A'.repeat(rules.MAX_FARM_NAME_LENGTH + 1) },
+        catalog.crops, evolutions, dialogues).farmName, rules.DEFAULT_FARM_NAME);
+});
+
+test('el nombre de la granja rechaza espacios vacíos y nombres demasiado largos', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.farmName = 'Valle Verde';
+
+    assert.deepEqual(rules.setFarmName(state, ' \t '), { ok: false, code: 'empty-name' });
+    assert.deepEqual(rules.setFarmName(state, 'A'.repeat(rules.MAX_FARM_NAME_LENGTH + 1)),
+        { ok: false, code: 'name-too-long' });
+    assert.equal(state.farmName, 'Valle Verde');
+    assert.equal(rules.setFarmName(state, 'A'.repeat(rules.MAX_FARM_NAME_LENGTH)).ok, true);
+    assert.equal(state.farmName, 'A'.repeat(rules.MAX_FARM_NAME_LENGTH));
 });
 
 test('los controles permiten reasignar teclas y conservan flechas como alternativa de movimiento', () => {

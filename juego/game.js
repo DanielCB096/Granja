@@ -25,6 +25,8 @@
     const WORLD = { width: 768, height: 448, tile: 32 };
     const MAX_MAP_MARKERS = 3;
     const MAX_MAP_MARKER_NAME_LENGTH = 40;
+    const DEFAULT_FARM_NAME = 'Granja Brisa';
+    const MAX_FARM_NAME_LENGTH = 24;
     const LOCATION_NAMES = {
         farm: 'Granja Brisa',
         house: 'Casa',
@@ -2202,10 +2204,36 @@
         };
     }
 
+    function normalizeFarmName(name) {
+        if (typeof name !== 'string') {
+            return DEFAULT_FARM_NAME;
+        }
+        const normalizedName = name.trim();
+        return normalizedName && Array.from(normalizedName).length <= MAX_FARM_NAME_LENGTH
+            ? normalizedName
+            : DEFAULT_FARM_NAME;
+    }
+
+    function setFarmName(state, name) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const normalizedName = typeof name === 'string' ? name.trim() : '';
+        if (!normalizedName) {
+            return { ok: false, code: 'empty-name' };
+        }
+        if (Array.from(normalizedName).length > MAX_FARM_NAME_LENGTH) {
+            return { ok: false, code: 'name-too-long' };
+        }
+        state.farmName = normalizedName;
+        return { ok: true, code: 'updated', name: normalizedName };
+    }
+
     function createInitialState(crops) {
         const cropDefinitions = getCropDefinitions(crops);
         return {
             version: 1,
+            farmName: DEFAULT_FARM_NAME,
             day: 1,
             hour: 7,
             weather: weatherForDay(1),
@@ -5292,6 +5320,7 @@
             }
         }
 
+        state.farmName = normalizeFarmName(raw.farmName);
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
         state.fishPond = normalizeFishPond(raw.fishPond, state.day);
         state.chickenCoop = normalizeChickenCoop(raw.chickenCoop, state.day);
@@ -6080,6 +6109,8 @@
     const rules = {
         ALL_PLOT_POSITIONS,
         ACHIEVEMENT_DEFINITIONS,
+        DEFAULT_FARM_NAME,
+        MAX_FARM_NAME_LENGTH,
         BIRD_SPECIES,
         BEEHIVE_CYCLE_DAYS,
         BEEHIVE_DEFINITION,
@@ -6323,6 +6354,7 @@
         selectOutfit,
         selectDialogue,
         setCompanionTask,
+        setFarmName,
         shareMealWithCompanion,
         selectSeed,
         stockFishInPond,
@@ -6431,6 +6463,9 @@
         ordersSummary: document.getElementById('orders-summary'),
         ordersList: document.getElementById('orders-list'),
         ordersMessage: document.getElementById('orders-message'),
+        farmNameForm: document.getElementById('farm-name-form'),
+        farmNameInput: document.getElementById('farm-name-input'),
+        farmNameMessage: document.getElementById('farm-name-message'),
         ordersCloseButton: document.getElementById('orders-close'),
         rumorPanel: document.getElementById('rumor-panel'),
         rumorSummary: document.getElementById('rumor-summary'),
@@ -7867,7 +7902,7 @@
                 ui.prompt.textContent = `Monumento completo · ${progress.bonusPercent}% de descuento en semillas`;
             }
         } else if (target.type === 'orders-board') {
-            ui.prompt.textContent = 'E · Consultar encargos del día';
+            ui.prompt.textContent = 'E · Consultar encargos o cambiar el nombre de la granja';
         } else if (target.type === 'river-debris') {
             const debris = RIVER_DEBRIS.find((item) => item.id === target.id);
             ui.prompt.textContent = `E · Recoger ${debris.name}`;
@@ -8452,9 +8487,11 @@
         ordersOpen = true;
         playAudio('menu');
         keys.clear();
+        ui.farmNameInput.value = state.farmName;
+        ui.farmNameMessage.textContent = '';
         renderDailyOrders();
         ui.ordersPanel.hidden = false;
-        ui.ordersCloseButton.focus();
+        ui.farmNameInput.focus();
     }
 
     function closeOrders() {
@@ -12440,11 +12477,14 @@
                 }
                 if (prop.id === 'letrero') {
                     ctx.fillStyle = '#f6e8b8';
-                    ctx.fillRect(prop.x + 5, prop.y + 5, 22, 10);
+                    ctx.fillRect(prop.x - 10, prop.y + 4, 52, 12);
+                    ctx.strokeStyle = '#775337';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(prop.x - 10, prop.y + 4, 52, 12);
                     ctx.fillStyle = '#775337';
-                    ctx.font = 'bold 5px sans-serif';
+                    ctx.font = 'bold 6px sans-serif';
                     ctx.textAlign = 'center';
-                    ctx.fillText('PEDIDOS', prop.x + 16, prop.y + 12);
+                    ctx.fillText(state.farmName, prop.x + 16, prop.y + 12, 48);
                 }
             }
         }
@@ -13601,6 +13641,22 @@
         ui.giftOpenButton.addEventListener('click', openGiftMenu);
         ui.giftCloseButton.addEventListener('click', closeGiftMenu);
         ui.giftCraftBasketButton.addEventListener('click', craftFruitBasketFromMenu);
+        ui.farmNameForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const result = rules.setFarmName(state, ui.farmNameInput.value);
+            if (!result.ok) {
+                ui.farmNameMessage.textContent = result.code === 'empty-name'
+                    ? 'Escribe un nombre antes de guardar.'
+                    : result.code === 'name-too-long'
+                        ? `El nombre no puede superar ${MAX_FARM_NAME_LENGTH} caracteres.`
+                        : 'No se pudo guardar ese nombre.';
+                ui.farmNameInput.focus();
+                return;
+            }
+            saveGame();
+            ui.farmNameMessage.textContent = `El letrero ahora dice «${result.name}».`;
+            playAudio('reward');
+        });
         document.getElementById('shop-close').addEventListener('click', closeShop);
         ui.forgeCloseButton.addEventListener('click', closeForge);
         ui.travelingMerchantCloseButton.addEventListener('click', closeShop);
