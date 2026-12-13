@@ -138,7 +138,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .day-summary-list li { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid #e8ebdf; padding-bottom: 8px; color: #536857; }
 .day-summary-list strong { color: #315640; }
 .day-summary-panel .action-button { width: 100%; }
-.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .bird-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
+.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .bird-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .chicken-coop-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .weather-journal-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
@@ -247,6 +247,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .seasonal-fair-item-empty { margin: 0; color: #899184; font-size: 0.8rem; }
 .storage-chest-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .fish-pond-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.chicken-coop-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .storage-chest-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .storage-chest-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
 .storage-chest-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #fbfcf5; }
@@ -269,6 +270,11 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .fish-pond-actions button { border: 0; border-radius: 7px; padding: 7px 9px; background: #deebd5; color: #315640; font-size: 0.78rem; font-weight: 800; }
 .fish-pond-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
 .fish-pond-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
+.chicken-coop-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; line-height: 1.5; }
+.chicken-coop-actions { display: grid; gap: 8px; margin: 2px 0; }
+.chicken-coop-actions button { min-height: 42px; border: 0; border-radius: 8px; padding: 8px 12px; background: #deebd5; color: #315640; font-size: 0.84rem; font-weight: 800; }
+.chicken-coop-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
+.chicken-coop-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .save-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .save-panel-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .save-slot-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }

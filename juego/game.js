@@ -65,6 +65,11 @@
     const FISH_POND_COST = 80;
     const FISH_POND_CAPACITY = 3;
     const FISH_POND_PRODUCTION_DAYS = 3;
+    const CHICKEN_COOP_SITE = Object.freeze({ x: 570, y: 350 });
+    const CHICKEN_COOP_BLOCKER = Object.freeze({ x: 544, y: 314, w: 52, h: 32 });
+    const CHICKEN_COOP_INTERACTION_RADIUS = 58;
+    const CHICKEN_COOP_COST = 90;
+    const CHICKEN_COOP_CAPACITY = 3;
     const PRODUCT_MUSEUM_DOOR = { x: 468, y: 112 };
     const REST_DURATION_HOURS = 2;
     const REST_SPOTS = Object.freeze([
@@ -390,6 +395,7 @@
         { id: 'mineral_hierro', name: 'Mineral de hierro', sell: 0, sellable: false }
     ];
     const HONEY_PRODUCT = { id: 'miel', name: 'Miel de flores', sell: 24 };
+    const CHICKEN_EGG_PRODUCT = { id: 'huevo', name: 'Huevo', sell: 12 };
     const MINERAL_VEIN_DEFINITIONS = [
         { id: 'veta_cobre_norte', mineralId: 'mineral_cobre', name: 'Veta de cobre', respawnDays: 2, x: 500, y: 105 },
         { id: 'veta_hierro_orilla', mineralId: 'mineral_hierro', name: 'Veta de hierro', respawnDays: 3, x: 665, y: 175 },
@@ -445,6 +451,13 @@
             ingredients: { zanahoria: 1, patata: 1 },
             product: { id: 'sopa_del_huerto', name: 'Sopa del huerto', sell: 32 },
             sharedReaction: 'La zanahoria le da un dulzor delicioso a esta sopa.'
+        },
+        {
+            id: 'tortilla_gallinera',
+            name: 'Tortilla gallinera',
+            ingredients: { huevo: 1, patata: 1 },
+            product: { id: 'tortilla_gallinera', name: 'Tortilla gallinera', sell: 34 },
+            sharedReaction: 'La tortilla está dorada y sabe a desayuno en la granja.'
         },
         {
             id: 'compost_basico',
@@ -1217,7 +1230,8 @@
         const dyeItems = DYE_RECIPE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
         const seen = new Set();
         return cropItems.concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            cookedItems, preservedItems, decorationItems, dyeItems, [SPRINKLER_DEFINITION, HONEY_PRODUCT])
+            cookedItems, preservedItems, decorationItems, dyeItems,
+            [SPRINKLER_DEFINITION, HONEY_PRODUCT, CHICKEN_EGG_PRODUCT])
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id));
     }
 
@@ -1948,6 +1962,7 @@
             marketSalesHistory: [],
             inventory: {
                 semilla_lechuga: 0,
+                [CHICKEN_EGG_PRODUCT.id]: 0,
                 ...Object.fromEntries(FISH_DEFINITIONS.map((fish) => [fish.id, 0])),
                 ...Object.fromEntries(MAIL_ITEMS.map((item) => [item.id, 0])),
                 ...Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 0])),
@@ -1988,6 +2003,7 @@
             upgrades: { wateringCan: false },
             farmExpansionLevel: 0,
             beehives: [],
+            chickenCoop: emptyChickenCoop(),
             farmMonumentStage: 0,
             farmSpecializationId: null,
             greenhouseBuilt: false,
@@ -3536,6 +3552,18 @@
         };
     }
 
+    function emptyChickenCoop() {
+        return {
+            built: false,
+            capacity: CHICKEN_COOP_CAPACITY,
+            chickens: 0,
+            fedToday: 0,
+            feedDay: null,
+            eggsReady: 0,
+            lastEggDay: null
+        };
+    }
+
     function isNearFishPond(state) {
         const player = state && state.player;
         return Boolean(player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
@@ -3680,6 +3708,135 @@
                 : 0;
         }
         return pond;
+    }
+
+    function isNearChickenCoop(state) {
+        const player = state && state.player;
+        return Boolean(state && state.location === 'farm' && player &&
+            Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - CHICKEN_COOP_SITE.x, player.y + 24 - CHICKEN_COOP_SITE.y) <
+                CHICKEN_COOP_INTERACTION_RADIUS);
+    }
+
+    function buildChickenCoop(state) {
+        if (!state || typeof state !== 'object' || !Number.isFinite(state.coins) ||
+            !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearChickenCoop(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.chickenCoop && state.chickenCoop.built) {
+            return { ok: false, code: 'already-built' };
+        }
+        if (state.coins < CHICKEN_COOP_COST) {
+            return { ok: false, code: 'not-enough-coins', cost: CHICKEN_COOP_COST };
+        }
+        state.coins -= CHICKEN_COOP_COST;
+        state.chickenCoop = {
+            ...emptyChickenCoop(),
+            built: true,
+            chickens: CHICKEN_COOP_CAPACITY,
+            feedDay: state.day
+        };
+        return { ok: true, code: 'built', cost: CHICKEN_COOP_COST, capacity: CHICKEN_COOP_CAPACITY };
+    }
+
+    function feedChickenCoop(state, quantity = 1) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearChickenCoop(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const coop = state.chickenCoop;
+        if (!coop || !coop.built) {
+            return { ok: false, code: 'coop-not-built' };
+        }
+        if (!Number.isInteger(quantity) || quantity <= 0) {
+            return { ok: false, code: 'invalid-quantity' };
+        }
+        const fedToday = coop.feedDay === state.day ? coop.fedToday : 0;
+        const remainingChickens = Math.max(0, coop.chickens - fedToday);
+        if (quantity > remainingChickens) {
+            return { ok: false, code: 'all-fed' };
+        }
+        const availableFeed = Number.isFinite(state.inventory.maiz) ? Math.max(0, Math.floor(state.inventory.maiz)) : 0;
+        if (availableFeed < quantity) {
+            return { ok: false, code: 'not-enough-feed', available: availableFeed };
+        }
+        state.inventory.maiz = availableFeed - quantity;
+        coop.fedToday = fedToday + quantity;
+        coop.feedDay = state.day;
+        return { ok: true, code: 'fed', fed: quantity, fedToday: coop.fedToday, remaining: remainingChickens - quantity };
+    }
+
+    function collectChickenCoopEggs(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearChickenCoop(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const coop = state.chickenCoop;
+        if (!coop || !coop.built) {
+            return { ok: false, code: 'coop-not-built' };
+        }
+        const quantity = coop.eggsReady;
+        if (!Number.isInteger(quantity) || quantity < 1) {
+            return { ok: false, code: 'not-ready' };
+        }
+        state.inventory[CHICKEN_EGG_PRODUCT.id] = (state.inventory[CHICKEN_EGG_PRODUCT.id] || 0) + quantity;
+        coop.eggsReady = 0;
+        return { ok: true, code: 'collected', quantity };
+    }
+
+    function advanceChickenCoopDay(state, day, events) {
+        const coop = state && state.chickenCoop;
+        if (!coop || !coop.built) {
+            return;
+        }
+        const fedYesterday = coop.feedDay === day - 1 ? Math.max(0, Math.min(coop.chickens, coop.fedToday)) : 0;
+        const produced = Math.min(fedYesterday, Math.max(0, coop.capacity - coop.eggsReady));
+        if (produced > 0) {
+            coop.eggsReady += produced;
+            coop.lastEggDay = day;
+            events.push({ type: 'chicken-coop-eggs', quantity: produced });
+        }
+        coop.feedDay = day;
+        coop.fedToday = 0;
+    }
+
+    function normalizeChickenCoop(rawCoop, day) {
+        const coop = emptyChickenCoop();
+        if (!rawCoop || typeof rawCoop !== 'object' || Array.isArray(rawCoop) || rawCoop.built !== true) {
+            return coop;
+        }
+        coop.built = true;
+        coop.chickens = Number.isFinite(rawCoop.chickens)
+            ? Math.max(1, Math.min(CHICKEN_COOP_CAPACITY, Math.floor(rawCoop.chickens)))
+            : CHICKEN_COOP_CAPACITY;
+        coop.eggsReady = Number.isFinite(rawCoop.eggsReady)
+            ? Math.max(0, Math.min(coop.capacity, Math.floor(rawCoop.eggsReady)))
+            : 0;
+        coop.lastEggDay = Number.isInteger(rawCoop.lastEggDay) && rawCoop.lastEggDay > 0 && rawCoop.lastEggDay <= day
+            ? rawCoop.lastEggDay
+            : null;
+        coop.feedDay = day;
+        coop.fedToday = rawCoop.feedDay === day && Number.isFinite(rawCoop.fedToday)
+            ? Math.max(0, Math.min(coop.chickens, Math.floor(rawCoop.fedToday)))
+            : 0;
+        return coop;
     }
 
     function meetRainbowCreature(state) {
@@ -4274,7 +4431,8 @@
         const cropProductIds = new Set(crops.map((crop) => crop.product.id));
         const products = crops.map((crop) => crop.product)
             .concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-                COOKING_RECIPES.map((recipe) => recipe.product), getPreservedProductDefinitions(crops), HONEY_PRODUCT);
+                COOKING_RECIPES.map((recipe) => recipe.product), getPreservedProductDefinitions(crops),
+                HONEY_PRODUCT, CHICKEN_EGG_PRODUCT);
         for (const product of products) {
             if (product.sellable === false) {
                 continue;
@@ -4493,6 +4651,7 @@
                 state.weather = weatherForDay(state.day);
                 completePreservingBatches(state, cropsById, events);
                 advanceFishPondDay(state, state.day);
+                advanceChickenCoopDay(state, state.day, events);
                 state.rainbowDay = rainbowDayAfterRain(
                     previousWeather,
                     state.day,
@@ -4677,6 +4836,7 @@
         }
         inventoryIds.add(SPRINKLER_DEFINITION.id);
         inventoryIds.add(HONEY_PRODUCT.id);
+        inventoryIds.add(CHICKEN_EGG_PRODUCT.id);
         for (const mineral of MINERAL_DEFINITIONS) {
             inventoryIds.add(mineral.id);
         }
@@ -4709,6 +4869,7 @@
 
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
         state.fishPond = normalizeFishPond(raw.fishPond, state.day);
+        state.chickenCoop = normalizeChickenCoop(raw.chickenCoop, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
         state.weather = weatherForDay(state.day);
         state.weatherJournal = normalizeWeatherJournal(raw.weatherJournal, state.day);
@@ -5457,6 +5618,10 @@
         BEEHIVE_CYCLE_DAYS,
         BEEHIVE_DEFINITION,
         BEEHIVE_SITES,
+        CHICKEN_EGG_PRODUCT,
+        CHICKEN_COOP_CAPACITY,
+        CHICKEN_COOP_COST,
+        CHICKEN_COOP_SITE,
         COOKING_RECIPES,
         FRUIT_TREE_DEFINITIONS,
         SPRINKLER_DEFINITION,
@@ -5554,11 +5719,14 @@
         chooseFarmSpecialization,
         contributeToGreenhouse,
         buildFishPond,
+        buildChickenCoop,
         catchFish,
+        collectChickenCoopEggs,
         collectFishPondOutput,
         isRainbowActive,
         getRareSpeciesRumor,
         meetRainbowCreature,
+        feedChickenCoop,
         canSleep,
         createInitialState,
         createSaveSlot,
@@ -5849,6 +6017,11 @@
         fishPondList: document.getElementById('fish-pond-list'),
         fishPondMessage: document.getElementById('fish-pond-message'),
         fishPondCloseButton: document.getElementById('fish-pond-close'),
+        chickenCoopPanel: document.getElementById('chicken-coop-panel'),
+        chickenCoopSummary: document.getElementById('chicken-coop-summary'),
+        chickenCoopActions: document.getElementById('chicken-coop-actions'),
+        chickenCoopMessage: document.getElementById('chicken-coop-message'),
+        chickenCoopCloseButton: document.getElementById('chicken-coop-close'),
         productList: document.getElementById('product-list'),
         saveStatus: document.getElementById('save-status'),
         saveManageButton: document.getElementById('new-game'),
@@ -6047,6 +6220,7 @@
     let storageChestOpen = false;
     let daySummaryOpen = false;
     let fishPondOpen = false;
+    let chickenCoopOpen = false;
     let lastTimestamp = 0;
     let saveElapsed = 0;
     let toastTimer = 0;
@@ -6830,7 +7004,7 @@
             .concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
                 COOKING_RECIPES.map((recipe) => recipe.product),
                 DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })),
-                getPreservedProductDefinitions(data.crops))
+                getPreservedProductDefinitions(data.crops), CHICKEN_EGG_PRODUCT)
             .filter((item) => (state.inventory[item.id] || 0) > 0);
         ui.productList.replaceChildren();
         if (products.length === 0) {
@@ -6895,6 +7069,10 @@
         }
         if (fishPondOpen) {
             ui.prompt.textContent = 'Estanque abierto · suelta peces o recoge la producción, o pulsa Escape para cerrar.';
+            return;
+        }
+        if (chickenCoopOpen) {
+            ui.prompt.textContent = 'Gallinero abierto · alimenta las gallinas o recoge los huevos, o pulsa Escape para cerrar.';
             return;
         }
         if (storageChestOpen) {
@@ -7023,6 +7201,10 @@
             ui.prompt.textContent = state.fishPond.built
                 ? 'E · Gestionar el estanque de cría de peces'
                 : `E · Construir el estanque de cría · ${FISH_POND_COST} monedas`;
+        } else if (target.type === 'chicken-coop') {
+            ui.prompt.textContent = state.chickenCoop.built
+                ? 'E · Gestionar el gallinero'
+                : `E · Construir el gallinero · ${CHICKEN_COOP_COST} monedas`;
         } else if (target.type === 'greenhouse-door') {
             ui.prompt.textContent = 'E · Entrar en el invernadero';
         } else if (target.type === 'greenhouse-exit') {
@@ -7258,6 +7440,9 @@
         }
         if (state.location === 'farm' && distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) < FISH_POND_INTERACTION_RADIUS) {
             return { type: 'fish-pond' };
+        }
+        if (state.location === 'farm' && distanceTo(CHICKEN_COOP_SITE.x, CHICKEN_COOP_SITE.y) < CHICKEN_COOP_INTERACTION_RADIUS) {
+            return { type: 'chicken-coop' };
         }
         if (state.location === 'village' &&
             distanceTo(VILLAGE_BARTER_STALL.centerX, VILLAGE_BARTER_STALL.centerY) < VILLAGE_BARTER_STALL.interactionRadius) {
@@ -8308,7 +8493,7 @@
 
     function openFishPond() {
         if (state.location !== 'farm' || distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) >= FISH_POND_INTERACTION_RADIUS ||
-            !state.fishPond.built || dialogue || giftMenuOpen || shopOpen || storageChestOpen || !ui.savePanel.hidden) {
+            !state.fishPond.built || dialogue || giftMenuOpen || shopOpen || storageChestOpen || chickenCoopOpen || !ui.savePanel.hidden) {
             return;
         }
         fishPondOpen = true;
@@ -8323,6 +8508,75 @@
         fishPondOpen = false;
         keys.clear();
         ui.fishPondPanel.hidden = true;
+        canvas.focus();
+        setPrompt();
+    }
+
+    function renderChickenCoopPanel() {
+        const coop = state.chickenCoop;
+        const fedToday = coop.feedDay === state.day ? coop.fedToday : 0;
+        const maize = state.inventory.maiz || 0;
+        ui.chickenCoopSummary.textContent =
+            `Gallinas: ${coop.chickens}/${coop.capacity} · Alimentadas hoy: ${fedToday}/${coop.chickens} · ` +
+            `Maíz en mochila: ${maize} · Huevos listos: ${coop.eggsReady}/${coop.capacity}.`;
+        ui.chickenCoopActions.replaceChildren();
+
+        const feedButton = document.createElement('button');
+        feedButton.type = 'button';
+        feedButton.textContent = 'Dar 1 maíz a una gallina';
+        feedButton.disabled = fedToday >= coop.chickens || maize < 1;
+        feedButton.addEventListener('click', () => handleChickenCoopAction('feed'));
+
+        const collectButton = document.createElement('button');
+        collectButton.type = 'button';
+        collectButton.textContent = `Recoger huevos · ${coop.eggsReady} listos`;
+        collectButton.disabled = coop.eggsReady < 1;
+        collectButton.addEventListener('click', () => handleChickenCoopAction('collect'));
+        ui.chickenCoopActions.append(feedButton, collectButton);
+    }
+
+    function handleChickenCoopAction(action) {
+        const result = action === 'feed'
+            ? rules.feedChickenCoop(state, 1)
+            : rules.collectChickenCoopEggs(state);
+        if (!result.ok) {
+            const messages = {
+                'all-fed': 'Ya alimentaste a todas las gallinas por hoy.',
+                'not-enough-feed': 'Necesitas maíz en la mochila para alimentar a una gallina.',
+                'not-ready': 'Todavía no hay huevos listos para recoger.'
+            };
+            ui.chickenCoopMessage.textContent = messages[result.code] || 'Acércate al gallinero de la granja.';
+            renderChickenCoopPanel();
+            return;
+        }
+        ui.chickenCoopMessage.textContent = action === 'feed'
+            ? 'Alimentaste a una gallina. Pondrá un huevo mañana.'
+            : `Recogiste ${result.quantity} ${result.quantity === 1 ? 'huevo' : 'huevos'}.`;
+        playAudio(action === 'feed' ? 'plant' : 'reward');
+        updateHud();
+        saveGame();
+        renderChickenCoopPanel();
+    }
+
+    function openChickenCoopPanel() {
+        if (state.location !== 'farm' || !state.chickenCoop.built ||
+            distanceTo(CHICKEN_COOP_SITE.x, CHICKEN_COOP_SITE.y) >= CHICKEN_COOP_INTERACTION_RADIUS ||
+            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen ||
+            !ui.savePanel.hidden) {
+            return;
+        }
+        chickenCoopOpen = true;
+        keys.clear();
+        ui.chickenCoopMessage.textContent = '';
+        renderChickenCoopPanel();
+        ui.chickenCoopPanel.hidden = false;
+        ui.chickenCoopCloseButton.focus();
+    }
+
+    function closeChickenCoopPanel() {
+        chickenCoopOpen = false;
+        keys.clear();
+        ui.chickenCoopPanel.hidden = true;
         canvas.focus();
         setPrompt();
     }
@@ -9552,7 +9806,7 @@
         if (daySummaryOpen) {
             return;
         }
-        if (storageChestOpen || weatherJournalOpen || fishPondOpen) {
+        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen) {
             return;
         }
         if (preservingOpen) {
@@ -9685,6 +9939,26 @@
             showToast('Construiste el estanque. Pulsa E junto a él para soltar peces.');
             updateHud();
             saveGame();
+            return;
+        }
+        if (target.type === 'chicken-coop') {
+            if (state.chickenCoop.built) {
+                openChickenCoopPanel();
+                return;
+            }
+            const result = rules.buildChickenCoop(state);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'not-enough-coins'
+                    ? `Necesitas ${result.cost} monedas para construir el gallinero.`
+                    : 'Acércate al gallinero de la granja para construirlo.');
+                return;
+            }
+            playAudio('reward');
+            showToast('Construiste el gallinero con tres gallinas.');
+            updateHud();
+            saveGame();
+            openChickenCoopPanel();
             return;
         }
         if (target.type === 'forge') {
@@ -10056,6 +10330,12 @@
             } else if (event.type === 'preserving-completed') {
                 playAudio('reward');
                 showToast(`${event.productName} está listo y quedó en la mochila.`);
+            } else if (event.type === 'chicken-coop-eggs') {
+                playAudio('reward');
+                showToast(`Las gallinas pusieron ${event.quantity} ${event.quantity === 1 ? 'huevo' : 'huevos'}.`);
+                if (chickenCoopOpen) {
+                    renderChickenCoopPanel();
+                }
             }
         }
     }
@@ -10074,6 +10354,10 @@
             .map((npc) => ({ x: npc.x + 8, y: npc.y + 18, w: 16, h: 10 }));
         const decorationBlockers = state.location === 'farm'
             ? state.decorations.map((decoration) => ({ ...decoration, w: WORLD.tile, h: WORLD.tile }))
+            : [];
+        const chickenCoopBlockers = state.location === 'farm' && state.chickenCoop.built
+            ? [CHICKEN_COOP_BLOCKER].filter((blocker) =>
+                !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
         const fairBlockers = state.location === 'village' && rules.isSeasonalFairDay(state.day)
             ? [SEASONAL_FAIR_STALL_BLOCKER].filter((blocker) =>
@@ -10103,12 +10387,12 @@
             : state.location === 'grandma-house'
                 ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
                 : (LOCATION_BLOCKERS[state.location] || BLOCKERS)
-                    .concat(fairBlockers, merchantBlockers, npcBlockers, decorationBlockers);
+                    .concat(fairBlockers, merchantBlockers, npcBlockers, decorationBlockers, chickenCoopBlockers);
         return isPlayerBlockedBy(x, y, sceneBlockers);
     }
 
     function updatePlayer(delta) {
-        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         const movement = moveInput();
@@ -11146,6 +11430,53 @@
         }
     }
 
+    function drawFarmChickenCoop() {
+        const { x, y } = CHICKEN_COOP_SITE;
+        const coop = state.chickenCoop;
+        ctx.fillStyle = '#6e4c34';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 3, 37, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = coop.built ? '#d9bc83' : '#b99b63';
+        ctx.fillRect(x - 28, y - 31, 56, 32);
+        ctx.fillStyle = coop.built ? '#9a4935' : '#795b3b';
+        ctx.beginPath();
+        ctx.moveTo(x - 34, y - 29);
+        ctx.lineTo(x, y - 49);
+        ctx.lineTo(x + 34, y - 29);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f2dfb6';
+        ctx.fillRect(x - 19, y - 24, 10, 10);
+        ctx.fillRect(x + 9, y - 24, 10, 10);
+        ctx.fillStyle = '#674a35';
+        ctx.fillRect(x - 7, y - 19, 14, 20);
+        if (coop.built) {
+            for (let index = 0; index < coop.chickens; index += 1) {
+                const chickenX = x - 17 + index * 17;
+                ctx.fillStyle = '#fff3d4';
+                ctx.fillRect(chickenX, y - 12, 8, 6);
+                ctx.fillStyle = '#e28d45';
+                ctx.fillRect(chickenX + 6, y - 10, 3, 2);
+            }
+        } else {
+            ctx.fillStyle = '#f6e8c1';
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${CHICKEN_COOP_COST} MONEDAS`, x, y - 10);
+        }
+        ctx.fillStyle = '#fff0c8';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(coop.built ? `GALLINERO ${coop.eggsReady}/${coop.capacity}` : 'GALLINERO', x, y - 54);
+        const target = findInteractionTarget();
+        if (target && target.type === 'chicken-coop') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 38, y - 51, 76, 57);
+        }
+    }
+
     function drawGreenhouseBuildSite() {
         const progress = rules.getGreenhouseProgress(state);
         const { x, y } = GREENHOUSE_BUILD_SITE;
@@ -11207,6 +11538,7 @@
             drawFarmStorageChest();
             drawRainwaterTank();
             drawFarmFishPond();
+            drawFarmChickenCoop();
             drawGreenhouseBuildSite();
             ctx.fillStyle = '#6f8e4d';
             ctx.fillRect(92, 113, 28, 12);
@@ -12110,7 +12442,7 @@
         if ((rumorBoardOpen || controlsPanelOpen || birdGuideOpen) && event.code !== 'Escape') {
             return;
         }
-        if ((weatherJournalOpen || fishPondOpen) && event.code !== 'Escape') {
+        if ((weatherJournalOpen || fishPondOpen || chickenCoopOpen) && event.code !== 'Escape') {
             return;
         }
         if (storageChestOpen && event.code !== 'Escape') {
@@ -12154,6 +12486,8 @@
                 closeWeatherJournal();
             } else if (fishPondOpen) {
                 closeFishPond();
+            } else if (chickenCoopOpen) {
+                closeChickenCoopPanel();
             } else if (storageChestOpen) {
                 closeStorageChest();
             } else if (pocketMapOpen) {
@@ -12439,6 +12773,7 @@
         ui.seasonalFairCloseButton.addEventListener('click', closeSeasonalFairPanel);
         ui.storageChestCloseButton.addEventListener('click', closeStorageChest);
         ui.fishPondCloseButton.addEventListener('click', closeFishPond);
+        ui.chickenCoopCloseButton.addEventListener('click', closeChickenCoopPanel);
         ui.seedMenuOpenButton.addEventListener('click', openSeedMenu);
         ui.seedMenuCloseButton.addEventListener('click', closeSeedMenu);
         ui.decorationMenuOpenButton.addEventListener('click', openDecorationMenu);

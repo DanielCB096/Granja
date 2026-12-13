@@ -4175,3 +4175,118 @@ test('la miel aparece en el cofre y se vende como producto', () => {
     assert.equal(state.inventory.miel, 0);
     assert.equal(state.storageChest.miel, 1);
 });
+
+test('el gallinero se construye una vez y su capacidad se conserva al cargar', () => {
+    const state = newState();
+    state.player = { x: rules.CHICKEN_COOP_SITE.x - 16, y: rules.CHICKEN_COOP_SITE.y - 24 };
+
+    const distantState = newState();
+    distantState.coins = 200;
+    assert.equal(rules.buildChickenCoop(distantState).code, 'too-far');
+    const indoorState = newState();
+    indoorState.location = 'house';
+    indoorState.coins = 200;
+    indoorState.player = state.player;
+    assert.equal(rules.buildChickenCoop(indoorState).code, 'wrong-location');
+    assert.equal(rules.buildChickenCoop(state).code, 'not-enough-coins');
+    state.coins = 200;
+    assert.equal(rules.buildChickenCoop(state).ok, true);
+    assert.equal(state.chickenCoop.built, true);
+    assert.equal(state.chickenCoop.chickens, rules.CHICKEN_COOP_CAPACITY);
+    assert.equal(state.coins, 200 - rules.CHICKEN_COOP_COST);
+    assert.equal(rules.buildChickenCoop(state).code, 'already-built');
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.chickenCoop, state.chickenCoop);
+    assert.equal(restored.inventory.huevo, 0);
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.chickenCoop.built, false);
+    assert.equal(oldSave.chickenCoop.capacity, rules.CHICKEN_COOP_CAPACITY);
+    const corruptedSave = rules.normalizeState({
+        ...state,
+        inventory: { ...state.inventory, huevo: -4 },
+        chickenCoop: {
+            ...state.chickenCoop,
+            chickens: 99,
+            feedDay: state.day,
+            fedToday: -2,
+            eggsReady: 99,
+            lastEggDay: state.day + 1
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(corruptedSave.chickenCoop.chickens, rules.CHICKEN_COOP_CAPACITY);
+    assert.equal(corruptedSave.chickenCoop.fedToday, 0);
+    assert.equal(corruptedSave.chickenCoop.eggsReady, rules.CHICKEN_COOP_CAPACITY);
+    assert.equal(corruptedSave.chickenCoop.lastEggDay, null);
+    assert.equal(corruptedSave.inventory.huevo, 0);
+});
+
+test('alimentar gallinas consume maíz y produce huevos al día siguiente una sola vez', () => {
+    const state = newState();
+    state.coins = 200;
+    state.player = { x: rules.CHICKEN_COOP_SITE.x - 16, y: rules.CHICKEN_COOP_SITE.y - 24 };
+    rules.buildChickenCoop(state);
+    state.inventory.maiz = 1;
+
+    assert.equal(rules.feedChickenCoop(state, 2).code, 'not-enough-feed');
+    assert.equal(state.inventory.maiz, 1);
+    state.inventory.maiz = 2;
+    const fed = rules.feedChickenCoop(state, 2);
+    assert.equal(fed.ok, true);
+    assert.equal(fed.fed, 2);
+    assert.equal(state.inventory.maiz, 0);
+    assert.equal(rules.feedChickenCoop(state, 2).code, 'all-fed');
+    assert.equal(rules.feedChickenCoop(state).code, 'not-enough-feed');
+
+    rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.day, 2);
+    assert.equal(state.chickenCoop.eggsReady, 2);
+    const farAway = { ...state.player };
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.collectChickenCoopEggs(state).code, 'too-far');
+    assert.equal(state.chickenCoop.eggsReady, 2);
+    state.player = farAway;
+    const collected = rules.collectChickenCoopEggs(state);
+    assert.equal(collected.ok, true);
+    assert.equal(collected.quantity, 2);
+    assert.equal(state.inventory.huevo, 2);
+    assert.equal(rules.collectChickenCoopEggs(state).code, 'not-ready');
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.inventory.huevo, 2);
+    assert.equal(restored.chickenCoop.eggsReady, 0);
+});
+
+test('las gallinas sin alimento no producen y los huevos pendientes no se duplican entre días', () => {
+    const state = newState();
+    state.coins = 200;
+    state.player = { x: rules.CHICKEN_COOP_SITE.x - 16, y: rules.CHICKEN_COOP_SITE.y - 24 };
+    rules.buildChickenCoop(state);
+    state.inventory.maiz = 1;
+    rules.feedChickenCoop(state);
+    rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.chickenCoop.eggsReady, 1);
+
+    rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.day, 3);
+    assert.equal(state.chickenCoop.eggsReady, 1);
+    assert.equal(rules.collectChickenCoopEggs(state).quantity, 1);
+});
+
+test('los huevos se pueden cocinar y vender', () => {
+    const state = newState();
+    state.location = 'house';
+    state.inventory.huevo = 1;
+    state.inventory.patata = 1;
+
+    const cooked = rules.cookRecipe(state, 'tortilla_gallinera');
+    assert.equal(cooked.ok, true);
+    assert.equal(state.inventory.huevo, 0);
+    assert.equal(state.inventory.tortilla_gallinera, 1);
+
+    state.inventory.huevo = 2;
+    const sale = rules.sellProduce(state, catalog.crops);
+    assert.equal(sale.quantity, 3);
+    assert.equal(sale.total, 2 * rules.CHICKEN_EGG_PRODUCT.sell + cooked.recipe.product.sell);
+    assert.equal(state.inventory.huevo, 0);
+    assert.equal(state.inventory.tortilla_gallinera, 0);
+});
