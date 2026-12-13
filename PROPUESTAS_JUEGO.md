@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-13): 414/414.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **138 propuestas cerradas, 7 en curso y 0 disponibles.** Suite final: 414/414; el juego arranca sin errores de consola ni 404 de assets.
+- **138 propuestas cerradas, 7 en curso y 1 disponible.** Suite final: 414/414; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1450,8 +1450,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Responsable:** agente-117
 - **Sugerida por:** Mugiwara
 - **Destino:** prototipo web (`juego/`)
-- **Propuesta:** animar detalles del mundo: ventanas encendidas de 19:00 a 06:00, humo en chimeneas, agua animada cada 600 ms y partículas por estación.
-- **Listo cuando:** los detalles son deterministas o animados sin fugas, no afectan el rendimiento de forma perceptible, respetan la hora y el clima y la suite sigue en verde.
+- **Propuesta:** animar detalles del mundo dibujados por código: ventanas encendidas de 19:00 a 06:00, humo ligero en chimeneas, agua animada cada 600 ms y partículas por estación. Sin assets externos; la versión con sprite sheets de pixelfx llega en PF-146.
+- **Listo cuando:** los detalles son deterministas o animados sin fugas, no afectan el rendimiento de forma perceptible, respetan la hora y el clima, no dependen de assets nuevos y la suite sigue en verde.
 
 ### PF-145 — Personajes 32×32
 - **Estado:** En curso
@@ -1460,6 +1460,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** rehacer los sprites de los personajes a 32×32 con contorno de 1 px y balanceo, usando los generadores Python y la skill de arte del proyecto.
 - **Listo cuando:** los sprites se generan a 32×32 en BMP/PNG, `assets.test.js` pasa, se ven en el juego sin 404 ni deformaciones y la suite completa sigue en verde.
+
+### PF-146 — Efectos ambientales con pixelfx
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Mugiwara / pixelfx
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** exportar sprite sheets de pixelfx y cargarlos en el juego para dar vida a humo, ondas de agua, hojas de otoño, pétalos de primavera, una mariposa animada, gemas girando y el aviso de logro. Se generan con `node tools/render.mjs <fx> --sheet` y se versionan PNG+JSON; el runtime no usa npm. Candidatos: `weather/falling-leaves`, `weather/cherry-blossoms`, `water/ripples`, `water/bubbles`, `water/drip`, `critters/butterfly`, `pickups/gem-spin` y `ui/achievement`.
+- **Listo cuando:** los efectos elegidos se reproducen con su fps, loop y pivote; usan la paleta de PF-139 cuando esté disponible; respetan la hora, el clima y los ajustes de audio si aplica; no hay 404; los assets quedan versionados y la suite sigue en verde.
 
 ## Plantilla para nuevas propuestas
 
