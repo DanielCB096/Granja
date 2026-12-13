@@ -3207,6 +3207,56 @@ test('cocinar en casa consume los ingredientes y conserva y permite vender el pl
     assert.equal(restored.inventory[recipe.product.id], 0);
 });
 
+test('el recetario calcula cuántas porciones permiten los ingredientes disponibles', () => {
+    const state = newState();
+    state.inventory.lechuga = 5;
+    state.inventory.tomate = 2;
+
+    let recipe = rules.getCookingRecipeBook(state).find((item) => item.id === 'ensalada_campesina');
+    assert.equal(recipe.maxServings, 2);
+    assert.equal(recipe.canCook, true);
+
+    state.inventory.tomate = 0;
+    recipe = rules.getCookingRecipeBook(state).find((item) => item.id === 'ensalada_campesina');
+    assert.equal(recipe.maxServings, 0);
+    assert.equal(recipe.canCook, false);
+});
+
+test('cocinar varias porciones consume ingredientes exactos y aplica el bonus artesanal por porción', () => {
+    const state = newState();
+    state.location = 'house';
+    state.farmSpecializationId = 'agricultura_artesanal';
+    state.inventory.lechuga = 3;
+    state.inventory.tomate = 2;
+
+    const result = rules.cookRecipe(state, 'ensalada_campesina', 2);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.servings, 2);
+    assert.equal(result.quantity, 4);
+    assert.equal(state.inventory.lechuga, 1);
+    assert.equal(state.inventory.tomate, 0);
+    assert.equal(state.inventory.ensalada_campesina, 4);
+});
+
+test('cocinar tandas rechaza cantidades inválidas o superiores a las existencias sin consumir nada', () => {
+    const state = newState();
+    state.location = 'house';
+    state.inventory.lechuga = 2;
+    state.inventory.tomate = 1;
+    const inventoryBefore = { ...state.inventory };
+
+    for (const servings of [0, -1, 1.5, NaN, '2']) {
+        assert.equal(rules.cookRecipe(state, 'ensalada_campesina', servings).code, 'invalid-quantity');
+        assert.deepEqual(state.inventory, inventoryBefore);
+    }
+
+    const tooMany = rules.cookRecipe(state, 'ensalada_campesina', 2);
+    assert.equal(tooMany.code, 'not-enough-ingredients');
+    assert.equal(tooMany.maxServings, 1);
+    assert.deepEqual(state.inventory, inventoryBefore);
+});
+
 test('una receta desconocida o sin ingredientes no modifica la mochila', () => {
     const state = newState();
     state.location = 'house';
