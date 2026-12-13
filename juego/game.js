@@ -425,6 +425,12 @@
             materials: { hierba_aromatica: 2, barro: 1 }
         }
     ];
+    const GEM_DECORATION_DEFINITIONS = [
+        { id: 'gema_amatista', inventoryId: 'gema_amatista', name: 'Amatista decorativa', color: '#a978d1', highlight: '#ead7ff' },
+        { id: 'gema_ambar', inventoryId: 'gema_ambar', name: 'Ámbar decorativo', color: '#e49a42', highlight: '#ffe0a2' },
+        { id: 'gema_jade', inventoryId: 'gema_jade', name: 'Jade decorativo', color: '#55aa7a', highlight: '#b7f0c3' }
+    ];
+    const PLACEABLE_DECORATION_DEFINITIONS = DECORATION_DEFINITIONS.concat(GEM_DECORATION_DEFINITIONS);
     const DYE_RECIPE_DEFINITIONS = [
         { id: 'tinte_bayas', inventoryId: 'tinte_bayas', name: 'Tinte de bayas', color: '#c84e5a', ingredients: { bayas_silvestres: 2, flor_silvestre: 1 } },
         { id: 'tinte_hierbas', inventoryId: 'tinte_hierbas', name: 'Tinte de hierbas', color: '#d3b64c', ingredients: { hierba_aromatica: 2, flor_silvestre: 1 } },
@@ -606,10 +612,17 @@
     const STONE_PATH_SPEED_MULTIPLIER = 1.35;
     const CROW_ATTACK_CHANCE = 0.25;
     const MINING_TOOL_USES_PER_DAY = 3;
+    const GEODE_DROP_CHANCE = 0.25;
     const MINERAL_DEFINITIONS = [
         { id: 'mineral_cobre', name: 'Mineral de cobre', sell: 0, sellable: false },
         { id: 'mineral_hierro', name: 'Mineral de hierro', sell: 0, sellable: false }
     ];
+    const GEODE_DEFINITION = { id: 'geoda', name: 'Geoda', sell: 0, sellable: false };
+    const GEODE_REWARD_DEFINITIONS = MINERAL_DEFINITIONS.concat(GEM_DECORATION_DEFINITIONS.map((gem) => ({
+        id: gem.inventoryId,
+        name: gem.name,
+        decorationId: gem.id
+    })));
     const HONEY_PRODUCT = { id: 'miel', name: 'Miel de flores', sell: 24 };
     const CHICKEN_EGG_PRODUCT = { id: 'huevo', name: 'Huevo', sell: 12 };
     const MINERAL_VEIN_DEFINITIONS = [
@@ -1637,12 +1650,12 @@
         const cropItems = (Array.isArray(crops) ? crops : []).flatMap((crop) => [crop.seed, crop.product]);
         const cookedItems = COOKING_RECIPES.map((recipe) => recipe.product);
         const preservedItems = getPreservedProductDefinitions(crops);
-        const decorationItems = DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
+        const decorationItems = PLACEABLE_DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
         const dyeItems = DYE_RECIPE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
         const seen = new Set();
         return cropItems.concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
             cookedItems, preservedItems, decorationItems, dyeItems,
-            [SPRINKLER_DEFINITION, STONE_PATH_DEFINITION, HONEY_PRODUCT, CHICKEN_EGG_PRODUCT])
+            [GEODE_DEFINITION, SPRINKLER_DEFINITION, STONE_PATH_DEFINITION, HONEY_PRODUCT, CHICKEN_EGG_PRODUCT])
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id));
     }
 
@@ -2519,12 +2532,12 @@
         addItems(cropDefinitions.map((crop) => crop.product), 'crops');
         addItems(FISH_DEFINITIONS, 'fish');
         addItems(MAIL_ITEMS.concat(WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            [HONEY_PRODUCT, SPRINKLER_DEFINITION, FIREFLY_ITEM]), 'resources');
+            [GEODE_DEFINITION, HONEY_PRODUCT, SPRINKLER_DEFINITION, FIREFLY_ITEM]), 'resources');
         addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable !== false).map((recipe) => recipe.product), 'dishes');
         addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable === false).map((recipe) => recipe.product), 'resources');
         addItems(DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })), 'resources');
         addItems(getPreservedProductDefinitions(crops), 'resources');
-        addItems(DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name })), 'resources');
+        addItems(PLACEABLE_DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name })), 'resources');
         addItems(HOUSE_FURNITURE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name })), 'resources');
 
         return category === 'all' ? items : items.filter((item) => item.category === category);
@@ -3132,8 +3145,9 @@
                 ...Object.fromEntries(MINERAL_DEFINITIONS.map((mineral) => [mineral.id, 0])),
                 ...Object.fromEntries(COOKING_RECIPES.map((recipe) => [recipe.product.id, 0])),
                 [FRUIT_BASKET_RECIPE.product.id]: 0,
+                [GEODE_DEFINITION.id]: 0,
                 ...Object.fromEntries(getPreservedProductDefinitions(crops).map((product) => [product.id, 0])),
-                ...Object.fromEntries(DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
+                ...Object.fromEntries(PLACEABLE_DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(DYE_RECIPE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(HOUSE_FURNITURE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 [HONEY_PRODUCT.id]: 0,
@@ -3152,6 +3166,7 @@
             ])),
             wildResourceReadyDays: Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 1])),
             discoveredWildResources: [],
+            discoveredGeodeContents: [],
             mineralVeinReadyDays: Object.fromEntries(MINERAL_VEIN_DEFINITIONS.map((vein) => [vein.id, 1])),
             miningToolUsesRemaining: MINING_TOOL_USES_PER_DAY,
             miningToolUsesDay: 1,
@@ -4684,7 +4699,7 @@
     }
 
     function selectDecoration(state, decorationId) {
-        const decoration = DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
+        const decoration = PLACEABLE_DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
         if (!decoration) {
             return { ok: false, code: 'invalid-decoration' };
         }
@@ -4736,7 +4751,7 @@
             return { ok: false, code: 'invalid-decoration-target' };
         }
         const decoration = state.decorations[decorationIndex];
-        const definition = DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
+        const definition = PLACEABLE_DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
         if (!definition || !definition.tintable) {
             return { ok: false, code: 'incompatible-decoration' };
         }
@@ -4956,7 +4971,7 @@
     }
 
     function placeDecoration(state, decorationId, position) {
-        const decoration = DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
+        const decoration = PLACEABLE_DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
         if (!decoration) {
             return { ok: false, code: 'invalid-decoration' };
         }
@@ -5728,7 +5743,7 @@
             : getMiningToolLimit(state);
     }
 
-    function mineMineral(state, veinId) {
+    function mineMineral(state, veinId, random = Math.random) {
         if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
             return { ok: false, code: 'invalid-state' };
         }
@@ -5774,10 +5789,63 @@
             ? Math.max(0, Math.floor(state.inventory[mineral.id]))
             : 0;
         state.inventory[mineral.id] = inventoryCount + 1;
+        const geodeFound = random() < GEODE_DROP_CHANCE;
+        if (geodeFound) {
+            const geodeCount = Number.isFinite(state.inventory[GEODE_DEFINITION.id])
+                ? Math.max(0, Math.floor(state.inventory[GEODE_DEFINITION.id]))
+                : 0;
+            state.inventory[GEODE_DEFINITION.id] = geodeCount + 1;
+        }
         const nextAvailableDay = state.day + vein.respawnDays;
         state.mineralVeinReadyDays[vein.id] = nextAvailableDay;
         state.miningToolUsesRemaining = remainingUses - 1;
-        return { ok: true, code: 'mined', vein, mineral, quantity: 1, nextAvailableDay, remainingUses: remainingUses - 1 };
+        return { ok: true, code: 'mined', vein, mineral, quantity: 1, geodeFound, nextAvailableDay, remainingUses: remainingUses - 1 };
+    }
+
+    function getGeodeCollection(state) {
+        const discovered = new Set(Array.isArray(state && state.discoveredGeodeContents)
+            ? state.discoveredGeodeContents
+            : []);
+        return GEODE_REWARD_DEFINITIONS.map((item) => ({
+            id: item.id,
+            name: item.name,
+            decorationId: item.decorationId || null,
+            discovered: discovered.has(item.id)
+        }));
+    }
+
+    function openGeode(state, random = Math.random) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'village') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isAtSmithy(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const geodeCount = Number.isFinite(state.inventory[GEODE_DEFINITION.id])
+            ? Math.max(0, Math.floor(state.inventory[GEODE_DEFINITION.id]))
+            : 0;
+        if (geodeCount < 1) {
+            return { ok: false, code: 'no-geodes' };
+        }
+
+        const roll = random();
+        const safeRoll = Number.isFinite(roll) ? Math.max(0, Math.min(1 - Number.EPSILON, roll)) : 0;
+        const content = GEODE_REWARD_DEFINITIONS[Math.floor(safeRoll * GEODE_REWARD_DEFINITIONS.length)];
+        state.inventory[GEODE_DEFINITION.id] = geodeCount - 1;
+        const contentCount = Number.isFinite(state.inventory[content.id])
+            ? Math.max(0, Math.floor(state.inventory[content.id]))
+            : 0;
+        state.inventory[content.id] = contentCount + 1;
+        if (!Array.isArray(state.discoveredGeodeContents)) {
+            state.discoveredGeodeContents = [];
+        }
+        if (!state.discoveredGeodeContents.includes(content.id)) {
+            state.discoveredGeodeContents.push(content.id);
+        }
+        return { ok: true, code: 'opened', content, geodesRemaining: geodeCount - 1 };
     }
 
     function collectRiverDebris(state, debrisId) {
@@ -7019,6 +7087,7 @@
         inventoryIds.add(HONEY_PRODUCT.id);
         inventoryIds.add(CHICKEN_EGG_PRODUCT.id);
         inventoryIds.add(FRUIT_BASKET_RECIPE.product.id);
+        inventoryIds.add(GEODE_DEFINITION.id);
         inventoryIds.add(FIREFLY_ITEM.id);
         inventoryIds.add(FIREFLY_NET_ITEM.id);
         for (const mineral of MINERAL_DEFINITIONS) {
@@ -7027,7 +7096,7 @@
         for (const recipe of COOKING_RECIPES) {
             inventoryIds.add(recipe.product.id);
         }
-        for (const decoration of DECORATION_DEFINITIONS) {
+        for (const decoration of PLACEABLE_DECORATION_DEFINITIONS) {
             inventoryIds.add(decoration.inventoryId);
         }
         for (const recipe of DYE_RECIPE_DEFINITIONS) {
@@ -7227,6 +7296,10 @@
             const readyDay = rawMineralVeinReadyDays[vein.id];
             return [vein.id, Number.isInteger(readyDay) && readyDay > 0 ? readyDay : 1];
         }));
+        const geodeRewardIds = new Set(GEODE_REWARD_DEFINITIONS.map((item) => item.id));
+        state.discoveredGeodeContents = Array.isArray(raw.discoveredGeodeContents)
+            ? [...new Set(raw.discoveredGeodeContents.filter((itemId) => geodeRewardIds.has(itemId)))]
+            : [];
         const riverDebrisIds = new Set(RIVER_DEBRIS.map((debris) => debris.id));
         state.riverDebrisCollected = Array.isArray(raw.riverDebrisCollected)
             ? [...new Set(raw.riverDebrisCollected.filter((debrisId) => riverDebrisIds.has(debrisId)))]
@@ -7454,7 +7527,7 @@
         if (Array.isArray(raw.decorations)) {
             for (const decoration of raw.decorations) {
                 if (!decoration || typeof decoration !== 'object' ||
-                    !DECORATION_DEFINITIONS.some((item) => item.id === decoration.id) ||
+                    !PLACEABLE_DECORATION_DEFINITIONS.some((item) => item.id === decoration.id) ||
                     decorationPositionError(state, decoration)) {
                     continue;
                 }
@@ -7474,7 +7547,7 @@
                         : 0;
                 }
                 const dye = DYE_RECIPE_DEFINITIONS.find((item) => item.id === decoration.tintId);
-                const definition = DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
+                const definition = PLACEABLE_DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
                 if (dye && definition && definition.tintable) {
                     normalizedDecoration.tintId = dye.id;
                 }
@@ -7502,7 +7575,7 @@
                 state.houseFurniture.push({ id: furniture.id, x: furniture.x, y: furniture.y });
             }
         }
-        const selectedDecoration = DECORATION_DEFINITIONS.find((item) => item.id === raw.selectedDecorationId);
+        const selectedDecoration = PLACEABLE_DECORATION_DEFINITIONS.find((item) => item.id === raw.selectedDecorationId);
         state.selectedDecorationId = selectedDecoration && state.inventory[selectedDecoration.inventoryId] > 0
             ? selectedDecoration.id
             : null;
@@ -8099,6 +8172,10 @@
         CROP_SEASONS,
         PRESERVING_CAPACITY,
         PRESERVING_METHODS,
+        GEODE_DEFINITION,
+        GEODE_DROP_CHANCE,
+        GEODE_REWARD_DEFINITIONS,
+        GEM_DECORATION_DEFINITIONS,
         MINERAL_DEFINITIONS,
         MINERAL_VEIN_DEFINITIONS,
         MINING_TOOL_USES_PER_DAY,
@@ -8252,9 +8329,11 @@
         isNpcBirthday,
         isSeasonalFairDay,
         isNearStorageChest,
+        getGeodeCollection,
         getMiningToolUsesRemaining,
         gatherWildResource,
         mineMineral,
+        openGeode,
         getCompanionReaction,
         isCompanionTaskUnlocked,
         getGrowthStage,
@@ -8622,6 +8701,10 @@
         forgeList: document.getElementById('forge-list'),
         forgeMessage: document.getElementById('forge-message'),
         forgeCloseButton: document.getElementById('forge-close'),
+        geodeCount: document.getElementById('geode-count'),
+        geodeOpenButton: document.getElementById('geode-open'),
+        geodeCollectionSummary: document.getElementById('geode-collection-summary'),
+        geodeCollection: document.getElementById('geode-collection'),
         shopList: document.getElementById('shop-list'),
         travelingMerchantPanel: document.getElementById('traveling-merchant-panel'),
         travelingMerchantSummary: document.getElementById('traveling-merchant-summary'),
@@ -10105,7 +10188,7 @@
         }
         if (decorationPlacementMode) {
             const inHouse = state.location === 'house';
-            const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : DECORATION_DEFINITIONS;
+            const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : PLACEABLE_DECORATION_DEFINITIONS;
             const selectedId = inHouse ? state.selectedFurnitureId : state.selectedDecorationId;
             const decoration = choices.find((item) => item.id === selectedId);
             ui.prompt.textContent = decoration
@@ -10955,13 +11038,28 @@
             card.append(details, button);
             ui.forgeList.append(card);
         }
+        renderGeodeCollection();
+    }
+
+    function renderGeodeCollection() {
+        const collection = rules.getGeodeCollection(state);
+        const discoveredCount = collection.filter((item) => item.discovered).length;
+        ui.geodeCount.textContent = `Geodas en mochila: ${state.inventory[GEODE_DEFINITION.id] || 0}`;
+        ui.geodeOpenButton.disabled = (state.inventory[GEODE_DEFINITION.id] || 0) < 1;
+        ui.geodeCollectionSummary.textContent = `Descubrimientos: ${discoveredCount}/${collection.length}`;
+        ui.geodeCollection.replaceChildren();
+        for (const item of collection) {
+            const entry = document.createElement('li');
+            entry.textContent = item.discovered ? item.name : 'Contenido sin descubrir';
+            ui.geodeCollection.append(entry);
+        }
     }
 
     function openForge() {
         forgeOpen = true;
         playAudio('menu');
         keys.clear();
-        ui.forgeMessage.textContent = 'Las mejoras son permanentes y se pagan con minerales.';
+        ui.forgeMessage.textContent = 'Mejora herramientas con minerales o abre geodas que hayas encontrado en la mina.';
         renderForge();
         ui.forgePanel.hidden = false;
         ui.forgeCloseButton.focus();
@@ -13060,7 +13158,7 @@
     function renderDecorationMenu() {
         ui.decorationMenuList.replaceChildren();
         const inHouse = state.location === 'house';
-        const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : DECORATION_DEFINITIONS;
+        const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : PLACEABLE_DECORATION_DEFINITIONS;
         const selectedId = inHouse ? state.selectedFurnitureId : state.selectedDecorationId;
         for (const decoration of choices) {
             const count = state.inventory[decoration.inventoryId] || 0;
@@ -13113,7 +13211,7 @@
             ui.dyeTarget.append(option);
         } else {
             state.decorations.forEach((decoration, index) => {
-                const definition = DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
+                const definition = PLACEABLE_DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
                 const dye = DYE_RECIPE_DEFINITIONS.find((item) => item.id === decoration.tintId);
                 const option = document.createElement('option');
                 option.value = String(index);
@@ -13185,7 +13283,7 @@
                 updateHud();
                 saveGame();
                 renderDecorationMenu();
-                const definition = DECORATION_DEFINITIONS.find((item) => item.id === result.decoration.id);
+                const definition = PLACEABLE_DECORATION_DEFINITIONS.find((item) => item.id === result.decoration.id);
                 showToast(`Teñiste ${definition ? definition.name.toLowerCase() : 'la decoración'} con ${recipe.name.toLowerCase()}.`);
             });
             actions.append(craftButton, applyButton);
@@ -13687,7 +13785,7 @@
         }
         if (decorationPlacementMode) {
             const inHouse = state.location === 'house';
-            const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : DECORATION_DEFINITIONS;
+            const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : PLACEABLE_DECORATION_DEFINITIONS;
             const selectedId = inHouse ? state.selectedFurnitureId : state.selectedDecorationId;
             const decoration = choices.find((item) => item.id === selectedId);
             if (!decoration) {
@@ -14133,7 +14231,8 @@
             const result = rules.mineMineral(state, target.id);
             if (result.ok) {
                 playAudio('reward');
-                showToast(`Picaste ${result.mineral.name.toLowerCase()}. Usos de pico restantes hoy: ${result.remainingUses}.`);
+                const geodeMessage = result.geodeFound ? ' También encontraste una geoda.' : '';
+                showToast(`Picaste ${result.mineral.name.toLowerCase()}.${geodeMessage} Usos de pico restantes hoy: ${result.remainingUses}.`);
                 updateHud();
                 saveGame();
             } else if (result.code === 'not-ready') {
@@ -15838,6 +15937,26 @@
         ctx.fillRect(x + 5, y + 27, 22, 3);
     }
 
+    function drawGemDecoration(position, definition) {
+        const { x, y } = position;
+        ctx.fillStyle = '#49394f';
+        ctx.fillRect(x + 9, y + 5, 14, 3);
+        ctx.fillRect(x + 6, y + 8, 20, 4);
+        ctx.fillRect(x + 5, y + 12, 22, 9);
+        ctx.fillRect(x + 8, y + 21, 16, 4);
+        ctx.fillRect(x + 12, y + 25, 8, 3);
+        ctx.fillStyle = definition.color;
+        ctx.fillRect(x + 10, y + 8, 12, 3);
+        ctx.fillRect(x + 7, y + 11, 18, 9);
+        ctx.fillRect(x + 10, y + 20, 12, 4);
+        ctx.fillRect(x + 13, y + 24, 6, 2);
+        ctx.fillStyle = definition.highlight;
+        ctx.fillRect(x + 11, y + 9, 3, 5);
+        ctx.fillRect(x + 8, y + 13, 3, 4);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(x + 15, y + 12, 2, 8);
+    }
+
     function drawDecorations() {
         const beehiveProgress = state.location === 'farm' ? rules.getBeehiveProgress(state) : [];
         const beehiveDecorations = state.location === 'farm'
@@ -15871,6 +15990,11 @@
                     ctx.lineWidth = 2;
                     ctx.strokeRect(prop.x + 1, prop.y + 1, 30, 30);
                 }
+                continue;
+            }
+            const gem = GEM_DECORATION_DEFINITIONS.find((item) => item.id === prop.id);
+            if (gem) {
+                drawGemDecoration(prop, gem);
                 continue;
             }
             const image = assets.props[prop.id];
@@ -16083,7 +16207,7 @@
             return;
         }
         const inHouse = state.location === 'house';
-        const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : DECORATION_DEFINITIONS;
+        const choices = inHouse ? HOUSE_FURNITURE_DEFINITIONS : PLACEABLE_DECORATION_DEFINITIONS;
         const selectedId = inHouse ? state.selectedFurnitureId : state.selectedDecorationId;
         const decoration = choices.find((item) => item.id === selectedId);
         if (!decoration) {
@@ -16100,8 +16224,11 @@
             ctx.restore();
         } else {
             const image = assets.props[decoration.id];
+            const gem = GEM_DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
             ctx.globalAlpha = 0.55;
-            if (decoration.id === 'caja_nido') {
+            if (gem) {
+                drawGemDecoration(position, gem);
+            } else if (decoration.id === 'caja_nido') {
                 drawNestBox(position);
             } else if (decoration.id === BIRD_FEEDER_DEFINITION.id) {
                 drawBirdFeeder({ id: decoration.id, x: position.x, y: position.y, feedDay: null });
@@ -17371,6 +17498,23 @@
         });
         document.getElementById('shop-close').addEventListener('click', closeShop);
         ui.forgeCloseButton.addEventListener('click', closeForge);
+        ui.geodeOpenButton.addEventListener('click', () => {
+            const result = rules.openGeode(state);
+            if (!result.ok) {
+                ui.forgeMessage.textContent = result.code === 'no-geodes'
+                    ? 'No tienes geodas para abrir.'
+                    : result.code === 'too-far'
+                        ? 'Acércate a la herrería para abrir una geoda.'
+                        : 'Las geodas solo se abren en la herrería.';
+                return;
+            }
+            playAudio('reward');
+            updateHud();
+            saveGame();
+            renderForge();
+            ui.forgeMessage.textContent = `La geoda contenía ${result.content.name.toLowerCase()}.`;
+            showToast(`Descubriste ${result.content.name.toLowerCase()}.`);
+        });
         ui.travelingMerchantCloseButton.addEventListener('click', closeShop);
         ui.seedOrderCloseButton.addEventListener('click', closeSeedOrderPanel);
         ui.ordersCloseButton.addEventListener('click', closeOrders);
