@@ -602,6 +602,8 @@
         sell: 55,
         hours: '06:00–10:00',
         location: 'Prado del Río',
+        minimumLengthCm: 35,
+        maximumLengthCm: 90,
         condition: 'Durante el arcoíris del día siguiente a la lluvia'
     };
     const RAINBOW_CREATURE_ID = 'marea';
@@ -651,9 +653,9 @@
         { id: 'luciernaga_verde', name: 'Luciérnaga verde', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 20, untilHour: 24, weather: 'rainy', condition: 'Ribera lluviosa · 20:00–medianoche', x: 548, y: 151, color: 'rgba(151, 246, 139, ' }
     ];
     const FISH_DEFINITIONS = [
-        { id: 'pescado_carpa', name: 'Carpa', sell: 8, hours: '06:00–12:00', location: 'Prado del Río' },
-        { id: 'pescado_trucha', name: 'Trucha', sell: 12, hours: '12:00–18:00', location: 'Prado del Río' },
-        { id: 'pescado_luna', name: 'Pez luna', sell: 18, hours: '18:00–06:00', location: 'Prado del Río' },
+        { id: 'pescado_carpa', name: 'Carpa', sell: 8, hours: '06:00–12:00', location: 'Prado del Río', minimumLengthCm: 18, maximumLengthCm: 60 },
+        { id: 'pescado_trucha', name: 'Trucha', sell: 12, hours: '12:00–18:00', location: 'Prado del Río', minimumLengthCm: 20, maximumLengthCm: 70 },
+        { id: 'pescado_luna', name: 'Pez luna', sell: 18, hours: '18:00–06:00', location: 'Prado del Río', minimumLengthCm: 25, maximumLengthCm: 85 },
         RAINBOW_FISH
     ];
     const MAIL_ITEMS = [
@@ -2324,7 +2326,14 @@
 
     function getFishGuide(state) {
         const discovered = new Set(Array.isArray(state && state.discoveredFish) ? state.discoveredFish : []);
-        return FISH_DEFINITIONS.map((fish) => ({ ...fish, discovered: discovered.has(fish.id) }));
+        const records = state && state.fishRecords && typeof state.fishRecords === 'object' && !Array.isArray(state.fishRecords)
+            ? state.fishRecords
+            : {};
+        return FISH_DEFINITIONS.map((fish) => ({
+            ...fish,
+            discovered: discovered.has(fish.id),
+            recordLengthCm: Number.isInteger(records[fish.id]) && records[fish.id] > 0 ? records[fish.id] : null
+        }));
     }
 
     function getWildPlantHerbarium(state) {
@@ -3777,6 +3786,7 @@
             favoriteCookingRecipes: [],
             favoriteSeeds: [],
             discoveredFish: [],
+            fishRecords: {},
             discoveredWildPlants: [],
             discoveredCookingRecipes: [...INITIAL_COOKING_RECIPE_IDS],
             recipeBookVersion: 1,
@@ -6014,10 +6024,20 @@
             : state.hour >= 12 && state.hour < 18
                 ? FISH_DEFINITIONS[1]
                 : FISH_DEFINITIONS[2];
+        const sizeRoll = Math.max(0, Math.min(0.999999999, Number(random()) || 0));
+        const lengthCm = fish.minimumLengthCm + Math.floor(sizeRoll * (fish.maximumLengthCm - fish.minimumLengthCm + 1));
+        if (!state.fishRecords || typeof state.fishRecords !== 'object' || Array.isArray(state.fishRecords)) {
+            state.fishRecords = {};
+        }
+        const previousRecord = state.fishRecords[fish.id];
+        const isRecord = !Number.isInteger(previousRecord) || lengthCm > previousRecord;
+        if (isRecord) {
+            state.fishRecords[fish.id] = lengthCm;
+        }
         state.inventory[fish.id] = (state.inventory[fish.id] || 0) + 1;
         discoverFish(state, fish.id);
         recordFarmStatistic(state, 'fishCaught', 1);
-        return { ok: true, code: 'caught', fish, quantity: 1 };
+        return { ok: true, code: 'caught', fish, lengthCm, isRecord, quantity: 1 };
     }
 
     function emptyCreatureRefuge() {
@@ -9117,6 +9137,17 @@
         const discoveredFish = new Set(Array.isArray(raw.discoveredFish)
             ? raw.discoveredFish.filter((fishId) => fishIds.has(fishId))
             : []);
+        const rawFishRecords = raw.fishRecords && typeof raw.fishRecords === 'object' && !Array.isArray(raw.fishRecords)
+            ? raw.fishRecords
+            : {};
+        state.fishRecords = Object.fromEntries(FISH_DEFINITIONS.flatMap((fish) => {
+            const lengthCm = rawFishRecords[fish.id];
+            if (!Number.isInteger(lengthCm) || lengthCm < fish.minimumLengthCm || lengthCm > fish.maximumLengthCm) {
+                return [];
+            }
+            discoveredFish.add(fish.id);
+            return [[fish.id, lengthCm]];
+        }));
         for (const fish of FISH_DEFINITIONS) {
             if (state.inventory[fish.id] > 0) {
                 discoveredFish.add(fish.id);
@@ -13488,14 +13519,16 @@
             title.textContent = item.discovered ? item.name : '???';
             const details = document.createElement('p');
             details.textContent = item.discovered
-                ? `Horario: ${item.hours} · Zona: ${item.location} · Venta: ${item.sell} monedas.`
-                : 'Horario, zona y precio por descubrir.';
+                ? `Horario: ${item.hours} · Zona: ${item.location} · Venta: ${item.sell} monedas. Récord: ${item.recordLengthCm
+                    ? `${item.recordLengthCm} cm`
+                    : 'sin registrar'}.`
+                : 'Horario, zona, precio y récord por descubrir.';
             card.append(title, details);
 
             const hint = document.createElement('p');
             hint.textContent = item.discovered
                 ? item.condition || 'Pesca disponible en este horario.'
-                : 'Captura esta especie para revelar su horario, zona y precio.';
+                : 'Captura esta especie para revelar su horario, zona, precio y récord.';
             card.append(hint);
             ui.fishGuideList.append(card);
         }
@@ -16535,7 +16568,7 @@
             const result = rules.catchFish(state);
             if (result.ok) {
                 playAudio('reward');
-                showToast(`Pescaste: ${result.fish.name.toLowerCase()}.`);
+                showToast(`Pescaste: ${result.fish.name.toLowerCase()} de ${result.lengthCm} cm${result.isRecord ? ' · ¡nuevo récord!' : ''}.`);
                 updateHud();
                 saveGame();
             }

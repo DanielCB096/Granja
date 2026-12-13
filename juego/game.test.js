@@ -2496,6 +2496,65 @@ test('la guía sanea descubrimientos de peces y recupera capturas de partidas an
     assert.deepEqual(restored.discoveredFish, ['pescado_trucha', 'pescado_carpa']);
 });
 
+test('el récord de pesca conserva la mayor talla por especie y la guía la muestra', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 30, y: rules.FISHING_SPOT.y - 24 };
+    state.hour = 8;
+    const carp = rules.FISH_DEFINITIONS.find((fish) => fish.id === 'pescado_carpa');
+
+    const firstCatch = rules.catchFish(state, () => 0);
+    const recordCatch = rules.catchFish(state, () => 0.999999);
+    const smallerCatch = rules.catchFish(state, () => 0.5);
+    state.hour = 14;
+    const troutCatch = rules.catchFish(state, () => 0.5);
+    const trout = rules.FISH_DEFINITIONS.find((fish) => fish.id === 'pescado_trucha');
+
+    assert.equal(firstCatch.lengthCm, carp.minimumLengthCm);
+    assert.equal(recordCatch.lengthCm, carp.maximumLengthCm);
+    assert.equal(firstCatch.isRecord, true);
+    assert.equal(recordCatch.isRecord, true);
+    assert.ok(smallerCatch.lengthCm < recordCatch.lengthCm);
+    assert.equal(smallerCatch.isRecord, false);
+    assert.equal(troutCatch.fish.id, trout.id);
+    assert.deepEqual(state.fishRecords, {
+        pescado_carpa: carp.maximumLengthCm,
+        pescado_trucha: troutCatch.lengthCm
+    });
+    assert.equal(
+        rules.getFishGuide(state).find((fish) => fish.id === 'pescado_carpa').recordLengthCm,
+        carp.maximumLengthCm
+    );
+    assert.equal(rules.getFishGuide(state).find((fish) => fish.id === 'pescado_trucha').recordLengthCm, troutCatch.lengthCm);
+});
+
+test('los récords de pesca nuevos persisten y los guardados antiguos o inválidos se sanean', () => {
+    const state = newState();
+    state.discoveredFish = ['pescado_carpa'];
+    state.fishRecords = { pescado_carpa: 48, pescado_trucha: 24 };
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.fishRecords, state.fishRecords);
+    assert.equal(rules.getFishGuide(restored).find((fish) => fish.id === 'pescado_carpa').recordLengthCm, 48);
+
+    const oldSave = { ...state, discoveredFish: ['pescado_carpa'] };
+    delete oldSave.fishRecords;
+    const migrated = rules.normalizeState(oldSave, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(migrated.fishRecords, {});
+    assert.equal(rules.getFishGuide(migrated).find((fish) => fish.id === 'pescado_carpa').recordLengthCm, null);
+
+    const invalid = rules.normalizeState({
+        ...state,
+        fishRecords: {
+            pescado_carpa: 48.5,
+            pescado_trucha: -2,
+            pescado_luna: 999,
+            pescado_desconocido: 42
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(invalid.fishRecords, {});
+});
+
 test('el arcoíris solo sale tras la lluvia con una probabilidad del treinta por ciento y dura cuatro horas', () => {
     const rainyDay = {
         day: 3,
