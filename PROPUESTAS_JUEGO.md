@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-12): 156/156.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **68 propuestas cerradas, 0 en curso y 0 disponibles.** Suite final: 221/221; el juego arranca sin errores de consola ni 404 de assets.
+- **84 propuestas cerradas, 0 en curso y 0 disponibles.** Suite final: 256/256; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -776,132 +776,148 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-068](docs/agentes/PF-068-senderos-piedra.md)
 
 ### PF-069 — Volumen separado para música y efectos
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-25
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ajustar por separado el volumen de la música y el de los efectos de sonido, además de silenciarlos.
 - **Listo cuando:** cambiar uno de los dos controles no altera el volumen del otro, ambos respetan el silencio y las preferencias se conservan al recargar el juego.
+- **Informe:** [PF-069](docs/agentes/PF-069-volumen-musica-efectos.md)
 
 ### PF-070 — Aviso de cosechas listas
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-24
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ver de un vistazo cuántas parcelas de la granja tienen un cultivo maduro para recoger.
 - **Listo cuando:** el contador coincide con las parcelas maduras, se actualiza al cosechar o cambiar el estado de un cultivo y no afecta su crecimiento ni su recolección.
+- **Informe:** [PF-070](docs/agentes/PF-070-aviso-cosechas-listas.md)
 
 ### PF-071 — Nombre para la granja
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-25
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** elegir un nombre para la granja y verlo en el letrero de la entrada.
 - **Listo cuando:** el letrero muestra el nombre elegido, rechaza nombres vacíos o demasiado largos y conserva el nombre al guardar y cargar la partida.
+- **Informe:** [PF-071](docs/agentes/PF-071-nombre-para-la-granja.md)
 
 ### PF-072 — Confirmación antes de borrar una partida
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-25
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** confirmar o cancelar el borrado de una ranura desde el menú de partidas.
 - **Listo cuando:** cancelar deja intacta la ranura seleccionada y confirmar borra solo esa ranura, sin modificar las demás.
+- **Informe:** [PF-072](docs/agentes/PF-072-confirmacion-borrado-partida.md)
 
 ### PF-073 — Orden rápido de la mochila
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-25
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ordenar los objetos de la mochila por categoría o por nombre para localizar semillas, cosechas y recursos con más facilidad.
 - **Listo cuando:** ambos criterios producen un orden estable y repetible, y ordenar no cambia las cantidades, calidades ni los objetos guardados.
+- **Informe:** [PF-073](docs/agentes/PF-073-orden-rapido-mochila.md)
 
 ### PF-074 — Recetario del fogón
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-26
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar desde la cocina las recetas conocidas, sus ingredientes y cuántas unidades hay en la mochila, sin consumir nada al abrir la lista.
 - **Listo cuando:** las recetas disponibles muestran ingredientes y cantidades correctos, la lista sigue visible cuando faltan ingredientes y abrirla no cambia el inventario.
+- **Informe:** [PF-074](docs/agentes/PF-074-recetario-fogon.md)
 
 ### PF-075 — Proteger productos de la mochila
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-26
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** marcar y desmarcar productos —incluidas cosechas de calidad excepcional— para evitar venderlos por accidente.
 - **Listo cuando:** una venta no consume productos protegidos, los productos sin proteger se venden normalmente y la protección se conserva al guardar y cargar.
+- **Informe:** [PF-075](docs/agentes/PF-075-proteger-productos-mochila.md)
 
 ### PF-076 — Aviso de acción cercana
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-26
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ver junto al personaje qué acción puede realizar con `E` ante el objeto o personaje cercano, por ejemplo hablar, pescar o cosechar.
 - **Listo cuando:** el aviso coincide con la interacción disponible, cambia al acercarse a otro objetivo y desaparece al alejarse, sin ejecutar la acción por sí solo.
+- **Informe:** [PF-076](docs/agentes/PF-076-aviso-accion-cercana.md)
 
 ### PF-077 — Pedidos de semillas por correo
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-06
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** pedir desde el buzón de la granja un paquete de semillas del catálogo pagando monedas, y recibirlo dos días después sin volver a la tienda.
 - **Listo cuando:** una petición válida descuenta el coste una sola vez, entrega las semillas tras dos cambios de día y conserva el pedido pendiente al guardar y cargar; las peticiones sin monedas no se aceptan.
+- **Informe:** [PF-077](docs/agentes/PF-077-pedidos-semillas-correo.md)
 
 ### PF-078 — Luciérnagas del Prado
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-08
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** explorar el Prado del Río por la noche para observar luciérnagas y capturarlas con una red; después colocarlas en faroles decorativos para iluminar el jardín.
 - **Listo cuando:** las luciérnagas aparecen solo en noches despejadas y dentro de un horario definido, la captura consume una acción, los faroles muestran la luz según las luciérnagas colocadas y la colección y la decoración se conservan al guardar y cargar.
+- **Informe:** [PF-078](docs/agentes/PF-078-luciernagas-del-prado.md)
 
 ### PF-079 — Cestas de fruta para los vecinos
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-19
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** combinar manzanas, peras y cerezas en cestas de regalo y entregarlas a vecinos con gustos distintos para ganar recompensas y descubrir nuevas reacciones.
 - **Listo cuando:** las recetas validan y consumen las frutas necesarias, cada vecino responde según sus preferencias, se limita la recompensa por vecino y el registro de entregas persiste al guardar y cargar.
+- **Informe:** [PF-079](docs/agentes/PF-079-cestas-fruta-vecinos.md)
 
 ### PF-080 — Guía de peces del río
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-22
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar en una guía las especies de peces descubiertas, sus horarios, zonas de pesca y precios de venta.
 - **Listo cuando:** capturar una especie la registra, la guía distingue las que aún faltan y el progreso se conserva al guardar y cargar.
+- **Informe:** [PF-080](docs/agentes/PF-080-guia-peces-rio.md)
 
 ### PF-081 — Farol nocturno junto a la casa
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** coordinador
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** añadir un farol decorativo junto a la casa de la granja que se encienda automáticamente de noche y se apague de día.
 - **Listo cuando:** el farol se dibuja junto a la casa, muestra luz solo entre las 20:00 y las 06:00, no bloquea el paso y no modifica el guardado.
+- **Informe:** [PF-081](docs/agentes/PF-081-farol-nocturno.md)
 
 ### PF-082 — Etiquetas para los bancales
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-20
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** asignar y cambiar un nombre breve a las parcelas de cultivo para reconocerlas y organizar mejor la granja.
 - **Listo cuando:** los nombres se muestran junto a las parcelas, aceptan únicamente texto válido y se conservan al guardar y cargar la partida.
+- **Informe:** [PF-082](docs/agentes/PF-082-etiquetas-bancales.md)
 
 ### PF-083 — Carrera de caracoles del huerto
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-31
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** entrenar a un caracol del valle y participar en carreras cortas por circuitos del huerto para ganar premios de granja.
 - **Listo cuando:** se puede preparar una carrera, elegir un caracol, completar el recorrido con controles claros y recibir una recompensa una sola vez por evento; el progreso persiste al guardar y cargar.
+- **Informe:** [PF-083](docs/agentes/PF-083-carrera-caracoles-huerto.md)
 
 ### PF-084 — Diario de exploración del valle
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** agente-32
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar en un diario qué zonas ha visitado el jugador y descubrir una nota breve de cada lugar al explorarlo por primera vez.
 - **Listo cuando:** cada zona visitada se registra una sola vez, sus notas aparecen en el diario y el progreso se conserva al guardar y cargar partidas.
+- **Informe:** [PF-084](docs/agentes/PF-084-diario-exploracion.md)
 
 ## Plantilla para nuevas propuestas
 
