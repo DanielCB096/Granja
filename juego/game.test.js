@@ -5403,6 +5403,70 @@ test('la pizarra genera una petición diaria de un vecino y una pista rara segú
     assert.notEqual(rainyRumor, rainbowRumor);
 });
 
+test('las noticias del pueblo son reproducibles y alternan cumpleaños, clima, rumores y acontecimientos', () => {
+    const birthdayNews = rules.createDailyVillageNews(1, catalog.crops, dialogues);
+    const rainyNews = rules.createDailyVillageNews(6, catalog.crops, dialogues);
+    const rumorNews = rules.createDailyVillageNews(2, catalog.crops, dialogues);
+    const fairNews = rules.createDailyVillageNews(7, catalog.crops, dialogues);
+
+    assert.deepEqual(rules.createDailyVillageNews(1, catalog.crops, dialogues), birthdayNews);
+    assert.equal(birthdayNews.category, 'cumpleanos');
+    assert.match(birthdayNews.text, /granjero/i);
+    assert.equal(rainyNews.category, 'clima');
+    assert.match(rainyNews.text, /lluvia/i);
+    assert.equal(rumorNews.category, 'rumor');
+    assert.match(rumorNews.text, /busca/i);
+    assert.equal(fairNews.category, 'acontecimiento');
+    assert.match(fairNews.text, /feria/i);
+});
+
+test('leer las noticias solo registra una lectura diaria y no entrega recompensas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 2;
+    const startingCoins = state.coins;
+    const startingInventory = structuredClone(state.inventory);
+    const startingFriendship = structuredClone(state.friendship);
+    const expectedNews = rules.createDailyVillageNews(state.day, catalog.crops, dialogues);
+
+    const firstRead = rules.readVillageNews(state, catalog.crops, dialogues);
+    const repeatedRead = rules.readVillageNews(state, catalog.crops, dialogues);
+
+    assert.deepEqual(firstRead, { ok: true, code: 'read', news: expectedNews });
+    assert.deepEqual(repeatedRead, { ok: false, code: 'already-read', news: expectedNews });
+    assert.deepEqual(state.lastVillageNewsRead, expectedNews);
+    assert.equal(state.coins, startingCoins);
+    assert.deepEqual(state.inventory, startingInventory);
+    assert.deepEqual(state.friendship, startingFriendship);
+
+    state.day = 3;
+    assert.equal(rules.readVillageNews(state, catalog.crops, dialogues).ok, true);
+    assert.equal(state.lastVillageNewsRead.day, 3);
+});
+
+test('la última noticia leída persiste y se sanea al cargar partidas antiguas o alteradas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const read = rules.readVillageNews(state, catalog.crops, dialogues);
+    const savedState = rules.createSaveSlot([], state).slot.state;
+    const restored = rules.normalizeState(savedState, catalog.crops, evolutions, dialogues);
+    const oldSave = { ...state };
+    delete oldSave.lastVillageNewsRead;
+    const legacy = rules.normalizeState(oldSave, catalog.crops, evolutions, dialogues);
+    const corrupted = {
+        ...state,
+        lastVillageNewsRead: { day: state.day + 1, category: 'reward', text: 'Regalo gratis' }
+    };
+
+    assert.equal(read.ok, true);
+    assert.deepEqual(restored.lastVillageNewsRead, read.news);
+    assert.deepEqual(rules.readVillageNews(restored, catalog.crops, dialogues), {
+        ok: false,
+        code: 'already-read',
+        news: read.news
+    });
+    assert.equal(legacy.lastVillageNewsRead, null);
+    assert.equal(rules.normalizeState(corrupted, catalog.crops, evolutions, dialogues).lastVillageNewsRead, null);
+});
+
 test('el regalo pedido por la pizarra da amistad adicional al vecino correcto', () => {
     const state = rules.createInitialState(catalog.crops);
     const rumor = state.dailyRumors;
