@@ -3759,6 +3759,60 @@ test('la guía de aves conserva descubrimientos y sanea guardados antiguos o cor
     assert.deepEqual(corrupted.discoveredBirds, ['gorrion']);
 });
 
+test('las luciérnagas del observatorio aparecen según la zona, la hora y el clima', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.hour = 20;
+    state.weather = 'sunny';
+    assert.deepEqual(rules.getVisibleObservatoryFireflies(state).map((firefly) => firefly.id), ['luciernaga_dorada']);
+
+    state.location = 'forest';
+    state.hour = 21;
+    assert.deepEqual(rules.getVisibleObservatoryFireflies(state).map((firefly) => firefly.id), ['luciernaga_azul']);
+    state.location = 'meadow';
+    state.weather = 'rainy';
+    assert.deepEqual(rules.getVisibleObservatoryFireflies(state).map((firefly) => firefly.id), ['luciernaga_verde']);
+
+    state.hour = 19.99;
+    assert.deepEqual(rules.getVisibleObservatoryFireflies(state), []);
+    state.hour = 20;
+    state.location = 'village';
+    assert.deepEqual(rules.getVisibleObservatoryFireflies(state), []);
+});
+
+test('observar luciérnagas valida su aparición y registra cada variedad una sola vez', () => {
+    const state = newState();
+    assert.equal(rules.observeFirefly(state, 'luciernaga_dorada').code, 'not-available');
+
+    state.location = 'meadow';
+    state.hour = 20;
+    state.weather = 'sunny';
+    const inventoryBefore = { ...state.inventory };
+    assert.equal(rules.observeFirefly(state, 'luciernaga_dorada').ok, true);
+    assert.deepEqual(state.discoveredObservatoryFireflies, ['luciernaga_dorada']);
+    assert.deepEqual(state.inventory, inventoryBefore);
+    assert.equal(rules.observeFirefly(state, 'luciernaga_dorada').code, 'already-observed');
+    assert.equal(rules.observeFirefly(state, 'luciernaga_inexistente').code, 'invalid-firefly');
+});
+
+test('el cuaderno de luciérnagas refleja y sanea los descubrimientos guardados', () => {
+    const state = newState();
+    state.discoveredObservatoryFireflies = ['luciernaga_azul'];
+    assert.deepEqual(rules.getFireflyGuide(state).map((firefly) => [firefly.id, firefly.discovered]), [
+        ['luciernaga_dorada', false],
+        ['luciernaga_azul', true],
+        ['luciernaga_verde', false]
+    ]);
+
+    const restored = rules.normalizeState({
+        ...state,
+        discoveredObservatoryFireflies: ['luciernaga_azul', 'luciernaga_azul', 'inexistente']
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredObservatoryFireflies, ['luciernaga_azul']);
+    const legacy = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.discoveredObservatoryFireflies, []);
+});
+
 test('todos los NPC del catálogo están colocados en el mapa y dentro de sus límites', () => {
     const npcIds = new Set([...dialogues.npcs.map((npc) => npc.id), rules.FOREST_GUIDE.id]);
     const layoutIds = new Set(rules.NPC_LAYOUT.map((npc) => npc.id));
