@@ -674,6 +674,46 @@ test('el Mirador de las constelaciones conecta con el prado y conserva su ubicac
     assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 720, y: 380 });
 });
 
+test('el diario registra cada zona al visitarla una sola vez y revela sus notas', () => {
+    const state = rules.createInitialState();
+
+    assert.deepEqual(state.exploredLocations, ['farm']);
+    assert.equal(rules.travelToLocation(state, 'forest').code, 'unavailable');
+    assert.equal(rules.travelToLocation(state, 'greenhouse').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'no-existe').code, 'invalid-location');
+    assert.deepEqual(state.exploredLocations, ['farm']);
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(rules.travelToLocation(state, 'farm').ok, true);
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(rules.travelToLocation(state, 'farm').ok, true);
+    assert.equal(rules.enterHouse(state), true);
+    assert.equal(rules.leaveHouse(state), true);
+    assert.equal(rules.enterHouse(state), true);
+
+    assert.deepEqual(state.exploredLocations, ['farm', 'village', 'house']);
+    const journal = rules.getExplorationJournal(state);
+    assert.equal(journal.visitedCount, 3);
+    assert.equal(journal.entries.find((entry) => entry.id === 'village').visited, true);
+    assert.match(journal.entries.find((entry) => entry.id === 'village').note, /Villa Semilla/);
+    assert.equal(journal.entries.find((entry) => entry.id === 'forest').visited, false);
+    assert.equal(journal.entries.find((entry) => entry.id === 'forest').note, null);
+});
+
+test('el diario normaliza visitas antiguas, duplicadas y de zonas inválidas', () => {
+    const state = rules.createInitialState();
+    state.location = 'village';
+    state.exploredLocations = ['forest', 'forest', 'no-existe', 'greenhouse'];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.exploredLocations, ['forest', 'village']);
+    delete state.exploredLocations;
+    assert.deepEqual(
+        rules.normalizeState(state, catalog.crops, evolutions, dialogues).exploredLocations,
+        ['farm', 'village']
+    );
+});
+
 test('el mapa de bolsillo refleja la ubicación actual y las salidas de cada zona', () => {
     const pocketMap = rules.getPocketMap('meadow');
 
