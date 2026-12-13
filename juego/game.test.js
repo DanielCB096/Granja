@@ -4345,4 +4345,78 @@ test('el historial de diálogos normaliza partidas antiguas y descarta entradas 
 
     assert.deepEqual(restored.dialogueHistory, validLines.slice(-10));
     assert.deepEqual(oldSave.dialogueHistory, []);
+
+});
+
+test('fabricar losetas de piedra consume minerales y rechaza materiales insuficientes', () => {
+    const state = newState();
+    state.inventory.mineral_cobre = 1;
+    state.inventory.mineral_hierro = 1;
+
+    const crafted = rules.craftStonePathTile(state);
+    assert.equal(crafted.ok, true);
+    assert.equal(state.inventory.mineral_cobre, 0);
+    assert.equal(state.inventory.mineral_hierro, 0);
+    assert.equal(state.inventory.loseta_piedra, 1);
+
+    const poorState = newState();
+    assert.equal(rules.craftStonePathTile(poorState).code, 'not-enough-materials');
+    assert.equal(poorState.inventory.loseta_piedra, 0);
+});
+
+test('colocar senderos de piedra rechaza ubicaciones incorrectas, duplicados y parcelas', () => {
+    const state = newState();
+    state.inventory.loseta_piedra = 2;
+
+    assert.equal(rules.placeStonePath(state, { x: 32, y: 160 }).ok, true);
+    assert.equal(state.inventory.loseta_piedra, 1);
+    assert.equal(rules.placeStonePath(state, { x: 32, y: 160 }).code, 'already-placed');
+    assert.equal(rules.placeStonePath(state, { x: 737, y: 160 }).code, 'invalid-position');
+    assert.equal(rules.placeStonePath(state, { x: 192, y: 192 }).code, 'occupied');
+
+    const emptyState = newState();
+    assert.equal(rules.placeStonePath(emptyState, { x: 32, y: 160 }).code, 'no-stone-path');
+    state.location = 'meadow';
+    assert.equal(rules.placeStonePath(state, { x: 64, y: 160 }).code, 'wrong-location');
+    assert.equal(state.inventory.loseta_piedra, 1);
+});
+
+test('la velocidad aumenta solo al caminar sobre un sendero de piedra en la granja', () => {
+    const state = newState();
+    state.stonePaths = [{ x: 32, y: 160 }];
+    state.player = { x: 32, y: 136 };
+
+    assert.equal(rules.getStonePathSpeedMultiplier(state), rules.STONE_PATH_SPEED_MULTIPLIER);
+    state.player.x = 96;
+    assert.equal(rules.getStonePathSpeedMultiplier(state), 1);
+    state.location = 'meadow';
+    state.player.x = 32;
+    assert.equal(rules.getStonePathSpeedMultiplier(state), 1);
+});
+
+test('los senderos de piedra persisten y se sanea el guardado al cargar', () => {
+    const state = newState();
+    state.inventory.loseta_piedra = 2;
+    state.stonePaths = [
+        { x: 32, y: 160 },
+        { x: 32, y: 160 },
+        { x: 33, y: 160 },
+        { x: 210, y: 207 },
+        null
+    ];
+    state.player = { x: 32, y: 136 };
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.stonePaths, [{ x: 32, y: 160 }]);
+    assert.equal(restored.inventory.loseta_piedra, 2);
+    assert.equal(rules.getStonePathSpeedMultiplier(restored), rules.STONE_PATH_SPEED_MULTIPLIER);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).stonePaths, []);
+
+    const storedTile = rules.getStorageItems(restored, catalog.crops)
+        .find((item) => item.id === 'loseta_piedra');
+    assert.equal(storedTile.inventoryCount, 2);
+    restored.player = { x: 154, y: 145 };
+    assert.equal(rules.depositToStorageChest(restored, 'loseta_piedra', 1, catalog.crops).ok, true);
+    assert.equal(restored.storageChest.loseta_piedra, 1);
+    assert.equal(rules.withdrawFromStorageChest(restored, 'loseta_piedra', 1, catalog.crops).ok, true);
 });

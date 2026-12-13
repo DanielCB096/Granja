@@ -446,6 +446,14 @@
         sellable: false,
         materials: { barro: 2, mineral_cobre: 1 }
     };
+    const STONE_PATH_DEFINITION = {
+        id: 'loseta_piedra',
+        inventoryId: 'loseta_piedra',
+        name: 'Loseta de piedra',
+        sellable: false,
+        materials: { mineral_cobre: 1, mineral_hierro: 1 }
+    };
+    const STONE_PATH_SPEED_MULTIPLIER = 1.35;
     const CROW_ATTACK_CHANCE = 0.25;
     const MINING_TOOL_USES_PER_DAY = 3;
     const MINERAL_DEFINITIONS = [
@@ -1317,7 +1325,8 @@
         const dyeItems = DYE_RECIPE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name }));
         const seen = new Set();
         return cropItems.concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            cookedItems, preservedItems, decorationItems, dyeItems, [SPRINKLER_DEFINITION, HONEY_PRODUCT])
+            cookedItems, preservedItems, decorationItems, dyeItems,
+            [SPRINKLER_DEFINITION, STONE_PATH_DEFINITION, HONEY_PRODUCT])
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id));
     }
 
@@ -2095,7 +2104,8 @@
                 ...Object.fromEntries(DYE_RECIPE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(HOUSE_FURNITURE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 [HONEY_PRODUCT.id]: 0,
-                [SPRINKLER_DEFINITION.id]: 0
+                [SPRINKLER_DEFINITION.id]: 0,
+                [STONE_PATH_DEFINITION.inventoryId]: 0
             },
             cropQualityInventory: Object.fromEntries(cropDefinitions.map((crop) => [
                 crop.product.id,
@@ -2151,6 +2161,7 @@
             selectedFurnitureId: null,
             selectedOutfitId: 'tradicional',
             decorations: [],
+            stonePaths: [],
             houseFurniture: [],
             discoveredCreatures: ['brota'],
             companion: {
@@ -2697,6 +2708,29 @@
         }
         state.inventory[SPRINKLER_DEFINITION.id] = (state.inventory[SPRINKLER_DEFINITION.id] || 0) + 1;
         return { ok: true, code: 'crafted', item: SPRINKLER_DEFINITION, quantity: 1 };
+    }
+
+    function craftStonePathTile(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const missingMaterials = Object.entries(STONE_PATH_DEFINITION.materials)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(state.inventory[itemId]) ? Math.max(0, Math.floor(state.inventory[itemId])) : 0
+            }))
+            .filter((material) => material.available < material.quantity);
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(STONE_PATH_DEFINITION.materials)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        state.inventory[STONE_PATH_DEFINITION.inventoryId] =
+            (state.inventory[STONE_PATH_DEFINITION.inventoryId] || 0) + 1;
+        return { ok: true, code: 'crafted', item: STONE_PATH_DEFINITION, quantity: 1 };
     }
 
     function craftScarecrow(state) {
@@ -3619,6 +3653,58 @@
 
     function isDecorationPositionAvailable(state, position) {
         return decorationPositionError(state, position) === null;
+    }
+
+    function stonePathPositionError(state, position, includePlayer = true) {
+        const positionState = includePlayer ? state : { ...state, player: null };
+        const positionError = decorationPositionError(positionState, position);
+        if (positionError) {
+            return positionError;
+        }
+        const candidate = { x: position.x, y: position.y, w: WORLD.tile, h: WORLD.tile };
+        const overlapsFarmPlot = ALL_PLOT_POSITIONS.some((plot) => plot.location === 'farm' &&
+            rectanglesOverlap(candidate, { x: plot.x, y: plot.y, w: 34, h: 34 }));
+        return overlapsFarmPlot ? 'occupied' : null;
+    }
+
+    function placeStonePath(state, position) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Array.isArray(state.stonePaths)) {
+            state.stonePaths = [];
+        }
+        const positionError = stonePathPositionError(state, position);
+        if (positionError) {
+            return { ok: false, code: positionError };
+        }
+        if (state.stonePaths.some((path) => path.x === position.x && path.y === position.y)) {
+            return { ok: false, code: 'already-placed' };
+        }
+        if ((state.inventory[STONE_PATH_DEFINITION.inventoryId] || 0) < 1) {
+            return { ok: false, code: 'no-stone-path' };
+        }
+
+        const placed = { x: position.x, y: position.y };
+        state.inventory[STONE_PATH_DEFINITION.inventoryId] -= 1;
+        state.stonePaths.push(placed);
+        return { ok: true, code: 'placed', position: placed };
+    }
+
+    function getStonePathSpeedMultiplier(state) {
+        const player = state && state.player;
+        if (!state || state.location !== 'farm' || !player || !Number.isFinite(player.x) ||
+            !Number.isFinite(player.y) || !Array.isArray(state.stonePaths)) {
+            return 1;
+        }
+        const tileX = Math.floor((player.x + 16) / WORLD.tile) * WORLD.tile;
+        const tileY = Math.floor((player.y + 24) / WORLD.tile) * WORLD.tile;
+        return state.stonePaths.some((path) => path && path.x === tileX && path.y === tileY)
+            ? STONE_PATH_SPEED_MULTIPLIER
+            : 1;
     }
 
     function placeDecoration(state, decorationId, position) {
@@ -4880,6 +4966,7 @@
             inventoryIds.add(resource.id);
         }
         inventoryIds.add(SPRINKLER_DEFINITION.id);
+        inventoryIds.add(STONE_PATH_DEFINITION.inventoryId);
         inventoryIds.add(HONEY_PRODUCT.id);
         for (const mineral of MINERAL_DEFINITIONS) {
             inventoryIds.add(mineral.id);
@@ -5244,6 +5331,16 @@
                     normalizedDecoration.tintId = dye.id;
                 }
                 state.decorations.push(normalizedDecoration);
+            }
+        }
+        state.stonePaths = [];
+        if (Array.isArray(raw.stonePaths)) {
+            for (const path of raw.stonePaths) {
+                if (!path || typeof path !== 'object' || stonePathPositionError(state, path, false) ||
+                    state.stonePaths.some((placed) => placed.x === path.x && placed.y === path.y)) {
+                    continue;
+                }
+                state.stonePaths.push({ x: path.x, y: path.y });
             }
         }
         state.houseFurniture = [];
@@ -5692,6 +5789,8 @@
         FARM_SPECIALIZATION_DEFINITIONS,
         FARM_STATIC_BLOCKERS,
         FARM_STATIC_DECORATIONS,
+        STONE_PATH_DEFINITION,
+        STONE_PATH_SPEED_MULTIPLIER,
         GREENHOUSE_CONTRIBUTORS,
         GREENHOUSE_CROP_IDS,
         GREENHOUSE_PLOT_POSITIONS,
@@ -5751,6 +5850,7 @@
         buildRainwaterTank,
         craftScarecrow,
         craftSprinkler,
+        craftStonePathTile,
         craftNaturalDye,
         buyDecoration,
         buyHouseFurniture,
@@ -5875,6 +5975,8 @@
         restAtSpot,
         resolveCrowAttack,
         placeDecoration,
+        placeStonePath,
+        getStonePathSpeedMultiplier,
         placeHouseFurniture,
         selectDecoration,
         applyNaturalDye,
@@ -5967,6 +6069,9 @@
         sprinklerMaterialCount: document.getElementById('sprinkler-material-count'),
         sprinklerCraftButton: document.getElementById('sprinkler-craft-button'),
         sprinklerPlaceButton: document.getElementById('sprinkler-place-button'),
+        stonePathMaterialCount: document.getElementById('stone-path-material-count'),
+        stonePathCraftButton: document.getElementById('stone-path-craft-button'),
+        stonePathPlaceButton: document.getElementById('stone-path-place-button'),
         seedMenu: document.getElementById('seed-panel'),
         seedMenuList: document.getElementById('seed-menu-list'),
         seedMenuOpenButton: document.getElementById('seed-menu-open'),
@@ -6243,6 +6348,7 @@
     let decorationMenuOpen = false;
     let outfitMenuOpen = false;
     let decorationPlacementMode = false;
+    let stonePathPlacementMode = false;
     let sprinklerPlacementMode = false;
     let compostMode = false;
     let ordersOpen = false;
@@ -6469,6 +6575,7 @@
         follower = { x: state.player.x - 28, y: state.player.y + 5 };
         dialogue = null;
         decorationPlacementMode = false;
+        stonePathPlacementMode = false;
         sprinklerPlacementMode = false;
         compostMode = false;
         companionReactionDismissed = false;
@@ -7096,13 +7203,23 @@
             ? `Cancelar colocación · ${sprinklerCount}`
             : `Colocar aspersor ×${sprinklerCount}`;
         ui.sprinklerPlaceButton.setAttribute('aria-pressed', String(sprinklerPlacementMode));
+        const stonePathCount = state.inventory[STONE_PATH_DEFINITION.inventoryId] || 0;
+        const copperCountForPath = state.inventory.mineral_cobre || 0;
+        const ironCountForPath = state.inventory.mineral_hierro || 0;
+        ui.stonePathMaterialCount.textContent = `Materiales: cobre ${copperCountForPath}/1 · hierro ${ironCountForPath}/1 · Losetas ${stonePathCount}`;
+        ui.stonePathCraftButton.disabled = copperCountForPath < 1 || ironCountForPath < 1;
+        ui.stonePathPlaceButton.disabled = stonePathCount < 1;
+        ui.stonePathPlaceButton.textContent = stonePathPlacementMode
+            ? `Cancelar colocación · ${stonePathCount}`
+            : `Colocar sendero ×${stonePathCount}`;
+        ui.stonePathPlaceButton.setAttribute('aria-pressed', String(stonePathPlacementMode));
 
         const products = rules.getInventoryItemsByCategory(state, data.crops, inventoryCategory);
         const hasProducts = data.crops.map((item) => item.product)
             .concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
                 COOKING_RECIPES.map((recipe) => recipe.product),
                 DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })),
-                getPreservedProductDefinitions(data.crops))
+                getPreservedProductDefinitions(data.crops), STONE_PATH_DEFINITION)
             .some((item) => Number.isInteger(state.inventory[item.id]) && state.inventory[item.id] > 0);
         for (const button of ui.inventoryCategoryButtons) {
             button.setAttribute('aria-pressed', String(button.dataset.inventoryCategory === inventoryCategory));
@@ -7212,6 +7329,12 @@
             ui.prompt.textContent = state.location === 'farm'
                 ? 'Acércate a una parcela vacía; las marcas azules muestran el alcance. Pulsa E para colocar; Escape cancela.'
                 : 'Los aspersores solo se colocan en la granja; Escape cancela.';
+            return;
+        }
+        if (stonePathPlacementMode) {
+            ui.prompt.textContent = state.location === 'farm'
+                ? 'Sendero activo · muévete hasta una casilla libre y pulsa E para colocar una loseta; Escape cancela.'
+                : 'Los senderos de piedra solo se colocan en la granja; Escape cancela.';
             return;
         }
         if (decorationPlacementMode) {
@@ -9536,6 +9659,15 @@
         return nearestPosition;
     }
 
+    function getStonePathPlacementPosition() {
+        const x = Math.floor((state.player.x + 16) / WORLD.tile) * WORLD.tile;
+        const y = Math.floor((state.player.y + 24) / WORLD.tile) * WORLD.tile;
+        const direction = state.player.direction || 0;
+        const stepX = direction === 1 ? -WORLD.tile : direction === 3 ? WORLD.tile : 0;
+        const stepY = direction === 2 ? -WORLD.tile : direction === 0 ? WORLD.tile : 0;
+        return { x: x + stepX, y: y + stepY };
+    }
+
     function renderShop() {
         ui.shopList.replaceChildren();
         const reputation = rules.getCommercialReputation(state.commercialSales);
@@ -9918,6 +10050,30 @@
             return;
         }
         if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            return;
+        }
+
+        if (stonePathPlacementMode) {
+            const result = rules.placeStonePath(state, getStonePathPlacementPosition());
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'occupied'
+                    ? 'Esa casilla no está libre; busca un espacio despejado.'
+                    : result.code === 'no-stone-path'
+                        ? 'No tienes losetas de piedra en la mochila.'
+                        : result.code === 'wrong-location'
+                            ? 'Los senderos de piedra solo se colocan en la granja.'
+                            : 'No se pudo colocar la loseta de piedra.');
+                return;
+            }
+            playAudio('plant');
+            showToast('Loseta de piedra colocada.');
+            if (state.inventory[STONE_PATH_DEFINITION.inventoryId] < 1) {
+                stonePathPlacementMode = false;
+            }
+            updateHud();
+            setPrompt();
+            saveGame();
             return;
         }
 
@@ -10443,7 +10599,7 @@
             player.direction = 0;
         }
 
-        const speed = controlSettings.movementSpeed;
+        const speed = controlSettings.movementSpeed * rules.getStonePathSpeedMultiplier(state);
         const nextX = Math.max(0, Math.min(WORLD.width - 32, player.x + movement.x * speed * delta));
         const nextY = Math.max(0, Math.min(WORLD.height - 32, player.y + movement.y * speed * delta));
         if (!collidesAt(nextX, player.y)) {
@@ -11685,6 +11841,24 @@
         }
     }
 
+    function drawStonePaths() {
+        if (state.location !== 'farm') {
+            return;
+        }
+        for (const path of state.stonePaths || []) {
+            ctx.fillStyle = '#77766f';
+            ctx.fillRect(path.x, path.y, WORLD.tile, WORLD.tile);
+            ctx.fillStyle = '#aaa79d';
+            ctx.fillRect(path.x + 2, path.y + 2, WORLD.tile - 4, WORLD.tile - 4);
+            ctx.fillStyle = '#88867d';
+            ctx.fillRect(path.x + 5, path.y + 6, 9, 7);
+            ctx.fillRect(path.x + 18, path.y + 17, 8, 8);
+            ctx.strokeStyle = '#68675f';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(path.x + 1, path.y + 1, WORLD.tile - 2, WORLD.tile - 2);
+        }
+    }
+
     function drawWildResources() {
         if (state.location !== 'meadow') {
             return;
@@ -12375,6 +12549,7 @@
             drawGrandmaHouseInterior();
         } else {
             drawGround();
+            drawStonePaths();
             drawQualityHerbPatches();
             drawBuildings();
             drawPlots();
@@ -12533,6 +12708,11 @@
                 closeDecorationMenu();
             } else if (outfitMenuOpen) {
                 closeOutfitMenu();
+            } else if (stonePathPlacementMode) {
+                stonePathPlacementMode = false;
+                updateHud();
+                setPrompt();
+                showToast('Colocación del sendero cancelada.');
             } else if (sprinklerPlacementMode) {
                 sprinklerPlacementMode = false;
                 updateHud();
@@ -12708,6 +12888,37 @@
         ui.dialogueHistoryCloseButton.addEventListener('click', closeDialogueHistory);
         ui.pocketMapMarkerForm.addEventListener('submit', savePocketMapMarker);
         ui.pocketMapMarkerCancelButton.addEventListener('click', () => resetPocketMapMarkerForm('Edición cancelada.'));
+        ui.stonePathCraftButton.addEventListener('click', () => {
+            const result = rules.craftStonePathTile(state);
+            if (!result.ok) {
+                playAudio('error');
+                showToast('Necesitas 1 mineral de cobre y 1 mineral de hierro para fabricar una loseta.');
+                return;
+            }
+            playAudio('plant');
+            updateHud();
+            saveGame();
+            showToast('Loseta de piedra fabricada. Activa su colocación y pulsa E frente a una casilla libre.');
+        });
+        ui.stonePathPlaceButton.addEventListener('click', () => {
+            if ((state.inventory[STONE_PATH_DEFINITION.inventoryId] || 0) < 1 || controlsPanelOpen || pocketMapOpen ||
+                dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
+                almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen ||
+                seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+                return;
+            }
+            stonePathPlacementMode = !stonePathPlacementMode;
+            sprinklerPlacementMode = false;
+            decorationPlacementMode = false;
+            compostMode = false;
+            keys.clear();
+            updateHud();
+            setPrompt();
+            showToast(stonePathPlacementMode
+                ? 'Sendero activo: muévete hasta una casilla libre y pulsa E; Escape cancela.'
+                : 'Colocación del sendero cancelada.');
+            canvas.focus();
+        });
         ui.sprinklerCraftButton.addEventListener('click', () => {
             const result = rules.craftSprinkler(state);
             if (!result.ok) {
