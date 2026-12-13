@@ -5,9 +5,11 @@
     const SAVE_SLOTS_KEY = 'poke-farm-2d-slots-v1';
     const ACTIVE_SAVE_SLOT_KEY = 'poke-farm-2d-active-slot-v1';
     const CONTROL_SETTINGS_KEY = 'poke-farm-2d-controls-v1';
+    const AUDIO_SETTINGS_KEY = 'poke-farm-2d-audio-v1';
     const CONTROL_SPEED_MIN = 70;
     const CONTROL_SPEED_MAX = 180;
     const CONTROL_ACTIONS = ['up', 'down', 'left', 'right', 'interact'];
+    const DEFAULT_AUDIO_SETTINGS = Object.freeze({ music: 100, effects: 100, enabled: true });
     const DEFAULT_CONTROL_SETTINGS = Object.freeze({
         keys: Object.freeze({ up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', interact: 'KeyE' }),
         movementSpeed: 112
@@ -5980,6 +5982,41 @@
         }
     }
 
+    function normalizeAudioSettings(raw) {
+        const settings = { ...DEFAULT_AUDIO_SETTINGS };
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            return settings;
+        }
+
+        for (const channel of ['music', 'effects']) {
+            if (Number.isFinite(raw[channel])) {
+                settings[channel] = Math.max(0, Math.min(100, Math.round(raw[channel])));
+            }
+        }
+        if (typeof raw.enabled === 'boolean') {
+            settings.enabled = raw.enabled;
+        }
+        return settings;
+    }
+
+    function readAudioSettings(storage) {
+        try {
+            const saved = storage.getItem(AUDIO_SETTINGS_KEY);
+            return normalizeAudioSettings(saved ? JSON.parse(saved) : null);
+        } catch (error) {
+            return normalizeAudioSettings();
+        }
+    }
+
+    function writeAudioSettings(storage, rawSettings) {
+        try {
+            storage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(normalizeAudioSettings(rawSettings)));
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
     function getMuseumProducts(crops) {
         const cropProducts = (Array.isArray(crops) ? crops : [])
             .filter((crop) => crop && crop.product && crop.product.id)
@@ -6217,6 +6254,7 @@
         SEASONS,
         WORLD,
         CONTROL_ACTIONS,
+        DEFAULT_AUDIO_SETTINGS,
         DEFAULT_CONTROL_SETTINGS,
         CONTROL_SPEED_MAX,
         CONTROL_SPEED_MIN,
@@ -6340,6 +6378,7 @@
         isReadyToHarvest,
         leaveHouse,
         normalizeState,
+        normalizeAudioSettings,
         normalizeControlSettings,
         observeConstellation,
         observeBird,
@@ -6348,7 +6387,9 @@
         advanceSharedMeal,
         normalizeSaveSlots,
         getControlActionForCode,
+        readAudioSettings,
         readControlSettings,
+        writeAudioSettings,
         rebindControlKey,
         writeControlSettings,
         migrateLegacySave,
@@ -6411,6 +6452,10 @@
         : null;
     const ui = {
         audioToggle: document.getElementById('audio-toggle'),
+        audioMusicVolume: document.getElementById('audio-music-volume'),
+        audioMusicVolumeValue: document.getElementById('audio-music-volume-value'),
+        audioEffectsVolume: document.getElementById('audio-effects-volume'),
+        audioEffectsVolumeValue: document.getElementById('audio-effects-volume-value'),
         controlsOpenButton: document.getElementById('controls-open'),
         controlsPanel: document.getElementById('controls-panel'),
         controlsCloseButton: document.getElementById('controls-close'),
@@ -6645,9 +6690,55 @@
         ui.audioToggle.setAttribute('aria-pressed', String(enabled));
     }
 
+    function renderAudioSettings() {
+        ui.audioMusicVolume.value = String(audioSettings.music);
+        ui.audioMusicVolumeValue.textContent = `${audioSettings.music}%`;
+        ui.audioEffectsVolume.value = String(audioSettings.effects);
+        ui.audioEffectsVolumeValue.textContent = `${audioSettings.effects}%`;
+    }
+
+    function persistAudioSettings() {
+        let saved = false;
+        try {
+            saved = rules.writeAudioSettings(global.localStorage, audioSettings);
+        } catch (error) {
+            saved = false;
+        }
+        ui.controlsMessage.textContent = saved
+            ? 'Preferencias guardadas en este navegador.'
+            : 'No se pudieron guardar las preferencias en este navegador.';
+    }
+
+    function loadAudioSettings() {
+        try {
+            audioSettings = rules.readAudioSettings(global.localStorage);
+        } catch (error) {
+            audioSettings = rules.normalizeAudioSettings();
+        }
+        if (audio) {
+            audio.setMusicVolume(audioSettings.music);
+            audio.setEffectsVolume(audioSettings.effects);
+            if (!audioSettings.enabled) {
+                audio.setEnabled(false);
+            }
+        }
+        renderAudioSettings();
+    }
+
+    function changeAudioVolume(channel, input, output, setVolume) {
+        audioSettings = rules.normalizeAudioSettings({ ...audioSettings, [channel]: Number(input.value) });
+        if (audio) {
+            setVolume(audioSettings[channel]);
+        }
+        output.textContent = `${audioSettings[channel]}%`;
+        persistAudioSettings();
+    }
+
     function toggleAudio() {
         if (audio) {
             audio.setEnabled(!audio.isEnabled());
+            audioSettings = rules.normalizeAudioSettings({ ...audioSettings, enabled: audio.isEnabled() });
+            persistAudioSettings();
             updateAudioToggle();
         }
     }
@@ -6737,6 +6828,7 @@
         interact: 'Interactuar'
     };
     let controlSettings = rules.normalizeControlSettings();
+    let audioSettings = rules.normalizeAudioSettings();
     let controlCaptureAction = null;
     let data;
     let cropsById;
@@ -7350,6 +7442,7 @@
         }
         ui.controlSpeed.value = String(controlSettings.movementSpeed);
         ui.controlSpeedValue.textContent = `${controlSettings.movementSpeed} px/s`;
+        renderAudioSettings();
         for (const keyHint of document.querySelectorAll('kbd')) {
             if (keyHint.textContent.trim() === 'E') {
                 keyHint.dataset.actionKey = 'interact';
@@ -13518,6 +13611,7 @@
         } catch (error) {
             controlSettings = rules.normalizeControlSettings();
         }
+        loadAudioSettings();
         renderControlSettings();
         window.addEventListener('keydown', onKeyDown);
         document.addEventListener('pointerdown', () => {
@@ -13574,6 +13668,14 @@
             });
             ui.controlSpeedValue.textContent = `${controlSettings.movementSpeed} px/s`;
             persistControlPreferences();
+        });
+        ui.audioMusicVolume.addEventListener('input', () => {
+            changeAudioVolume('music', ui.audioMusicVolume, ui.audioMusicVolumeValue,
+                (value) => audio.setMusicVolume(value));
+        });
+        ui.audioEffectsVolume.addEventListener('input', () => {
+            changeAudioVolume('effects', ui.audioEffectsVolume, ui.audioEffectsVolumeValue,
+                (value) => audio.setEffectsVolume(value));
         });
         ui.controlsResetButton.addEventListener('click', () => {
             controlSettings = rules.normalizeControlSettings();

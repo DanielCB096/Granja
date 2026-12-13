@@ -46,6 +46,8 @@
         let effectsGain = null;
         let timer = null;
         let enabled = true;
+        let musicVolume = 100;
+        let effectsVolume = 100;
         let started = false;
         let musicStep = 0;
         let nextNoteTime = 0;
@@ -64,8 +66,8 @@
                 musicGain = context.createGain();
                 effectsGain = context.createGain();
                 masterGain.gain.value = 0;
-                musicGain.gain.value = 0.18;
-                effectsGain.gain.value = 0.8;
+                musicGain.gain.value = 0.18 * musicVolume / 100;
+                effectsGain.gain.value = 0.8 * effectsVolume / 100;
                 musicGain.connect(masterGain);
                 effectsGain.connect(masterGain);
                 masterGain.connect(context.destination);
@@ -177,6 +179,22 @@
             return enabled;
         }
 
+        function setMusicVolume(value) {
+            musicVolume = Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 100;
+            if (context && musicGain) {
+                rampGain(musicGain.gain, 0.18 * musicVolume / 100, context.currentTime);
+            }
+            return musicVolume;
+        }
+
+        function setEffectsVolume(value) {
+            effectsVolume = Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 100;
+            if (context && effectsGain) {
+                rampGain(effectsGain.gain, 0.8 * effectsVolume / 100, context.currentTime);
+            }
+            return effectsVolume;
+        }
+
         function pause() {
             if (timer !== null) {
                 global.clearTimeout(timer);
@@ -195,7 +213,18 @@
             }
         }
 
-        return { destroy, isEnabled: () => enabled, pause, play, setEnabled, start };
+        return {
+            destroy,
+            getEffectsVolume: () => effectsVolume,
+            getMusicVolume: () => musicVolume,
+            isEnabled: () => enabled,
+            pause,
+            play,
+            setEffectsVolume,
+            setEnabled,
+            setMusicVolume,
+            start
+        };
     }
 
     const api = { createAudioManager };

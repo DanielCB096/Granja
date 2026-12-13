@@ -17,14 +17,14 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - `WASD` o flechas: moverse por la granja, Villa Semilla, el Prado del Río, el Bosque de los Susurros y el Mirador de las constelaciones; las flechas siguen disponibles como alternativa.
 - `E` o espacio: hablar, plantar, regar, cosechar o dormir según lo que tengas cerca.
 - Cada amanecer pueden brotar hierbas en parcelas vacías junto a cultivos: restan 18 horas de crecimiento a las plantas vecinas. Pulsa `E` o espacio junto a una hierba para arrancarla con la azada; a veces deja una semilla silvestre. No se puede sembrar ni colocar un aspersor en una parcela con hierbas.
-- `K` o botón «Controles»: reasignar movimiento e interacción y ajustar la velocidad entre 70 y 180 px/s; las preferencias se guardan en este navegador, independientemente de las partidas. Los atajos esenciales de menús no se pueden reasignar y «Restablecer» recupera los valores predeterminados.
+- `K` o botón «Controles»: reasignar movimiento e interacción, ajustar la velocidad entre 70 y 180 px/s y regular por separado la música y los efectos entre 0 y 100 %; las preferencias se guardan en este navegador, independientemente de las partidas. Los atajos esenciales de menús no se pueden reasignar y «Restablecer» recupera los valores predeterminados de los controles.
 - En la granja, acércate al cofre junto a la casa y pulsa `E` para guardar o retirar semillas, cosechas y objetos; las cantidades se validan y el contenido se conserva al recargar.
 - `G` o botón «Regalar»: ofrecer un cultivo, pescado, recurso silvestre o plato al vecino cercano; cada vecino acepta un regalo al día. En ese panel prepara una cesta con una manzana, una pera y una cereza; entregarla revela la fruta favorita del vecino y solo recompensa una vez a cada uno.
 - En «Objetos de la mochila», filtra por Todo, Semillas, Cosechas, Peces, Recursos o Platos; las cantidades se muestran sin consumir ni modificar objetos.
 - En la mochila, abre «Historial de diálogos» para releer en orden las diez últimas líneas de conversaciones escuchadas durante la partida.
 - En Villa Semilla, acércate a la pizarra frente a la tienda y pulsa `E` para leer la petición diaria de un vecino y la pista de Marea y el Pez arcoíris según el clima; regalar el producto pedido al vecino indicado suma una amistad adicional.
 - `M` o botón «Mapa»: consultar tu ubicación y las salidas de la granja, Villa Semilla, Prado del Río, bosque y mirador; puedes guardar hasta tres señales con nombre, moverlas entre zonas, editarlas o quitarlas. Las señales se conservan en cada partida; el ciclo del juego continúa mientras el mapa está abierto.
-- Botón `♪ Audio`: activar o silenciar la música y los efectos.
+- Botón `♪ Audio`: silenciar o activar la música y los efectos a la vez; en «Controles» también puedes silenciar cada canal poniéndolo al 0 %.
 - Los vecinos siguen rutinas de mañana, tarde y noche; algunos cambian de zona y puedes hablar con ellos donde estén.
 - En Villa Semilla, acércate a la plaza entre las 12:00 y las 18:00 para escuchar a la granjera y al alcalde; desde las 18:00, la herrera y el pescador comparten historias del río. Las burbujas no interrumpen tus acciones.
 - Hablar con cada vecino aumenta su amistad una vez al día; al llegar a tres puntos desbloqueas una conversación especial. Ayudar a la herrera con el molino también mejora vuestra relación.
@@ -83,7 +83,7 @@ El progreso se guarda en hasta tres ranuras independientes de `localStorage`. Ab
 
 ## Música y sonidos
 
-La banda sonora chiptune y los efectos se sintetizan en el navegador con Web Audio: empiezan tras la primera interacción, no requieren archivos ni descargas y pueden silenciarse desde la cabecera. La melodía y los sonidos son originales, con inspiración en la energía melódica de las aventuras portátiles clásicas.
+La banda sonora chiptune y los efectos se sintetizan en el navegador con Web Audio: empiezan tras la primera interacción, no requieren archivos ni descargas y tienen controles de volumen independientes en «Controles». El botón de la cabecera silencia ambos canales y las preferencias de volumen y silencio se conservan en este navegador. La melodía y los sonidos son originales, con inspiración en la energía melódica de las aventuras portátiles clásicas.
 
 ## Alcance del prototipo
 

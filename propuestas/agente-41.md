@@ -1,0 +1,3 @@
+- **Título:** Nidos de observación para aves
+- **Qué podrá hacer el jugador:** construir y colocar cajas-nido en la granja para atraer distintas aves y registrar sus visitas según la estación y el clima.
+- **Listo cuando:** las cajas consumen materiales, solo se colocan en espacios válidos, generan visitas bajo condiciones reproducibles y su progreso se conserva al guardar y cargar la partida.
