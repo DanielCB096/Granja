@@ -2675,6 +2675,35 @@ test('el recetario muestra todas las recetas y cantidades sin modificar la mochi
     assert.deepEqual(state.inventory, inventoryBefore);
 });
 
+test('las recetas conocidas se pueden marcar y quitar de favoritas para filtrar el recetario', () => {
+    const state = newState();
+    const recipeId = rules.COOKING_RECIPES[0].id;
+
+    assert.equal(rules.toggleCookingFavorite(state, recipeId).code, 'favorited');
+    assert.deepEqual(rules.getCookingRecipeBook(state, { favoritesOnly: true }).map((recipe) => recipe.id), [recipeId]);
+    assert.equal(rules.getCookingRecipeBook(state).find((recipe) => recipe.id === recipeId).favorite, true);
+
+    assert.equal(rules.toggleCookingFavorite(state, recipeId).code, 'unfavorited');
+    assert.deepEqual(rules.getCookingRecipeBook(state, { favoritesOnly: true }), []);
+    assert.equal(rules.toggleCookingFavorite(state, 'receta-inexistente').code, 'invalid-recipe');
+    assert.deepEqual(state.favoriteCookingRecipes, []);
+});
+
+test('las favoritas válidas sobreviven al guardado y se sanea el recetario antiguo o corrupto', () => {
+    const state = newState();
+    const recipeIds = rules.COOKING_RECIPES.slice(0, 2).map((recipe) => recipe.id);
+    state.favoriteCookingRecipes = [recipeIds[0], recipeIds[0], 'receta-inexistente', recipeIds[1]];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.favoriteCookingRecipes, recipeIds);
+    assert.deepEqual(rules.getCookingRecipeBook(restored, { favoritesOnly: true }).map((recipe) => recipe.id), recipeIds);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues)
+        .favoriteCookingRecipes, []);
+    assert.deepEqual(rules.normalizeState({ ...state, favoriteCookingRecipes: 'incorrecto' },
+        catalog.crops, evolutions, dialogues).favoriteCookingRecipes, []);
+});
+
 test('cocinar en casa consume los ingredientes y conserva y permite vender el plato', () => {
     const state = newState();
     const recipe = rules.COOKING_RECIPES.find((item) => item.id === 'ensalada_campesina');

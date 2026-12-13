@@ -2645,6 +2645,7 @@
             dialogueHistory: [],
             dailyHarvestYield: 0,
             rainbowDay: null,
+            favoriteCookingRecipes: [],
             discoveredFish: [],
             coins: 24,
             commercialSales: 0,
@@ -5000,9 +5001,13 @@
         return { ok: true, code: 'collected', debris, completed, reward };
     }
 
-    function getCookingRecipeBook(state) {
+    function getCookingRecipeBook(state, options = {}) {
         const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
-        return COOKING_RECIPES.map((recipe) => {
+        const favoriteIds = new Set(Array.isArray(state && state.favoriteCookingRecipes)
+            ? state.favoriteCookingRecipes
+            : []);
+        const favoritesOnly = options && options.favoritesOnly === true;
+        return COOKING_RECIPES.filter((recipe) => !favoritesOnly || favoriteIds.has(recipe.id)).map((recipe) => {
             const ingredients = Object.entries(recipe.ingredients).map(([itemId, required]) => ({
                 itemId,
                 required,
@@ -5011,9 +5016,33 @@
             return {
                 ...recipe,
                 ingredients,
+                favorite: favoriteIds.has(recipe.id),
                 canCook: ingredients.every((ingredient) => ingredient.available >= ingredient.required)
             };
         });
+    }
+
+    function toggleCookingFavorite(state, recipeId) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const recipe = COOKING_RECIPES.find((item) => item.id === recipeId);
+        if (!recipe) {
+            return { ok: false, code: 'invalid-recipe' };
+        }
+
+        const recipeIds = new Set(COOKING_RECIPES.map((item) => item.id));
+        const favoriteIds = new Set(Array.isArray(state.favoriteCookingRecipes)
+            ? state.favoriteCookingRecipes.filter((id) => recipeIds.has(id))
+            : []);
+        const favorite = !favoriteIds.has(recipe.id);
+        if (favorite) {
+            favoriteIds.add(recipe.id);
+        } else {
+            favoriteIds.delete(recipe.id);
+        }
+        state.favoriteCookingRecipes = [...favoriteIds];
+        return { ok: true, code: favorite ? 'favorited' : 'unfavorited', recipe, favorite };
     }
 
     function cookRecipe(state, recipeId) {
@@ -5891,6 +5920,10 @@
 
         const state = createInitialState(crops);
         const cropIds = new Set(crops.map((crop) => crop.id));
+        const cookingRecipeIds = new Set(COOKING_RECIPES.map((recipe) => recipe.id));
+        state.favoriteCookingRecipes = Array.isArray(raw.favoriteCookingRecipes)
+            ? [...new Set(raw.favoriteCookingRecipes.filter((id) => cookingRecipeIds.has(id)))]
+            : [];
         const inventoryIds = new Set();
         for (const crop of crops) {
             inventoryIds.add(crop.seed.id);
@@ -6970,6 +7003,7 @@
         collectHoney,
         cookRecipe,
         getCookingRecipeBook,
+        toggleCookingFavorite,
         getPreservedProductDefinitions,
         getPreservingProgress,
         startPreserving,
@@ -7264,6 +7298,7 @@
         birdGuideCloseButton: document.getElementById('bird-guide-close'),
         cookingPanel: document.getElementById('cooking-panel'),
         cookingSummary: document.getElementById('cooking-summary'),
+        cookingFavoritesToggle: document.getElementById('cooking-favorites-toggle'),
         cookingList: document.getElementById('cooking-list'),
         cookingMessage: document.getElementById('cooking-message'),
         cookingCloseButton: document.getElementById('cooking-close'),
@@ -7572,6 +7607,7 @@
     let fishGuideOpen = false;
     let birdGuideOpen = false;
     let cookingOpen = false;
+    let cookingFavoritesOnly = false;
     let preservingOpen = false;
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
@@ -9937,9 +9973,20 @@
     function renderCooking() {
         ui.cookingSummary.textContent = 'Prepara platos para vender o compost para acelerar tus cultivos.';
         ui.cookingMessage.textContent = '';
+        ui.cookingFavoritesToggle.textContent = cookingFavoritesOnly ? 'Mostrar todas las recetas' : 'Mostrar solo favoritas';
+        ui.cookingFavoritesToggle.setAttribute('aria-pressed', String(cookingFavoritesOnly));
         ui.cookingList.replaceChildren();
 
-        for (const recipe of rules.getCookingRecipeBook(state)) {
+        const recipes = rules.getCookingRecipeBook(state, { favoritesOnly: cookingFavoritesOnly });
+        if (recipes.length === 0) {
+            const emptyMessage = document.createElement('p');
+            emptyMessage.className = 'recipe-empty';
+            emptyMessage.textContent = 'Todavía no has marcado recetas favoritas.';
+            ui.cookingList.append(emptyMessage);
+            return;
+        }
+
+        for (const recipe of recipes) {
             const card = document.createElement('article');
             card.className = 'recipe-card';
             const details = document.createElement('div');
@@ -9956,6 +10003,28 @@
                 : `Venta: ${recipe.product.sell} monedas`;
             note.textContent = `Ingredientes: ${ingredients.join(' · ')} · ${use}`;
             details.append(title, note);
+
+            const actions = document.createElement('div');
+            actions.className = 'recipe-actions';
+            const favoriteButton = document.createElement('button');
+            favoriteButton.type = 'button';
+            favoriteButton.className = 'recipe-favorite-button';
+            favoriteButton.textContent = recipe.favorite ? '★' : '☆';
+            favoriteButton.setAttribute('aria-pressed', String(recipe.favorite));
+            favoriteButton.setAttribute('aria-label', recipe.favorite
+                ? `Quitar ${recipe.name} de favoritas`
+                : `Marcar ${recipe.name} como favorita`);
+            favoriteButton.addEventListener('click', () => {
+                const result = rules.toggleCookingFavorite(state, recipe.id);
+                if (!result.ok) {
+                    return;
+                }
+                saveGame();
+                renderCooking();
+                ui.cookingMessage.textContent = result.favorite
+                    ? `Añadiste ${recipe.name.toLowerCase()} a favoritas.`
+                    : `Quitaste ${recipe.name.toLowerCase()} de favoritas.`;
+            });
 
             const button = document.createElement('button');
             button.type = 'button';
@@ -9976,7 +10045,8 @@
                     ? recipe.product.sellable === false ? 'Preparaste compost para tus cultivos.' : `Preparaste ${recipe.name.toLowerCase()}.`
                     : 'Te faltan ingredientes para esa receta.';
             });
-            card.append(details, button);
+            actions.append(favoriteButton, button);
+            card.append(details, actions);
             ui.cookingList.append(card);
         }
     }
@@ -15209,6 +15279,10 @@
             canvas.focus();
         });
         ui.cookingCloseButton.addEventListener('click', closeCooking);
+        ui.cookingFavoritesToggle.addEventListener('click', () => {
+            cookingFavoritesOnly = !cookingFavoritesOnly;
+            renderCooking();
+        });
         ui.preservingStartButton.addEventListener('click', startPreservingBatch);
         ui.preservingCloseButton.addEventListener('click', closePreserving);
         ui.sharedMealCloseButton.addEventListener('click', closeSharedMealMenu);
