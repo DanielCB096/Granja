@@ -1,0 +1,3 @@
+- **Título:** Pedidos premium de cosechas doradas
+- **Qué podrá hacer el jugador:** aceptar encargos de vecinos que pidan una cosecha dorada concreta a cambio de una recompensa especial.
+- **Listo cuando:** los productos ordinarios no satisfacen esos encargos, entregar consume exactamente la unidad dorada solicitada y paga una sola vez; los encargos y el progreso persisten al guardar y cargar.

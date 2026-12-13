@@ -868,8 +868,11 @@
     const HARVEST_QUALITIES = [
         { id: 'normal', name: 'Normal', minScore: 0, priceMultiplier: 1 },
         { id: 'buena', name: 'Buena', minScore: 1, priceMultiplier: 1.5 },
-        { id: 'excepcional', name: 'Excepcional', minScore: 3, priceMultiplier: 2 }
+        { id: 'excepcional', name: 'Excepcional', minScore: 3, priceMultiplier: 2 },
+        { id: 'dorada', name: 'Dorada', minScore: Number.POSITIVE_INFINITY, priceMultiplier: 3 }
     ];
+    const HARVEST_GOLDEN_CHANCE = 0.1;
+    const INITIAL_HARVEST_SEED = 0x5eedc0de;
     const MARKET_PRICE_MIN_PERCENT = 70;
     const MARKET_PRICE_MAX_PERCENT = 140;
     const MARKET_DEMAND_THRESHOLD = 10;
@@ -2171,6 +2174,18 @@
         const previousStreak = Number.isInteger(plot.wateringStreak) ? Math.max(0, plot.wateringStreak) : 0;
         plot.wateringStreak = plot.lastWateredDay === day - 1 ? previousStreak + 1 : 1;
         plot.lastWateredDay = day;
+    }
+
+    function normalizeHarvestSeed(rawSeed) {
+        return Number.isSafeInteger(rawSeed) && rawSeed >= 0 && rawSeed <= 0xffffffff
+            ? rawSeed >>> 0
+            : INITIAL_HARVEST_SEED;
+    }
+
+    function rollGoldenHarvest(state) {
+        const seed = normalizeHarvestSeed(state.harvestSeed);
+        state.harvestSeed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 0x100000000 < HARVEST_GOLDEN_CHANCE;
     }
 
     function getHarvestQuality(state, plotIndex, plot) {
@@ -3828,6 +3843,7 @@
             weatherStationBuilt: false,
             dialogueHistory: [],
             dailyHarvestYield: 0,
+            harvestSeed: INITIAL_HARVEST_SEED,
             rainbowDay: null,
             favoriteCookingRecipes: [],
             favoriteSeeds: [],
@@ -4927,12 +4943,14 @@
         const rotationForecast = getRotationYieldForecast(plot, crop, cropsById, state.farmSpecializationId);
         const { rotationHistory, quantity, remainder: rotationYieldRemainder } = rotationForecast;
         const quality = getHarvestQuality(state, plotIndex, plot);
+        const goldenQuantity = quantity > 0 && rollGoldenHarvest(state) ? 1 : 0;
         const qualityCounts = ensureCropQualityInventory(state, crop.product.id);
         state.dailyHarvestYield = (Number.isFinite(state.dailyHarvestYield)
             ? Math.max(0, Math.floor(state.dailyHarvestYield))
             : 0) + quantity;
         state.inventory[crop.product.id] = (state.inventory[crop.product.id] || 0) + quantity;
-        qualityCounts[quality.id] += quantity;
+        qualityCounts[quality.id] += quantity - goldenQuantity;
+        qualityCounts.dorada += goldenQuantity;
         discoverCrop(state, crop.id);
         incrementAchievementStat(state, 'harvests');
         recordDayActivity(state, 'harvestedProducts', quantity);
@@ -4952,7 +4970,7 @@
             plot.growthHours = Math.max(0, crop.growth.hours - crop.growth.regrow_hours);
             plot.wateredDay = -1;
         }
-        return { ok: true, code: 'harvested', crop, quantity, quality, newlyUnlockedAchievements: updateAchievements(state) };
+        return { ok: true, code: 'harvested', crop, quantity, quality, goldenQuantity, newlyUnlockedAchievements: updateAchievements(state) };
     }
 
     function buySeed(state, crop, quantity) {
@@ -8598,6 +8616,7 @@
         state.farmName = normalizeFarmName(raw.farmName);
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
         state.weeklyMarket = normalizeWeeklyMarket(raw.weeklyMarket, state.day, crops);
+        state.harvestSeed = normalizeHarvestSeed(raw.harvestSeed);
         state.watchedTheaterShows = normalizeWatchedTheaterShows(raw.watchedTheaterShows, state.day);
         state.mountainExpedition = normalizeMountainExpedition(raw.mountainExpedition, state.day);
         state.snailRace = normalizeSnailRace(raw.snailRace, state.day);
@@ -9705,6 +9724,7 @@
         HONEY_PRODUCT,
         SPRINKLER_DEFINITION,
         HARVEST_QUALITIES,
+        HARVEST_GOLDEN_CHANCE,
         CROP_SEASONS,
         PRESERVING_CAPACITY,
         PRESERVING_METHODS,
@@ -16776,7 +16796,10 @@
                     : rules.waterPlot(state, target.index, cropsById);
                 if (result.code === 'harvested') {
                     playAudio('harvest');
-                    showToast(`Cosechaste ${result.quantity} ${crop.product.name.toLowerCase()} de calidad ${result.quality.name.toLowerCase()}.`);
+                    const goldenNotice = result.goldenQuantity > 0
+                        ? ` Además, obtuviste ${result.goldenQuantity} unidad${result.goldenQuantity === 1 ? '' : 'es'} dorada${result.goldenQuantity === 1 ? '' : 's'}, de mayor valor.`
+                        : '';
+                    showToast(`Cosechaste ${result.quantity} ${crop.product.name.toLowerCase()} de calidad ${result.quality.name.toLowerCase()}.${goldenNotice}`);
                     announceAchievementUnlocks(result.newlyUnlockedAchievements);
                 } else if (result.code === 'watered') {
                     playAudio('water');
