@@ -671,6 +671,12 @@
         materials: { mineral_cobre: 1, mineral_hierro: 1 }
     };
     const STONE_PATH_SPEED_MULTIPLIER = 1.35;
+    const MEADOW_RIVER_POLYGON = [
+        { x: 590, y: 242 }, { x: 608, y: 238 }, { x: 624, y: 242 }, { x: 646, y: 237 },
+        { x: 670, y: 241 }, { x: 698, y: 238 }, { x: 727, y: 245 }, { x: 731, y: 332 },
+        { x: 715, y: 346 }, { x: 693, y: 342 }, { x: 674, y: 349 }, { x: 651, y: 344 },
+        { x: 630, y: 350 }, { x: 608, y: 343 }, { x: 590, y: 348 }
+    ];
     const CROW_ATTACK_CHANCE = 0.25;
     const MINING_TOOL_USES_PER_DAY = 3;
     const MINERAL_DEFINITIONS = [
@@ -5648,6 +5654,46 @@
             : 1;
     }
 
+    function isPointInsidePolygon(x, y, polygon) {
+        let inside = false;
+        for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+            const currentPoint = polygon[index];
+            const previousPoint = polygon[previous];
+            if ((currentPoint.y > y) !== (previousPoint.y > y) &&
+                x < (previousPoint.x - currentPoint.x) * (y - currentPoint.y) /
+                    (previousPoint.y - currentPoint.y) + currentPoint.x) {
+                inside = !inside;
+            }
+        }
+        return inside;
+    }
+
+    function getFootstepSurface(state, player = state && state.player) {
+        if (!state || !player || !Number.isFinite(player.x) || !Number.isFinite(player.y)) {
+            return null;
+        }
+
+        const x = player.x + 16;
+        const y = player.y + 24;
+        if (state.location === 'house' || state.location === 'grandma-house') {
+            return 'wood';
+        }
+        if (state.location === 'farm' && Array.isArray(state.stonePaths)) {
+            const tileX = Math.floor(x / WORLD.tile) * WORLD.tile;
+            const tileY = Math.floor(y / WORLD.tile) * WORLD.tile;
+            if (state.stonePaths.some((path) => path && path.x === tileX && path.y === tileY)) {
+                return 'stone';
+            }
+        }
+        if (state.location === 'village' && x >= 298 && x < 466 && y >= 165 && y < 253) {
+            return 'stone';
+        }
+        if (state.location === 'meadow' && isPointInsidePolygon(x, y, MEADOW_RIVER_POLYGON)) {
+            return 'water';
+        }
+        return 'dirt';
+    }
+
     function placeDecoration(state, decorationId, position) {
         const decoration = DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
         if (!decoration) {
@@ -9123,6 +9169,7 @@
         placeFireflyInLantern,
         placeStonePath,
         getStonePathSpeedMultiplier,
+        getFootstepSurface,
         placeHouseFurniture,
         selectDecoration,
         applyNaturalDye,
@@ -9172,6 +9219,9 @@
 
     const audio = global.FarmAudio && typeof global.FarmAudio.createAudioManager === 'function'
         ? global.FarmAudio.createAudioManager()
+        : null;
+    const footsteps = audio && typeof global.FarmAudio.createFootstepPlayer === 'function'
+        ? global.FarmAudio.createFootstepPlayer(audio)
         : null;
     const ui = {
         audioToggle: document.getElementById('audio-toggle'),
@@ -15765,6 +15815,8 @@
         }
 
         const speed = controlSettings.movementSpeed * rules.getStonePathSpeedMultiplier(state);
+        const previousX = player.x;
+        const previousY = player.y;
         const nextX = Math.max(0, Math.min(WORLD.width - 32, player.x + movement.x * speed * delta));
         const nextY = Math.max(0, Math.min(WORLD.height - 32, player.y + movement.y * speed * delta));
         if (!collidesAt(nextX, player.y)) {
@@ -15774,13 +15826,10 @@
             player.y = nextY;
         }
 
-        if (Math.hypot(movement.x, movement.y) > 0) {
-            player.walking = true;
-            if (Math.floor(animationTime / 0.34) !== Math.floor((animationTime - delta) / 0.34)) {
-                playAudio('step');
-            }
-        } else {
-            player.walking = false;
+        const moved = Math.hypot(player.x - previousX, player.y - previousY) > 0.01;
+        player.walking = moved;
+        if (footsteps) {
+            footsteps.update(delta, moved ? rules.getFootstepSurface(state) : null, moved);
         }
     }
 

@@ -31,6 +31,10 @@
         sleep: { notes: [72, 67, 64], interval: 0.16, duration: 0.28, wave: 'triangle', volume: 0.065 },
         evolve: { notes: [72, 79, 84, 91, 96], interval: 0.075, duration: 0.16, wave: 'square', volume: 0.08 },
         step: { notes: [48], interval: 0.04, duration: 0.045, wave: 'triangle', volume: 0.022 },
+        stepDirt: { notes: [45], interval: 0.04, duration: 0.055, wave: 'triangle', volume: 0.026 },
+        stepStone: { notes: [69], interval: 0.04, duration: 0.035, wave: 'square', volume: 0.018 },
+        stepWood: { notes: [57], interval: 0.04, duration: 0.05, wave: 'triangle', volume: 0.023 },
+        stepWater: { notes: [74], interval: 0.04, duration: 0.075, wave: 'sine', volume: 0.018 },
         error: { notes: [62, 58], interval: 0.12, duration: 0.16, wave: 'square', volume: 0.045 }
     };
     const AMBIENCE_ZONES = {
@@ -48,6 +52,13 @@
         day: { frequency: 1, level: 1 },
         dusk: { frequency: 0.94, level: 0.78 },
         night: { frequency: 0.82, level: 0.58 }
+    };
+
+    const FOOTSTEP_EFFECTS = {
+        dirt: 'stepDirt',
+        stone: 'stepStone',
+        wood: 'stepWood',
+        water: 'stepWater'
     };
 
     function frequencyForMidi(note) {
@@ -74,6 +85,37 @@
             airLevel: zone.air * level * (rain ? 0.68 : 1),
             airCutoff: zone.cutoff * (rain ? 0.72 : 1),
             rainLevel: rain ? (location === 'house' || location === 'grandma-house' ? 0.045 : 0.075) : 0
+        };
+    }
+
+    function createFootstepPlayer(audio, interval = 0.34) {
+        const stepInterval = Number.isFinite(interval) && interval > 0 ? interval : 0.34;
+        let elapsed = 0;
+
+        function update(delta, surface, moving) {
+            if (!moving) {
+                elapsed = 0;
+                return false;
+            }
+            if (!Number.isFinite(delta) || delta <= 0) {
+                return false;
+            }
+
+            elapsed += delta;
+            if (elapsed < stepInterval) {
+                return false;
+            }
+            elapsed %= stepInterval;
+
+            const effect = FOOTSTEP_EFFECTS[surface];
+            return Boolean(effect && audio && typeof audio.play === 'function' && audio.play(effect));
+        }
+
+        return {
+            reset() {
+                elapsed = 0;
+            },
+            update
         };
     }
 
@@ -365,7 +407,7 @@
         };
     }
 
-    const api = { createAudioManager, resolveAmbienceProfile };
+    const api = { createAudioManager, resolveAmbienceProfile, createFootstepPlayer };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;
     }

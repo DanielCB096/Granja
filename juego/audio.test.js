@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createAudioManager, resolveAmbienceProfile } = require('./audio.js');
+const { createAudioManager, resolveAmbienceProfile, createFootstepPlayer } = require('./audio.js');
 
 class FakeAudioParam {
     cancelScheduledValues() {
@@ -132,6 +132,64 @@ test('ajusta música y efectos por separado y conserva el silencio global', () =
     assert.equal(manager.setEnabled(true), true);
     assert.equal(manager.getMusicVolume(), 0);
     assert.equal(manager.getEffectsVolume(), 100);
+    manager.destroy();
+});
+
+test('los pasos reproducen un único efecto por cadencia y alternan su superficie', () => {
+    const playedEffects = [];
+    const footsteps = createFootstepPlayer({
+        play(effect) {
+            playedEffects.push(effect);
+            return true;
+        }
+    });
+
+    assert.equal(footsteps.update(0.17, 'dirt', true), false);
+    assert.equal(footsteps.update(0.17, 'dirt', true), true);
+    assert.equal(footsteps.update(0.34, 'stone', true), true);
+    assert.equal(footsteps.update(0.34, 'wood', true), true);
+    assert.equal(footsteps.update(0.34, 'water', true), true);
+    assert.equal(footsteps.update(0.68, 'water', true), true);
+    assert.deepEqual(playedEffects, ['stepDirt', 'stepStone', 'stepWood', 'stepWater', 'stepWater']);
+});
+
+test('detener el movimiento reinicia el ritmo y no genera pasos en reposo', () => {
+    const playedEffects = [];
+    const footsteps = createFootstepPlayer({
+        play(effect) {
+            playedEffects.push(effect);
+            return true;
+        }
+    });
+
+    assert.equal(footsteps.update(0.34, 'dirt', false), false);
+    assert.equal(footsteps.update(0.17, 'wood', true), false);
+    assert.equal(footsteps.update(0.17, 'wood', true), true);
+    assert.deepEqual(playedEffects, ['stepWood']);
+});
+
+test('los pasos usan el canal de efectos y respetan su volumen y el silencio global', () => {
+    let context;
+    class RecordingAudioContext extends FakeAudioContext {
+        constructor() {
+            super();
+            context = this;
+        }
+    }
+
+    const manager = createAudioManager(RecordingAudioContext);
+    assert.equal(manager.start(), true);
+    manager.setEffectsVolume(0);
+    const footsteps = createFootstepPlayer(manager);
+
+    for (const surface of ['dirt', 'stone', 'wood', 'water']) {
+        assert.equal(footsteps.update(0.34, surface, true), true);
+    }
+    assert.equal(context.gains[2].gain.target, 0);
+    manager.setEffectsVolume(50);
+    assert.equal(context.gains[2].gain.target, 0.4);
+    assert.equal(manager.setEnabled(false), false);
+    assert.equal(footsteps.update(0.34, 'water', true), false);
     manager.destroy();
 });
 
