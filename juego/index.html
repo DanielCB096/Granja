@@ -485,8 +485,8 @@
         <section id="controls-panel" class="overlay-panel controls-panel" hidden aria-labelledby="controls-title">
           <div class="panel-heading">
             <div>
-              <p class="panel-kicker">ACCESIBILIDAD</p>
-              <h2 id="controls-title">Configurar controles</h2>
+              <p class="panel-kicker">ACCESIBILIDAD Y SONIDO</p>
+              <h2 id="controls-title">Controles y audio</h2>
             </div>
             <button id="controls-close" class="quiet-button" type="button" aria-label="Cerrar controles">Cerrar</button>
           </div>
@@ -500,6 +500,14 @@
           </div>
           <label class="control-speed-label" for="control-speed">Velocidad de movimiento <output id="control-speed-value" for="control-speed">112 px/s</output></label>
           <input id="control-speed" type="range" min="70" max="180" step="1" value="112" aria-label="Velocidad de movimiento">
+          <fieldset class="audio-settings">
+            <legend>Volumen</legend>
+            <label class="audio-volume-label" for="audio-music-volume">Música <output id="audio-music-volume-value" for="audio-music-volume">100%</output></label>
+            <input id="audio-music-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volumen de la música">
+            <label class="audio-volume-label" for="audio-effects-volume">Efectos de sonido <output id="audio-effects-volume-value" for="audio-effects-volume">100%</output></label>
+            <input id="audio-effects-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volumen de los efectos de sonido">
+            <p class="audio-settings-help">Pon un canal al 0 % para silenciarlo; el botón de la cabecera silencia ambos. Los cambios se guardan en este navegador.</p>
+          </fieldset>
           <div class="controls-footer">
             <p id="controls-message" class="controls-message" aria-live="polite"></p>
             <button id="controls-reset" class="quiet-button" type="button">Restablecer</button>
