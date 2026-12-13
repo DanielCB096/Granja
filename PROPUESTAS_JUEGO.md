@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-13): 415/415.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **139 propuestas cerradas, 6 en curso y 2 disponibles.** Suite final: 415/415; el juego arranca sin errores de consola ni 404 de assets.
+- **139 propuestas cerradas, 10 en curso y 1 disponible.** Suite final: 415/415; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1471,12 +1471,36 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** los efectos elegidos se reproducen con su fps, loop y pivote; usan la paleta de PF-139 cuando esté disponible; respetan la hora, el clima y los ajustes de audio si aplica; no hay 404; los assets quedan versionados y la suite sigue en verde.
 
 ### PF-147 — Prioridad de interactuables por cercanía y dirección
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** agente-118
 - **Sugerida por:** Muse
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** sustituir la selección de interactuable por orden de registro por una que elija el objeto más cercano y en la dirección del jugador. Resuelve de raíz los pares que se tapan: cofre/granjero, buzón/granjero desde el este, pasarela norte/puente viejo en (560,273) y observatorio/depósito de lluvia en (442,276).
 - **Listo cuando:** cada par elige el objeto esperado según posición y dirección; hay una prueba por par; el resto de interacciones sigue funcionando; la suite sigue en verde y la consola está limpia.
+
+### PF-148 — Hábitat correcto al observar aves de nido
+- **Estado:** En curso
+- **Responsable:** agente-119
+- **Sugerida por:** Muse
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** al observar el carbonero en una caja-nido, el aviso y la guía deben indicar el hábitat de la caja-nido, no el del comedero. Separar la etiqueta por origen (nido o comedero) sin duplicar la especie.
+- **Listo cuando:** observar la misma especie desde nido y desde comedero muestra el hábitat correcto en cada caso; una prueba cubre ambos orígenes; la suite sigue en verde.
+
+### PF-149 — Consulta real en el observatorio construido
+- **Estado:** En curso
+- **Responsable:** agente-120
+- **Sugerida por:** Muse
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** al pulsar E en el observatorio meteorológico ya construido debe mostrarse el pronóstico (panel o aviso), en vez de no hacer nada; el pronóstico sigue visible en la tarjeta lateral.
+- **Listo cuando:** E en el observatorio muestra el pronóstico sin cambiar el clima ni avanzar el tiempo; se puede cerrar; una prueba cubre la interacción; la suite sigue en verde.
+
+### PF-150 — Entregar pedidos de semillas vencidos al cargar
+- **Estado:** En curso
+- **Responsable:** agente-121
+- **Sugerida por:** Muse
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** si al cargar hay un pedido de semillas con deliveryDay igual o anterior al día actual, entregarlo (semillas y aviso) en vez de descartarlo; no duplicar la entrega si ya se había completado.
+- **Listo cuando:** un pedido vencido se entrega una sola vez al cargar, con sus semillas y aviso; recargar no lo duplica; los guardados sin pedidos siguen intactos; la suite sigue en verde.
 
 ## Plantilla para nuevas propuestas
 
