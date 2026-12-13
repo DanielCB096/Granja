@@ -78,6 +78,25 @@ test('actualizar o borrar una ranura conserva intactas las demás', () => {
     ]);
 });
 
+test('cancelar el borrado conserva las ranuras y confirmar identifica la seleccionada', () => {
+    const first = rules.createSaveSlot([], { day: 1, coins: 20 });
+    const second = rules.createSaveSlot(first.slots, { day: 3, coins: 80 });
+    const slots = rules.createSaveSlot(second.slots, { day: 7, coins: 150 }).slots;
+    const originalSlots = structuredClone(slots);
+    let confirmationMessage = '';
+
+    const cancelled = rules.confirmSaveSlotDeletion(slots, 'slot-2', (message) => {
+        confirmationMessage = message;
+        return false;
+    });
+
+    assert.equal(cancelled, false);
+    assert.equal(confirmationMessage, '¿Borrar Partida 2? Las demás partidas no cambiarán.');
+    assert.deepEqual(slots, originalSlots);
+    assert.equal(rules.confirmSaveSlotDeletion(slots, 'slot-2', () => true), true);
+    assert.equal(rules.confirmSaveSlotDeletion(slots, 'slot-invalida', () => true), false);
+});
+
 test('los controles permiten reasignar teclas y conservan flechas como alternativa de movimiento', () => {
     const defaults = rules.normalizeControlSettings();
     assert.deepEqual(defaults.keys, {

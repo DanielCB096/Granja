@@ -5682,6 +5682,14 @@
         return normalizeSaveSlots(rawSlots).filter((slot) => slot.id !== slotId);
     }
 
+    function confirmSaveSlotDeletion(rawSlots, slotId, confirmDeletion) {
+        const slot = normalizeSaveSlots(rawSlots).find((item) => item.id === slotId);
+        if (!slot || typeof confirmDeletion !== 'function') {
+            return false;
+        }
+        return confirmDeletion(`¿Borrar ${slot.name}? Las demás partidas no cambiarán.`) === true;
+    }
+
     function isAllowedControlCode(code, action) {
         if (typeof code !== 'string' || !/^(?:Key[A-Z]|Digit[0-9]|Arrow(?:Up|Down|Left|Right)|Space)$/.test(code)) {
             return false;
@@ -6132,6 +6140,7 @@
         migrateLegacySave,
         removeMapMarker,
         deleteSaveSlot,
+        confirmSaveSlotDeletion,
         plantSeed,
         removeWeed,
         spawnWeeds,
@@ -7239,7 +7248,7 @@
 
     function removeSaveSlot(slotId) {
         const slot = saveSlots.find((item) => item.id === slotId);
-        if (!slot || !window.confirm(`¿Borrar ${slot.name}? Las demás partidas no cambiarán.`)) {
+        if (!slot || !rules.confirmSaveSlotDeletion(saveSlots, slot.id, (message) => window.confirm(message))) {
             return;
         }
         saveGame();
