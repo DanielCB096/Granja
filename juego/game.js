@@ -1472,30 +1472,68 @@
         fresa_invernal: ALL_SEASON_IDS,
         uva_cristalina: ALL_SEASON_IDS
     });
+    const CANVAS_PALETTE = Object.freeze({
+        pasto: '#8ebc6d',
+        pastoClaro: '#a4cc79',
+        pastoSombra: '#638c57',
+        pastoProfundo: '#4f7148',
+        pastoInvierno: '#a4c2a3',
+        pastoNieve: '#c8dbc0',
+        florPrimavera: '#f1b3c4',
+        florVerano: '#f1d275',
+        florOtono: '#d88747',
+        florInvierno: '#f2f4e8',
+        tierra: '#b99561',
+        tierraOscura: '#6f604b',
+        sendero: '#d7bd80',
+        senderoLuz: '#c9aa6e',
+        senderoSombra: '#c2a66f',
+        maderaOscura: '#58432f',
+        madera: '#a77b4e',
+        maderaClara: '#b48355',
+        maderaSombra: '#75543a',
+        teja: '#a94f3c',
+        pared: '#d8c99e',
+        paredLuz: '#f3e7c1',
+        piedra: '#847e70',
+        piedraClara: '#a59b85',
+        piedraOscura: '#5c5548',
+        aguaProfunda: '#6eafb1',
+        agua: '#75b9bc',
+        aguaClara: '#a4d6c6',
+        aguaDestello: '#d6eee0',
+        aguaSombra: '#719b89',
+        bosque: '#62794f',
+        acentoUi: '#f0d98a'
+    });
     const SEASON_GROUND_PALETTES = Object.freeze({
         primavera: Object.freeze({
-            tiles: Object.freeze(['#91c977', '#99cf7d', '#8fc273', '#a5d686']),
-            highlight: '#add98a',
-            shadow: '#77a95f',
-            accent: '#f1b3c4'
+            tiles: Object.freeze([CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro,
+                CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro]),
+            highlight: CANVAS_PALETTE.pastoClaro,
+            shadow: CANVAS_PALETTE.pastoSombra,
+            accent: CANVAS_PALETTE.florPrimavera
         }),
         verano: Object.freeze({
-            tiles: Object.freeze(['#8ebc6d', '#91bf70', '#89b568', '#95c174']),
-            highlight: '#a4cc79',
-            shadow: '#7da85e',
-            accent: '#f1d275'
+            tiles: Object.freeze([CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro,
+                CANVAS_PALETTE.pastoSombra, CANVAS_PALETTE.pasto]),
+            highlight: CANVAS_PALETTE.pastoClaro,
+            shadow: CANVAS_PALETTE.pastoSombra,
+            accent: CANVAS_PALETTE.florVerano
         }),
         otono: Object.freeze({
-            tiles: Object.freeze(['#a5b86d', '#afbd72', '#9eae64', '#b9c17b']),
-            highlight: '#c4c77c',
-            shadow: '#82965a',
-            accent: '#d88747'
+            tiles: Object.freeze([CANVAS_PALETTE.pastoClaro, CANVAS_PALETTE.pasto,
+                CANVAS_PALETTE.pastoSombra, CANVAS_PALETTE.pastoClaro]),
+            highlight: CANVAS_PALETTE.pastoClaro,
+            shadow: CANVAS_PALETTE.bosque,
+            accent: CANVAS_PALETTE.florOtono
         }),
         invierno: Object.freeze({
-            tiles: Object.freeze(['#a4c2a3', '#aecbab', '#9dbb9c', '#b4cfb3']),
-            highlight: '#c8dbc0',
-            shadow: '#7f9e89',
-            accent: '#f2f4e8'
+            tiles: Object.freeze([CANVAS_PALETTE.pastoInvierno, CANVAS_PALETTE.pastoNieve,
+                CANVAS_PALETTE.pastoInvierno, CANVAS_PALETTE.pasto]),
+            highlight: CANVAS_PALETTE.pastoNieve,
+            shadow: CANVAS_PALETTE.pastoSombra,
+            accent: CANVAS_PALETTE.florInvierno
         })
     });
     const SEASONAL_FAIR_DAYS = [7, 14, 21, 28];
@@ -11155,6 +11193,8 @@
         CORRESPONDENCE_DELIVERY_DAYS,
         CORRESPONDENCE_RECIPIENTS,
         WORLD,
+        CANVAS_PALETTE,
+        SEASON_GROUND_PALETTES,
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
         DEFAULT_CONTROL_SETTINGS,
@@ -19286,9 +19326,9 @@
         const season = rules.getSeasonForDay(state.day);
         const palette = SEASON_GROUND_PALETTES[season.id];
         if (state.location === 'greenhouse') {
-            ctx.fillStyle = '#d7cba4';
+            ctx.fillStyle = CANVAS_PALETTE.pared;
             ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-            ctx.strokeStyle = '#c1b68f';
+            ctx.strokeStyle = CANVAS_PALETTE.senderoSombra;
             ctx.lineWidth = 1;
             for (let x = 32; x < WORLD.width; x += WORLD.tile) {
                 ctx.beginPath();
@@ -19322,7 +19362,7 @@
         }
 
         if (state.location === 'farm') {
-            ctx.fillStyle = '#d7bd80';
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(90, 133, 28, 93);
             ctx.fillRect(105, 190, 342, 25);
             ctx.fillRect(432, 189, 27, 259);
@@ -19332,20 +19372,20 @@
             drawPathDetails(432, 189, 27, 259, false);
             drawPathDetails(0, 272, 105, 28, true);
         } else if (state.location === 'village') {
-            ctx.fillStyle = '#d7bd80';
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(0, 196, WORLD.width, 48);
             ctx.fillRect(360, 0, 48, WORLD.height);
             ctx.fillRect(16, 236, 36, WORLD.height - 236);
             drawPathDetails(0, 196, WORLD.width, 48, true);
             drawPathDetails(360, 0, 48, WORLD.height, false);
             drawPathDetails(16, 236, 36, WORLD.height - 236, false);
-            ctx.fillStyle = '#b7a982';
+            ctx.fillStyle = CANVAS_PALETTE.piedraClara;
             ctx.fillRect(290, 157, 184, 104);
-            ctx.fillStyle = '#c8b994';
+            ctx.fillStyle = CANVAS_PALETTE.pared;
             ctx.fillRect(298, 165, 168, 88);
-            ctx.fillStyle = '#d8c99e';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.fillRect(306, 173, 152, 72);
-            ctx.strokeStyle = '#b2a57f';
+            ctx.strokeStyle = CANVAS_PALETTE.piedra;
             ctx.lineWidth = 1;
             for (let x = 322; x < 458; x += 24) {
                 ctx.beginPath();
@@ -19359,19 +19399,19 @@
                 ctx.lineTo(457, y);
                 ctx.stroke();
             }
-            ctx.fillStyle = '#8bb5a0';
+            ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
             ctx.fillRect(356, 185, 56, 48);
-            ctx.fillStyle = '#719b89';
+            ctx.fillStyle = CANVAS_PALETTE.aguaProfunda;
             ctx.fillRect(360, 189, 48, 40);
-            ctx.fillStyle = '#9dc6ae';
+            ctx.fillStyle = CANVAS_PALETTE.aguaClara;
             ctx.fillRect(366, 195, 36, 4);
             ctx.fillRect(372, 213, 24, 3);
         } else if (state.location === 'meadow') {
-            ctx.fillStyle = '#d4c38d';
+            ctx.fillStyle = CANVAS_PALETTE.tierra;
             ctx.fillRect(574, 231, 164, 128);
-            ctx.fillStyle = '#c6b47e';
+            ctx.fillStyle = CANVAS_PALETTE.senderoSombra;
             ctx.fillRect(580, 237, 152, 116);
-            ctx.fillStyle = '#75b9bc';
+            ctx.fillStyle = CANVAS_PALETTE.agua;
             ctx.beginPath();
             ctx.moveTo(590, 242);
             ctx.lineTo(608, 238);
@@ -19390,25 +19430,25 @@
             ctx.lineTo(590, 348);
             ctx.closePath();
             ctx.fill();
-            ctx.fillStyle = '#a4d6c6';
+            ctx.fillStyle = CANVAS_PALETTE.aguaClara;
             ctx.fillRect(593, 251, 8, 68);
             ctx.fillRect(608, 244, 30, 3);
-            ctx.fillStyle = '#d6eee0';
+            ctx.fillStyle = CANVAS_PALETTE.aguaDestello;
             ctx.fillRect(623, 258, 22, 3);
             ctx.fillRect(665, 276, 19, 3);
             ctx.fillRect(630, 317, 28, 3);
-            ctx.fillStyle = '#a6a17b';
+            ctx.fillStyle = CANVAS_PALETTE.piedraClara;
             ctx.fillRect(578, 244, 5, 9);
             ctx.fillRect(713, 253, 7, 5);
             ctx.fillRect(600, 337, 6, 4);
             ctx.fillRect(719, 331, 6, 8);
-            ctx.fillStyle = '#638c57';
+            ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
             ctx.fillRect(606, 224, 2, 12);
             ctx.fillRect(611, 220, 2, 16);
             ctx.fillRect(614, 226, 2, 10);
             ctx.fillRect(705, 230, 2, 11);
             ctx.fillRect(710, 224, 2, 17);
-            ctx.fillStyle = '#d7bd80';
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(0, 260, 120, 32);
             ctx.fillRect(350, 280, 36, 168);
             ctx.fillRect(350, 0, 36, 178);
@@ -19419,26 +19459,29 @@
             drawPathDetails(350, 152, 418, 30, true);
             drawRiverbankDetails();
             drawStreamBridges();
-            ctx.fillStyle = '#d7bd80';
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(350, 384, WORLD.width - 350, 40);
             drawPathDetails(350, 384, WORLD.width - 350, 40, true);
         } else if (state.location === 'meadow-riverbank') {
-            ctx.fillStyle = '#6eafb1';
+            ctx.fillStyle = CANVAS_PALETTE.aguaProfunda;
             ctx.fillRect(0, 112, 256, 184);
-            ctx.fillStyle = '#91ced0';
+            ctx.fillStyle = CANVAS_PALETTE.aguaClara;
             ctx.fillRect(18, 132, 218, 142);
-            ctx.fillStyle = '#d7bd80';
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(0, 300, WORLD.width, 48);
             ctx.fillRect(560, 256, 40, 64);
             drawPathDetails(0, 300, WORLD.width, 48, true);
             drawPathDetails(560, 256, 40, 64, false);
-            ctx.fillStyle = '#f0d98a';
+            ctx.fillStyle = CANVAS_PALETTE.acentoUi;
             ctx.fillRect(58, 158, 4, 4);
             ctx.fillRect(198, 246, 3, 3);
         } else if (state.location === 'forest') {
-            ctx.fillStyle = 'rgba(45, 78, 47, 0.18)';
+            ctx.save();
+            ctx.globalAlpha = 0.18;
+            ctx.fillStyle = CANVAS_PALETTE.bosque;
             ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-            ctx.fillStyle = '#b99561';
+            ctx.restore();
+            ctx.fillStyle = CANVAS_PALETTE.tierra;
             ctx.fillRect(0, 146, WORLD.width, 32);
             ctx.fillRect(352, 146, 32, 128);
             ctx.fillRect(224, 248, 368, 28);
@@ -19448,9 +19491,9 @@
             drawPathDetails(224, 248, 368, 28, true);
             drawPathDetails(544, 160, 32, 104, false);
         } else if (state.location === 'lookout') {
-            ctx.fillStyle = '#34485f';
+            ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
             ctx.fillRect(0, 0, WORLD.width, 212);
-            ctx.fillStyle = '#465a68';
+            ctx.fillStyle = CANVAS_PALETTE.piedra;
             ctx.beginPath();
             ctx.moveTo(0, 192);
             ctx.lineTo(112, 132);
@@ -19463,9 +19506,9 @@
             ctx.lineTo(0, 248);
             ctx.closePath();
             ctx.fill();
-            ctx.fillStyle = '#62794f';
+            ctx.fillStyle = CANVAS_PALETTE.bosque;
             ctx.fillRect(0, 222, WORLD.width, WORLD.height - 222);
-            ctx.fillStyle = '#d7bd80';
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(0, 340, 384, 40);
             ctx.fillRect(352, 200, 64, 180);
             drawPathDetails(0, 340, 384, 40, true);
@@ -19475,24 +19518,24 @@
 
     function drawMeadowBridge() {
         const { x, y, w, h } = MEADOW_BRIDGE_BLOCKER;
-        ctx.fillStyle = '#58432f';
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
         ctx.fillRect(x - 4, y - 5, w + 8, 5);
         ctx.fillRect(x - 4, y + h, w + 8, 5);
-        ctx.fillStyle = '#a77b4e';
+        ctx.fillStyle = CANVAS_PALETTE.madera;
         ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = '#75543a';
+        ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
         for (let plankX = x + 3; plankX < x + w; plankX += 12) {
             ctx.fillRect(plankX, y + 2, 2, h - 4);
         }
         if (!state.meadowBridgeRepaired) {
-            ctx.fillStyle = '#75b9bc';
+            ctx.fillStyle = CANVAS_PALETTE.agua;
             ctx.fillRect(606, y + 3, 14, h - 6);
             ctx.fillRect(655, y + 3, 11, h - 6);
-            ctx.fillStyle = '#68482f';
+            ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
             ctx.fillRect(599, y - 2, 8, 5);
             ctx.fillRect(666, y + h - 4, 9, 5);
         }
-        ctx.fillStyle = '#f3e7c1';
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
         ctx.font = 'bold 8px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('PUENTE VIEJO', x + w / 2, y - 9);
@@ -19500,16 +19543,16 @@
 
     function drawMeadowRiverbankLandmark() {
         const { x, y, name } = MEADOW_RIVERBANK_LANDMARK;
-        ctx.fillStyle = '#6f604b';
+        ctx.fillStyle = CANVAS_PALETTE.tierraOscura;
         ctx.fillRect(x - 24, y + 13, 48, 5);
-        ctx.fillStyle = '#847e70';
+        ctx.fillStyle = CANVAS_PALETTE.piedra;
         ctx.fillRect(x - 15, y - 10, 30, 24);
-        ctx.fillStyle = '#a59b85';
+        ctx.fillStyle = CANVAS_PALETTE.piedraClara;
         ctx.fillRect(x - 11, y - 14, 22, 7);
-        ctx.fillStyle = '#5c5548';
+        ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
         ctx.fillRect(x - 2, y - 8, 2, 16);
         ctx.fillRect(x + 1, y - 2, 5, 2);
-        ctx.fillStyle = '#f3e7c1';
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
         ctx.font = 'bold 8px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(name.toUpperCase(), x, y - 20);
@@ -19519,11 +19562,11 @@
         const collected = new Set(state.riverDebrisCollected || []);
         if (RIVER_DEBRIS.every((debris) => collected.has(debris.id))) {
             for (const debris of RIVER_DEBRIS) {
-                ctx.fillStyle = '#638c57';
+                ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
                 ctx.fillRect(debris.x - 1, debris.y - 7, 2, 10);
                 ctx.fillRect(debris.x - 5, debris.y - 3, 5, 2);
                 ctx.fillRect(debris.x + 1, debris.y - 5, 5, 2);
-                ctx.fillStyle = '#f0d98a';
+                ctx.fillStyle = CANVAS_PALETTE.acentoUi;
                 ctx.fillRect(debris.x - 5, debris.y - 6, 2, 2);
                 ctx.fillRect(debris.x + 4, debris.y - 1, 2, 2);
             }
@@ -19534,24 +19577,24 @@
             if (collected.has(debris.id)) {
                 continue;
             }
-            ctx.fillStyle = '#5c5649';
+            ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
             ctx.fillRect(debris.x - 5, debris.y + 4, 11, 2);
             if (debris.id === 'botella_ribera') {
-                ctx.fillStyle = '#4f8990';
+                ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
                 ctx.fillRect(debris.x - 3, debris.y - 4, 7, 9);
                 ctx.fillRect(debris.x - 1, debris.y - 7, 3, 3);
-                ctx.fillStyle = '#9fd1c5';
+                ctx.fillStyle = CANVAS_PALETTE.aguaClara;
                 ctx.fillRect(debris.x - 1, debris.y - 2, 2, 5);
             } else if (debris.id === 'envoltorio_ribera') {
-                ctx.fillStyle = '#d5a74e';
+                ctx.fillStyle = CANVAS_PALETTE.senderoLuz;
                 ctx.fillRect(debris.x - 5, debris.y - 3, 10, 7);
-                ctx.fillStyle = '#f0d47a';
+                ctx.fillStyle = CANVAS_PALETTE.florVerano;
                 ctx.fillRect(debris.x - 3, debris.y - 2, 5, 2);
                 ctx.fillRect(debris.x + 3, debris.y + 1, 2, 2);
             } else {
-                ctx.fillStyle = '#9b6650';
+                ctx.fillStyle = CANVAS_PALETTE.madera;
                 ctx.fillRect(debris.x - 4, debris.y - 4, 8, 9);
-                ctx.fillStyle = '#d9a276';
+                ctx.fillStyle = CANVAS_PALETTE.maderaClara;
                 ctx.fillRect(debris.x - 2, debris.y - 2, 4, 2);
                 ctx.fillRect(debris.x - 3, debris.y + 3, 6, 1);
             }
@@ -19565,20 +19608,20 @@
         for (const bridge of STREAM_BRIDGES) {
             const built = state.streamBridges.includes(bridge.id);
             if (built) {
-                ctx.fillStyle = '#79543b';
+                ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
                 ctx.fillRect(bridge.x, bridge.y, bridge.width, bridge.height);
-                ctx.fillStyle = '#b48355';
+                ctx.fillStyle = CANVAS_PALETTE.maderaClara;
                 for (let x = bridge.x + 5; x < bridge.x + bridge.width - 3; x += 12) {
                     ctx.fillRect(x, bridge.y + 4, 8, bridge.height - 8);
                 }
-                ctx.fillStyle = '#60422f';
+                ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
                 ctx.fillRect(bridge.x, bridge.y, bridge.width, 3);
                 ctx.fillRect(bridge.x, bridge.y + bridge.height - 3, bridge.width, 3);
             } else {
-                ctx.fillStyle = '#79543b';
+                ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
                 ctx.fillRect(bridge.x, bridge.y + 3, 25, bridge.height - 6);
                 ctx.fillRect(bridge.x + bridge.width - 25, bridge.y + 3, 25, bridge.height - 6);
-                ctx.fillStyle = '#b48355';
+                ctx.fillStyle = CANVAS_PALETTE.maderaClara;
                 ctx.fillRect(bridge.x + 3, bridge.y + 7, 18, 3);
                 ctx.fillRect(bridge.x + bridge.width - 21, bridge.y + 7, 18, 3);
                 ctx.fillRect(bridge.x + 3, bridge.y + bridge.height - 10, 18, 3);
@@ -19588,10 +19631,10 @@
     }
 
     function drawPathDetails(x, y, width, height, horizontal) {
-        ctx.strokeStyle = '#c2a66f';
+        ctx.strokeStyle = CANVAS_PALETTE.senderoSombra;
         ctx.lineWidth = 1;
         ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
-        ctx.fillStyle = '#c9aa6e';
+        ctx.fillStyle = CANVAS_PALETTE.senderoLuz;
         if (horizontal) {
             for (let tileX = x + 12; tileX < x + width - 4; tileX += 24) {
                 ctx.fillRect(tileX, y + 3, 1, height - 6);
@@ -19866,11 +19909,11 @@
     }
 
     function drawBuilding(x, y, width, bodyHeight, roofColor, wallColor, label) {
-        ctx.fillStyle = '#684c37';
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
         ctx.fillRect(x + 9, y + 18, width - 18, bodyHeight);
         ctx.fillStyle = wallColor;
         ctx.fillRect(x + 12, y + 22, width - 24, bodyHeight - 4);
-        ctx.fillStyle = '#f0d7a4';
+        ctx.fillStyle = CANVAS_PALETTE.pared;
         ctx.fillRect(x + 15, y + bodyHeight + 13, width - 30, 3);
         ctx.fillStyle = roofColor;
         ctx.beginPath();
@@ -19879,10 +19922,13 @@
         ctx.lineTo(x + width, y + 28);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = 'rgba(58, 45, 44, 0.18)';
+        ctx.save();
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
         for (let offset = 8; offset < 25; offset += 8) {
             ctx.fillRect(x + offset, y + offset, width - offset * 2, 2);
         }
+        ctx.restore();
 
         const windowY = y + 38;
         const windowWidth = width >= 110 ? 18 : 12;
@@ -19890,30 +19936,30 @@
             ? [x + 22, x + width - 40]
             : [x + 16, x + width - 28];
         for (const windowX of windowXs) {
-            ctx.fillStyle = '#715443';
+            ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
             ctx.fillRect(windowX - 2, windowY - 2, windowWidth + 4, 20);
-            ctx.fillStyle = '#91b5ae';
+            ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
             ctx.fillRect(windowX, windowY, windowWidth, 14);
-            ctx.fillStyle = '#d7e4c5';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.fillRect(windowX + 2, windowY + 2, Math.max(4, windowWidth / 3), 4);
-            ctx.fillStyle = '#6e7865';
+            ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
             ctx.fillRect(windowX + Math.floor(windowWidth / 2), windowY, 2, 14);
             ctx.fillRect(windowX, windowY + 6, windowWidth, 2);
-            ctx.fillStyle = '#8b6345';
+            ctx.fillStyle = CANVAS_PALETTE.madera;
             ctx.fillRect(windowX - 2, windowY + 15, windowWidth + 4, 3);
         }
 
-        ctx.fillStyle = '#624333';
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
         ctx.fillRect(x + width / 2 - 11, y + bodyHeight - 5, 22, 38);
-        ctx.fillStyle = '#9b6b47';
+        ctx.fillStyle = CANVAS_PALETTE.madera;
         ctx.fillRect(x + width / 2 - 7, y + bodyHeight - 1, 14, 29);
-        ctx.fillStyle = '#d9c996';
+        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
         ctx.fillRect(x + width / 2 - 5, y + bodyHeight + 10, 3, 3);
-        ctx.fillStyle = '#5d5547';
+        ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
         ctx.fillRect(x + width / 2 + 15, y + bodyHeight + 3, 4, 12);
-        ctx.fillStyle = '#e5c777';
+        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
         ctx.fillRect(x + width / 2 + 14, y + bodyHeight + 2, 6, 4);
-        ctx.fillStyle = '#37583d';
+        ctx.fillStyle = CANVAS_PALETTE.bosque;
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(label, x + width / 2, y - 5);
@@ -20667,10 +20713,10 @@
 
     function drawBuildings() {
         if (state.location === 'farm') {
-            drawBuilding(31, 31, 132, 82, '#a94f3c', '#e6c997', 'CASA');
+            drawBuilding(31, 31, 132, 82, CANVAS_PALETTE.teja, CANVAS_PALETTE.pared, 'CASA');
             drawBuilding(521, 44, 136, 76,
-                state.greenhouseBuilt ? '#78a99b' : '#c58a43',
-                state.greenhouseBuilt ? '#b7d7be' : '#ead6a6',
+                state.greenhouseBuilt ? CANVAS_PALETTE.aguaSombra : CANVAS_PALETTE.maderaClara,
+                state.greenhouseBuilt ? CANVAS_PALETTE.aguaClara : CANVAS_PALETTE.pared,
                 state.greenhouseBuilt ? 'INVERNADERO' : 'TIENDA');
             drawFarmMonument();
             drawFarmStorageChest();
@@ -20684,33 +20730,33 @@
             drawFarmGoatStable();
             drawSnailRaceStall();
             drawGreenhouseBuildSite();
-            ctx.fillStyle = '#6f8e4d';
+            ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
             ctx.fillRect(92, 113, 28, 12);
         } else if (state.location === 'village') {
-            drawBuilding(29, 40, 150, 90, '#805b69', '#e3c9a8', 'HERRERÍA');
-            drawBuilding(184, 40, 92, 86, '#b4774e', '#e4d1aa', 'CASA');
-            drawBuilding(280, 40, 150, 90, '#a94f3c', '#e6c997', 'AYUNTAMIENTO');
-            drawBuilding(540, 40, 165, 90, '#c58a43', '#ead6a6', 'TIENDA');
-            drawBuilding(440, 40, 110, 86, '#8b6f4e', '#e8d9b8', 'MUSEO');
-            drawBuilding(29, 286, 150, 80, '#657d85', '#e4d1ad', 'POSADA');
-            ctx.fillStyle = '#d8c99e';
+            drawBuilding(29, 40, 150, 90, CANVAS_PALETTE.piedra, CANVAS_PALETTE.pared, 'HERRERÍA');
+            drawBuilding(184, 40, 92, 86, CANVAS_PALETTE.madera, CANVAS_PALETTE.paredLuz, 'CASA');
+            drawBuilding(280, 40, 150, 90, CANVAS_PALETTE.teja, CANVAS_PALETTE.pared, 'AYUNTAMIENTO');
+            drawBuilding(540, 40, 165, 90, CANVAS_PALETTE.florVerano, CANVAS_PALETTE.pared, 'TIENDA');
+            drawBuilding(440, 40, 110, 86, CANVAS_PALETTE.tierraOscura, CANVAS_PALETTE.paredLuz, 'MUSEO');
+            drawBuilding(29, 286, 150, 80, CANVAS_PALETTE.aguaSombra, CANVAS_PALETTE.paredLuz, 'POSADA');
+            ctx.fillStyle = CANVAS_PALETTE.pared;
             ctx.fillRect(626, 277, 92, 54);
-            ctx.fillStyle = '#9b6143';
+            ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
             ctx.fillRect(634, 285, 76, 38);
-            ctx.fillStyle = '#e6bb65';
+            ctx.fillStyle = CANVAS_PALETTE.acentoUi;
             ctx.fillRect(634, 285, 76, 8);
-            ctx.fillStyle = '#f6e1a3';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.fillRect(642, 285, 8, 8);
             ctx.fillRect(658, 285, 8, 8);
             ctx.fillRect(674, 285, 8, 8);
             ctx.fillRect(690, 285, 8, 8);
-            ctx.fillStyle = '#f4d8a0';
+            ctx.fillStyle = CANVAS_PALETTE.pared;
             ctx.fillRect(642, 298, 20, 17);
             ctx.fillRect(682, 298, 20, 17);
-            ctx.fillStyle = '#7b9b91';
+            ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
             ctx.fillRect(645, 301, 14, 11);
             ctx.fillRect(685, 301, 14, 11);
-            ctx.fillStyle = '#fff0c8';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.font = 'bold 8px sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText('PANADERÍA', 672, 307);
@@ -20721,10 +20767,10 @@
             drawSeasonalFairStall();
             drawVillageTravelingTheater();
         } else if (state.location === 'meadow') {
-            drawBuilding(32, 40, 128, 88, '#92724a', '#dbc694', 'COBERTIZO');
-            ctx.fillStyle = '#d7bd80';
+            drawBuilding(32, 40, 128, 88, CANVAS_PALETTE.tierraOscura, CANVAS_PALETTE.pared, 'COBERTIZO');
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(46, 135, 100, 8);
-            ctx.fillStyle = '#a37b4c';
+            ctx.fillStyle = CANVAS_PALETTE.madera;
             ctx.fillRect(180, 174, 206, 3);
             ctx.fillRect(180, 174, 3, 130);
             ctx.fillRect(383, 174, 3, 130);
@@ -20733,31 +20779,31 @@
         } else if (state.location === 'meadow-riverbank') {
             drawMeadowRiverbankLandmark();
         } else if (state.location === 'forest') {
-            ctx.fillStyle = '#65714c';
+            ctx.fillStyle = CANVAS_PALETTE.bosque;
             ctx.fillRect(530, 218, 112, 6);
             ctx.fillRect(542, 230, 88, 6);
             ctx.fillRect(554, 242, 64, 6);
-            ctx.fillStyle = '#8eb8a1';
+            ctx.fillStyle = CANVAS_PALETTE.agua;
             ctx.fillRect(560, 224, 56, 20);
-            ctx.fillStyle = '#b7dbc1';
+            ctx.fillStyle = CANVAS_PALETTE.aguaClara;
             ctx.fillRect(568, 228, 40, 3);
             ctx.fillRect(576, 236, 24, 2);
-            ctx.fillStyle = '#f3e7c1';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.font = 'bold 8px sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText('MANANTIAL', 588, 210);
         } else if (state.location === 'lookout') {
-            ctx.fillStyle = '#5e4937';
+            ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
             ctx.fillRect(363, 218, 42, 8);
             ctx.fillRect(376, 205, 5, 16);
             ctx.fillRect(392, 205, 5, 16);
-            ctx.fillStyle = '#b58a54';
+            ctx.fillStyle = CANVAS_PALETTE.maderaClara;
             ctx.fillRect(370, 190, 25, 9);
-            ctx.fillStyle = '#6f553d';
+            ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
             ctx.fillRect(374, 198, 18, 8);
-            ctx.fillStyle = '#a8d7dc';
+            ctx.fillStyle = CANVAS_PALETTE.aguaClara;
             ctx.fillRect(389, 192, 5, 5);
-            ctx.fillStyle = '#f3e7c1';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.font = 'bold 8px sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText('TELESCOPIO', CONSTELLATION_VIEWPOINT.x, 180);

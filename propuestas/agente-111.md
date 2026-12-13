@@ -1,0 +1,3 @@
+- **Título:** PF-146 — Macetas de interior
+- **Qué podrá hacer el jugador:** decorar la casa con macetas cultivables para plantar hierbas o flores y cosecharlas sin ocupar parcelas exteriores.
+- **Listo cuando:** se pueden fabricar y colocar macetas en posiciones válidas del interior, plantar semillas compatibles, atender su crecimiento y cosechar; macetas y progreso sobreviven a guardar y cargar.
