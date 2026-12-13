@@ -3800,6 +3800,22 @@
         }, 0);
     }
 
+    function getDryFarmCropCount(state, cropsById) {
+        if (!state || !Array.isArray(state.plots) || !cropsById || typeof cropsById !== 'object') {
+            return 0;
+        }
+        return ALL_PLOT_POSITIONS.reduce((count, position, index) => {
+            const plot = state.plots[index];
+            const crop = plot && cropsById[plot.cropId];
+            if (position.location !== 'farm' || !isFarmPlotUnlocked(state, index) || !crop || !crop.growth ||
+                crop.fruitTree || !isCropInSeason(crop, state.day) || plot.wateredDay === state.day ||
+                isPlotReadyToHarvest(state, index, cropsById)) {
+                return count;
+            }
+            return count + 1;
+        }, 0);
+    }
+
     function getCropCalendar(state, cropsById) {
         const calendarDay = getCalendarDay(state && state.day);
         if (!state || !Array.isArray(state.plots) || !cropsById || typeof cropsById !== 'object' || !calendarDay) {
@@ -8926,6 +8942,7 @@
         getGrowthStage,
         getCropCalendar,
         getReadyFarmHarvestCount,
+        getDryFarmCropCount,
         isPlayerBlockedBy,
         isFarmPlotUnlocked,
         setPlotName,
@@ -9078,6 +9095,7 @@
         weather: document.getElementById('weather'),
         coins: document.getElementById('coins'),
         readyHarvestCount: document.getElementById('ready-harvest-count'),
+        dryFarmCropCount: document.getElementById('dry-farm-crop-count'),
         companionName: document.getElementById('companion-name'),
         companionTask: document.getElementById('companion-task'),
         companionTaskHint: document.getElementById('companion-task-hint'),
@@ -10541,6 +10559,12 @@
         if (ui.readyHarvestCount.textContent !== label) {
             ui.readyHarvestCount.textContent = label;
             ui.readyHarvestCount.dataset.readyHarvests = String(count > 0);
+        }
+        const dryCount = rules.getDryFarmCropCount(state, cropsById);
+        const dryLabel = `${dryCount} ${dryCount === 1 ? 'parcela' : 'parcelas'}`;
+        if (ui.dryFarmCropCount.textContent !== dryLabel) {
+            ui.dryFarmCropCount.textContent = dryLabel;
+            ui.dryFarmCropCount.dataset.dryCrops = String(dryCount > 0);
         }
     }
 

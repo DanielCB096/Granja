@@ -1889,6 +1889,71 @@ test('el contador de cosechas listas incluye solo cultivos maduros en parcelas d
     assert.equal(rules.getReadyFarmHarvestCount(state, cropsById), 2);
 });
 
+test('el contador de parcelas por regar solo incluye cultivos activos y regables de la granja', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const farmIndices = rules.ALL_PLOT_POSITIONS
+        .map((position, index) => ({ position, index }))
+        .filter(({ position }) => position.location === 'farm')
+        .map(({ index }) => index);
+    const meadowIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) => position.location === 'meadow');
+    const lockedIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) =>
+        position.location === 'farm' && position.expansionLevel);
+    const outOfSeasonCrop = Object.values(cropsById).find((crop) =>
+        !crop.fruitTree && !crop.greenhouseOnly && !rules.isCropInSeason(crop, state.day));
+    const fruitTree = rules.FRUIT_TREE_DEFINITIONS[0];
+    const allCropsById = { ...cropsById, [fruitTree.id]: fruitTree };
+
+    assert.ok(outOfSeasonCrop);
+    assert.ok(fruitTree);
+    state.plots[farmIndices[0]] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.plots[farmIndices[1]] = { cropId: 'zanahoria', growthHours: 0, wateredDay: state.day };
+    state.plots[farmIndices[2]] = {
+        cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours, wateredDay: -1
+    };
+    state.plots[farmIndices[3]] = { cropId: outOfSeasonCrop.id, growthHours: 0, wateredDay: -1 };
+    state.plots[farmIndices[4]] = { cropId: fruitTree.id, fruitTreeDays: 1, wateredDay: -1 };
+    state.plots[meadowIndex] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.plots[lockedIndex] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    const beforeQuery = structuredClone(state);
+
+    assert.equal(rules.getDryFarmCropCount(state, allCropsById), 1);
+    assert.deepEqual(state, beforeQuery);
+});
+
+test('el contador por regar se actualiza al regar, al cambiar de día y con la lluvia', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.plots[0] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    state.hour = 23.5;
+
+    assert.equal(rules.getDryFarmCropCount(state, cropsById), 1);
+    assert.equal(rules.waterPlot(state, 0, cropsById).code, 'watered');
+    assert.equal(rules.getDryFarmCropCount(state, cropsById), 0);
+
+    rules.advanceHours(state, 0.5, cropsById, evolutions);
+    assert.equal(state.day, 2);
+    assert.equal(rules.getDryFarmCropCount(state, cropsById), 1);
+
+    state.hour = 23.5;
+    rules.advanceHours(state, 0.5, cropsById, evolutions);
+    assert.equal(state.weather, 'rainy');
+    assert.equal(rules.getDryFarmCropCount(state, cropsById), 0);
+});
+
+test('el contador por regar descuenta las parcelas que reciben agua de los aspersores', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.sprinklers = [{ plotIndex: 5 }];
+    for (const index of [1, 4, 6, 7]) {
+        state.plots[index] = { cropId: 'lechuga', growthHours: 0, wateredDay: -1 };
+    }
+    state.hour = 23.5;
+
+    assert.equal(rules.getDryFarmCropCount(state, cropsById), 4);
+    rules.advanceHours(state, 0.5, cropsById, evolutions);
+
+    assert.equal(rules.getDryFarmCropCount(state, cropsById), 1);
+    assert.equal(state.plots[7].wateredDay, -1);
+});
+
 test('el contador de cosechas listas baja al recoger un cultivo maduro', () => {
     const state = rules.createInitialState(catalog.crops);
     state.plots[0] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours };
