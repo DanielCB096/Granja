@@ -60,6 +60,10 @@
     const GREENHOUSE_DOOR = { x: 590, y: 160 };
     const GREENHOUSE_EXIT = { x: 384, y: 420 };
     const FARM_STORAGE_CHEST = { x: 154, y: 145, w: 32, h: 32 };
+    const FARM_MAILBOX_POSITION = { x: 214, y: 154, centerX: 226, centerY: 168, interactionRadius: 46 };
+    const FARM_MAILBOX_BLOCKER = { x: 214, y: 154, w: 24, h: 28 };
+    const SEED_ORDER_PACKAGE_SIZE = 5;
+    const SEED_ORDER_DELIVERY_DAYS = 2;
     const FISH_POND_SITE = { x: 610, y: 266 };
     const FISH_POND_INTERACTION_RADIUS = 58;
     const FISH_POND_COST = 80;
@@ -356,6 +360,7 @@
         { x: 42, y: 339, w: 18, h: 22 },
         { x: 449, y: 306, w: 26, h: 22 },
         { x: 691, y: 224, w: 24, h: 20 },
+        FARM_MAILBOX_BLOCKER,
         FARM_STORAGE_CHEST,
         FARM_MONUMENT_BLOCKER
     ];
@@ -2159,6 +2164,7 @@
             discoveredCrops: [],
             museumDonations: [],
             dailyOrders: createDailyOrders(1, cropDefinitions),
+            seedOrders: [],
             mapMarkers: [],
             dailyRumors: createDailyRumors(1, cropDefinitions),
             observedConstellations: [],
@@ -2988,6 +2994,99 @@
         state.coins -= cost;
         state.inventory[crop.seed.id] = (state.inventory[crop.seed.id] || 0) + amount;
         return { ok: true, code: 'bought', cost, quantity: amount };
+    }
+
+    function isNearSeedMailbox(state) {
+        const player = state && state.player;
+        return state && state.location === 'farm' && player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - FARM_MAILBOX_POSITION.centerX,
+                player.y + 24 - FARM_MAILBOX_POSITION.centerY) < FARM_MAILBOX_POSITION.interactionRadius;
+    }
+
+    function orderSeedsByMail(state, cropId, crops) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearSeedMailbox(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const crop = getCropDefinitions(crops).find((item) => item.id === cropId);
+        if (!crop || !crop.seed || !Number.isFinite(crop.seed.buy) || crop.seed.buy < 1) {
+            return { ok: false, code: 'invalid-crop' };
+        }
+        if (crop.greenhouseOnly && !state.greenhouseBuilt) {
+            return { ok: false, code: 'greenhouse-locked', crop };
+        }
+        const cost = getSeedPrice(state, crop, SEED_ORDER_PACKAGE_SIZE);
+        if (!Number.isFinite(state.coins) || state.coins < cost) {
+            return { ok: false, code: 'not-enough-coins', cost, crop };
+        }
+
+        if (!Array.isArray(state.seedOrders)) {
+            state.seedOrders = [];
+        }
+        const order = {
+            cropId: crop.id,
+            quantity: SEED_ORDER_PACKAGE_SIZE,
+            placedDay: state.day,
+            deliveryDay: state.day + SEED_ORDER_DELIVERY_DAYS
+        };
+        state.coins -= cost;
+        state.seedOrders.push(order);
+        return { ok: true, code: 'ordered', crop, cost, order };
+    }
+
+    function normalizeSeedOrders(rawOrders, day, crops) {
+        if (!Array.isArray(rawOrders)) {
+            return [];
+        }
+        const cropIds = new Set(crops.map((crop) => crop.id));
+        return rawOrders.filter((order) => order && typeof order === 'object' && !Array.isArray(order) &&
+            cropIds.has(order.cropId) && Number.isInteger(order.placedDay) && order.placedDay > 0 &&
+            order.placedDay <= day && order.quantity === SEED_ORDER_PACKAGE_SIZE &&
+            Number.isInteger(order.deliveryDay) && order.deliveryDay === order.placedDay + SEED_ORDER_DELIVERY_DAYS &&
+            order.deliveryDay > day)
+            .map((order) => ({
+                cropId: order.cropId,
+                quantity: SEED_ORDER_PACKAGE_SIZE,
+                placedDay: order.placedDay,
+                deliveryDay: order.deliveryDay
+            }));
+    }
+
+    function deliverSeedOrders(state, day, cropsById) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            !Array.isArray(state.seedOrders) || !Number.isInteger(day)) {
+            return [];
+        }
+        const pending = [];
+        const events = [];
+        for (const order of state.seedOrders) {
+            const crop = cropsById && cropsById[order && order.cropId];
+            if (!crop || !crop.seed || order.quantity !== SEED_ORDER_PACKAGE_SIZE ||
+                !Number.isInteger(order.deliveryDay)) {
+                continue;
+            }
+            if (order.deliveryDay > day) {
+                pending.push(order);
+                continue;
+            }
+            state.inventory[crop.seed.id] = (Number.isFinite(state.inventory[crop.seed.id])
+                ? Math.max(0, Math.floor(state.inventory[crop.seed.id]))
+                : 0) + order.quantity;
+            events.push({
+                type: 'seed-order-delivered',
+                cropId: crop.id,
+                cropName: crop.name,
+                quantity: order.quantity
+            });
+        }
+        state.seedOrders = pending;
+        return events;
     }
 
     function buyTravelingMerchantProduct(state, itemId, crops) {
@@ -4974,6 +5073,7 @@
                     }
                 }
                 events.push({ type: 'new-day', day: state.day });
+                events.push(...deliverSeedOrders(state, state.day, cropsById));
                 const rainwaterCollection = collectRainwater(state);
                 if (rainwaterCollection.amount > 0) {
                     events.push({
@@ -5556,6 +5656,7 @@
         state.upgrades = {
             wateringCan: Boolean(raw.upgrades && raw.upgrades.wateringCan === true)
         };
+        state.seedOrders = normalizeSeedOrders(raw.seedOrders, state.day, crops);
         state.dailyOrders = normalizeDailyOrders(raw.dailyOrders, state.day, crops);
         state.dailyRumors = normalizeDailyRumors(raw.dailyRumors, state.day, crops);
 
@@ -5949,6 +6050,7 @@
         FARM_MONUMENT_BLOCKER,
         FARM_MONUMENT_POSITION,
         FARM_MONUMENT_STAGES,
+        FARM_MAILBOX_POSITION,
         FARM_STORAGE_CHEST,
         FARM_SPECIALIZATION_DEFINITIONS,
         FARM_STATIC_BLOCKERS,
@@ -5999,6 +6101,8 @@
         UPGRADE_DEFINITIONS,
         WILD_RESOURCE_DEFINITIONS,
         SEASONS,
+        SEED_ORDER_PACKAGE_SIZE,
+        SEED_ORDER_DELIVERY_DAYS,
         WORLD,
         CONTROL_ACTIONS,
         DEFAULT_CONTROL_SETTINGS,
@@ -6010,6 +6114,7 @@
         addMapMarker,
         applyCompost,
         advanceHours,
+        deliverSeedOrders,
         CROW_ATTACK_CHANCE,
         buildRainwaterTank,
         craftScarecrow,
@@ -6097,6 +6202,8 @@
         getFarmMonumentProgress,
         getFarmSpecializationProgress,
         getSeedPrice,
+        isNearSeedMailbox,
+        orderSeedsByMail,
         getHarvestQualityPrice,
         getOutfitProgress,
         getPocketMap,
@@ -6372,6 +6479,12 @@
         giftList: document.getElementById('gift-list'),
         giftCloseButton: document.getElementById('gift-close'),
         shopPanel: document.getElementById('shop-panel'),
+        seedOrderPanel: document.getElementById('seed-order-panel'),
+        seedOrderSummary: document.getElementById('seed-order-summary'),
+        seedOrderList: document.getElementById('seed-order-list'),
+        seedOrderPending: document.getElementById('seed-order-pending'),
+        seedOrderMessage: document.getElementById('seed-order-message'),
+        seedOrderCloseButton: document.getElementById('seed-order-close'),
         forgePanel: document.getElementById('forge-panel'),
         forgeList: document.getElementById('forge-list'),
         forgeMessage: document.getElementById('forge-message'),
@@ -6514,6 +6627,7 @@
     let giftMenuOpen = false;
     let giftMenuNpcId = null;
     let shopOpen = false;
+    let seedOrderOpen = false;
     let forgeOpen = false;
     let travelingMerchantOpen = false;
     let seedMenuOpen = false;
@@ -7492,6 +7606,10 @@
                 : 'La tienda está abierta.';
             return;
         }
+        if (seedOrderOpen) {
+            ui.prompt.textContent = 'Buzón abierto · elige un paquete o pulsa Escape para cerrar.';
+            return;
+        }
         if (seedMenuOpen) {
             ui.prompt.textContent = 'Elige qué semilla quieres plantar.';
             return;
@@ -7614,6 +7732,8 @@
             ui.prompt.textContent = 'E · Consultar la pizarra de rumores';
         } else if (target.type === 'storage-chest') {
             ui.prompt.textContent = 'E · Abrir el cofre de la granja';
+        } else if (target.type === 'seed-mailbox') {
+            ui.prompt.textContent = `E · Pedir semillas por correo · paquete de ${SEED_ORDER_PACKAGE_SIZE}`;
         } else if (target.type === 'beehive') {
             const beehive = rules.getBeehiveProgress(state).find((item) => item.id === target.id);
             const gardenHint = beehive && beehive.flowerBonus > 0
@@ -7828,6 +7948,10 @@
         }
         if (state.location === 'farm' && distanceTo(GREENHOUSE_BUILD_SITE.x, GREENHOUSE_BUILD_SITE.y) < 52) {
             return { type: 'greenhouse-project' };
+        }
+        if (state.location === 'farm' &&
+            distanceTo(FARM_MAILBOX_POSITION.centerX, FARM_MAILBOX_POSITION.centerY) < FARM_MAILBOX_POSITION.interactionRadius) {
+            return { type: 'seed-mailbox' };
         }
         if (state.location === 'farm' &&
             distanceTo(RAINWATER_TANK_POSITION.x + 16, RAINWATER_TANK_POSITION.y + 24) < 46) {
@@ -8089,6 +8213,92 @@
         travelingMerchantOpen = false;
         ui.shopPanel.hidden = true;
         ui.travelingMerchantPanel.hidden = true;
+    }
+
+    function renderSeedOrderPanel() {
+        ui.seedOrderSummary.textContent = `Día ${state.day} · ${state.coins} monedas disponibles.`;
+        ui.seedOrderList.replaceChildren();
+        for (const crop of data.crops) {
+            if (crop.greenhouseOnly && !state.greenhouseBuilt) {
+                continue;
+            }
+            const cost = rules.getSeedPrice(state, crop, SEED_ORDER_PACKAGE_SIZE);
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            const details = document.createElement('span');
+            details.textContent = crop.seed.name;
+            const note = document.createElement('small');
+            note.textContent = `Paquete de ${SEED_ORDER_PACKAGE_SIZE} · entrega el día ${state.day + SEED_ORDER_DELIVERY_DAYS} · ${cost} monedas`;
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = `Pedir · ${cost}`;
+            button.disabled = state.coins < cost;
+            button.addEventListener('click', () => {
+                const result = rules.orderSeedsByMail(state, crop.id, data.crops);
+                if (!result.ok) {
+                    ui.seedOrderMessage.textContent = result.code === 'not-enough-coins'
+                        ? `Necesitas ${result.cost} monedas para pedir el paquete.`
+                        : result.code === 'greenhouse-locked'
+                            ? 'Primero tienes que construir el invernadero.'
+                            : 'Acércate al buzón de la granja para hacer el pedido.';
+                    renderSeedOrderPanel();
+                    return;
+                }
+                playAudio('buy');
+                ui.seedOrderMessage.textContent = `Pedido pagado: ${SEED_ORDER_PACKAGE_SIZE} semillas de ${crop.name.toLowerCase()}. Llegarán el día ${result.order.deliveryDay}.`;
+                updateHud();
+                saveGame();
+                renderSeedOrderPanel();
+            });
+            row.append(details, button);
+            ui.seedOrderList.append(row);
+        }
+
+        ui.seedOrderPending.replaceChildren();
+        const orders = Array.isArray(state.seedOrders) ? state.seedOrders : [];
+        if (orders.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'merchant-summary';
+            empty.textContent = 'No hay paquetes en camino.';
+            ui.seedOrderPending.append(empty);
+            return;
+        }
+        for (const order of orders) {
+            const crop = data.crops.find((item) => item.id === order.cropId);
+            if (!crop) {
+                continue;
+            }
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            const details = document.createElement('span');
+            details.textContent = `${crop.seed.name} ×${order.quantity}`;
+            const delivery = document.createElement('small');
+            delivery.textContent = `Entrega el día ${order.deliveryDay}`;
+            details.append(delivery);
+            row.append(details);
+            ui.seedOrderPending.append(row);
+        }
+    }
+
+    function openSeedOrderPanel() {
+        if (!rules.isNearSeedMailbox(state) || seedOrderOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        seedOrderOpen = true;
+        keys.clear();
+        ui.seedOrderMessage.textContent = '';
+        renderSeedOrderPanel();
+        ui.seedOrderPanel.hidden = false;
+        ui.seedOrderCloseButton.focus();
+    }
+
+    function closeSeedOrderPanel() {
+        seedOrderOpen = false;
+        keys.clear();
+        ui.seedOrderPanel.hidden = true;
+        canvas.focus();
+        setPrompt();
     }
 
     function renderTravelingMerchantShop() {
@@ -10253,7 +10463,7 @@
         if (daySummaryOpen) {
             return;
         }
-        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen) {
+        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || seedOrderOpen) {
             return;
         }
         if (preservingOpen) {
@@ -10302,7 +10512,7 @@
             saveGame();
             return;
         }
-        if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || sharedMealOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (seasonalFairOpen || barterOpen || harvestShowcaseOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || sharedMealOpen || seedOrderOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
 
@@ -10369,6 +10579,10 @@
             showToast(state.location === 'house'
                 ? 'Acércate a la puerta o a la cama.'
                 : 'Acércate a una parcela, a un vecino, a la casa o a la orilla del río.');
+            return;
+        }
+        if (target.type === 'seed-mailbox') {
+            openSeedOrderPanel();
             return;
         }
         if (target.type === 'rainwater-tank') {
@@ -10781,6 +10995,12 @@
                     : state.weather === 'rainy'
                         ? `¡Día ${event.day}! La lluvia ha regado los cultivos.`
                         : `¡Día ${event.day}! Las parcelas vuelven a necesitar agua.`);
+            } else if (event.type === 'seed-order-delivered') {
+                playAudio('reward');
+                showToast(`Llegó el paquete de ${event.cropName.toLowerCase()}: ${event.quantity} semillas.`);
+                if (seedOrderOpen) {
+                    renderSeedOrderPanel();
+                }
             } else if (event.type === 'crow-stole-crop') {
                 const crop = cropById(event.cropId);
                 showToast(`¡Los cuervos se llevaron ${crop ? crop.name.toLowerCase() : 'un cultivo'}!`);
@@ -10866,7 +11086,7 @@
     }
 
     function updatePlayer(delta) {
-        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedOrderOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         const movement = moveInput();
@@ -11595,6 +11815,35 @@
         ctx.fillText('COFRE', x + w / 2, y - 3);
     }
 
+    function drawFarmMailbox() {
+        const { x, y } = FARM_MAILBOX_POSITION;
+        ctx.fillStyle = '#63794d';
+        ctx.fillRect(x + 5, y + 26, 18, 4);
+        ctx.fillStyle = '#76523a';
+        ctx.fillRect(x + 10, y + 16, 4, 14);
+        ctx.fillStyle = '#4d7882';
+        ctx.fillRect(x + 2, y + 5, 20, 14);
+        ctx.fillStyle = '#d1b66d';
+        ctx.fillRect(x + 4, y + 8, 16, 3);
+        ctx.fillStyle = '#e6d7b5';
+        ctx.fillRect(x + 4, y + 13, 16, 3);
+        if (state.seedOrders.length > 0) {
+            ctx.fillStyle = '#c95b45';
+            ctx.fillRect(x + 21, y + 2, 3, 10);
+            ctx.fillRect(x + 22, y + 2, 7, 4);
+        }
+        ctx.fillStyle = '#fff0c8';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('BUZÓN', x + 12, y - 3);
+        const target = findInteractionTarget();
+        if (target && target.type === 'seed-mailbox') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 2, y - 5, 28, 38);
+        }
+    }
+
     function drawRainwaterTank() {
         const { x, y } = RAINWATER_TANK_POSITION;
         const progress = rules.getRainwaterTankProgress(state);
@@ -12014,6 +12263,7 @@
                 state.greenhouseBuilt ? 'INVERNADERO' : 'TIENDA');
             drawFarmMonument();
             drawFarmStorageChest();
+            drawFarmMailbox();
             drawRainwaterTank();
             drawFarmFishPond();
             drawFarmChickenCoop();
@@ -12991,6 +13241,9 @@
         if (storageChestOpen && event.code !== 'Escape') {
             return;
         }
+        if (seedOrderOpen && event.code !== 'Escape') {
+            return;
+        }
         if ((forgeOpen || preservingOpen) && event.code !== 'Escape') {
             return;
         }
@@ -13033,6 +13286,8 @@
                 closeChickenCoopPanel();
             } else if (storageChestOpen) {
                 closeStorageChest();
+            } else if (seedOrderOpen) {
+                closeSeedOrderPanel();
             } else if (pocketMapOpen) {
                 closePocketMap();
             } else if (giftMenuOpen) {
@@ -13323,6 +13578,7 @@
         document.getElementById('shop-close').addEventListener('click', closeShop);
         ui.forgeCloseButton.addEventListener('click', closeForge);
         ui.travelingMerchantCloseButton.addEventListener('click', closeShop);
+        ui.seedOrderCloseButton.addEventListener('click', closeSeedOrderPanel);
         ui.ordersCloseButton.addEventListener('click', closeOrders);
         ui.rumorCloseButton.addEventListener('click', closeRumorBoard);
         ui.almanacOpenButton.addEventListener('click', openAlmanac);
