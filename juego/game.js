@@ -183,6 +183,23 @@
         interactionRadius: 52
     });
     const FARM_SEED_PRESS_BLOCKER = Object.freeze({ x: 260, y: 380, w: 32, h: 28 });
+    const FARM_FRUIT_NURSERY_SITE = Object.freeze({
+        x: 140,
+        y: 352,
+        centerX: 156,
+        centerY: 368,
+        interactionRadius: 54
+    });
+    const FRUIT_NURSERY_BLOCKER = Object.freeze({ x: 138, y: 332, w: 36, h: 28 });
+    const FRUIT_NURSERY_DEFINITION = Object.freeze({
+        cost: 80,
+        materials: Object.freeze({ barro: 2, hierba_aromatica: 2 })
+    });
+    const FRUIT_NURSERY_REPRODUCTION_COST = Object.freeze({
+        fruitQuantity: 2,
+        herbItemId: 'hierba_aromatica',
+        herbQuantity: 1
+    });
     const SEED_PRESS_DURATION_DAYS = 1;
     const SEED_PRESS_INPUT_CROPS = 3;
     const SEED_PRESS_OUTPUT_SEEDS = 2;
@@ -562,7 +579,8 @@
         FARM_MAILBOX_BLOCKER,
         FARM_STORAGE_CHEST,
         FARM_MONUMENT_BLOCKER,
-        FARM_SEED_PRESS_BLOCKER
+        FARM_SEED_PRESS_BLOCKER,
+        FRUIT_NURSERY_BLOCKER
     ];
     const FOREST_BLOCKERS = [
         { x: 48, y: 40, w: 32, h: 32 },
@@ -4311,6 +4329,7 @@
             rainwaterTank: { built: false, water: 0, lastCollectedDay: null },
             fishPond: emptyFishPond(),
             seedPressBuilt: false,
+            fruitNurseryBuilt: false,
             seedPressBatch: null,
             greenhouseContributors: [],
             discoveredCrops: [],
@@ -8176,6 +8195,152 @@
         return { ok: true, code: 'built', site: FARM_SEED_PRESS_SITE, cost: SEED_PRESS_BUILD_COST };
     }
 
+    function isNearFruitNursery(state) {
+        const player = state && state.player;
+        return Boolean(state && state.location === 'farm' && player &&
+            Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - FARM_FRUIT_NURSERY_SITE.centerX,
+                player.y + 24 - FARM_FRUIT_NURSERY_SITE.centerY) < FARM_FRUIT_NURSERY_SITE.interactionRadius);
+    }
+
+    function getFruitNurseryProgress(state) {
+        const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
+        const materials = Object.entries(FRUIT_NURSERY_DEFINITION.materials).map(([itemId, quantity]) => ({
+            itemId,
+            quantity,
+            available: Number.isFinite(inventory[itemId]) ? Math.max(0, Math.floor(inventory[itemId])) : 0
+        }));
+        const missingMaterials = materials.filter((material) => material.available < material.quantity);
+        const built = Boolean(state && state.fruitNurseryBuilt === true);
+        return {
+            built,
+            cost: FRUIT_NURSERY_DEFINITION.cost,
+            materials,
+            missingMaterials,
+            canBuild: Boolean(state && state.location === 'farm' && isNearFruitNursery(state) && !built &&
+                Number.isFinite(state.coins) && state.coins >= FRUIT_NURSERY_DEFINITION.cost &&
+                missingMaterials.length === 0)
+        };
+    }
+
+    function buildFruitNursery(state) {
+        if (!state || typeof state !== 'object' || !state.player || !state.inventory ||
+            typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearFruitNursery(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.fruitNurseryBuilt === true) {
+            return { ok: false, code: 'already-built' };
+        }
+        const missingMaterials = getFruitNurseryProgress(state).missingMaterials;
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials };
+        }
+        if (!Number.isFinite(state.coins) || state.coins < FRUIT_NURSERY_DEFINITION.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: FRUIT_NURSERY_DEFINITION.cost };
+        }
+
+        for (const [itemId, quantity] of Object.entries(FRUIT_NURSERY_DEFINITION.materials)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId] || 0)) - quantity;
+        }
+        recordCoinChange(state, -FRUIT_NURSERY_DEFINITION.cost, 'Construcción del vivero de frutales');
+        state.fruitNurseryBuilt = true;
+        return { ok: true, code: 'built', site: FARM_FRUIT_NURSERY_SITE, cost: FRUIT_NURSERY_DEFINITION.cost };
+    }
+
+    function getFruitNurseryCatalog(state) {
+        const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
+        const discovered = new Set(Array.isArray(state && state.discoveredCrops) ? state.discoveredCrops : []);
+        const canUseNursery = Boolean(state && state.fruitNurseryBuilt === true && isNearFruitNursery(state));
+        const entries = FRUIT_TREE_DEFINITIONS.map((crop) => {
+            const fruitCount = Number.isFinite(inventory[crop.product.id])
+                ? Math.max(0, Math.floor(inventory[crop.product.id]))
+                : 0;
+            const herbCount = Number.isFinite(inventory[FRUIT_NURSERY_REPRODUCTION_COST.herbItemId])
+                ? Math.max(0, Math.floor(inventory[FRUIT_NURSERY_REPRODUCTION_COST.herbItemId]))
+                : 0;
+            const seedlingCount = Number.isFinite(inventory[crop.seed.id])
+                ? Math.max(0, Math.floor(inventory[crop.seed.id]))
+                : 0;
+            const isDiscovered = discovered.has(crop.id);
+            return {
+                id: crop.id,
+                name: crop.name,
+                seed: crop.seed,
+                product: crop.product,
+                discovered: isDiscovered,
+                fruitCount,
+                herbCount,
+                seedlingCount,
+                requiredFruit: FRUIT_NURSERY_REPRODUCTION_COST.fruitQuantity,
+                requiredHerbs: FRUIT_NURSERY_REPRODUCTION_COST.herbQuantity,
+                canReproduce: canUseNursery && isDiscovered && seedlingCount === 0 &&
+                    fruitCount >= FRUIT_NURSERY_REPRODUCTION_COST.fruitQuantity &&
+                    herbCount >= FRUIT_NURSERY_REPRODUCTION_COST.herbQuantity
+            };
+        });
+        return { built: Boolean(state && state.fruitNurseryBuilt === true), entries };
+    }
+
+    function reproduceFruitSapling(state, cropId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (state.fruitNurseryBuilt !== true) {
+            return { ok: false, code: 'not-built' };
+        }
+        if (!isNearFruitNursery(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const crop = FRUIT_TREE_DEFINITIONS.find((item) => item.id === cropId);
+        if (!crop) {
+            return { ok: false, code: 'invalid-crop' };
+        }
+        if (!Array.isArray(state.discoveredCrops) || !state.discoveredCrops.includes(crop.id)) {
+            return { ok: false, code: 'not-discovered', crop };
+        }
+        const seedlingCount = Number.isFinite(state.inventory[crop.seed.id])
+            ? Math.max(0, Math.floor(state.inventory[crop.seed.id]))
+            : 0;
+        if (seedlingCount > 0) {
+            return { ok: false, code: 'already-has-sapling', crop };
+        }
+        const materials = [
+            {
+                itemId: crop.product.id,
+                quantity: FRUIT_NURSERY_REPRODUCTION_COST.fruitQuantity,
+                available: Number.isFinite(state.inventory[crop.product.id])
+                    ? Math.max(0, Math.floor(state.inventory[crop.product.id]))
+                    : 0
+            },
+            {
+                itemId: FRUIT_NURSERY_REPRODUCTION_COST.herbItemId,
+                quantity: FRUIT_NURSERY_REPRODUCTION_COST.herbQuantity,
+                available: Number.isFinite(state.inventory[FRUIT_NURSERY_REPRODUCTION_COST.herbItemId])
+                    ? Math.max(0, Math.floor(state.inventory[FRUIT_NURSERY_REPRODUCTION_COST.herbItemId]))
+                    : 0
+            }
+        ];
+        const missingMaterials = materials.filter((material) => material.available < material.quantity);
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', crop, missingMaterials };
+        }
+
+        consumeCropQualityInventory(state, crop.product.id, FRUIT_NURSERY_REPRODUCTION_COST.fruitQuantity);
+        state.inventory[crop.product.id] -= FRUIT_NURSERY_REPRODUCTION_COST.fruitQuantity;
+        state.inventory[FRUIT_NURSERY_REPRODUCTION_COST.herbItemId] -= FRUIT_NURSERY_REPRODUCTION_COST.herbQuantity;
+        state.inventory[crop.seed.id] = seedlingCount + 1;
+        return { ok: true, code: 'reproduced', crop, quantity: 1 };
+    }
+
     function startSeedPress(state, cropId, cropsById) {
         if (!state || !state.inventory || typeof state.inventory !== 'object') {
             return { ok: false, code: 'invalid-state' };
@@ -9723,6 +9888,7 @@
         const cropsById = Object.fromEntries(crops.map((crop) => [crop.id, crop]));
         state.preservingBatches = normalizePreservingBatches(raw.preservingBatches, state, cropsById);
         state.seedPressBuilt = raw.seedPressBuilt === true;
+        state.fruitNurseryBuilt = raw.fruitNurseryBuilt === true;
         state.seedPressBatch = normalizeSeedPressBatch(raw.seedPressBatch, state, cropsById);
         const rawCropQualityInventory = raw.cropQualityInventory && typeof raw.cropQualityInventory === 'object' &&
             !Array.isArray(raw.cropQualityInventory)
@@ -10631,6 +10797,10 @@
         CREATURE_REFUGE_SPECIES,
         CREATURE_REFUGE_FOOD_IDS,
         FARM_SEED_PRESS_SITE,
+        FARM_FRUIT_NURSERY_SITE,
+        FRUIT_NURSERY_BLOCKER,
+        FRUIT_NURSERY_DEFINITION,
+        FRUIT_NURSERY_REPRODUCTION_COST,
         SEED_PRESS_DURATION_DAYS,
         SEED_PRESS_BUILD_COST,
         SEED_PRESS_INPUT_CROPS,
@@ -10818,6 +10988,11 @@
         getPreservingProgress,
         startPreserving,
         buildSeedPress,
+        buildFruitNursery,
+        getFruitNurseryProgress,
+        getFruitNurseryCatalog,
+        reproduceFruitSapling,
+        isNearFruitNursery,
         getSeedPressProgress,
         startSeedPress,
         completeVillageBarter,
@@ -11284,6 +11459,11 @@
         seedPressProgress: document.getElementById('seed-press-progress'),
         seedPressMessage: document.getElementById('seed-press-message'),
         seedPressCloseButton: document.getElementById('seed-press-close'),
+        fruitNurseryPanel: document.getElementById('fruit-nursery-panel'),
+        fruitNurserySummary: document.getElementById('fruit-nursery-summary'),
+        fruitNurseryList: document.getElementById('fruit-nursery-list'),
+        fruitNurseryMessage: document.getElementById('fruit-nursery-message'),
+        fruitNurseryCloseButton: document.getElementById('fruit-nursery-close'),
         inventoryCategoryButtons: [...document.querySelectorAll('[data-inventory-category]')],
         inventorySortButtons: [...document.querySelectorAll('[data-inventory-sort]')],
         wildPlantHerbariumSummary: document.getElementById('wild-plant-herbarium-summary'),
@@ -11593,6 +11773,7 @@
     let cookingFavoritesOnly = false;
     let preservingOpen = false;
     let seedPressOpen = false;
+    let fruitNurseryOpen = false;
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
@@ -11880,6 +12061,9 @@
         }
         if (seedPressOpen) {
             closeSeedPress();
+        }
+        if (fruitNurseryOpen) {
+            closeFruitNursery();
         }
         if (sharedMealOpen) {
             closeSharedMealMenu();
@@ -12191,7 +12375,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
+        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         pocketMapOpen = true;
@@ -12411,7 +12595,7 @@
             controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || birdGuideOpen || cookingOpen ||
-            preservingOpen || seedPressOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
+            preservingOpen || seedPressOpen || fruitNurseryOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
             !ui.savePanel.hidden) {
             return;
         }
@@ -12489,7 +12673,7 @@
             harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen ||
             decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen ||
             postcardAlbumOpen || birdGuideOpen || fireflyGuideOpen || fishGuideOpen || cookingOpen || preservingOpen ||
-            seedPressOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
+            seedPressOpen || fruitNurseryOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
             !ui.snailRacePanel.hidden || !ui.savePanel.hidden) {
             return;
         }
@@ -12560,7 +12744,7 @@
 
     function openDialogueHistory() {
         if (dialogueHistoryOpen || cropRotationJournalOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || fishGuideOpen ||
-            storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
+            storageChestOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || birdGuideOpen || cookingOpen ||
             sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen || !ui.savePanel.hidden) {
@@ -12624,7 +12808,7 @@
     function openFarmLedger() {
         if (farmLedgerOpen || cropRotationJournalOpen || explorationJournalOpen || dialogueHistoryOpen || daySummaryOpen ||
             pocketMapOpen || weatherJournalOpen || controlsPanelOpen || fireflyGuideOpen || fishGuideOpen || birdGuideOpen ||
-            storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || chickenCoopOpen || harvestShowcaseOpen ||
+            storageChestOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || fishPondOpen || chickenCoopOpen || harvestShowcaseOpen ||
             dialogue || giftMenuOpen || shopOpen || forgeOpen || travelingMerchantOpen || seedOrderOpen || seedMenuOpen ||
             decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen ||
             postcardAlbumOpen || cookingOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
@@ -12738,7 +12922,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
+        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         controlsPanelOpen = true;
@@ -12798,7 +12982,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
+        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         saveGame();
@@ -13247,6 +13431,10 @@
             ui.prompt.textContent = 'Prensa abierta · elige un cultivo o pulsa Escape para cerrar.';
             return;
         }
+        if (fruitNurseryOpen) {
+            ui.prompt.textContent = 'Vivero abierto · elige una variedad o pulsa Escape para cerrar.';
+            return;
+        }
         if (!ui.snailRacePanel.hidden) {
             ui.prompt.textContent = state.snailRace.activeRace
                 ? 'Carrera en curso · pulsa Espacio o «Acelerar» para avanzar; Escape cierra el panel.'
@@ -13443,6 +13631,10 @@
             ui.prompt.textContent = state.seedPressBuilt
                 ? 'E · Usar la prensa de semillas'
                 : `E · Construir la prensa de semillas · ${SEED_PRESS_BUILD_COST} monedas`;
+        } else if (target.type === 'fruit-nursery') {
+            ui.prompt.textContent = state.fruitNurseryBuilt
+                ? 'E · Consultar el vivero de plantones frutales'
+                : `E · Construir el vivero · ${FRUIT_NURSERY_DEFINITION.cost} monedas + 2 barro + 2 hierbas aromáticas`;
         } else if (target.type === 'snail-race-stall') {
             ui.prompt.textContent = 'E · Competir en la carrera de caracoles';
         } else if (target.type === 'chicken-coop') {
@@ -13795,6 +13987,10 @@
         if (state.location === 'farm' &&
             distanceTo(FARM_SEED_PRESS_SITE.centerX, FARM_SEED_PRESS_SITE.centerY) < FARM_SEED_PRESS_SITE.interactionRadius) {
             return { type: 'seed-press' };
+        }
+        if (state.location === 'farm' &&
+            distanceTo(FARM_FRUIT_NURSERY_SITE.centerX, FARM_FRUIT_NURSERY_SITE.centerY) < FARM_FRUIT_NURSERY_SITE.interactionRadius) {
+            return { type: 'fruit-nursery' };
         }
         if (state.location === 'village' &&
             distanceTo(VILLAGE_RUMOR_BOARD.centerX, VILLAGE_RUMOR_BOARD.centerY) < VILLAGE_RUMOR_BOARD.interactionRadius) {
@@ -15354,6 +15550,56 @@
             : 'La prensa está libre y lista para una nueva tanda.';
     }
 
+    function renderFruitNursery() {
+        const catalog = rules.getFruitNurseryCatalog(state);
+        ui.fruitNurserySummary.textContent =
+            'Cada plantón requiere 2 frutas de su variedad y 1 hierba aromática. Solo puedes reproducir frutales que ya hayas descubierto y no tengas en la mochila.';
+        ui.fruitNurseryList.replaceChildren();
+        const itemNames = Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((item) => [item.id, item.name]));
+        for (const entry of catalog.entries) {
+            const row = document.createElement('article');
+            row.className = 'shop-item';
+            const details = document.createElement('span');
+            details.textContent = entry.name;
+            const note = document.createElement('small');
+            if (!entry.discovered) {
+                note.textContent = 'Por descubrir: planta o cosecha esta variedad para registrarla.';
+            } else if (entry.seedlingCount > 0) {
+                note.textContent = `Ya tienes ${entry.seedlingCount} ${entry.seed.name.toLowerCase()} en la mochila.`;
+            } else {
+                note.textContent = `Materiales: ${entry.requiredFruit} ${entry.product.name.toLowerCase()} (${entry.fruitCount}/${entry.requiredFruit}) · ${entry.requiredHerbs} ${itemNames[FRUIT_NURSERY_REPRODUCTION_COST.herbItemId].toLowerCase()} (${entry.herbCount}/${entry.requiredHerbs}).`;
+            }
+            details.append(note);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = !entry.discovered
+                ? 'Por descubrir'
+                : entry.seedlingCount > 0 ? 'Plantón disponible' : 'Reproducir plantón';
+            button.disabled = !entry.canReproduce;
+            button.addEventListener('click', () => {
+                const result = rules.reproduceFruitSapling(state, entry.id);
+                if (!result.ok) {
+                    ui.fruitNurseryMessage.textContent = result.code === 'not-enough-materials'
+                        ? 'Te faltan frutas de esa variedad o hierba aromática; no se ha consumido nada.'
+                        : result.code === 'already-has-sapling'
+                            ? 'Ya tienes un plantón de esta variedad en la mochila.'
+                            : result.code === 'not-discovered'
+                                ? 'Descubre primero esta variedad plantando o cosechando su árbol.'
+                                : 'No se pudo reproducir ese plantón.';
+                    renderFruitNursery();
+                    return;
+                }
+                playAudio('plant');
+                ui.fruitNurseryMessage.textContent = `Preparaste un ${result.crop.seed.name.toLowerCase()}.`;
+                updateHud();
+                saveGame();
+                renderFruitNursery();
+            });
+            row.append(details, button);
+            ui.fruitNurseryList.append(row);
+        }
+    }
+
     function startSeedPressBatch() {
         const crop = cropsById[ui.seedPressCrop.value];
         const result = rules.startSeedPress(state, ui.seedPressCrop.value, cropsById);
@@ -15446,6 +15692,30 @@
         keys.clear();
         ui.seedPressPanel.hidden = true;
         canvas.focus();
+    }
+
+    function openFruitNursery() {
+        if (!state.fruitNurseryBuilt || !rules.isNearFruitNursery(state) || dialogue || giftMenuOpen || shopOpen ||
+            seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen ||
+            achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || seedPressOpen || fruitNurseryOpen ||
+            storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        fruitNurseryOpen = true;
+        playAudio('menu');
+        keys.clear();
+        ui.fruitNurseryMessage.textContent = '';
+        renderFruitNursery();
+        ui.fruitNurseryPanel.hidden = false;
+        ui.fruitNurseryCloseButton.focus();
+    }
+
+    function closeFruitNursery() {
+        fruitNurseryOpen = false;
+        keys.clear();
+        ui.fruitNurseryPanel.hidden = true;
+        canvas.focus();
+        setPrompt();
     }
 
     function openCooking() {
@@ -17595,13 +17865,16 @@
         if (!ui.snailRacePanel.hidden) {
             return;
         }
-        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || fishGuideOpen || postcardAlbumOpen || seedOrderOpen) {
+        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || fishGuideOpen || postcardAlbumOpen || seedOrderOpen || fruitNurseryOpen) {
             return;
         }
         if (preservingOpen) {
             return;
         }
         if (seedPressOpen) {
+            return;
+        }
+        if (fruitNurseryOpen) {
             return;
         }
         if (giftMenuOpen) {
@@ -17816,6 +18089,28 @@
                 return;
             }
             openSeedPress();
+            return;
+        }
+        if (target.type === 'fruit-nursery') {
+            if (state.fruitNurseryBuilt) {
+                openFruitNursery();
+                return;
+            }
+            const result = rules.buildFruitNursery(state);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'not-enough-materials'
+                    ? 'Necesitas 2 de barro y 2 hierbas aromáticas para construir el vivero.'
+                    : result.code === 'not-enough-coins'
+                        ? `Necesitas ${FRUIT_NURSERY_DEFINITION.cost} monedas para construir el vivero.`
+                        : 'Acércate al sitio del vivero para construirlo.');
+                return;
+            }
+            playAudio('reward');
+            showToast('Construiste el vivero. Descubre árboles frutales y trae sus cosechas para reproducir plantones.');
+            updateHud();
+            setPrompt();
+            saveGame();
             return;
         }
         if (target.type === 'fish-pond') {
@@ -18485,7 +18780,7 @@
     }
 
     function updatePlayer(delta) {
-        if (seedPressOpen) {
+        if (seedPressOpen || fruitNurseryOpen) {
             return;
         }
         if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedOrderOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || outfitMenuOpen || !ui.savePanel.hidden) {
@@ -18581,7 +18876,7 @@
 
     function update(delta) {
         animationTime += delta;
-        if (seedPressOpen) {
+        if (seedPressOpen || fruitNurseryOpen) {
             setPrompt();
             return;
         }
@@ -19708,6 +20003,56 @@
         }
     }
 
+    function drawFarmFruitNursery() {
+        const { x, y } = FARM_FRUIT_NURSERY_SITE;
+        const built = state.fruitNurseryBuilt === true;
+        ctx.fillStyle = '#6e4c34';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 3, 26, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = built ? '#d2bd8c' : '#aa9364';
+        ctx.fillRect(x - 20, y - 25, 40, 27);
+        ctx.fillStyle = built ? '#66804c' : '#755c3c';
+        ctx.beginPath();
+        ctx.moveTo(x - 25, y - 24);
+        ctx.lineTo(x, y - 43);
+        ctx.lineTo(x + 25, y - 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#9fc8b5';
+        ctx.fillRect(x - 14, y - 19, 9, 8);
+        ctx.fillRect(x + 5, y - 19, 9, 8);
+        ctx.fillStyle = '#674a35';
+        ctx.fillRect(x - 4, y - 13, 8, 15);
+        if (built) {
+            for (const [index, crop] of FRUIT_TREE_DEFINITIONS.entries()) {
+                if ((state.inventory[crop.seed.id] || 0) < 1) {
+                    continue;
+                }
+                const potX = x - 15 + index * 15;
+                ctx.fillStyle = '#a86d46';
+                ctx.fillRect(potX, y + 7, 9, 6);
+                ctx.fillStyle = crop.fruitTree.leafColor;
+                ctx.fillRect(potX + 3, y + 2, 3, 6);
+                ctx.fillRect(potX + 1, y + 4, 3, 2);
+                ctx.fillRect(potX + 5, y + 3, 3, 2);
+            }
+        }
+        ctx.fillStyle = '#fff0c8';
+        ctx.font = 'bold 6px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('VIVERO FRUTAL', x, y - 47);
+        if (!built) {
+            ctx.fillText(`${FRUIT_NURSERY_DEFINITION.cost} MONEDAS`, x, y - 4);
+        }
+        const target = findInteractionTarget();
+        if (target && target.type === 'fruit-nursery') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 28, y - 46, 56, 63);
+        }
+    }
+
     function drawFarmFishPond() {
         const { x, y } = FISH_POND_SITE;
         const pond = state.fishPond;
@@ -19963,6 +20308,7 @@
             drawWeatherStation();
             drawFarmFishPond();
             drawFarmSeedPress();
+            drawFarmFruitNursery();
             drawFarmChickenCoop();
             drawFarmGoatStable();
             drawSnailRaceStall();
@@ -21331,6 +21677,13 @@
             }
             return;
         }
+        if (fruitNurseryOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeFruitNursery();
+            }
+            return;
+        }
         if (explorationJournalOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -21966,6 +22319,7 @@
         ui.seedPressCrop.addEventListener('change', renderSeedPress);
         ui.seedPressStartButton.addEventListener('click', startSeedPressBatch);
         ui.seedPressCloseButton.addEventListener('click', closeSeedPress);
+        ui.fruitNurseryCloseButton.addEventListener('click', closeFruitNursery);
         ui.preservingStartButton.addEventListener('click', startPreservingBatch);
         ui.preservingCloseButton.addEventListener('click', closePreserving);
         ui.sharedMealCloseButton.addEventListener('click', closeSharedMealMenu);
