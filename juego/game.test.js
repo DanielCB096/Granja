@@ -1311,6 +1311,36 @@ test('la etapa del cultivo sigue los umbrales del catálogo', () => {
     assert.equal(rules.isReadyToHarvest(plot, crop), true);
 });
 
+test('el contador de cosechas listas incluye solo cultivos maduros en parcelas desbloqueadas de la granja', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const farmIndices = rules.ALL_PLOT_POSITIONS
+        .map((position, index) => ({ position, index }))
+        .filter(({ position }) => position.location === 'farm')
+        .map(({ index }) => index);
+    const meadowIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) => position.location === 'meadow');
+    const lockedIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) =>
+        position.location === 'farm' && position.expansionLevel);
+
+    state.plots[farmIndices[0]] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours };
+    state.plots[farmIndices[1]] = { cropId: 'zanahoria', growthHours: 0 };
+    state.plots[meadowIndex] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours };
+    state.plots[lockedIndex] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours };
+
+    assert.equal(rules.getReadyFarmHarvestCount(state, cropsById), 1);
+
+    state.plots[farmIndices[1]].growthHours = cropsById.zanahoria.growth.hours;
+    assert.equal(rules.getReadyFarmHarvestCount(state, cropsById), 2);
+});
+
+test('el contador de cosechas listas baja al recoger un cultivo maduro', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.plots[0] = { cropId: 'lechuga', growthHours: cropsById.lechuga.growth.hours };
+
+    assert.equal(rules.getReadyFarmHarvestCount(state, cropsById), 1);
+    assert.equal(rules.harvestPlot(state, 0, cropsById).ok, true);
+    assert.equal(rules.getReadyFarmHarvestCount(state, cropsById), 0);
+});
+
 test('las malas hierbas aparecen al amanecer y añaden un día de crecimiento al cultivo vecino', () => {
     const state = newState();
     const crop = cropsById.lechuga;
