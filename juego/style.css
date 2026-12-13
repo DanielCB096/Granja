@@ -505,6 +505,10 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .shop-item small { display: block; margin-top: 2px; color: #899184; }
 .shop-item button { flex: 0 0 auto; border: 0; border-radius: 7px; padding: 6px 9px; background: #deebd5; color: #315640; font-size: 0.78rem; font-weight: 800; }
 .shop-item button:disabled { cursor: not-allowed; opacity: 0.45; }
+.seed-shop-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; }
+.shop-item .seed-favorite-button { width: 34px; padding: 6px; background: #fff1cf; color: #805b20; font-size: 1rem; }
+.shop-item .seed-favorite-button[aria-pressed="true"] { background: #f7e4a6; }
+.shop-item .seed-favorite-label { color: #805b20; font-weight: 800; }
 .shop-footer { margin-top: auto; border-top: 1px solid #e8ebdf; padding-top: 9px; }
 .shop-footer p { margin: 0; color: #657766; font-size: 0.8rem; }
 .shop-footer .action-button { font-size: 0.8rem; }

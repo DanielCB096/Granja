@@ -3013,6 +3013,42 @@ test('la tienda cobra el precio del catálogo y la venta devuelve monedas', () =
     assert.equal(state.coins, 24 - carrot.seed.buy * 2 + result.total);
 });
 
+test('las semillas favoritas se ordenan primero y no alteran las compras', () => {
+    const state = newState();
+    const crops = catalog.crops.slice(0, 4);
+    const startingCoins = state.coins;
+    const startingInventory = { ...state.inventory };
+
+    assert.deepEqual(state.favoriteSeeds, []);
+    assert.equal(rules.toggleSeedFavorite(state, crops[2].id, catalog.crops).favorite, true);
+    assert.equal(rules.toggleSeedFavorite(state, crops[0].id, catalog.crops).favorite, true);
+    assert.equal(rules.toggleSeedFavorite(state, crops[3].id, catalog.crops).favorite, true);
+    assert.equal(rules.toggleSeedFavorite(state, crops[1].id, catalog.crops).code, 'favorite-limit');
+    assert.deepEqual(rules.getSeedShopCrops(state, catalog.crops).slice(0, 3).map((crop) => crop.id),
+        [crops[0].id, crops[2].id, crops[3].id]);
+
+    assert.equal(rules.toggleSeedFavorite(state, crops[2].id, catalog.crops).favorite, false);
+    assert.equal(rules.toggleSeedFavorite(state, crops[1].id, catalog.crops).favorite, true);
+    assert.equal(rules.toggleSeedFavorite(state, 'cultivo-inexistente', catalog.crops).code, 'invalid-crop');
+    assert.equal(state.coins, startingCoins);
+    assert.deepEqual(state.inventory, startingInventory);
+    assert.equal(state.favoriteSeeds.length, 3);
+});
+
+test('las favoritas de semillas persisten y se sanea una lista antigua o corrupta', () => {
+    const state = newState();
+    const favoriteIds = [catalog.crops[1].id, catalog.crops[0].id, catalog.crops[2].id];
+    state.favoriteSeeds = [catalog.crops[1].id, catalog.crops[1].id, 'cultivo-inexistente',
+        catalog.crops[0].id, catalog.crops[2].id, catalog.crops[3].id];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.favoriteSeeds, favoriteIds);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).favoriteSeeds, []);
+    assert.deepEqual(rules.normalizeState({ ...state, favoriteSeeds: 'incorrecto' },
+        catalog.crops, evolutions, dialogues).favoriteSeeds, []);
+});
+
 test('el mercader ambulante visita días fijos y rota su inventario de forma reproducible', () => {
     const firstVisit = rules.getTravelingMerchantVisit(4, catalog.crops);
     const nextVisit = rules.getTravelingMerchantVisit(11, catalog.crops);

@@ -3346,6 +3346,7 @@
             dailyHarvestYield: 0,
             rainbowDay: null,
             favoriteCookingRecipes: [],
+            favoriteSeeds: [],
             discoveredFish: [],
             discoveredWildPlants: [],
             discoveredCookingRecipes: [...INITIAL_COOKING_RECIPE_IDS],
@@ -6214,6 +6215,46 @@
         return newlyDiscovered;
     }
 
+    const MAX_FAVORITE_SEEDS = 3;
+
+    function normalizeFavoriteSeedIds(rawIds, crops) {
+        if (!Array.isArray(rawIds)) {
+            return [];
+        }
+        const cropIds = new Set(getCropDefinitions(crops).map((crop) => crop.id));
+        return [...new Set(rawIds.filter((cropId) => cropIds.has(cropId)))].slice(0, MAX_FAVORITE_SEEDS);
+    }
+
+    function getSeedShopCrops(state, crops) {
+        const definitions = getCropDefinitions(crops);
+        const favoriteIds = new Set(normalizeFavoriteSeedIds(state && state.favoriteSeeds, definitions));
+        return definitions.map((crop, index) => ({ crop, index }))
+            .sort((left, right) => Number(favoriteIds.has(right.crop.id)) - Number(favoriteIds.has(left.crop.id)) ||
+                left.index - right.index)
+            .map(({ crop }) => crop);
+    }
+
+    function toggleSeedFavorite(state, cropId, crops) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const definitions = getCropDefinitions(crops);
+        const crop = definitions.find((item) => item.id === cropId);
+        if (!crop) {
+            return { ok: false, code: 'invalid-crop' };
+        }
+
+        const favoriteIds = normalizeFavoriteSeedIds(state.favoriteSeeds, definitions);
+        const favorite = !favoriteIds.includes(crop.id);
+        if (favorite && favoriteIds.length >= MAX_FAVORITE_SEEDS) {
+            return { ok: false, code: 'favorite-limit', crop, maximum: MAX_FAVORITE_SEEDS };
+        }
+        state.favoriteSeeds = favorite
+            ? [...favoriteIds, crop.id]
+            : favoriteIds.filter((id) => id !== crop.id);
+        return { ok: true, code: favorite ? 'favorited' : 'unfavorited', crop, favorite };
+    }
+
     function getCookingRecipeBook(state, options = {}) {
         const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
         const favoriteIds = new Set(Array.isArray(state && state.favoriteCookingRecipes)
@@ -7402,6 +7443,7 @@
         state.favoriteCookingRecipes = Array.isArray(raw.favoriteCookingRecipes)
             ? [...new Set(raw.favoriteCookingRecipes.filter((id) => cookingRecipeIds.has(id)))]
             : [];
+        state.favoriteSeeds = normalizeFavoriteSeedIds(raw.favoriteSeeds, crops);
         const inventoryIds = new Set();
         for (const crop of crops) {
             inventoryIds.add(crop.seed.id);
@@ -8600,6 +8642,9 @@
         discoverCookingRecipesFromConversation,
         getCookingRecipeBook,
         toggleCookingFavorite,
+        MAX_FAVORITE_SEEDS,
+        getSeedShopCrops,
+        toggleSeedFavorite,
         getPreservedProductDefinitions,
         getPreservingProgress,
         startPreserving,
@@ -13969,7 +14014,7 @@
         ui.commercialReputation.textContent = `Reputación ${reputation.level}/3 · +${reputation.bonusPercent}% por venta · ${reputation.sales} productos vendidos${nextTier}`;
         const monument = rules.getFarmMonumentProgress(state);
         ui.farmMonumentSummary.textContent = `Monumento ${monument.stage}/${monument.maxStage} · ${monument.bonusPercent}% de descuento en semillas`;
-        for (const crop of data.crops) {
+        for (const crop of rules.getSeedShopCrops(state, data.crops)) {
             if (crop.greenhouseOnly && !state.greenhouseBuilt) {
                 continue;
             }
@@ -13989,6 +14034,41 @@
                 ? `${getCropSeasonLabel(crop)} · semilla base ${crop.seed.buy} · al florecer: +${crop.honeyBonus} miel por ciclo cercano`
                 : `${getCropSeasonLabel(crop)} · semilla base ${crop.seed.buy} · mercado ${trendArrow} ${marketQuote.pricePercent}% · venta ${qualityPrices} monedas${visitorNote}`;
             details.append(note);
+            const favorite = state.favoriteSeeds.includes(crop.id);
+            if (favorite) {
+                const favoriteLabel = document.createElement('small');
+                favoriteLabel.className = 'seed-favorite-label';
+                favoriteLabel.textContent = '★ Favorita';
+                details.append(favoriteLabel);
+            }
+            const actions = document.createElement('div');
+            actions.className = 'seed-shop-actions';
+            const favoriteButton = document.createElement('button');
+            favoriteButton.type = 'button';
+            favoriteButton.className = 'seed-favorite-button';
+            favoriteButton.textContent = favorite ? '★' : '☆';
+            favoriteButton.setAttribute('aria-pressed', String(favorite));
+            favoriteButton.setAttribute('aria-label', `${favorite ? 'Quitar' : 'Marcar'} ${crop.name.toLowerCase()} ${favorite ? 'de' : 'como'} favorita`);
+            favoriteButton.dataset.cropId = crop.id;
+            favoriteButton.addEventListener('click', () => {
+                const result = rules.toggleSeedFavorite(state, crop.id, data.crops);
+                if (!result.ok) {
+                    ui.shopMessage.textContent = result.code === 'favorite-limit'
+                        ? `Solo puedes marcar hasta ${rules.MAX_FAVORITE_SEEDS} variedades como favoritas.`
+                        : 'No se pudo actualizar la semilla favorita.';
+                    return;
+                }
+                ui.shopMessage.textContent = result.favorite
+                    ? `Añadiste ${crop.name.toLowerCase()} a tus favoritas.`
+                    : `Quitaste ${crop.name.toLowerCase()} de tus favoritas.`;
+                saveGame();
+                renderShop();
+                const updatedButton = Array.from(ui.shopList.querySelectorAll('.seed-favorite-button'))
+                    .find((button) => button.dataset.cropId === crop.id);
+                if (updatedButton) {
+                    updatedButton.focus();
+                }
+            });
             const button = document.createElement('button');
             button.type = 'button';
             const seedPrice = rules.getSeedPrice(state, crop, 1);
@@ -14011,7 +14091,8 @@
                     renderShop();
                 }
             });
-            row.append(details, button);
+            actions.append(favoriteButton, button);
+            row.append(details, actions);
             ui.shopList.append(row);
         }
         ui.decorationShopList.replaceChildren();
