@@ -35,6 +35,16 @@
         greenhouse: 'Invernadero comunitario',
         'grandma-house': 'Casa de la anciana'
     };
+    const EXPLORATION_NOTES = Object.freeze({
+        farm: 'Los bancales de Granja Brisa guardan el comienzo de todas las aventuras.',
+        house: 'En casa, el aroma del fogón se mezcla con la calma del jardín.',
+        village: 'En Villa Semilla, cada saludo parece conocer una historia del valle.',
+        meadow: 'El río cruza el prado entre hierbas silvestres y caminos al bosque.',
+        forest: 'En el Bosque de los Susurros, las hojas cuentan secretos al viento.',
+        lookout: 'Desde el mirador, las constelaciones dibujan rutas sobre el valle.',
+        greenhouse: 'El invernadero comunitario conserva cultivos incluso cuando cambia la estación.',
+        'grandma-house': 'La casa de la anciana huele a recuerdos y a té recién hecho.'
+    });
     const HOUSE_ENTRANCE = { x: 97, y: 150 };
     const HOUSE_EXIT = { x: 384, y: 394 };
     const HOUSE_BED = { x: 600, y: 136 };
@@ -2165,6 +2175,7 @@
             plots: ALL_PLOT_POSITIONS.map(() => emptyPlot()),
             sprinklers: [],
             location: 'farm',
+            exploredLocations: ['farm'],
             barterCompletedDay: 0,
             travelingMerchantPurchases: [],
             harvestShowcase: null,
@@ -5071,7 +5082,41 @@
         }
         state.location = destination;
         state.player = { ...state.player, ...entry, direction: 0, walking: false };
+        recordLocationVisit(state, destination);
         return { ok: true, code: 'travelled', destination };
+    }
+
+    function recordLocationVisit(state, location = state && state.location) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!Object.hasOwn(EXPLORATION_NOTES, location) ||
+            (location === 'greenhouse' && state.greenhouseBuilt !== true)) {
+            return { ok: false, code: 'invalid-location' };
+        }
+        if (!Array.isArray(state.exploredLocations)) {
+            state.exploredLocations = [];
+        }
+        if (state.exploredLocations.includes(location)) {
+            return { ok: true, code: 'already-recorded', location, firstVisit: false };
+        }
+        state.exploredLocations.push(location);
+        return { ok: true, code: 'visit-recorded', location, firstVisit: true };
+    }
+
+    function getExplorationJournal(state) {
+        const exploredLocations = new Set(state && Array.isArray(state.exploredLocations)
+            ? state.exploredLocations.filter((location) => Object.hasOwn(EXPLORATION_NOTES, location))
+            : []);
+        const entries = Object.entries(EXPLORATION_NOTES).map(([id, note]) => {
+            const visited = exploredLocations.has(id);
+            return { id, name: LOCATION_NAMES[id], visited, note: visited ? note : null };
+        });
+        return {
+            entries,
+            visitedCount: entries.filter((entry) => entry.visited).length,
+            totalCount: entries.length
+        };
     }
 
     function enterHouse(state) {
@@ -5083,6 +5128,7 @@
         state.player.y = 320;
         state.player.direction = 0;
         state.player.walking = false;
+        recordLocationVisit(state, 'house');
         return true;
     }
 
@@ -5095,6 +5141,7 @@
         state.player.y = 137;
         state.player.direction = 0;
         state.player.walking = false;
+        recordLocationVisit(state, 'farm');
         return true;
     }
 
@@ -5383,6 +5430,13 @@
         }
         state.location = Object.hasOwn(LOCATION_NAMES, raw.location) &&
             (raw.location !== 'greenhouse' || state.greenhouseBuilt) ? raw.location : 'farm';
+        const rawExploredLocations = Array.isArray(raw.exploredLocations) ? raw.exploredLocations : ['farm'];
+        state.exploredLocations = [...new Set(rawExploredLocations.filter((location) =>
+            Object.hasOwn(EXPLORATION_NOTES, location) && (location !== 'greenhouse' || state.greenhouseBuilt)
+        ))];
+        if (!state.exploredLocations.includes(state.location)) {
+            state.exploredLocations.push(state.location);
+        }
         state.mapMarkers = normalizeMapMarkers(raw.mapMarkers);
         state.barterCompletedDay = Number.isInteger(raw.barterCompletedDay) &&
             raw.barterCompletedDay > 0 && raw.barterCompletedDay <= state.day ? raw.barterCompletedDay : 0;
@@ -6083,6 +6137,8 @@
         getHoeInteractionRange,
         getSeasonalFairProgress,
         getWeatherJournal,
+        getExplorationJournal,
+        recordLocationVisit,
         getCropMarketQuote,
         getCropQualityInventory,
         getMuseumProducts,
@@ -6211,6 +6267,11 @@
         weatherJournalSummary: document.getElementById('weather-journal-summary'),
         weatherJournalList: document.getElementById('weather-journal-list'),
         weatherJournalCloseButton: document.getElementById('weather-journal-close'),
+        explorationJournalOpenButton: document.getElementById('exploration-journal-open'),
+        explorationJournalPanel: document.getElementById('exploration-journal-panel'),
+        explorationJournalSummary: document.getElementById('exploration-journal-summary'),
+        explorationJournalList: document.getElementById('exploration-journal-list'),
+        explorationJournalCloseButton: document.getElementById('exploration-journal-close'),
         dialogueHistoryOpenButton: document.getElementById('dialogue-history-open'),
         dialogueHistoryPanel: document.getElementById('dialogue-history-panel'),
         dialogueHistoryList: document.getElementById('dialogue-history-list'),
@@ -6534,6 +6595,7 @@
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
+    let explorationJournalOpen = false;
     let dialogueHistoryOpen = false;
     let visibleSpontaneousConversationIds = new Set();
     let editingMapMarkerId = null;
@@ -7015,6 +7077,53 @@
             item.textContent = `Día ${entry.day}: ${weatherName(entry.weather)} · ${entry.yield} ${yieldLabel}`;
             ui.weatherJournalList.append(item);
         }
+    }
+
+    function renderExplorationJournal() {
+        const journal = rules.getExplorationJournal(state);
+        ui.explorationJournalSummary.textContent =
+            `Zonas descubiertas: ${journal.visitedCount} de ${journal.totalCount}. Las notas aparecen al visitar cada lugar.`;
+        ui.explorationJournalList.replaceChildren();
+        for (const entry of journal.entries) {
+            const item = document.createElement('li');
+            item.className = `exploration-journal-entry${entry.visited ? ' visited' : ''}`;
+            const heading = document.createElement('h3');
+            heading.textContent = entry.name;
+            const note = document.createElement('p');
+            note.textContent = entry.note || 'Aún no has explorado esta zona.';
+            item.append(heading, note);
+            ui.explorationJournalList.append(item);
+        }
+    }
+
+    function openExplorationJournal() {
+        if (explorationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
+            controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
+            shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
+            rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
+            preservingOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
+            !ui.savePanel.hidden) {
+            return;
+        }
+        explorationJournalOpen = true;
+        keys.clear();
+        renderExplorationJournal();
+        ui.explorationJournalPanel.showModal();
+        ui.explorationJournalOpenButton.setAttribute('aria-expanded', 'true');
+        ui.explorationJournalCloseButton.focus();
+    }
+
+    function closeExplorationJournal() {
+        if (!explorationJournalOpen) {
+            return;
+        }
+        explorationJournalOpen = false;
+        keys.clear();
+        if (ui.explorationJournalPanel.open) {
+            ui.explorationJournalPanel.close();
+        }
+        ui.explorationJournalOpenButton.setAttribute('aria-expanded', 'false');
+        ui.explorationJournalOpenButton.focus();
     }
 
     function renderDialogueHistory() {
@@ -12955,6 +13064,13 @@
     }
 
     function onKeyDown(event) {
+        if (explorationJournalOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeExplorationJournal();
+            }
+            return;
+        }
         if (dialogueHistoryOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -13217,6 +13333,12 @@
         ui.pocketMapCloseButton.addEventListener('click', closePocketMap);
         ui.weatherJournalOpenButton.addEventListener('click', openWeatherJournal);
         ui.weatherJournalCloseButton.addEventListener('click', closeWeatherJournal);
+        ui.explorationJournalOpenButton.addEventListener('click', openExplorationJournal);
+        ui.explorationJournalCloseButton.addEventListener('click', closeExplorationJournal);
+        ui.explorationJournalPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeExplorationJournal();
+        });
         ui.dialogueHistoryOpenButton.addEventListener('click', openDialogueHistory);
         ui.dialogueHistoryCloseButton.addEventListener('click', closeDialogueHistory);
         ui.pocketMapMarkerForm.addEventListener('submit', savePocketMapMarker);
