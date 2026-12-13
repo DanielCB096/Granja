@@ -127,6 +127,17 @@
     const CREATURE_REFUGE_FOOD_IDS = Object.freeze([
         ...new Set(CREATURE_REFUGE_SPECIES.map((species) => species.preferenceItemId))
     ]);
+    const FARM_SEED_PRESS_SITE = Object.freeze({
+        x: 260,
+        y: 380,
+        centerX: 276,
+        centerY: 370,
+        interactionRadius: 52
+    });
+    const FARM_SEED_PRESS_BLOCKER = Object.freeze({ x: 260, y: 380, w: 32, h: 28 });
+    const SEED_PRESS_DURATION_DAYS = 1;
+    const SEED_PRESS_INPUT_CROPS = 3;
+    const SEED_PRESS_OUTPUT_SEEDS = 2;
     const CHICKEN_COOP_SITE = Object.freeze({ x: 570, y: 350 });
     const CHICKEN_COOP_BLOCKER = Object.freeze({ x: 544, y: 314, w: 52, h: 32 });
     const CHICKEN_COOP_INTERACTION_RADIUS = 58;
@@ -446,7 +457,8 @@
         { x: 691, y: 224, w: 24, h: 20 },
         FARM_MAILBOX_BLOCKER,
         FARM_STORAGE_CHEST,
-        FARM_MONUMENT_BLOCKER
+        FARM_MONUMENT_BLOCKER,
+        FARM_SEED_PRESS_BLOCKER
     ];
     const FOREST_BLOCKERS = [
         { x: 48, y: 40, w: 32, h: 32 },
@@ -3165,6 +3177,8 @@
             greenhouseBuilt: false,
             rainwaterTank: { built: false, water: 0, lastCollectedDay: null },
             fishPond: emptyFishPond(),
+            seedPressBuilt: false,
+            seedPressBatch: null,
             greenhouseContributors: [],
             discoveredCrops: [],
             museumDonations: [],
@@ -5958,6 +5972,127 @@
         return batches;
     }
 
+    function getSeedPressProgress(state, cropsById) {
+        const crop = state && state.seedPressBatch && cropsById && cropsById[state.seedPressBatch.cropId];
+        const batch = crop && crop.seed && crop.seed.id && state.seedPressBatch.readyDay >= state.day
+            ? {
+                ...state.seedPressBatch,
+                crop,
+                daysRemaining: Math.max(0, state.seedPressBatch.readyDay - state.day)
+            }
+            : null;
+        return {
+            built: state && state.seedPressBuilt === true,
+            batch
+        };
+    }
+
+    function buildSeedPress(state) {
+        if (!state || typeof state !== 'object' || !state.player) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const player = state.player;
+        if (!Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - FARM_SEED_PRESS_SITE.centerX,
+                player.y + 24 - FARM_SEED_PRESS_SITE.centerY) >= FARM_SEED_PRESS_SITE.interactionRadius) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.seedPressBuilt === true) {
+            return { ok: false, code: 'already-built' };
+        }
+        state.seedPressBuilt = true;
+        state.seedPressBatch = null;
+        return { ok: true, code: 'built', site: FARM_SEED_PRESS_SITE };
+    }
+
+    function startSeedPress(state, cropId, cropsById) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (state.seedPressBuilt !== true) {
+            return { ok: false, code: 'not-built' };
+        }
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - FARM_SEED_PRESS_SITE.centerX,
+                player.y + 24 - FARM_SEED_PRESS_SITE.centerY) >= FARM_SEED_PRESS_SITE.interactionRadius) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.seedPressBatch) {
+            return { ok: false, code: 'busy' };
+        }
+        const crop = cropsById && cropsById[cropId];
+        if (!crop || !crop.seed || !crop.seed.id || !crop.product || !crop.product.id) {
+            return { ok: false, code: 'invalid-crop' };
+        }
+        const available = Number.isFinite(state.inventory[crop.product.id])
+            ? Math.max(0, Math.floor(state.inventory[crop.product.id]))
+            : 0;
+        if (available < SEED_PRESS_INPUT_CROPS) {
+            return { ok: false, code: 'not-enough-items', available, required: SEED_PRESS_INPUT_CROPS };
+        }
+
+        consumeCropQualityInventory(state, crop.product.id, SEED_PRESS_INPUT_CROPS);
+        state.inventory[crop.product.id] = available - SEED_PRESS_INPUT_CROPS;
+        const batch = {
+            cropId: crop.id,
+            startedDay: state.day,
+            readyDay: state.day + SEED_PRESS_DURATION_DAYS
+        };
+        state.seedPressBatch = batch;
+        return { ok: true, code: 'started', crop, batch, inputQuantity: SEED_PRESS_INPUT_CROPS,
+            outputQuantity: SEED_PRESS_OUTPUT_SEEDS };
+    }
+
+    function completeSeedPressBatch(state, cropsById, events = []) {
+        const batch = state && state.seedPressBatch;
+        if (!state || !batch || batch.readyDay > state.day) {
+            return false;
+        }
+        const crop = cropsById && cropsById[batch.cropId];
+        if (state.seedPressBuilt !== true || !crop || !crop.seed || !crop.seed.id ||
+            !state.inventory || typeof state.inventory !== 'object') {
+            state.seedPressBatch = null;
+            return false;
+        }
+        const currentSeeds = Number.isFinite(state.inventory[crop.seed.id])
+            ? Math.max(0, Math.floor(state.inventory[crop.seed.id]))
+            : 0;
+        state.inventory[crop.seed.id] = currentSeeds + SEED_PRESS_OUTPUT_SEEDS;
+        state.seedPressBatch = null;
+        events.push({
+            type: 'seed-press-completed',
+            cropId: crop.id,
+            seedId: crop.seed.id,
+            seedName: crop.seed.name,
+            quantity: SEED_PRESS_OUTPUT_SEEDS
+        });
+        return true;
+    }
+
+    function normalizeSeedPressBatch(rawBatch, state, cropsById) {
+        if (!state.seedPressBuilt || !rawBatch || typeof rawBatch !== 'object' || Array.isArray(rawBatch)) {
+            return null;
+        }
+        const crop = cropsById[rawBatch.cropId];
+        if (!crop || !crop.seed || !crop.seed.id || !Number.isInteger(rawBatch.startedDay) ||
+            rawBatch.startedDay < 1 || rawBatch.startedDay > state.day ||
+            rawBatch.readyDay !== rawBatch.startedDay + SEED_PRESS_DURATION_DAYS || rawBatch.readyDay <= state.day) {
+            return null;
+        }
+        return {
+            cropId: crop.id,
+            startedDay: rawBatch.startedDay,
+            readyDay: rawBatch.readyDay
+        };
+    }
+
     function getSharedMealPosition(meal) {
         if (!meal || !Number.isFinite(meal.startX) || !Number.isFinite(meal.startY)) {
             return null;
@@ -6554,6 +6689,7 @@
                 state.travelingMerchantPurchases = [];
                 state.weather = weatherForDay(state.day);
                 completePreservingBatches(state, cropsById, events);
+                completeSeedPressBatch(state, cropsById, events);
                 advanceFishPondDay(state, state.day);
                 advanceChickenCoopDay(state, state.day, events);
                 state.rainbowDay = rainbowDayAfterRain(
@@ -6982,6 +7118,8 @@
         }
         const cropsById = Object.fromEntries(crops.map((crop) => [crop.id, crop]));
         state.preservingBatches = normalizePreservingBatches(raw.preservingBatches, state, cropsById);
+        state.seedPressBuilt = raw.seedPressBuilt === true;
+        state.seedPressBatch = normalizeSeedPressBatch(raw.seedPressBatch, state, cropsById);
         const rawCropQualityInventory = raw.cropQualityInventory && typeof raw.cropQualityInventory === 'object' &&
             !Array.isArray(raw.cropQualityInventory)
             ? raw.cropQualityInventory
@@ -7834,6 +7972,10 @@
         CREATURE_REFUGE_ZONES,
         CREATURE_REFUGE_SPECIES,
         CREATURE_REFUGE_FOOD_IDS,
+        FARM_SEED_PRESS_SITE,
+        SEED_PRESS_DURATION_DAYS,
+        SEED_PRESS_INPUT_CROPS,
+        SEED_PRESS_OUTPUT_SEEDS,
         FISHING_SPOT,
         RAINBOW_CREATURE_POSITION,
         RAINWATER_PER_RAINY_DAY,
@@ -7966,6 +8108,9 @@
         getPreservedProductDefinitions,
         getPreservingProgress,
         startPreserving,
+        buildSeedPress,
+        getSeedPressProgress,
+        startSeedPress,
         completeVillageBarter,
         getInventorySlotCount,
         hasInventorySpace,
@@ -8347,6 +8492,13 @@
         fishPondList: document.getElementById('fish-pond-list'),
         fishPondMessage: document.getElementById('fish-pond-message'),
         fishPondCloseButton: document.getElementById('fish-pond-close'),
+        seedPressPanel: document.getElementById('seed-press-panel'),
+        seedPressSummary: document.getElementById('seed-press-summary'),
+        seedPressCrop: document.getElementById('seed-press-crop'),
+        seedPressStartButton: document.getElementById('seed-press-start'),
+        seedPressProgress: document.getElementById('seed-press-progress'),
+        seedPressMessage: document.getElementById('seed-press-message'),
+        seedPressCloseButton: document.getElementById('seed-press-close'),
         inventoryCategoryButtons: [...document.querySelectorAll('[data-inventory-category]')],
         inventorySortButtons: [...document.querySelectorAll('[data-inventory-sort]')],
         wildPlantHerbariumSummary: document.getElementById('wild-plant-herbarium-summary'),
@@ -8618,6 +8770,7 @@
     let cookingOpen = false;
     let cookingFavoritesOnly = false;
     let preservingOpen = false;
+    let seedPressOpen = false;
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
@@ -8886,6 +9039,9 @@
         if (preservingOpen) {
             closePreserving();
         }
+        if (seedPressOpen) {
+            closeSeedPress();
+        }
         if (sharedMealOpen) {
             closeSharedMealMenu();
         }
@@ -9072,7 +9228,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
+        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         pocketMapOpen = true;
@@ -9180,7 +9336,7 @@
             controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || birdGuideOpen || cookingOpen ||
-            preservingOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
+            preservingOpen || seedPressOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
             !ui.savePanel.hidden) {
             return;
         }
@@ -9254,7 +9410,7 @@
 
     function openDialogueHistory() {
         if (dialogueHistoryOpen || cropRotationJournalOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || fishGuideOpen ||
-            storageChestOpen || preservingOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
+            storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || birdGuideOpen || cookingOpen ||
             sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen || !ui.savePanel.hidden) {
@@ -9354,7 +9510,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
+        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         controlsPanelOpen = true;
@@ -9414,7 +9570,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
+        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen || seedPressOpen || fishPondOpen || fishGuideOpen || postcardAlbumOpen) {
             return;
         }
         saveGame();
@@ -9809,6 +9965,10 @@
     function setPrompt() {
         ui.giftOpenButton.hidden = true;
         nearbyActionHint = '';
+        if (seedPressOpen) {
+            ui.prompt.textContent = 'Prensa abierta · elige un cultivo o pulsa Escape para cerrar.';
+            return;
+        }
         if (!ui.snailRacePanel.hidden) {
             ui.prompt.textContent = state.snailRace.activeRace
                 ? 'Carrera en curso · pulsa Espacio o «Acelerar» para avanzar; Escape cierra el panel.'
@@ -9985,6 +10145,10 @@
             ui.prompt.textContent = state.fishPond.built
                 ? 'E · Gestionar el estanque de cría de peces'
                 : `E · Construir el estanque de cría · ${FISH_POND_COST} monedas`;
+        } else if (target.type === 'seed-press') {
+            ui.prompt.textContent = state.seedPressBuilt
+                ? 'E · Usar la prensa de semillas'
+                : 'E · Construir la prensa de semillas';
         } else if (target.type === 'snail-race-stall') {
             ui.prompt.textContent = 'E · Competir en la carrera de caracoles';
         } else if (target.type === 'chicken-coop') {
@@ -10250,6 +10414,10 @@
         if (state.location === 'farm' &&
             distanceTo(RAINWATER_TANK_POSITION.x + 16, RAINWATER_TANK_POSITION.y + 24) < 46) {
             return { type: 'rainwater-tank' };
+        }
+        if (state.location === 'farm' &&
+            distanceTo(FARM_SEED_PRESS_SITE.centerX, FARM_SEED_PRESS_SITE.centerY) < FARM_SEED_PRESS_SITE.interactionRadius) {
+            return { type: 'seed-press' };
         }
         if (state.location === 'village' &&
             distanceTo(VILLAGE_RUMOR_BOARD.centerX, VILLAGE_RUMOR_BOARD.centerY) < VILLAGE_RUMOR_BOARD.interactionRadius) {
@@ -11196,7 +11364,7 @@
         if (dialogueHistoryOpen || daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen ||
             decorationMenuOpen || decorationPlacementMode || ordersOpen || rumorBoardOpen || almanacOpen ||
             achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen ||
-            sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen ||
+            sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || seedPressOpen ||
             fishPondOpen || chickenCoopOpen || weatherJournalOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
             !ui.savePanel.hidden) {
             return;
@@ -11499,6 +11667,57 @@
         }
     }
 
+    function renderSeedPress() {
+        const selectedCropId = ui.seedPressCrop.value;
+        const progress = rules.getSeedPressProgress(state, cropsById);
+        ui.seedPressSummary.textContent = `Cada tanda consume ${SEED_PRESS_INPUT_CROPS} cosechas y produce ${SEED_PRESS_OUTPUT_SEEDS} semillas tras ${SEED_PRESS_DURATION_DAYS} día.`;
+        ui.seedPressCrop.replaceChildren();
+        for (const crop of data.crops) {
+            if (!crop.seed || !crop.seed.id || !crop.product || !crop.product.id) {
+                continue;
+            }
+            const option = document.createElement('option');
+            const available = state.inventory[crop.product.id] || 0;
+            option.value = crop.id;
+            option.textContent = `${crop.product.name} · ${available}/${SEED_PRESS_INPUT_CROPS} cosechas`;
+            ui.seedPressCrop.append(option);
+        }
+        if (data.crops.some((crop) => crop.id === selectedCropId)) {
+            ui.seedPressCrop.value = selectedCropId;
+        }
+        const selectedCrop = cropsById[ui.seedPressCrop.value];
+        const available = selectedCrop ? state.inventory[selectedCrop.product.id] || 0 : 0;
+        ui.seedPressStartButton.disabled = !progress.built || Boolean(progress.batch) ||
+            !selectedCrop || available < SEED_PRESS_INPUT_CROPS;
+        ui.seedPressProgress.textContent = progress.batch
+            ? `${progress.batch.crop.name}: lista el día ${progress.batch.readyDay} (${progress.batch.daysRemaining} ${progress.batch.daysRemaining === 1 ? 'día' : 'días'} restantes).`
+            : 'La prensa está libre y lista para una nueva tanda.';
+    }
+
+    function startSeedPressBatch() {
+        const crop = cropsById[ui.seedPressCrop.value];
+        const result = rules.startSeedPress(state, ui.seedPressCrop.value, cropsById);
+        if (!result.ok) {
+            const messages = {
+                'wrong-location': 'La prensa solo funciona en la granja.',
+                'not-built': 'Primero debes construir la prensa.',
+                'too-far': 'Acércate a la prensa para usarla.',
+                busy: 'La prensa ya tiene una tanda en curso.',
+                'invalid-crop': 'Elige un cultivo válido.',
+                'not-enough-items': `Necesitas ${SEED_PRESS_INPUT_CROPS} cosechas frescas de ese cultivo.`,
+                'invalid-state': 'No se pudo iniciar la tanda.'
+            };
+            playAudio('error');
+            ui.seedPressMessage.textContent = messages[result.code] || 'No se pudo iniciar la tanda.';
+            return;
+        }
+        playAudio('plant');
+        updateHud();
+        saveGame();
+        renderSeedPress();
+        ui.seedPressMessage.textContent = `${result.inputQuantity} cosechas de ${crop.product.name.toLowerCase()} prensadas; recibirás ${result.outputQuantity} semillas el día ${result.batch.readyDay}.`;
+    }
+
     function startPreservingBatch() {
         const result = rules.startPreserving(
             state, ui.preservingCrop.value, ui.preservingMethod.value, cropsById
@@ -11526,7 +11745,7 @@
     function openPreserving() {
         if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen ||
             decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen ||
-            preservingOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            preservingOpen || seedPressOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         preservingOpen = true;
@@ -11545,8 +11764,32 @@
         canvas.focus();
     }
 
+    function openSeedPress() {
+        if (state.location !== 'farm' || !state.seedPressBuilt ||
+            distanceTo(FARM_SEED_PRESS_SITE.centerX, FARM_SEED_PRESS_SITE.centerY) >= FARM_SEED_PRESS_SITE.interactionRadius ||
+            dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen ||
+            seedPressOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        seedPressOpen = true;
+        playAudio('menu');
+        keys.clear();
+        ui.seedPressMessage.textContent = '';
+        renderSeedPress();
+        ui.seedPressPanel.hidden = false;
+        ui.seedPressCloseButton.focus();
+    }
+
+    function closeSeedPress() {
+        seedPressOpen = false;
+        keys.clear();
+        ui.seedPressPanel.hidden = true;
+        canvas.focus();
+    }
+
     function openCooking() {
-        if (harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || seedPressOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         cookingOpen = true;
@@ -13351,6 +13594,9 @@
         if (preservingOpen) {
             return;
         }
+        if (seedPressOpen) {
+            return;
+        }
         if (giftMenuOpen) {
             return;
         }
@@ -13491,6 +13737,26 @@
                 : 'Construiste el depósito de agua de lluvia.');
             updateHud();
             saveGame();
+            return;
+        }
+        if (target.type === 'seed-press') {
+            if (!state.seedPressBuilt) {
+                const result = rules.buildSeedPress(state);
+                if (!result.ok) {
+                    playAudio('error');
+                    showToast(result.code === 'too-far'
+                        ? 'Acércate a la prensa para construirla.'
+                        : 'No se pudo construir la prensa de semillas.');
+                    return;
+                }
+                playAudio('plant');
+                showToast('Construiste la prensa de semillas.');
+                updateHud();
+                setPrompt();
+                saveGame();
+                return;
+            }
+            openSeedPress();
             return;
         }
         if (target.type === 'fish-pond') {
@@ -13970,6 +14236,13 @@
             } else if (event.type === 'preserving-completed') {
                 playAudio('reward');
                 showToast(`${event.productName} está listo y quedó en la mochila.`);
+            } else if (event.type === 'seed-press-completed') {
+                playAudio('reward');
+                showToast(`La prensa produjo ${event.quantity} ${event.seedName.toLowerCase()}.`);
+                if (seedPressOpen) {
+                    renderSeedPress();
+                    ui.seedPressMessage.textContent = `Ya tienes ${event.quantity} ${event.seedName.toLowerCase()} en la mochila.`;
+                }
             } else if (event.type === 'chicken-coop-eggs') {
                 playAudio('reward');
                 showToast(`Las gallinas pusieron ${event.quantity} ${event.quantity === 1 ? 'huevo' : 'huevos'}.`);
@@ -14032,6 +14305,9 @@
     }
 
     function updatePlayer(delta) {
+        if (seedPressOpen) {
+            return;
+        }
         if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedOrderOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
@@ -14126,6 +14402,10 @@
 
     function update(delta) {
         animationTime += delta;
+        if (seedPressOpen) {
+            setPrompt();
+            return;
+        }
         if (daySummaryOpen || dialogueHistoryOpen || cropRotationJournalOpen || fireflyGuideOpen) {
             setPrompt();
             return;
@@ -15059,6 +15339,38 @@
         }
     }
 
+    function drawFarmSeedPress() {
+        const { x, y } = FARM_SEED_PRESS_SITE;
+        const progress = rules.getSeedPressProgress(state, cropsById);
+        ctx.fillStyle = '#73533b';
+        ctx.fillRect(x - 18, y - 16, 36, 5);
+        ctx.fillStyle = progress.built ? '#9a7048' : '#826344';
+        ctx.fillRect(x - 16, y - 26, 32, 24);
+        ctx.fillStyle = progress.built ? '#d2ae6c' : '#a9905c';
+        ctx.fillRect(x - 12, y - 22, 24, 4);
+        ctx.fillRect(x - 10, y - 4, 20, 3);
+        ctx.fillStyle = '#604531';
+        ctx.fillRect(x - 4, y - 18, 8, 14);
+        ctx.fillStyle = '#e7ca83';
+        ctx.fillRect(x - 1, y - 15, 2, 8);
+        ctx.fillRect(x - 7, y - 13, 14, 2);
+        ctx.fillStyle = '#fff0c8';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('PRENSA', x, y - 31);
+        if (progress.batch) {
+            ctx.fillStyle = '#f6e8c1';
+            ctx.font = 'bold 6px sans-serif';
+            ctx.fillText(`${progress.batch.daysRemaining} DÍA`, x, y + 13);
+        }
+        const target = findInteractionTarget();
+        if (target && target.type === 'seed-press') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 21, y - 30, 42, 44);
+        }
+    }
+
     function drawFarmFishPond() {
         const { x, y } = FISH_POND_SITE;
         const pond = state.fishPond;
@@ -15256,6 +15568,7 @@
             drawFarmMailbox();
             drawRainwaterTank();
             drawFarmFishPond();
+            drawFarmSeedPress();
             drawFarmChickenCoop();
             drawSnailRaceStall();
             drawGreenhouseBuildSite();
@@ -16473,6 +16786,13 @@
             }
             return;
         }
+        if (seedPressOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeSeedPress();
+            }
+            return;
+        }
         if (explorationJournalOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -17003,6 +17323,9 @@
             cookingFavoritesOnly = !cookingFavoritesOnly;
             renderCooking();
         });
+        ui.seedPressCrop.addEventListener('change', renderSeedPress);
+        ui.seedPressStartButton.addEventListener('click', startSeedPressBatch);
+        ui.seedPressCloseButton.addEventListener('click', closeSeedPress);
         ui.preservingStartButton.addEventListener('click', startPreservingBatch);
         ui.preservingCloseButton.addEventListener('click', closePreserving);
         ui.sharedMealCloseButton.addEventListener('click', closeSharedMealMenu);
