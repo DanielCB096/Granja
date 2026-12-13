@@ -1,0 +1,3 @@
+- **Título:** PF-151 — Cuaderno de observaciones de aves
+- **Qué podrá hacer el jugador:** consultar en la guía la fecha, la hora, el clima y el origen de cada primer avistamiento, además del hábitat.
+- **Listo cuando:** cada especie guarda una sola entrada de observación; los datos se conservan al guardar y cargar y se sanea el historial antiguo o corrupto; la guía muestra la fecha, hora, clima y origen solo para aves descubiertas y la suite sigue en verde.
