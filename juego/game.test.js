@@ -4577,6 +4577,7 @@ test('las colmenas cuestan recursos, se desbloquean por orden y respetan el lím
     assert.equal(rules.buildBeehive(poorState).code, 'not-enough-coins');
     poorState.coins = 500;
     assert.equal(rules.buildBeehive(poorState).code, 'not-enough-materials');
+    assert.equal(poorState.coins, 500);
 
     const state = newState();
     state.coins = 500;
@@ -4590,6 +4591,9 @@ test('las colmenas cuestan recursos, se desbloquean por orden y respetan el lím
     assert.equal(first.beehive.siteId, rules.BEEHIVE_SITES[0].id);
     assert.equal(first.beehive.nextReadyDay, state.day + rules.BEEHIVE_CYCLE_DAYS);
     assert.equal(state.coins, 500 - rules.BEEHIVE_DEFINITION.cost);
+    for (const [itemId, quantity] of Object.entries(rules.BEEHIVE_DEFINITION.materials)) {
+        assert.equal(state.inventory[itemId], quantity * (rules.BEEHIVE_SITES.length - 1));
+    }
     assert.equal(rules.getBeehiveProgress(state)[0].owned, true);
 
     for (let index = 1; index < rules.BEEHIVE_SITES.length; index += 1) {
@@ -4756,6 +4760,42 @@ test('las flores maduras de variedades distintas aumentan la miel cercana y pers
     assert.equal(collected.quantity, 1 + flower.honeyBonus);
     assert.equal(restored.inventory.miel, 1 + flower.honeyBonus);
     assert.equal(restored.beehives[0].nextReadyDay, 7);
+});
+
+test('el colmenar conserva la inversión y recoge cada ciclo con la bonificación floral', () => {
+    const flower = rules.MELIFEROUS_FLOWER_DEFINITIONS[0];
+    const state = newState();
+    state.coins = 500;
+    for (const [itemId, quantity] of Object.entries(rules.BEEHIVE_DEFINITION.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+
+    const built = rules.buildBeehive(state);
+    const site = rules.BEEHIVE_SITES.find((item) => item.id === built.beehive.siteId);
+    state.day = built.beehive.nextReadyDay + rules.BEEHIVE_CYCLE_DAYS;
+    state.location = 'farm';
+    state.player = { x: site.x, y: site.y - 8 };
+    state.plots[0] = {
+        ...state.plots[0],
+        cropId: flower.id,
+        growthHours: flower.growth.hours,
+        wateredDay: state.day,
+        weed: false
+    };
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    const collected = rules.collectHoney(restored, site.id);
+
+    assert.equal(collected.ok, true);
+    assert.equal(collected.readyCycles, 2);
+    assert.equal(collected.quantity, 2 * (1 + flower.honeyBonus));
+    assert.equal(rules.collectHoney(restored, site.id).code, 'not-ready');
+    assert.equal(restored.beehives[0].nextReadyDay, state.day + rules.BEEHIVE_CYCLE_DAYS);
+
+    const savedAgain = rules.normalizeState(JSON.parse(JSON.stringify(restored)), catalog.crops, evolutions, dialogues);
+    assert.equal(savedAgain.inventory.miel, collected.quantity);
+    assert.equal(savedAgain.beehives[0].nextReadyDay, restored.beehives[0].nextReadyDay);
+    assert.equal(rules.getBeehiveProgress(savedAgain)[0].flowerBonus, flower.honeyBonus);
 });
 
 test('el historial de diálogos conserva las diez últimas líneas en orden cronológico', () => {
