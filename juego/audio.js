@@ -33,9 +33,48 @@
         step: { notes: [48], interval: 0.04, duration: 0.045, wave: 'triangle', volume: 0.022 },
         error: { notes: [62, 58], interval: 0.12, duration: 0.16, wave: 'square', volume: 0.045 }
     };
+    const AMBIENCE_ZONES = {
+        farm: { tones: [196, 392], air: 0.11, cutoff: 950 },
+        house: { tones: [110, 164.81], air: 0.025, cutoff: 360 },
+        village: { tones: [146.83, 220], air: 0.065, cutoff: 560 },
+        meadow: { tones: [261.63, 392], air: 0.16, cutoff: 1450 },
+        forest: { tones: [164.81, 246.94], air: 0.13, cutoff: 820 },
+        lookout: { tones: [130.81, 196], air: 0.18, cutoff: 1150 },
+        greenhouse: { tones: [220, 329.63], air: 0.055, cutoff: 1000 },
+        'grandma-house': { tones: [123.47, 185], air: 0.035, cutoff: 420 }
+    };
+    const AMBIENCE_PERIODS = {
+        dawn: { frequency: 1.08, level: 0.92 },
+        day: { frequency: 1, level: 1 },
+        dusk: { frequency: 0.94, level: 0.78 },
+        night: { frequency: 0.82, level: 0.58 }
+    };
 
     function frequencyForMidi(note) {
         return 440 * Math.pow(2, (note - 69) / 12);
+    }
+
+    function resolveAmbienceProfile(scene) {
+        const location = scene && Object.hasOwn(AMBIENCE_ZONES, scene.location) ? scene.location : 'farm';
+        const hour = scene && Number.isFinite(scene.hour) ? ((scene.hour % 24) + 24) % 24 : 12;
+        const period = hour >= 20 || hour < 6 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk';
+        const weather = scene && scene.weather === 'rainy' ? 'rainy' : 'sunny';
+        const zone = AMBIENCE_ZONES[location];
+        const time = AMBIENCE_PERIODS[period];
+        const rain = weather === 'rainy';
+        const level = time.level * (rain ? 0.76 : 1);
+
+        return {
+            key: `${location}:${period}:${weather}`,
+            location,
+            period,
+            weather,
+            toneFrequencies: zone.tones.map((frequency) => frequency * time.frequency),
+            toneLevel: 0.012 * level,
+            airLevel: zone.air * level * (rain ? 0.68 : 1),
+            airCutoff: zone.cutoff * (rain ? 0.72 : 1),
+            rainLevel: rain ? (location === 'house' || location === 'grandma-house' ? 0.045 : 0.075) : 0
+        };
     }
 
     function createAudioManager(AudioContextConstructor) {
@@ -44,16 +83,77 @@
         let masterGain = null;
         let musicGain = null;
         let effectsGain = null;
+        let ambienceGain = null;
+        let airGain = null;
+        let rainGain = null;
+        let toneGains = [];
+        let toneOscillators = [];
+        let airFilter = null;
+        let rainFilter = null;
+        let noiseSource = null;
         let timer = null;
         let enabled = true;
         let musicVolume = 100;
         let effectsVolume = 100;
+        let ambienceVolume = 55;
         let started = false;
         let musicStep = 0;
         let nextNoteTime = 0;
+        let ambienceKey = null;
+        let ambienceUnavailable = false;
+
+        function createAmbienceGraph() {
+            ambienceGain = context.createGain();
+            airGain = context.createGain();
+            rainGain = context.createGain();
+            ambienceGain.gain.value = ambienceVolume / 100;
+            airGain.gain.value = 0;
+            rainGain.gain.value = 0;
+            ambienceGain.connect(masterGain);
+
+            airFilter = context.createBiquadFilter();
+            airFilter.type = 'lowpass';
+            airFilter.frequency.value = 900;
+            rainFilter = context.createBiquadFilter();
+            rainFilter.type = 'highpass';
+            rainFilter.frequency.value = 800;
+
+            const sampleRate = context.sampleRate || 44100;
+            const noiseBuffer = context.createBuffer(1, sampleRate * 2, sampleRate);
+            const noise = noiseBuffer.getChannelData(0);
+            for (let index = 0; index < noise.length; index += 1) {
+                noise[index] = (Math.random() * 2 - 1) * 0.25;
+            }
+            noiseSource = context.createBufferSource();
+            noiseSource.buffer = noiseBuffer;
+            noiseSource.loop = true;
+            noiseSource.connect(airFilter);
+            airFilter.connect(airGain);
+            airGain.connect(ambienceGain);
+            noiseSource.connect(rainFilter);
+            rainFilter.connect(rainGain);
+            rainGain.connect(ambienceGain);
+            noiseSource.start();
+
+            toneOscillators = [];
+            toneGains = [];
+            for (const wave of ['sine', 'triangle']) {
+                const oscillator = context.createOscillator();
+                const gain = context.createGain();
+                oscillator.type = wave;
+                oscillator.frequency.value = 196;
+                gain.gain.value = 0;
+                oscillator.connect(gain);
+                gain.connect(ambienceGain);
+                oscillator.start();
+                toneOscillators.push(oscillator);
+                toneGains.push(gain);
+            }
+        }
 
         function ensureContext() {
             if (!AudioContextClass) {
+                ambienceUnavailable = true;
                 return false;
             }
             if (context) {
@@ -71,16 +171,42 @@
                 musicGain.connect(masterGain);
                 effectsGain.connect(masterGain);
                 masterGain.connect(context.destination);
+                createAmbienceGraph();
                 return true;
             } catch (error) {
                 context = null;
+                ambienceUnavailable = true;
                 return false;
             }
         }
 
-        function rampGain(parameter, value, time) {
+        function rampGain(parameter, value, time, timeConstant = 0.045) {
             parameter.cancelScheduledValues(time);
-            parameter.setTargetAtTime(value, time, 0.045);
+            parameter.setTargetAtTime(value, time, timeConstant);
+        }
+
+        function setAmbience(scene) {
+            if (ambienceUnavailable) {
+                return false;
+            }
+            const profile = resolveAmbienceProfile(scene);
+            if (context && ambienceKey === profile.key) {
+                return true;
+            }
+            if (!ensureContext()) {
+                return false;
+            }
+
+            const time = context.currentTime;
+            rampGain(airGain.gain, profile.airLevel, time, 0.65);
+            rampGain(rainGain.gain, profile.rainLevel, time, 0.65);
+            rampGain(airFilter.frequency, profile.airCutoff, time, 0.65);
+            profile.toneFrequencies.forEach((frequency, index) => {
+                rampGain(toneOscillators[index].frequency, frequency, time, 0.65);
+                rampGain(toneGains[index].gain, profile.toneLevel * (index === 0 ? 1 : 0.55), time, 0.65);
+            });
+            ambienceKey = profile.key;
+            return true;
         }
 
         function playTone(note, time, duration, wave, volume, destination) {
@@ -195,6 +321,14 @@
             return effectsVolume;
         }
 
+        function setAmbienceVolume(value) {
+            ambienceVolume = Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 55;
+            if (context && ambienceGain) {
+                rampGain(ambienceGain.gain, ambienceVolume / 100, context.currentTime);
+            }
+            return ambienceVolume;
+        }
+
         function pause() {
             if (timer !== null) {
                 global.clearTimeout(timer);
@@ -211,15 +345,19 @@
                 Promise.resolve(context.close()).catch(() => {});
                 context = null;
             }
+            ambienceKey = null;
         }
 
         return {
             destroy,
+            getAmbienceVolume: () => ambienceVolume,
             getEffectsVolume: () => effectsVolume,
             getMusicVolume: () => musicVolume,
             isEnabled: () => enabled,
             pause,
             play,
+            setAmbience,
+            setAmbienceVolume,
             setEffectsVolume,
             setEnabled,
             setMusicVolume,
@@ -227,7 +365,7 @@
         };
     }
 
-    const api = { createAudioManager };
+    const api = { createAudioManager, resolveAmbienceProfile };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;
     }

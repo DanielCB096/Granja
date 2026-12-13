@@ -9,7 +9,7 @@
     const CONTROL_SPEED_MIN = 70;
     const CONTROL_SPEED_MAX = 180;
     const CONTROL_ACTIONS = ['up', 'down', 'left', 'right', 'interact'];
-    const DEFAULT_AUDIO_SETTINGS = Object.freeze({ music: 100, effects: 100, enabled: true });
+    const DEFAULT_AUDIO_SETTINGS = Object.freeze({ music: 100, effects: 100, ambience: 55, enabled: true });
     const DEFAULT_CONTROL_SETTINGS = Object.freeze({
         keys: Object.freeze({ up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', interact: 'KeyE' }),
         movementSpeed: 112
@@ -7963,7 +7963,7 @@
             return settings;
         }
 
-        for (const channel of ['music', 'effects']) {
+        for (const channel of ['music', 'effects', 'ambience']) {
             if (Number.isFinite(raw[channel])) {
                 settings[channel] = Math.max(0, Math.min(100, Math.round(raw[channel])));
             }
@@ -8516,6 +8516,8 @@
         audioMusicVolumeValue: document.getElementById('audio-music-volume-value'),
         audioEffectsVolume: document.getElementById('audio-effects-volume'),
         audioEffectsVolumeValue: document.getElementById('audio-effects-volume-value'),
+        audioAmbienceVolume: document.getElementById('audio-ambience-volume'),
+        audioAmbienceVolumeValue: document.getElementById('audio-ambience-volume-value'),
         controlsOpenButton: document.getElementById('controls-open'),
         controlsPanel: document.getElementById('controls-panel'),
         controlsCloseButton: document.getElementById('controls-close'),
@@ -8804,6 +8806,12 @@
         }
     }
 
+    function updateAudioAmbience() {
+        if (audio && audio.isEnabled() && state) {
+            audio.setAmbience({ location: state.location, hour: state.hour, weather: state.weather });
+        }
+    }
+
     function updateAudioToggle() {
         if (!audio || !ui.audioToggle) {
             return;
@@ -8818,6 +8826,8 @@
         ui.audioMusicVolumeValue.textContent = `${audioSettings.music}%`;
         ui.audioEffectsVolume.value = String(audioSettings.effects);
         ui.audioEffectsVolumeValue.textContent = `${audioSettings.effects}%`;
+        ui.audioAmbienceVolume.value = String(audioSettings.ambience);
+        ui.audioAmbienceVolumeValue.textContent = `${audioSettings.ambience}%`;
     }
 
     function persistAudioSettings() {
@@ -8841,6 +8851,7 @@
         if (audio) {
             audio.setMusicVolume(audioSettings.music);
             audio.setEffectsVolume(audioSettings.effects);
+            audio.setAmbienceVolume(audioSettings.ambience);
             if (!audioSettings.enabled) {
                 audio.setEnabled(false);
             }
@@ -17093,6 +17104,7 @@
         const delta = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
         lastTimestamp = timestamp;
         update(delta);
+        updateAudioAmbience();
         render();
         requestAnimationFrame(gameLoop);
     }
@@ -17437,6 +17449,10 @@
         ui.audioEffectsVolume.addEventListener('input', () => {
             changeAudioVolume('effects', ui.audioEffectsVolume, ui.audioEffectsVolumeValue,
                 (value) => audio.setEffectsVolume(value));
+        });
+        ui.audioAmbienceVolume.addEventListener('input', () => {
+            changeAudioVolume('ambience', ui.audioAmbienceVolume, ui.audioAmbienceVolumeValue,
+                (value) => audio.setAmbienceVolume(value));
         });
         ui.controlsResetButton.addEventListener('click', () => {
             controlSettings = rules.normalizeControlSettings();

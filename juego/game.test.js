@@ -284,8 +284,8 @@ test('las preferencias de controles persisten fuera del guardado de las partidas
     assert.equal(rules.readControlSettings({ getItem: () => '{' }).keys.interact, 'KeyE');
 });
 
-test('los volúmenes de música y efectos se normalizan y persisten por separado', () => {
-    const defaults = { music: 100, effects: 100, enabled: true };
+test('los volúmenes de música, efectos y ambiente se normalizan y persisten por separado', () => {
+    const defaults = { music: 100, effects: 100, ambience: 55, enabled: true };
     const values = new Map();
     const storage = {
         getItem: (key) => values.get(key) || null,
@@ -293,20 +293,22 @@ test('los volúmenes de música y efectos se normalizan y persisten por separado
     };
 
     assert.deepEqual(rules.normalizeAudioSettings(), defaults);
-    assert.deepEqual(rules.normalizeAudioSettings({ music: 35, effects: 0, enabled: false }), {
+    assert.deepEqual(rules.normalizeAudioSettings({ music: 35, effects: 0, ambience: 28, enabled: false }), {
         music: 35,
         effects: 0,
+        ambience: 28,
         enabled: false
     });
-    assert.deepEqual(rules.normalizeAudioSettings({ music: -20, effects: 140 }), {
+    assert.deepEqual(rules.normalizeAudioSettings({ music: -20, effects: 140, ambience: 180 }), {
         music: 0,
         effects: 100,
+        ambience: 100,
         enabled: true
     });
     assert.deepEqual(rules.normalizeAudioSettings({ music: '35', effects: NaN }), defaults);
 
-    assert.equal(rules.writeAudioSettings(storage, { music: 35, effects: 0, enabled: false }), true);
-    assert.deepEqual(rules.readAudioSettings(storage), { music: 35, effects: 0, enabled: false });
+    assert.equal(rules.writeAudioSettings(storage, { music: 35, effects: 0, ambience: 28, enabled: false }), true);
+    assert.deepEqual(rules.readAudioSettings(storage), { music: 35, effects: 0, ambience: 28, enabled: false });
     assert.deepEqual(rules.readAudioSettings({ getItem: () => '{' }), defaults);
     assert.equal(rules.writeAudioSettings({ setItem() { throw new Error('almacenamiento no disponible'); } }, defaults), false);
 });
