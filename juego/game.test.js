@@ -3698,6 +3698,43 @@ test('el museo reúne cultivos, peces, platos y productos especiales en una cole
     assert.ok(products.some((product) => product.id === 'bayas_silvestres' && product.category === 'special'));
 });
 
+test('la mochila filtra semillas, cosechas, peces, recursos y platos con sus cantidades actuales', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.inventory.semilla_lechuga = 3;
+    state.inventory.lechuga = 2;
+    state.inventory.pescado_carpa = 4;
+    state.inventory.bayas_silvestres = 5;
+    state.inventory.ensalada_campesina = 1;
+    const originalInventory = { ...state.inventory };
+
+    const items = rules.getInventoryItemsByCategory(state, catalog.crops);
+    assert.deepEqual(items.map((item) => [item.id, item.count, item.category]), [
+        ['semilla_lechuga', 3, 'seeds'],
+        ['lechuga', 2, 'crops'],
+        ['pescado_carpa', 4, 'fish'],
+        ['bayas_silvestres', 5, 'resources'],
+        ['ensalada_campesina', 1, 'dishes']
+    ]);
+    for (const category of ['seeds', 'crops', 'fish', 'resources', 'dishes']) {
+        assert.deepEqual(
+            rules.getInventoryItemsByCategory(state, catalog.crops, category),
+            items.filter((item) => item.category === category)
+        );
+    }
+    assert.deepEqual(state.inventory, originalInventory);
+});
+
+test('la mochila omite cantidades vacías o corruptas y rechaza categorías desconocidas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.inventory.lechuga = 0;
+    state.inventory.pescado_carpa = -2;
+    state.inventory.bayas_silvestres = 1.5;
+
+    assert.deepEqual(rules.getInventoryItemsByCategory(state, catalog.crops), []);
+    assert.deepEqual(rules.getInventoryItemsByCategory(state, catalog.crops, 'minerales'), []);
+    assert.deepEqual(rules.getInventoryItemsByCategory(null, catalog.crops), []);
+});
+
 test('el museo consume una unidad, no acepta duplicados y exige estar junto a la entrada', () => {
     const state = rules.createInitialState(catalog.crops);
     state.location = 'village';

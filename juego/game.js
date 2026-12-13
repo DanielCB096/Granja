@@ -431,6 +431,14 @@
         { id: 'pickling', name: 'Encurtido en frasco', productPrefix: 'conserva', priceMultiplier: 1.7 },
         { id: 'drying', name: 'Secado en rejilla', productPrefix: 'secado', priceMultiplier: 1.6 }
     ]);
+    const INVENTORY_CATEGORIES = Object.freeze([
+        { id: 'all', name: 'Todo' },
+        { id: 'seeds', name: 'Semillas' },
+        { id: 'crops', name: 'Cosechas' },
+        { id: 'fish', name: 'Peces' },
+        { id: 'resources', name: 'Recursos' },
+        { id: 'dishes', name: 'Platos' }
+    ]);
     const COOKING_RECIPES = [
         {
             id: 'ensalada_campesina',
@@ -1724,6 +1732,42 @@
         return cropProducts.concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, cookedProducts)
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id))
             .map((item) => ({ id: item.id, name: item.name }));
+    }
+
+    function getInventoryItemsByCategory(state, crops, category = 'all') {
+        if (!state || !state.inventory || typeof state.inventory !== 'object' || Array.isArray(state.inventory) ||
+            !INVENTORY_CATEGORIES.some((item) => item.id === category)) {
+            return [];
+        }
+
+        const items = [];
+        const seen = new Set();
+        const addItems = (definitions, itemCategory) => {
+            for (const item of definitions) {
+                if (!item || !item.id || !item.name || seen.has(item.id)) {
+                    continue;
+                }
+                seen.add(item.id);
+                const count = state.inventory[item.id];
+                if (Object.hasOwn(state.inventory, item.id) && Number.isInteger(count) && count > 0) {
+                    items.push({ id: item.id, name: item.name, count, category: itemCategory });
+                }
+            }
+        };
+
+        const cropDefinitions = getCropDefinitions(crops);
+        addItems(cropDefinitions.map((crop) => crop.seed), 'seeds');
+        addItems(cropDefinitions.map((crop) => crop.product), 'crops');
+        addItems(FISH_DEFINITIONS, 'fish');
+        addItems(MAIL_ITEMS.concat(WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS, [HONEY_PRODUCT, SPRINKLER_DEFINITION]), 'resources');
+        addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable !== false).map((recipe) => recipe.product), 'dishes');
+        addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable === false).map((recipe) => recipe.product), 'resources');
+        addItems(DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })), 'resources');
+        addItems(getPreservedProductDefinitions(crops), 'resources');
+        addItems(DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name })), 'resources');
+        addItems(HOUSE_FURNITURE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name })), 'resources');
+
+        return category === 'all' ? items : items.filter((item) => item.category === category);
     }
 
     function giveGift(state, npcId, itemId, crops) {
@@ -5458,6 +5502,7 @@
         BEEHIVE_DEFINITION,
         BEEHIVE_SITES,
         COOKING_RECIPES,
+        INVENTORY_CATEGORIES,
         FRUIT_TREE_DEFINITIONS,
         SPRINKLER_DEFINITION,
         CONSTELLATION_DEFINITIONS,
@@ -5594,6 +5639,7 @@
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
         getGiftItems,
+        getInventoryItemsByCategory,
         getNpcBirthdayDay,
         getSharedMealPosition,
         getNpcLayout,
@@ -5849,6 +5895,7 @@
         fishPondList: document.getElementById('fish-pond-list'),
         fishPondMessage: document.getElementById('fish-pond-message'),
         fishPondCloseButton: document.getElementById('fish-pond-close'),
+        inventoryCategoryButtons: [...document.querySelectorAll('[data-inventory-category]')],
         productList: document.getElementById('product-list'),
         saveStatus: document.getElementById('save-status'),
         saveManageButton: document.getElementById('new-game'),
@@ -6010,6 +6057,7 @@
     let data;
     let cropsById;
     let state;
+    let inventoryCategory = 'all';
     let saveSlots = [];
     let activeSaveSlotId = null;
     let assets;
@@ -6826,20 +6874,28 @@
             : `Colocar aspersor ×${sprinklerCount}`;
         ui.sprinklerPlaceButton.setAttribute('aria-pressed', String(sprinklerPlacementMode));
 
-        const products = data.crops.map((item) => item.product)
+        const products = rules.getInventoryItemsByCategory(state, data.crops, inventoryCategory);
+        const hasProducts = data.crops.map((item) => item.product)
             .concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
                 COOKING_RECIPES.map((recipe) => recipe.product),
                 DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })),
                 getPreservedProductDefinitions(data.crops))
-            .filter((item) => (state.inventory[item.id] || 0) > 0);
+            .some((item) => Number.isInteger(state.inventory[item.id]) && state.inventory[item.id] > 0);
+        for (const button of ui.inventoryCategoryButtons) {
+            button.setAttribute('aria-pressed', String(button.dataset.inventoryCategory === inventoryCategory));
+        }
         ui.productList.replaceChildren();
         if (products.length === 0) {
             const empty = document.createElement('li');
-            empty.textContent = 'Aún no hay cosecha';
+            empty.textContent = inventoryCategory === 'all'
+                ? 'La mochila está vacía.'
+                : `No tienes ${INVENTORY_CATEGORIES.find((item) => item.id === inventoryCategory).name.toLowerCase()} en la mochila.`;
             ui.productList.append(empty);
         } else {
             for (const item of products) {
-                const qualityCounts = rules.getCropQualityInventory(state, item.id);
+                const qualityCounts = item.category === 'crops'
+                    ? rules.getCropQualityInventory(state, item.id)
+                    : null;
                 const qualities = qualityCounts
                     ? HARVEST_QUALITIES.filter((quality) => qualityCounts[quality.id] > 0)
                     : [null];
@@ -6848,7 +6904,7 @@
                     const name = document.createElement('span');
                     const count = document.createElement('strong');
                     name.textContent = quality ? `${item.name} · ${quality.name.toLowerCase()}` : item.name;
-                    count.textContent = String(quality ? qualityCounts[quality.id] : state.inventory[item.id]);
+                    count.textContent = String(quality ? qualityCounts[quality.id] : item.count);
                     row.append(name, count);
                     ui.productList.append(row);
                 }
@@ -6879,7 +6935,7 @@
         } else if (hasStartedMail && nextMail) {
             ui.objective.textContent = 'Vuelve a la posada';
             ui.objectiveDetail.textContent = 'La posadera tiene otra carta para entregar.';
-        } else if (products.length === 0) {
+        } else if (!hasProducts) {
             ui.objective.textContent = 'Cuida tus cultivos';
             ui.objectiveDetail.textContent = 'Planta una semilla, riégala cada día y espera a que madure.';
         } else {
@@ -12441,6 +12497,12 @@
         ui.fishPondCloseButton.addEventListener('click', closeFishPond);
         ui.seedMenuOpenButton.addEventListener('click', openSeedMenu);
         ui.seedMenuCloseButton.addEventListener('click', closeSeedMenu);
+        for (const button of ui.inventoryCategoryButtons) {
+            button.addEventListener('click', () => {
+                inventoryCategory = button.dataset.inventoryCategory;
+                updateHud();
+            });
+        }
         ui.decorationMenuOpenButton.addEventListener('click', openDecorationMenu);
         ui.decorationMenuCloseButton.addEventListener('click', closeDecorationMenu);
         ui.dyeTarget.addEventListener('change', renderDyeWorkshop);

@@ -550,7 +550,15 @@
           <button id="sprinkler-craft-button" class="quiet-button seed-menu-button" type="button" disabled>Fabricar · 2 barro + 1 cobre</button>
           <button id="sprinkler-place-button" class="quiet-button seed-menu-button" type="button" aria-pressed="false" disabled>Colocar aspersor ×0</button>
           <div class="inventory-divider"></div>
-          <h2>Productos</h2>
+          <h2>Objetos de la mochila</h2>
+          <div class="inventory-category-filters" role="group" aria-label="Filtrar mochila por categoría">
+            <button class="quiet-button inventory-category-filter" type="button" data-inventory-category="all" aria-pressed="true">Todo</button>
+            <button class="quiet-button inventory-category-filter" type="button" data-inventory-category="seeds" aria-pressed="false">Semillas</button>
+            <button class="quiet-button inventory-category-filter" type="button" data-inventory-category="crops" aria-pressed="false">Cosechas</button>
+            <button class="quiet-button inventory-category-filter" type="button" data-inventory-category="fish" aria-pressed="false">Peces</button>
+            <button class="quiet-button inventory-category-filter" type="button" data-inventory-category="resources" aria-pressed="false">Recursos</button>
+            <button class="quiet-button inventory-category-filter" type="button" data-inventory-category="dishes" aria-pressed="false">Platos</button>
+          </div>
           <ul id="product-list" class="product-list"></ul>
         </section>
 
