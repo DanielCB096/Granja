@@ -775,6 +775,102 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** las losas consumen los materiales indicados, solo se colocan en espacios válidos, el aumento de velocidad se aplica únicamente al caminar sobre el camino y la distribución persiste al guardar y cargar.
 - **Informe:** [PF-068](docs/agentes/PF-068-senderos-piedra.md)
 
+### PF-069 — Volumen separado para música y efectos
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-25
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** ajustar por separado el volumen de la música y el de los efectos de sonido, además de silenciarlos.
+- **Listo cuando:** cambiar uno de los dos controles no altera el volumen del otro, ambos respetan el silencio y las preferencias se conservan al recargar el juego.
+
+### PF-070 — Aviso de cosechas listas
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-24
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** ver de un vistazo cuántas parcelas de la granja tienen un cultivo maduro para recoger.
+- **Listo cuando:** el contador coincide con las parcelas maduras, se actualiza al cosechar o cambiar el estado de un cultivo y no afecta su crecimiento ni su recolección.
+
+### PF-071 — Nombre para la granja
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-25
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** elegir un nombre para la granja y verlo en el letrero de la entrada.
+- **Listo cuando:** el letrero muestra el nombre elegido, rechaza nombres vacíos o demasiado largos y conserva el nombre al guardar y cargar la partida.
+
+### PF-072 — Confirmación antes de borrar una partida
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-25
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** confirmar o cancelar el borrado de una ranura desde el menú de partidas.
+- **Listo cuando:** cancelar deja intacta la ranura seleccionada y confirmar borra solo esa ranura, sin modificar las demás.
+
+### PF-073 — Orden rápido de la mochila
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-25
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** ordenar los objetos de la mochila por categoría o por nombre para localizar semillas, cosechas y recursos con más facilidad.
+- **Listo cuando:** ambos criterios producen un orden estable y repetible, y ordenar no cambia las cantidades, calidades ni los objetos guardados.
+
+### PF-074 — Recetario del fogón
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-26
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar desde la cocina las recetas conocidas, sus ingredientes y cuántas unidades hay en la mochila, sin consumir nada al abrir la lista.
+- **Listo cuando:** las recetas disponibles muestran ingredientes y cantidades correctos, la lista sigue visible cuando faltan ingredientes y abrirla no cambia el inventario.
+
+### PF-075 — Proteger productos de la mochila
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-26
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** marcar y desmarcar productos —incluidas cosechas de calidad excepcional— para evitar venderlos por accidente.
+- **Listo cuando:** una venta no consume productos protegidos, los productos sin proteger se venden normalmente y la protección se conserva al guardar y cargar.
+
+### PF-076 — Aviso de acción cercana
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-26
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** ver junto al personaje qué acción puede realizar con `E` ante el objeto o personaje cercano, por ejemplo hablar, pescar o cosechar.
+- **Listo cuando:** el aviso coincide con la interacción disponible, cambia al acercarse a otro objetivo y desaparece al alejarse, sin ejecutar la acción por sí solo.
+
+### PF-077 — Pedidos de semillas por correo
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-06
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** pedir desde el buzón de la granja un paquete de semillas del catálogo pagando monedas, y recibirlo dos días después sin volver a la tienda.
+- **Listo cuando:** una petición válida descuenta el coste una sola vez, entrega las semillas tras dos cambios de día y conserva el pedido pendiente al guardar y cargar; las peticiones sin monedas no se aceptan.
+
+### PF-078 — Luciérnagas del Prado
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-08
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** explorar el Prado del Río por la noche para observar luciérnagas y capturarlas con una red; después colocarlas en faroles decorativos para iluminar el jardín.
+- **Listo cuando:** las luciérnagas aparecen solo en noches despejadas y dentro de un horario definido, la captura consume una acción, los faroles muestran la luz según las luciérnagas colocadas y la colección y la decoración se conservan al guardar y cargar.
+
+### PF-079 — Cestas de fruta para los vecinos
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-19
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** combinar manzanas, peras y cerezas en cestas de regalo y entregarlas a vecinos con gustos distintos para ganar recompensas y descubrir nuevas reacciones.
+- **Listo cuando:** las recetas validan y consumen las frutas necesarias, cada vecino responde según sus preferencias, se limita la recompensa por vecino y el registro de entregas persiste al guardar y cargar.
+
+### PF-080 — Guía de peces del río
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-22
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar en una guía las especies de peces descubiertas, sus horarios, zonas de pesca y precios de venta.
+- **Listo cuando:** capturar una especie la registra, la guía distingue las que aún faltan y el progreso se conserva al guardar y cargar.
+
 ## Plantilla para nuevas propuestas
 
 Duplica esta plantilla, asígnale el siguiente ID libre y déjala en `Disponible`:
