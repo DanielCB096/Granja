@@ -1,0 +1,3 @@
+- **Título:** Control de intensidad de efectos ambientales
+- **Qué podrá hacer el jugador:** elegir una intensidad alta, baja o desactivada para las partículas ambientales, de forma independiente al audio y a las interacciones del mundo.
+- **Listo cuando:** el ajuste se aplica a hojas, pétalos y ondas sin cambiar reglas ni colisiones; el modo desactivado no afecta la interacción con mariposas; se conserva entre sesiones y la suite sigue en verde.
