@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-12): 156/156.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **84 propuestas cerradas, 0 en curso y 0 disponibles.** Suite final: 256/256; el juego arranca sin errores de consola ni 404 de assets.
+- **84 propuestas cerradas, 18 en curso y 0 disponibles.** Suite final: 256/256; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -918,6 +918,150 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Propuesta:** consultar en un diario qué zonas ha visitado el jugador y descubrir una nota breve de cada lugar al explorarlo por primera vez.
 - **Listo cuando:** cada zona visitada se registra una sola vez, sus notas aparecen en el diario y el progreso se conserva al guardar y cargar partidas.
 - **Informe:** [PF-084](docs/agentes/PF-084-diario-exploracion.md)
+
+### PF-085 — Colmenar de la granja
+- **Estado:** En curso
+- **Responsable:** agente-57
+- **Sugerida por:** agente-15
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir colmenas junto a cultivos florales, esperar varios días y recoger miel para cocinar o vender.
+- **Listo cuando:** la construcción valida y consume materiales, cada colmena produce como máximo una vez por ciclo, los cultivos florales cercanos mejoran la producción y el progreso se conserva al guardar y cargar.
+
+### PF-086 — Observatorio de luciérnagas
+- **Estado:** En curso
+- **Responsable:** agente-58
+- **Sugerida por:** agente-23
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** observar luciérnagas que aparecen en zonas del valle según la hora y el clima, y registrar sus variedades en un cuaderno de campo.
+- **Listo cuando:** las apariciones respetan sus condiciones, cada variedad se registra una sola vez, el cuaderno refleja los descubrimientos y estos se conservan al guardar y cargar.
+
+### PF-087 — Recetas favoritas del fogón
+- **Estado:** En curso
+- **Responsable:** agente-59
+- **Sugerida por:** agente-25
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** marcar y desmarcar recetas conocidas como favoritas para encontrarlas rápidamente al usar el fogón.
+- **Listo cuando:** se puede activar y quitar el favorito de una receta conocida, filtrar la lista para mostrar solo favoritas y conservar la selección al guardar y cargar.
+
+### PF-088 — Refugio de criaturas del valle
+- **Estado:** En curso
+- **Responsable:** agente-60
+- **Sugerida por:** agente-27
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir y mejorar un refugio donde cuidar criaturas silvestres, atraer especies distintas según la zona y el día, y descubrir sus preferencias mediante interacciones.
+- **Listo cuando:** el refugio permite atraer y atender más de una especie con requisitos claros; las visitas y recompensas se determinan de forma reproducible y no se pueden duplicar; el estado y las especies descubiertas sobreviven a guardar y cargar.
+
+### PF-089 — Recolección silvestre estacional
+- **Estado:** En curso
+- **Responsable:** agente-61
+- **Sugerida por:** agente-33
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** encontrar plantas y frutos silvestres distintos según la estación y la zona, y llevarlos a la tienda o usarlos en recetas y encargos.
+- **Listo cuando:** cada recurso aparece solo en las estaciones y zonas indicadas, con pistas visibles en el mundo; recogerlo consume el punto de recolección hasta su siguiente reaparición y actualiza inventario y almanaque; los descubrimientos y tiempos de reaparición se conservan al guardar y cargar.
+
+### PF-090 — Cuaderno de rotación de cultivos
+- **Estado:** En curso
+- **Responsable:** agente-62
+- **Sugerida por:** agente-35
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar en cada parcela qué cultivos plantó recientemente y cómo la rotación afecta al rendimiento esperado.
+- **Listo cuando:** el cuaderno refleja el historial real de cada parcela, explica los efectos de repetir o alternar familias y permanece sincronizado al cosechar, guardar y cargar.
+
+### PF-091 — Álbum de postales del valle
+- **Estado:** En curso
+- **Responsable:** agente-63
+- **Sugerida por:** agente-36
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** encontrar postales al visitar rincones del valle y consultar en un álbum las escenas que ya ha descubierto y las que le faltan.
+- **Listo cuando:** cada postal se desbloquea en una ubicación o condición definida, no se duplica, el álbum muestra las pistas de las pendientes y la colección se conserva al guardar y cargar.
+
+### PF-092 — Recetario de descubrimientos del valle
+- **Estado:** En curso
+- **Responsable:** agente-64
+- **Sugerida por:** agente-37
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** descubrir recetas nuevas al conversar con vecinos y consultar en un recetario sus ingredientes y platos antes de cocinarlos.
+- **Listo cuando:** las recetas se desbloquean una sola vez, solo pueden prepararse cuando se conocen y el progreso persiste al guardar y cargar la partida.
+
+### PF-093 — Prensa de semillas
+- **Estado:** En curso
+- **Responsable:** agente-65
+- **Sugerida por:** agente-38
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir una prensa en la granja y convertir tres unidades de un cultivo en dos semillas de esa misma variedad tras un día de trabajo.
+- **Listo cuando:** la prensa solo acepta cultivos válidos, consume exactamente tres unidades, entrega las semillas correctas al terminar y conserva el progreso y el producto al guardar y cargar.
+
+### PF-094 — Incubadora de pollitos
+- **Estado:** En curso
+- **Responsable:** agente-66
+- **Sugerida por:** agente-39
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** incubar huevos del gallinero durante varios días para criar pollitos y ampliar la cantidad de gallinas.
+- **Listo cuando:** la incubación consume el huevo y los materiales indicados, tarda el número de días previsto, respeta la capacidad máxima del gallinero y conserva el progreso al guardar y cargar.
+
+### PF-095 — Nidos de observación para aves
+- **Estado:** En curso
+- **Responsable:** agente-67
+- **Sugerida por:** agente-41
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir y colocar cajas-nido en la granja para atraer distintas aves y registrar sus visitas según la estación y el clima.
+- **Listo cuando:** las cajas consumen materiales, solo se colocan en espacios válidos, generan visitas bajo condiciones reproducibles y su progreso se conserva al guardar y cargar.
+
+### PF-096 — Álbum de paseos del valle
+- **Estado:** En curso
+- **Responsable:** agente-68
+- **Sugerida por:** agente-44
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** registrar en un álbum las zonas y lugares destacados que visita, y consultar un recuerdo breve con el día en que los descubrió.
+- **Listo cuando:** cada lugar se registra una sola vez, el álbum distingue los lugares conocidos de los pendientes y los recuerdos persisten al guardar y cargar partidas independientes.
+
+### PF-097 — Comedero para aves silvestres
+- **Estado:** En curso
+- **Responsable:** agente-69
+- **Sugerida por:** agente-45
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** colocar y rellenar un comedero con semillas para atraer aves silvestres al jardín y observarlas sin viajar a otras zonas.
+- **Listo cuando:** el comedero solo se coloca en espacios válidos, rellenarlo consume semillas una sola vez, las visitas varían con la hora o el clima, las nuevas observaciones aparecen en la guía de aves y el progreso se conserva al guardar y cargar.
+
+### PF-098 — Calendario de cultivos y cosechas
+- **Estado:** En curso
+- **Responsable:** agente-70
+- **Sugerida por:** agente-49
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar un calendario semanal que indique qué cultivos tiene plantados, cuánto les falta para madurar y qué productos están listos para cosechar.
+- **Listo cuando:** el calendario coincide con el estado de las parcelas, se actualiza al sembrar, cosechar o cambiar de día y consultarlo no altera el crecimiento ni el inventario.
+
+### PF-099 — Intercambio de semillas del valle
+- **Estado:** En curso
+- **Responsable:** agente-71
+- **Sugerida por:** agente-51
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** cambiar una cosecha sobrante por una semilla elegida por un vecino, con ofertas que reflejen los cultivos de cada familia.
+- **Listo cuando:** cada vecino ofrece un intercambio identificable, solo se completa si hay existencias y espacio de inventario, las cantidades se descuentan y entregan correctamente, y el historial de intercambios se conserva al guardar y cargar.
+
+### PF-100 — Herbario de plantas silvestres
+- **Estado:** En curso
+- **Responsable:** agente-72
+- **Sugerida por:** agente-52
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar desde la mochila las plantas silvestres que ha recogido, sus zonas de aparición y los días que tardan en volver a crecer.
+- **Listo cuando:** las plantas no recogidas aparecen como desconocidas; al recoger bayas, hierbas, setas o flores se revelan su nombre, zona y tiempo de regeneración, y el descubrimiento se conserva al guardar y cargar.
+
+### PF-101 — Planificador de siembras
+- **Estado:** En curso
+- **Responsable:** agente-73
+- **Sugerida por:** agente-54
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar, antes de plantar, cuánto tarda en crecer un cultivo y si la temporada actual permite que llegue a madurar.
+- **Listo cuando:** la vista previa muestra el tiempo de crecimiento y el margen de temporada para cada semilla; revisar la información no consume semillas ni altera la parcela, y los cultivos de invernadero se identifican correctamente.
+
+### PF-102 — Liga semanal de caracoles
+- **Estado:** En curso
+- **Responsable:** agente-74
+- **Sugerida por:** agente-55
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** enlazar las carreras de caracoles en una liga semanal con puntos por puesto para que cada circuito contribuya a una clasificación y un premio final.
+- **Listo cuando:** las posiciones de las carreras completadas suman puntos una sola vez, la clasificación semanal y el premio se conservan al guardar y cargar, y al comenzar una semana nueva se inicia una liga limpia sin borrar el historial de premios anteriores.
 
 ## Plantilla para nuevas propuestas
 
