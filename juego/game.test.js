@@ -43,6 +43,17 @@ function provideGoatStableMaterials(state, multiplier = 1) {
     }
 }
 
+function prepareGoatStableUpgradeResources(state) {
+    state.coins = rules.GOAT_STABLE_DEFINITION.cost + rules.GOAT_STABLE_UPGRADES
+        .reduce((total, upgrade) => total + upgrade.cost, 0);
+    provideGoatStableMaterials(state);
+    for (const upgrade of rules.GOAT_STABLE_UPGRADES) {
+        for (const [itemId, quantity] of Object.entries(upgrade.materials)) {
+            state.inventory[itemId] = (state.inventory[itemId] || 0) + quantity;
+        }
+    }
+}
+
 function placeAtSmithy(state) {
     state.location = 'village';
     state.player = { x: rules.SMITHY_POSITION.x - 16, y: rules.SMITHY_POSITION.y - 24 };
@@ -6409,6 +6420,100 @@ test('el establo y la leche se normalizan y conservan al restaurar guardados ant
     assert.equal(oldSave.goatStable.built, false);
     assert.equal(oldSave.goatStable.goats, 0);
     assert.equal(oldSave.inventory.leche_cabra, 0);
+});
+
+test('cada mejora del establo añade cabras y capacidad hasta el nivel máximo', () => {
+    const state = newState();
+    placeAtGoatStable(state);
+    prepareGoatStableUpgradeResources(state);
+    assert.equal(rules.buildGoatStable(state).ok, true);
+
+    const coinsBeforeFirstUpgrade = state.coins;
+    const firstUpgradeMaterials = { ...state.inventory };
+    const firstUpgrade = rules.upgradeGoatStable(state);
+    assert.equal(firstUpgrade.ok, true);
+    assert.equal(firstUpgrade.level, 1);
+    assert.equal(firstUpgrade.goats, 4);
+    assert.equal(firstUpgrade.capacity, 5);
+    assert.equal(state.coins, coinsBeforeFirstUpgrade - rules.GOAT_STABLE_UPGRADES[0].cost);
+    for (const [itemId, quantity] of Object.entries(rules.GOAT_STABLE_UPGRADES[0].materials)) {
+        assert.equal(state.inventory[itemId], firstUpgradeMaterials[itemId] - quantity);
+    }
+    assert.equal(state.goatStable.upgradeLevel, 1);
+    assert.equal(state.goatStable.capacity, 5);
+
+    const coinsBeforeSecondUpgrade = state.coins;
+    const secondUpgrade = rules.upgradeGoatStable(state);
+    assert.equal(secondUpgrade.ok, true);
+    assert.equal(secondUpgrade.level, 2);
+    assert.equal(secondUpgrade.goats, 6);
+    assert.equal(secondUpgrade.capacity, 7);
+    assert.equal(state.coins, coinsBeforeSecondUpgrade - rules.GOAT_STABLE_UPGRADES[1].cost);
+    assert.equal(state.goatStable.upgradeLevel, 2);
+    assert.equal(rules.upgradeGoatStable(state).code, 'max-level');
+    assert.equal(state.goatStable.goats, 6);
+    assert.equal(state.goatStable.capacity, 7);
+});
+
+test('la mejora del establo no consume recursos si faltan monedas o materiales', () => {
+    const state = newState();
+    placeAtGoatStable(state);
+    prepareGoatStableUpgradeResources(state);
+    assert.equal(rules.upgradeGoatStable(state).code, 'stable-not-built');
+    assert.equal(rules.buildGoatStable(state).ok, true);
+    const firstUpgrade = rules.GOAT_STABLE_UPGRADES[0];
+    const originalCoins = state.coins;
+    const originalInventory = { ...state.inventory };
+    state.location = 'village';
+    assert.equal(rules.upgradeGoatStable(state).code, 'wrong-location');
+    state.location = 'farm';
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.upgradeGoatStable(state).code, 'too-far');
+    placeAtGoatStable(state);
+    assert.equal(state.coins, originalCoins);
+    assert.deepEqual(state.inventory, originalInventory);
+
+    state.coins = firstUpgrade.cost - 1;
+    const materialsBefore = { ...state.inventory };
+
+    assert.equal(rules.upgradeGoatStable(state).code, 'not-enough-coins');
+    assert.equal(state.coins, firstUpgrade.cost - 1);
+    assert.deepEqual(state.inventory, materialsBefore);
+
+    state.coins = firstUpgrade.cost;
+    state.inventory[Object.keys(firstUpgrade.materials)[0]] = 0;
+    const coinsBefore = state.coins;
+    const inventoryBefore = { ...state.inventory };
+    assert.equal(rules.upgradeGoatStable(state).code, 'not-enough-materials');
+    assert.equal(state.coins, coinsBefore);
+    assert.deepEqual(state.inventory, inventoryBefore);
+    assert.equal(state.goatStable.upgradeLevel, 0);
+});
+
+test('la producción ampliada y la leche pendiente sobreviven al guardar y cargar', () => {
+    const state = newState();
+    placeAtGoatStable(state);
+    prepareGoatStableUpgradeResources(state);
+    assert.equal(rules.buildGoatStable(state).ok, true);
+    assert.equal(rules.upgradeGoatStable(state).ok, true);
+    assert.equal(rules.upgradeGoatStable(state).ok, true);
+    state.inventory.zanahoria = 6;
+    assert.equal(rules.feedGoatStable(state, 6).fed, 6);
+
+    const firstMorning = rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(firstMorning.find((event) => event.type === 'goat-stable-milk-ready').quantity, 6);
+    assert.equal(state.goatStable.milkReady, 6);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.goatStable.upgradeLevel, 2);
+    assert.equal(restored.goatStable.capacity, 7);
+    assert.equal(restored.goatStable.goats, 6);
+    assert.equal(restored.goatStable.milkReady, 6);
+    const nextMorning = rules.advanceHours(restored, 24 - restored.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(nextMorning.filter((event) => event.type === 'goat-stable-milk-ready').length, 0);
+    assert.equal(restored.goatStable.milkReady, 6);
+    assert.equal(rules.collectGoatMilk(restored).quantity, 6);
+    assert.equal(rules.collectGoatMilk(restored).code, 'not-ready');
 });
 
 test('la leche de cabra se vende por el precio definido sin alterar el guardado del establo', () => {

@@ -1,0 +1,3 @@
+- **Título:** Comedero automático para el establo
+- **Qué podrá hacer el jugador:** activar un comedero que usa zanahorias de la mochila para alimentar cabras al amanecer y reducir las tareas repetitivas de la granja.
+- **Listo cuando:** el comedero se puede activar y desactivar desde el establo; al amanecer consume como máximo una zanahoria por cabra y produce leche solo para las cabras alimentadas; si faltan zanahorias no crea alimento ni leche; la configuración se conserva al guardar y cargar partidas nuevas y antiguas.
