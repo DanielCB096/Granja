@@ -5186,3 +5186,96 @@ test('los pedidos de semillas antiguos se normalizan y los corruptos se descarta
     }, catalog.crops, evolutions, dialogues);
     assert.deepEqual(restored.seedOrders, [validOrder]);
 });
+
+test('las luciérnagas solo aparecen en noches despejadas del prado y se capturan una vez por punto', () => {
+    const state = newState();
+    const [firefly] = rules.FIREFLY_LOCATIONS;
+
+    assert.deepEqual(rules.getVisibleFireflies(state), []);
+    state.location = 'meadow';
+    state.weather = 'sunny';
+    state.hour = 19.99;
+    assert.deepEqual(rules.getVisibleFireflies(state), []);
+    state.hour = 20;
+    assert.equal(rules.getVisibleFireflies(state).length, rules.FIREFLY_LOCATIONS.length);
+
+    state.player = { x: firefly.x - 16, y: firefly.y - 24 };
+    const captured = rules.captureFirefly(state, firefly.id);
+    assert.equal(captured.ok, true);
+    assert.equal(state.inventory[rules.FIREFLY_ITEM.id], 1);
+    assert.equal(rules.getVisibleFireflies(state).some((item) => item.id === firefly.id), false);
+    assert.equal(rules.captureFirefly(state, firefly.id).code, 'already-captured');
+    assert.equal(state.inventory[rules.FIREFLY_ITEM.id], 1);
+
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.captureFirefly(state, rules.FIREFLY_LOCATIONS[1].id).code, 'too-far');
+    state.player = { x: rules.FIREFLY_LOCATIONS[1].x - 16, y: rules.FIREFLY_LOCATIONS[1].y - 24 };
+    state.inventory[rules.FIREFLY_NET_ITEM.id] = 0;
+    assert.equal(rules.captureFirefly(state, rules.FIREFLY_LOCATIONS[1].id).code, 'no-net');
+    state.inventory[rules.FIREFLY_NET_ITEM.id] = 1;
+
+    state.hour = 23;
+    assert.deepEqual(rules.getVisibleFireflies(state), []);
+    state.hour = 20;
+    state.weather = 'rainy';
+    assert.deepEqual(rules.getVisibleFireflies(state), []);
+    state.weather = 'sunny';
+    state.location = 'village';
+    assert.deepEqual(rules.getVisibleFireflies(state), []);
+});
+
+test('los faroles guardan hasta tres luciérnagas y normalizan capturas antiguas o inválidas', () => {
+    const state = newState();
+    state.coins = 100;
+    assert.equal(rules.buyDecoration(state, 'farol').ok, true);
+    state.player = { x: 620, y: 350 };
+    const placed = rules.placeDecoration(state, 'farol', { x: 32, y: 192 });
+    assert.equal(placed.ok, true);
+    assert.equal(placed.position.fireflies, 0);
+    state.player = { x: 64, y: 184 };
+    state.inventory[rules.FIREFLY_ITEM.id] = rules.FIREFLY_LANTERN_CAPACITY;
+
+    for (let index = 0; index < rules.FIREFLY_LANTERN_CAPACITY; index += 1) {
+        assert.equal(rules.placeFireflyInLantern(state, 0).ok, true);
+    }
+    assert.equal(rules.placeFireflyInLantern(state, 0).code, 'lantern-full');
+    assert.equal(state.inventory[rules.FIREFLY_ITEM.id], 0);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.decorations[0].fireflies, rules.FIREFLY_LANTERN_CAPACITY);
+    assert.equal(restored.inventory[rules.FIREFLY_ITEM.id], 0);
+    assert.equal(restored.inventory[rules.FIREFLY_NET_ITEM.id], 1);
+    assert.equal(rules.getInventoryItemsByCategory(restored, catalog.crops, 'resources')
+        .some((item) => item.id === rules.FIREFLY_ITEM.id), false);
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.inventory[rules.FIREFLY_NET_ITEM.id], 1);
+    assert.deepEqual(oldSave.capturedFireflies, { day: 2, ids: [] });
+    const invalidSave = rules.normalizeState({
+        ...state,
+        inventory: { ...state.inventory, [rules.FIREFLY_ITEM.id]: -2, [rules.FIREFLY_NET_ITEM.id]: -1 },
+        capturedFireflies: { day: state.day, ids: [rules.FIREFLY_LOCATIONS[0].id, 'no-existe'] },
+        decorations: [{ ...state.decorations[0], fireflies: 99 }]
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(invalidSave.inventory[rules.FIREFLY_ITEM.id], 0);
+    assert.equal(invalidSave.inventory[rules.FIREFLY_NET_ITEM.id], 0);
+    assert.deepEqual(invalidSave.capturedFireflies.ids, [rules.FIREFLY_LOCATIONS[0].id]);
+    assert.equal(invalidSave.decorations[0].fireflies, rules.FIREFLY_LANTERN_CAPACITY);
+});
+
+test('la lista de luciérnagas capturadas se reinicia al cambiar de día', () => {
+    const state = newState();
+    const [firefly] = rules.FIREFLY_LOCATIONS;
+    state.location = 'meadow';
+    state.hour = 20;
+    state.weather = 'sunny';
+    state.player = { x: firefly.x - 16, y: firefly.y - 24 };
+    assert.equal(rules.captureFirefly(state, firefly.id).ok, true);
+
+    state.hour = 23.5;
+    rules.advanceHours(state, 0.5, cropsById, evolutions, () => 0.99);
+
+    assert.equal(state.day, 2);
+    assert.deepEqual(state.capturedFireflies, { day: 2, ids: [] });
+    assert.equal(state.inventory[rules.FIREFLY_ITEM.id], 1);
+});
