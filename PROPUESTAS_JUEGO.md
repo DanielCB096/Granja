@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 414/414.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **138 propuestas cerradas, 7 en curso y 1 disponible.** Suite final: 414/414; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 415/415.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **139 propuestas cerradas, 6 en curso y 1 disponible.** Suite final: 415/415; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1454,12 +1454,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** los detalles son deterministas o animados sin fugas, no afectan el rendimiento de forma perceptible, respetan la hora y el clima, no dependen de assets nuevos y la suite sigue en verde.
 
 ### PF-145 — Personajes 32×32
-- **Estado:** En curso
-- **Responsable:** agente-112
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Mugiwara
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** rehacer los sprites de los personajes a 32×32 con contorno de 1 px y balanceo, usando los generadores Python y la skill de arte del proyecto.
 - **Listo cuando:** los sprites se generan a 32×32 en BMP/PNG, `assets.test.js` pasa, se ven en el juego sin 404 ni deformaciones y la suite completa sigue en verde.
+- **Informe:** [PF-145](docs/agentes/PF-145-personajes-32x32.md)
 
 ### PF-146 — Efectos ambientales con pixelfx
 - **Estado:** Disponible
