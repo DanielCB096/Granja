@@ -404,7 +404,14 @@
         }
     ];
     const FISHING_SPOT = { x: 582, y: 302 };
-    const RAINBOW_FISH = { id: 'pescado_arcoiris', name: 'Pez arcoíris', sell: 55 };
+    const RAINBOW_FISH = {
+        id: 'pescado_arcoiris',
+        name: 'Pez arcoíris',
+        sell: 55,
+        hours: '06:00–10:00',
+        location: 'Prado del Río',
+        condition: 'Durante el arcoíris del día siguiente a la lluvia'
+    };
     const RAINBOW_CREATURE_ID = 'marea';
     const RAINBOW_CREATURE_POSITION = { x: 514, y: 246 };
     const RAINBOW_CHANCE = 0.3;
@@ -417,9 +424,9 @@
         { id: 'buho', name: 'Búho del bosque', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 18, untilHour: 24, weather: null, x: 630, y: 304, color: '#8b7158' }
     ];
     const FISH_DEFINITIONS = [
-        { id: 'pescado_carpa', name: 'Carpa', sell: 8 },
-        { id: 'pescado_trucha', name: 'Trucha', sell: 12 },
-        { id: 'pescado_luna', name: 'Pez luna', sell: 18 },
+        { id: 'pescado_carpa', name: 'Carpa', sell: 8, hours: '06:00–12:00', location: 'Prado del Río' },
+        { id: 'pescado_trucha', name: 'Trucha', sell: 12, hours: '12:00–18:00', location: 'Prado del Río' },
+        { id: 'pescado_luna', name: 'Pez luna', sell: 18, hours: '18:00–06:00', location: 'Prado del Río' },
         RAINBOW_FISH
     ];
     const MAIL_ITEMS = [
@@ -1588,6 +1595,15 @@
         }
     }
 
+    function discoverFish(state, fishId) {
+        if (!Array.isArray(state.discoveredFish)) {
+            state.discoveredFish = [];
+        }
+        if (!state.discoveredFish.includes(fishId)) {
+            state.discoveredFish.push(fishId);
+        }
+    }
+
     function discoverCreature(state, speciesId) {
         if (!Array.isArray(state.discoveredCreatures)) {
             state.discoveredCreatures = [];
@@ -1603,6 +1619,11 @@
         }
         return BIRD_SPECIES.filter((bird) => bird.location === location && hour >= bird.fromHour &&
             hour < bird.untilHour && (!bird.weather || bird.weather === weather));
+    }
+
+    function getFishGuide(state) {
+        const discovered = new Set(Array.isArray(state && state.discoveredFish) ? state.discoveredFish : []);
+        return FISH_DEFINITIONS.map((fish) => ({ ...fish, discovered: discovered.has(fish.id) }));
     }
 
     function observeBird(state, birdId) {
@@ -2099,6 +2120,7 @@
             dialogueHistory: [],
             dailyHarvestYield: 0,
             rainbowDay: null,
+            discoveredFish: [],
             coins: 24,
             commercialSales: 0,
             dayActivity: emptyDayActivity(),
@@ -3829,6 +3851,7 @@
                 ? FISH_DEFINITIONS[1]
                 : FISH_DEFINITIONS[2];
         state.inventory[fish.id] = (state.inventory[fish.id] || 0) + 1;
+        discoverFish(state, fish.id);
         return { ok: true, code: 'caught', fish, quantity: 1 };
     }
 
@@ -5591,6 +5614,16 @@
         state.discoveredCreatures = Array.isArray(raw.discoveredCreatures)
             ? [...new Set(raw.discoveredCreatures.filter((speciesId) => discoveredSpeciesIds.has(speciesId)))]
             : [];
+        const fishIds = new Set(FISH_DEFINITIONS.map((fish) => fish.id));
+        const discoveredFish = new Set(Array.isArray(raw.discoveredFish)
+            ? raw.discoveredFish.filter((fishId) => fishIds.has(fishId))
+            : []);
+        for (const fish of FISH_DEFINITIONS) {
+            if (state.inventory[fish.id] > 0) {
+                discoveredFish.add(fish.id);
+            }
+        }
+        state.discoveredFish = [...discoveredFish];
         const birdIds = new Set(BIRD_SPECIES.map((bird) => bird.id));
         state.discoveredBirds = Array.isArray(raw.discoveredBirds)
             ? [...new Set(raw.discoveredBirds.filter((birdId) => birdIds.has(birdId)))]
@@ -6053,6 +6086,7 @@
         earnFriendshipByTalking,
         getCreatureWeatherAffinity,
         getVisibleBirds,
+        getFishGuide,
         giveGift,
         findNearbyNpc,
         findNearbyRestSpot,
@@ -6285,6 +6319,11 @@
         creatureAlbumList: document.getElementById('creature-album-list'),
         creatureAlbumOpenButton: document.getElementById('creature-album-open'),
         creatureAlbumCloseButton: document.getElementById('creature-album-close'),
+        fishGuidePanel: document.getElementById('fish-guide-panel'),
+        fishGuideSummary: document.getElementById('fish-guide-summary'),
+        fishGuideList: document.getElementById('fish-guide-list'),
+        fishGuideOpenButton: document.getElementById('fish-guide-open'),
+        fishGuideCloseButton: document.getElementById('fish-guide-close'),
         birdGuidePanel: document.getElementById('bird-guide-panel'),
         birdGuideSummary: document.getElementById('bird-guide-summary'),
         birdGuideList: document.getElementById('bird-guide-list'),
@@ -6528,6 +6567,7 @@
     let almanacOpen = false;
     let achievementOpen = false;
     let creatureAlbumOpen = false;
+    let fishGuideOpen = false;
     let birdGuideOpen = false;
     let cookingOpen = false;
     let preservingOpen = false;
@@ -6778,6 +6818,9 @@
         if (creatureAlbumOpen) {
             closeCreatureAlbum();
         }
+        if (fishGuideOpen) {
+            closeFishGuide();
+        }
         if (birdGuideOpen) {
             closeBirdGuide();
         }
@@ -6973,7 +7016,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen) {
+        if (pocketMapOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen) {
             return;
         }
         pocketMapOpen = true;
@@ -7035,7 +7078,7 @@
     }
 
     function openDialogueHistory() {
-        if (dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen ||
+        if (dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || fishGuideOpen ||
             storageChestOpen || preservingOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
@@ -7064,7 +7107,7 @@
     }
 
     function openWeatherJournal() {
-        if (weatherJournalOpen || pocketMapOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen ||
+        if (weatherJournalOpen || pocketMapOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || fishGuideOpen || harvestShowcaseOpen ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen ||
             achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || seasonalFairOpen || outfitMenuOpen ||
             !ui.savePanel.hidden) {
@@ -7135,7 +7178,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen) {
+        if (controlsPanelOpen || weatherJournalOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen) {
             return;
         }
         controlsPanelOpen = true;
@@ -7195,7 +7238,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen || fishPondOpen) {
+        if (giftMenuOpen || sharedMealOpen || storageChestOpen || preservingOpen || fishPondOpen || fishGuideOpen) {
             return;
         }
         saveGame();
@@ -7546,6 +7589,10 @@
         }
         if (birdGuideOpen) {
             ui.prompt.textContent = 'Consulta las especies de aves que has observado.';
+            return;
+        }
+        if (fishGuideOpen) {
+            ui.prompt.textContent = 'Consulta las especies de peces que has pescado.';
             return;
         }
         if (cookingOpen) {
@@ -8071,7 +8118,7 @@
     }
 
     function openShop() {
-        if (storageChestOpen || fishPondOpen) {
+        if (storageChestOpen || fishPondOpen || fishGuideOpen) {
             return;
         }
         shopOpen = true;
@@ -8253,7 +8300,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         ordersOpen = true;
@@ -8392,7 +8439,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         almanacOpen = true;
@@ -8437,7 +8484,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         achievementOpen = true;
@@ -8532,7 +8579,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         creatureAlbumOpen = true;
@@ -8548,6 +8595,56 @@
         keys.clear();
         ui.creatureAlbumPanel.hidden = true;
         ui.creatureAlbumOpenButton.focus();
+    }
+
+    function renderFishGuide() {
+        const fish = rules.getFishGuide(state);
+        const discoveredCount = fish.filter((item) => item.discovered).length;
+        ui.fishGuideSummary.textContent = `${discoveredCount} de ${fish.length} especies registradas. Pesca en el Prado del Río en distintos horarios para descubrirlas.`;
+        ui.fishGuideList.replaceChildren();
+
+        for (const item of fish) {
+            const card = document.createElement('article');
+            card.className = item.discovered ? 'fish-guide-card' : 'fish-guide-card undiscovered';
+            const title = document.createElement('h3');
+            title.textContent = item.discovered ? item.name : '???';
+            const details = document.createElement('p');
+            details.textContent = item.discovered
+                ? `Horario: ${item.hours} · Zona: ${item.location} · Venta: ${item.sell} monedas.`
+                : 'Horario, zona y precio por descubrir.';
+            card.append(title, details);
+
+            const hint = document.createElement('p');
+            hint.textContent = item.discovered
+                ? item.condition || 'Pesca disponible en este horario.'
+                : 'Captura esta especie para revelar su horario, zona y precio.';
+            card.append(hint);
+            ui.fishGuideList.append(card);
+        }
+    }
+
+    function openFishGuide() {
+        if (dialogueHistoryOpen || daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen ||
+            decorationMenuOpen || decorationPlacementMode || ordersOpen || rumorBoardOpen || almanacOpen ||
+            achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen ||
+            sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen ||
+            fishPondOpen || chickenCoopOpen || weatherJournalOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
+            !ui.savePanel.hidden) {
+            return;
+        }
+        fishGuideOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderFishGuide();
+        ui.fishGuidePanel.hidden = false;
+        ui.fishGuideCloseButton.focus();
+    }
+
+    function closeFishGuide() {
+        fishGuideOpen = false;
+        keys.clear();
+        ui.fishGuidePanel.hidden = true;
+        ui.fishGuideOpenButton.focus();
     }
 
     function renderBirdGuide() {
@@ -8575,7 +8672,7 @@
 
     function openBirdGuide() {
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || sharedMealOpen ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || sharedMealOpen ||
             harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || outfitMenuOpen ||
             pocketMapOpen || controlsPanelOpen || !ui.savePanel.hidden) {
             return;
@@ -8745,7 +8842,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen || preservingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (state.location !== 'house' || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         cookingOpen = true;
@@ -8837,7 +8934,7 @@
             return;
         }
         if (!rules.isNearStorageChest(state) || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen ||
-            decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
+            decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen ||
             outfitMenuOpen || pocketMapOpen || sharedMealOpen || fishPondOpen || !ui.savePanel.hidden) {
             return;
         }
@@ -9557,7 +9654,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || cookingOpen || sharedMealOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         let target = findInteractionTarget();
@@ -9637,7 +9734,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         seedMenuOpen = true;
@@ -9803,7 +9900,7 @@
             showToast('Solo puedes decorar la granja o amueblar tu casa.');
             return;
         }
-        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || cookingOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         decorationPlacementMode = false;
@@ -9872,7 +9969,7 @@
             return;
         }
         if (dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
-            outfitMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || storageChestOpen || fishPondOpen || !ui.savePanel.hidden) {
+            outfitMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || cookingOpen || storageChestOpen || fishPondOpen || !ui.savePanel.hidden) {
             return;
         }
         outfitMenuOpen = true;
@@ -10253,7 +10350,7 @@
         if (daySummaryOpen) {
             return;
         }
-        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen) {
+        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || fishGuideOpen) {
             return;
         }
         if (preservingOpen) {
@@ -10964,7 +11061,7 @@
             setPrompt();
             return;
         }
-        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !fishGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             if (events.length > 0) {
@@ -12982,7 +13079,7 @@
             !/^Digit[1-4]$/.test(event.code) && !controlAction) {
             return;
         }
-        if ((rumorBoardOpen || controlsPanelOpen || birdGuideOpen) && event.code !== 'Escape') {
+        if ((rumorBoardOpen || controlsPanelOpen || birdGuideOpen || fishGuideOpen) && event.code !== 'Escape') {
             return;
         }
         if ((weatherJournalOpen || fishPondOpen || chickenCoopOpen) && event.code !== 'Escape') {
@@ -13023,7 +13120,9 @@
             event.preventDefault();
             performAction();
         } else if (event.code === 'Escape') {
-            if (controlsPanelOpen) {
+            if (fishGuideOpen) {
+                closeFishGuide();
+            } else if (controlsPanelOpen) {
                 closeControlsPanel();
             } else if (weatherJournalOpen) {
                 closeWeatherJournal();
@@ -13331,6 +13430,8 @@
         ui.achievementCloseButton.addEventListener('click', closeAchievements);
         ui.creatureAlbumOpenButton.addEventListener('click', openCreatureAlbum);
         ui.creatureAlbumCloseButton.addEventListener('click', closeCreatureAlbum);
+        ui.fishGuideOpenButton.addEventListener('click', openFishGuide);
+        ui.fishGuideCloseButton.addEventListener('click', closeFishGuide);
         ui.birdGuideOpenButton.addEventListener('click', openBirdGuide);
         ui.birdGuideCloseButton.addEventListener('click', closeBirdGuide);
         ui.compostUseButton.addEventListener('click', () => {
