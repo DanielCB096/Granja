@@ -2651,6 +2651,29 @@
         });
     }
 
+    function getSprinklerPlacementPreviewPlotIndices(state, sprinklerPlotIndex) {
+        if (!state || typeof state !== 'object' || state.location !== 'farm' ||
+            !state.inventory || typeof state.inventory !== 'object' || !Array.isArray(state.plots) ||
+            !Number.isInteger(sprinklerPlotIndex) || sprinklerPlotIndex < 0 ||
+            sprinklerPlotIndex >= ALL_PLOT_POSITIONS.length) {
+            return [];
+        }
+        const position = ALL_PLOT_POSITIONS[sprinklerPlotIndex];
+        const plot = state.plots[sprinklerPlotIndex];
+        const player = state.player;
+        const sprinklerCount = Number.isFinite(state.inventory[SPRINKLER_DEFINITION.id])
+            ? Math.max(0, Math.floor(state.inventory[SPRINKLER_DEFINITION.id]))
+            : 0;
+        if (!position || position.location !== 'farm' || !plot || !isFarmPlotUnlocked(state, sprinklerPlotIndex) ||
+            plot.cropId || plot.weed || (Array.isArray(state.sprinklers) &&
+                state.sprinklers.some((sprinkler) => sprinkler.plotIndex === sprinklerPlotIndex)) ||
+            sprinklerCount < 1 || !player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - (position.x + 16), player.y + 24 - (position.y + 16)) >= 43) {
+            return [];
+        }
+        return getSprinklerCoveredPlotIndices(state, sprinklerPlotIndex);
+    }
+
     function applySprinklers(state, cropsById) {
         let wateredCount = 0;
         const tank = state.rainwaterTank;
@@ -5658,6 +5681,8 @@
         removeWeed,
         spawnWeeds,
         placeSprinkler,
+        getSprinklerPlacementPreviewPlotIndices,
+        getSprinklerCoveredPlotIndices,
         recordCommercialSale,
         restAtSpot,
         resolveCrowAttack,
@@ -6931,7 +6956,7 @@
         }
         if (sprinklerPlacementMode) {
             ui.prompt.textContent = state.location === 'farm'
-                ? 'Acércate a una parcela vacía y pulsa E para colocar el aspersor; Escape cancela.'
+                ? 'Acércate a una parcela vacía; las marcas azules muestran el alcance. Pulsa E para colocar; Escape cancela.'
                 : 'Los aspersores solo se colocan en la granja; Escape cancela.';
             return;
         }
@@ -11537,6 +11562,9 @@
 
     function drawPlots() {
         const target = findInteractionTarget();
+        const sprinklerPreviewPlotIndices = sprinklerPlacementMode && target && target.type === 'plot'
+            ? new Set(rules.getSprinklerPlacementPreviewPlotIndices(state, target.index))
+            : null;
         for (let index = 0; index < ALL_PLOT_POSITIONS.length; index += 1) {
             const position = ALL_PLOT_POSITIONS[index];
             if (position.location !== state.location || !rules.isFarmPlotUnlocked(state, index)) {
@@ -11597,6 +11625,14 @@
                     ctx.fillRect(position.x + 26, position.y + 3, 4, 6);
                     ctx.fillRect(position.x + 27, position.y + 8, 3, 3);
                 }
+            }
+
+            if (sprinklerPreviewPlotIndices && sprinklerPreviewPlotIndices.has(index)) {
+                ctx.fillStyle = 'rgba(118, 205, 211, 0.28)';
+                ctx.fillRect(position.x + 1, position.y + 1, 32, 32);
+                ctx.strokeStyle = '#a9eff0';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(position.x + 1, position.y + 1, 32, 32);
             }
 
             if (target && target.type === 'plot' && target.index === index) {
@@ -12363,7 +12399,7 @@
             updateHud();
             setPrompt();
             showToast(sprinklerPlacementMode
-                ? 'Acércate a una parcela vacía de la granja y pulsa E; Escape cancela.'
+                ? 'Acércate a una parcela vacía de la granja; las marcas azules muestran el alcance. Pulsa E; Escape cancela.'
                 : 'Colocación del aspersor cancelada.');
             canvas.focus();
         });
