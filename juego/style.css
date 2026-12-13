@@ -358,6 +358,9 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .orders-message, .forge-message { min-height: 1.3em; margin: auto 0 0; padding-top: 8px; color: #657766; font-size: 0.84rem; }
 .almanac-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .crop-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.wild-resource-section { flex: 0 0 auto; margin-top: 8px; }
+.wild-resource-section h3 { margin: 0 0 4px; color: #536857; font-size: 0.9rem; }
+.wild-resource-list { max-height: 180px; }
 .birthday-section { flex: 0 0 auto; margin-top: 8px; }
 .birthday-section h3 { margin: 0 0 4px; color: #536857; font-size: 0.9rem; }
 .birthday-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; max-height: 150px; margin: 2px 0; padding: 2px; }

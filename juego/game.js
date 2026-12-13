@@ -501,11 +501,15 @@
     ];
     const RIVER_RESTORATION_REWARD = 30;
     const WILD_RESOURCE_DEFINITIONS = [
-        { id: 'bayas_silvestres', name: 'Bayas silvestres', sell: 6, respawnDays: 3, x: 470, y: 160 },
-        { id: 'hierba_aromatica', name: 'Hierba aromática', sell: 8, respawnDays: 2, x: 500, y: 382 },
-        { id: 'seta_del_prado', name: 'Seta del prado', sell: 10, respawnDays: 4, x: 434, y: 252 },
-        { id: 'flor_silvestre', name: 'Flor silvestre', sell: 0, sellable: false, museumable: false, respawnDays: 2, x: 374, y: 330 },
-        { id: 'barro', name: 'Barro', sell: 0, sellable: false, museumable: false, respawnDays: 2, x: 550, y: 358 }
+        { id: 'bayas_silvestres', name: 'Bayas silvestres', sell: 6, respawnDays: 3, location: 'meadow', seasons: ['primavera', 'verano'], hint: 'Los matojos rojos florecen cuando el tiempo se templa.', art: 'berries', color: '#c84e5a', x: 470, y: 160 },
+        { id: 'hierba_aromatica', name: 'Hierba aromática', sell: 8, respawnDays: 2, location: 'meadow', seasons: ['primavera', 'otono'], hint: 'Busca pequeñas flores amarillas entre la hierba del prado.', art: 'herb', color: '#e6cc69', x: 500, y: 382 },
+        { id: 'seta_del_prado', name: 'Seta del prado', sell: 10, respawnDays: 4, location: 'meadow', seasons: ['otono', 'invierno'], hint: 'Las setas aparecen bajo la hierba húmeda cuando llega el frío.', art: 'mushroom', color: '#a87a55', x: 434, y: 252 },
+        { id: 'flor_silvestre', name: 'Flor silvestre', sell: 0, sellable: false, museumable: false, respawnDays: 2, location: 'meadow', seasons: ['primavera', 'verano'], hint: 'Pétalos rosados asoman junto a los senderos del río.', art: 'flower', color: '#d577a4', x: 374, y: 330 },
+        { id: 'barro', name: 'Barro', sell: 0, sellable: false, museumable: false, respawnDays: 2, location: 'meadow', seasons: ['primavera', 'verano', 'otono', 'invierno'], hint: 'Busca suelo blando junto a la ribera.', art: 'mud', color: '#9a6b4b', x: 550, y: 358 },
+        { id: 'mora_azul', name: 'Mora azul', sell: 11, respawnDays: 3, location: 'meadow', seasons: ['verano', 'otono'], hint: 'Las bayas azuladas maduran cuando el calor empieza a ceder.', art: 'berries', color: '#526db2', x: 292, y: 126 },
+        { id: 'castana_bosque', name: 'Castaña del bosque', sell: 14, respawnDays: 5, location: 'forest', seasons: ['otono', 'invierno'], hint: 'Bajo los robles del bosque caen frutos de cáscara dura.', art: 'nut', color: '#a96b3d', x: 416, y: 292 },
+        { id: 'raiz_dorada', name: 'Raíz dorada', sell: 12, respawnDays: 4, location: 'forest', seasons: ['primavera'], hint: 'Las raíces doradas se ocultan entre los árboles del bosque.', art: 'root', color: '#d7b755', x: 690, y: 232 },
+        { id: 'hongo_luminoso', name: 'Hongo luminoso', sell: 18, respawnDays: 6, location: 'forest', seasons: ['invierno'], hint: 'Un brillo tenue anuncia setas cuando el bosque se enfría.', art: 'mushroom', color: '#9cc9bb', x: 336, y: 300 }
     ];
     const SPRINKLER_DEFINITION = {
         id: 'aspersor_barro',
@@ -1176,6 +1180,41 @@
             return null;
         }
         return SEASONS[Math.floor((calendarDay - 1) / (CALENDAR_DAYS / SEASONS.length))];
+    }
+
+    function isWildResourceInSeason(resource, day) {
+        const season = getSeasonForDay(day);
+        return Boolean(resource && season && Array.isArray(resource.seasons) && resource.seasons.includes(season.id));
+    }
+
+    function getWildResourceAlmanac(state) {
+        const discovered = new Set(Array.isArray(state && state.discoveredWildResources)
+            ? state.discoveredWildResources
+            : []);
+        const readyDays = state && state.wildResourceReadyDays && typeof state.wildResourceReadyDays === 'object'
+            ? state.wildResourceReadyDays
+            : {};
+        return WILD_RESOURCE_DEFINITIONS.map((resource) => {
+            const readyDay = Number.isInteger(readyDays[resource.id]) && readyDays[resource.id] > 0
+                ? readyDays[resource.id]
+                : 1;
+            return {
+                id: resource.id,
+                name: discovered.has(resource.id) ? resource.name : '???',
+                discovered: discovered.has(resource.id),
+                location: resource.location,
+                locationName: LOCATION_NAMES[resource.location] || resource.location,
+                seasonIds: [...resource.seasons],
+                seasonNames: resource.seasons.map((seasonId) => SEASONS.find((season) => season.id === seasonId))
+                    .filter(Boolean)
+                    .map((season) => season.name),
+                hint: resource.hint,
+                respawnDays: resource.respawnDays,
+                nextAvailableDay: readyDay,
+                available: Boolean(state && Number.isInteger(state.day) && state.location === resource.location &&
+                    isWildResourceInSeason(resource, state.day) && readyDay <= state.day)
+            };
+        });
     }
 
     function getCropSeasons(crop) {
@@ -2682,6 +2721,7 @@
                 emptyCropQualityCounts()
             ])),
             wildResourceReadyDays: Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 1])),
+            discoveredWildResources: [],
             mineralVeinReadyDays: Object.fromEntries(MINERAL_VEIN_DEFINITIONS.map((vein) => [vein.id, 1])),
             miningToolUsesRemaining: MINING_TOOL_USES_PER_DAY,
             miningToolUsesDay: 1,
@@ -4876,11 +4916,17 @@
         if (!resource) {
             return { ok: false, code: 'invalid-resource' };
         }
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
         const player = state.player;
         const nearResource = player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
             Math.hypot(player.x + 16 - resource.x, player.y + 24 - resource.y) < 44;
-        if (state.location !== 'meadow' || !nearResource) {
+        if (state.location !== resource.location || !nearResource) {
             return { ok: false, code: 'not-at-resource', resource };
+        }
+        if (!isWildResourceInSeason(resource, state.day)) {
+            return { ok: false, code: 'out-of-season', resource, season: getSeasonForDay(state.day) };
         }
         if (!state.wildResourceReadyDays || typeof state.wildResourceReadyDays !== 'object') {
             state.wildResourceReadyDays = {};
@@ -4893,6 +4939,12 @@
         }
 
         state.inventory[resource.id] = (state.inventory[resource.id] || 0) + 1;
+        if (!Array.isArray(state.discoveredWildResources)) {
+            state.discoveredWildResources = [];
+        }
+        if (!state.discoveredWildResources.includes(resource.id)) {
+            state.discoveredWildResources.push(resource.id);
+        }
         const nextAvailableDay = state.day + resource.respawnDays;
         state.wildResourceReadyDays[resource.id] = nextAvailableDay;
         return { ok: true, code: 'gathered', resource, quantity: 1, nextAvailableDay };
@@ -6101,6 +6153,16 @@
             const readyDay = rawWildResourceReadyDays[resource.id];
             return [resource.id, Number.isInteger(readyDay) && readyDay > 0 ? readyDay : 1];
         }));
+        const wildResourceIds = new Set(WILD_RESOURCE_DEFINITIONS.map((resource) => resource.id));
+        const discoveredWildResources = new Set(Array.isArray(raw.discoveredWildResources)
+            ? raw.discoveredWildResources.filter((resourceId) => wildResourceIds.has(resourceId))
+            : []);
+        for (const resource of WILD_RESOURCE_DEFINITIONS) {
+            if (state.inventory[resource.id] > 0) {
+                discoveredWildResources.add(resource.id);
+            }
+        }
+        state.discoveredWildResources = [...discoveredWildResources];
         const rawMineralVeinReadyDays = raw.mineralVeinReadyDays && typeof raw.mineralVeinReadyDays === 'object' &&
             !Array.isArray(raw.mineralVeinReadyDays)
             ? raw.mineralVeinReadyDays
@@ -6992,6 +7054,8 @@
         getVisitorSalePrice,
         getCropSeasons,
         getSeasonForDay,
+        getWildResourceAlmanac,
+        isWildResourceInSeason,
         getScarecrowProtectedPlotIndices,
         createDailyRumors,
         getDailyRumors: (state, crops) => normalizeDailyRumors(state && state.dailyRumors, state && state.day, crops),
@@ -7236,6 +7300,8 @@
         almanacPanel: document.getElementById('almanac-panel'),
         almanacSummary: document.getElementById('almanac-summary'),
         almanacList: document.getElementById('almanac-list'),
+        wildResourceSummary: document.getElementById('wild-resource-summary'),
+        wildResourceList: document.getElementById('wild-resource-list'),
         birthdaySummary: document.getElementById('birthday-summary'),
         birthdayList: document.getElementById('birthday-list'),
         visitorSummary: document.getElementById('visitor-summary'),
@@ -8860,9 +8926,12 @@
         } else if (target.type === 'wild-resource') {
             const resource = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === target.id);
             const readyDay = state.wildResourceReadyDays[target.id];
+            const discovered = state.discoveredWildResources.includes(target.id);
+            const resourceName = discovered ? resource.name.toLowerCase() : 'recurso silvestre';
+            const clue = discovered ? '' : ` · ${resource.hint}`;
             ui.prompt.textContent = readyDay <= state.day
-                ? `E · Recoger ${resource.name.toLowerCase()}`
-                : `${resource.name} · disponible el día ${readyDay}`;
+                ? `E · Recoger ${resourceName}${clue}`
+                : `${resourceName} · disponible el día ${readyDay}${clue}`;
         } else if (target.type === 'mineral-vein') {
             const vein = MINERAL_VEIN_DEFINITIONS.find((item) => item.id === target.id);
             const mineral = MINERAL_DEFINITIONS.find((item) => item.id === vein.mineralId);
@@ -9124,9 +9193,10 @@
             return { type: 'fishing-spot' };
         }
         const nearbyWildResource = WILD_RESOURCE_DEFINITIONS.find((resource) =>
+            resource.location === state.location && isWildResourceInSeason(resource, state.day) &&
             distanceTo(resource.x, resource.y) < 44
         );
-        if (state.location === 'meadow' && nearbyWildResource) {
+        if (nearbyWildResource) {
             return { type: 'wild-resource', id: nearbyWildResource.id };
         }
         const nearbyMineralVein = MINERAL_VEIN_DEFINITIONS.find((vein) => distanceTo(vein.x, vein.y) < 44);
@@ -9622,6 +9692,36 @@
                 card.append(hint);
             }
             ui.almanacList.append(card);
+        }
+
+        const wildResources = rules.getWildResourceAlmanac(state);
+        const discoveredWildResources = wildResources.filter((resource) => resource.discovered).length;
+        ui.wildResourceSummary.textContent = `${discoveredWildResources} de ${wildResources.length} recursos silvestres descubiertos. Explora cada zona en distintas estaciones.`;
+        ui.wildResourceList.replaceChildren();
+        const currentSeason = rules.getSeasonForDay(state.day);
+        for (const resource of wildResources) {
+            const card = document.createElement('article');
+            card.className = resource.discovered ? 'crop-card' : 'crop-card undiscovered';
+            const title = document.createElement('h3');
+            title.textContent = resource.name;
+            const location = document.createElement('p');
+            location.textContent = `${resource.locationName} · ${resource.seasonNames.join(', ')}`;
+            const hint = document.createElement('p');
+            hint.textContent = resource.hint;
+            const status = document.createElement('p');
+            if (!resource.discovered) {
+                status.textContent = 'Encuentra el punto de recolección para descubrirlo.';
+            } else if (resource.nextAvailableDay > state.day) {
+                status.textContent = `Reaparece el día ${resource.nextAvailableDay}.`;
+            } else if (!currentSeason || !resource.seasonIds.includes(currentSeason.id)) {
+                status.textContent = `Vuelve en ${resource.seasonNames.join(' o ')}.`;
+            } else if (state.location !== resource.location) {
+                status.textContent = `Visita ${resource.locationName} para recolectarlo.`;
+            } else {
+                status.textContent = 'Punto disponible para recolectar.';
+            }
+            card.append(title, location, hint, status);
+            ui.wildResourceList.append(card);
         }
 
         for (const [npcId, birthdayDay] of Object.entries(NPC_BIRTHDAYS)) {
@@ -13865,49 +13965,66 @@
     }
 
     function drawWildResources() {
-        if (state.location !== 'meadow') {
-            return;
-        }
         const target = findInteractionTarget();
-        for (const resource of WILD_RESOURCE_DEFINITIONS) {
+        const currentResources = WILD_RESOURCE_DEFINITIONS.filter((resource) =>
+            resource.location === state.location && isWildResourceInSeason(resource, state.day)
+        );
+        for (const resource of currentResources) {
             const ready = state.wildResourceReadyDays[resource.id] <= state.day;
             const x = resource.x;
             const y = resource.y;
-            ctx.fillStyle = ready ? '#547b48' : '#87927b';
-            ctx.fillRect(x - 9, y + 3, 5, 3);
-            ctx.fillRect(x - 4, y - 1, 5, 3);
-            ctx.fillRect(x + 2, y + 2, 6, 3);
-            ctx.fillRect(x - 2, y + 5, 4, 3);
-            if (resource.id === 'barro') {
-                ctx.fillStyle = ready ? '#9a6b4b' : '#847c70';
+            ctx.fillStyle = ready ? '#72864f' : '#8b897a';
+            ctx.fillRect(x - 8, y + 5, 16, 3);
+            if (ready && resource.art === 'mud') {
+                ctx.fillStyle = resource.color;
                 ctx.fillRect(x - 6, y + 2, 12, 6);
                 ctx.fillRect(x - 4, y - 1, 8, 4);
-                ctx.fillStyle = ready ? '#c28a5d' : '#a29a8c';
+                ctx.fillStyle = '#c28a5d';
                 ctx.fillRect(x - 2, y, 4, 2);
-            } else if (ready && resource.id === 'bayas_silvestres') {
-                ctx.fillStyle = '#c84e5a';
-                ctx.fillRect(x - 5, y - 1, 3, 3);
-                ctx.fillRect(x + 1, y + 1, 3, 3);
-                ctx.fillRect(x - 1, y + 5, 3, 3);
-            } else if (ready && resource.id === 'hierba_aromatica') {
-                ctx.fillStyle = '#e6cc69';
-                ctx.fillRect(x - 4, y - 4, 3, 3);
-                ctx.fillRect(x + 3, y - 2, 3, 3);
-            } else if (ready && resource.id === 'flor_silvestre') {
-                ctx.fillStyle = '#d577a4';
-                ctx.fillRect(x - 5, y - 3, 3, 3);
-                ctx.fillRect(x + 2, y - 3, 3, 3);
-                ctx.fillRect(x - 2, y - 6, 3, 3);
-                ctx.fillRect(x - 2, y, 3, 3);
-                ctx.fillStyle = '#f0d269';
-                ctx.fillRect(x - 2, y - 3, 3, 3);
-                ctx.fillStyle = '#4f8148';
-                ctx.fillRect(x - 1, y + 3, 2, 5);
             } else if (ready) {
-                ctx.fillStyle = '#e8d9b7';
-                ctx.fillRect(x - 2, y - 2, 5, 6);
-                ctx.fillStyle = '#a87a55';
-                ctx.fillRect(x - 4, y - 5, 9, 4);
+                ctx.fillStyle = '#4f8148';
+                ctx.fillRect(x - 1, y + 1, 2, 7);
+                ctx.fillRect(x - 5, y + 2, 4, 2);
+                ctx.fillRect(x + 1, y + 3, 4, 2);
+                if (resource.art === 'berries') {
+                    ctx.fillRect(x - 7, y - 2, 5, 4);
+                    ctx.fillRect(x + 2, y - 3, 5, 4);
+                    ctx.fillStyle = resource.color;
+                    ctx.fillRect(x - 5, y - 1, 3, 3);
+                    ctx.fillRect(x + 2, y, 3, 3);
+                    ctx.fillRect(x - 1, y + 2, 3, 3);
+                } else if (resource.art === 'mushroom') {
+                    ctx.fillStyle = '#e8d9b7';
+                    ctx.fillRect(x - 2, y - 1, 5, 7);
+                    ctx.fillStyle = resource.color;
+                    ctx.fillRect(x - 5, y - 4, 10, 4);
+                    ctx.fillRect(x - 3, y - 6, 6, 2);
+                    ctx.fillStyle = '#f0d9aa';
+                    ctx.fillRect(x - 2, y - 3, 2, 1);
+                    ctx.fillRect(x + 2, y - 1, 2, 1);
+                } else if (resource.art === 'flower' || resource.art === 'herb') {
+                    ctx.fillStyle = resource.color;
+                    ctx.fillRect(x - 5, y - 3, 3, 3);
+                    ctx.fillRect(x + 2, y - 3, 3, 3);
+                    ctx.fillRect(x - 2, y - 6, 3, 3);
+                    ctx.fillRect(x - 2, y, 3, 3);
+                    ctx.fillStyle = '#f0d269';
+                    ctx.fillRect(x - 2, y - 3, 3, 3);
+                } else if (resource.art === 'nut') {
+                    ctx.fillStyle = resource.color;
+                    ctx.fillRect(x - 5, y - 3, 5, 6);
+                    ctx.fillRect(x + 1, y - 1, 5, 6);
+                    ctx.fillStyle = '#d3a66b';
+                    ctx.fillRect(x - 4, y - 2, 2, 2);
+                    ctx.fillRect(x + 2, y, 2, 2);
+                } else if (resource.art === 'root') {
+                    ctx.fillStyle = resource.color;
+                    ctx.fillRect(x - 2, y - 1, 4, 8);
+                    ctx.fillRect(x - 4, y + 3, 3, 3);
+                    ctx.fillStyle = '#59864d';
+                    ctx.fillRect(x - 5, y - 5, 4, 5);
+                    ctx.fillRect(x + 1, y - 6, 4, 6);
+                }
             }
             if (target && target.type === 'wild-resource' && target.id === resource.id) {
                 ctx.strokeStyle = '#ffed91';
