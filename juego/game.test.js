@@ -770,17 +770,59 @@ test('el diario registra cada zona al visitarla una sola vez y revela sus notas'
 
 test('el diario normaliza visitas antiguas, duplicadas y de zonas inválidas', () => {
     const state = rules.createInitialState();
+    state.day = 5;
     state.location = 'village';
     state.exploredLocations = ['forest', 'forest', 'no-existe', 'greenhouse'];
+    state.exploredLocationDays = { forest: 8, village: 0, 'no-existe': 3 };
 
     const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
 
     assert.deepEqual(restored.exploredLocations, ['forest', 'village']);
+    assert.deepEqual(restored.exploredLocationDays, { forest: 5, village: 5 });
     delete state.exploredLocations;
     assert.deepEqual(
         rules.normalizeState(state, catalog.crops, evolutions, dialogues).exploredLocations,
         ['farm', 'village']
     );
+});
+
+test('el álbum conserva el día del primer paseo y separa los lugares pendientes', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 4;
+
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    state.day = 9;
+    assert.equal(rules.recordLocationVisit(state, 'village').code, 'already-recorded');
+
+    const journal = rules.getExplorationJournal(state);
+    assert.equal(journal.entries.find((entry) => entry.id === 'farm').discoveredDay, 1);
+    assert.equal(journal.entries.find((entry) => entry.id === 'village').discoveredDay, 4);
+    assert.equal(journal.entries.find((entry) => entry.id === 'forest').discoveredDay, null);
+    assert.equal(journal.entries.find((entry) => entry.id === 'forest').visited, false);
+    assert.equal(journal.visitedCount, 2);
+});
+
+test('los recuerdos del álbum se normalizan y persisten en ranuras independientes', () => {
+    const firstState = rules.createInitialState(catalog.crops);
+    firstState.day = 3;
+    rules.recordLocationVisit(firstState, 'village');
+    const secondState = rules.createInitialState(catalog.crops);
+    secondState.day = 8;
+    rules.recordLocationVisit(secondState, 'meadow');
+    const firstSlot = rules.createSaveSlot([], firstState);
+    const secondSlot = rules.createSaveSlot(firstSlot.slots, secondState);
+
+    const restoredFirst = rules.normalizeState(secondSlot.slots[0].state, catalog.crops, evolutions, dialogues);
+    const restoredSecond = rules.normalizeState(secondSlot.slots[1].state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(rules.getExplorationJournal(restoredFirst).entries.find((entry) => entry.id === 'village').discoveredDay, 3);
+    assert.equal(rules.getExplorationJournal(restoredFirst).entries.find((entry) => entry.id === 'meadow').discoveredDay, null);
+    assert.equal(rules.getExplorationJournal(restoredSecond).entries.find((entry) => entry.id === 'meadow').discoveredDay, 8);
+    assert.equal(rules.getExplorationJournal(restoredSecond).entries.find((entry) => entry.id === 'village').discoveredDay, null);
+
+    const oldState = { ...firstState, day: 12, exploredLocationDays: undefined };
+    const migrated = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getExplorationJournal(migrated).entries.find((entry) => entry.id === 'village').discoveredDay, 12);
 });
 
 test('el mapa de bolsillo refleja la ubicación actual y las salidas de cada zona', () => {
