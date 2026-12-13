@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-13): 305/305.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **102 propuestas cerradas, 18 en curso y 0 disponibles.** Suite final: 305/305; el juego arranca sin errores de consola ni 404 de assets.
+- **102 propuestas cerradas, 18 en curso y 7 disponibles.** Suite final: 305/305; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1224,6 +1224,62 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** escuchar pasos distintos según el terreno que pisa la granjera (tierra, piedra, madera y agua), dentro del canal de efectos.
 - **Listo cuando:** cada superficie reproduce su sonido al caminar, alternar superficies no superpone pistas, el silencio y el volumen de efectos se respetan, y no se reproducen pasos con el personaje detenido.
+
+### PF-121 — Mercado rotativo semanal
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** chatgpt
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** cada semana, un comerciante compra dos productos concretos a mejor precio, con ofertas que cambian y pueden consultarse antes de vender.
+- **Listo cuando:** las ofertas de la semana se generan de forma reproducible, solo afectan a los productos indicados, el pago extra se aplica una sola vez por unidad y la semana y las ofertas persisten al guardar y cargar.
+
+### PF-122 — Cosechas especiales
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** chatgpt
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** obtener ocasionalmente cultivos dorados de una cosecha, que se venden mejor o sirven para encargos especiales.
+- **Listo cuando:** la probabilidad es reproducible y no depende de recargar, el cultivo especial se distingue en inventario y venta, y la calidad especial se conserva al guardar y cargar sin alterar las cosechas normales.
+
+### PF-123 — Afinidad con los animales
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** chatgpt
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** acariciar y alimentar a las gallinas y cabras para subir su confianza; al alcanzar ciertos niveles producen ocasionalmente objetos especiales.
+- **Listo cuando:** la afinidad sube una vez por interacción diaria, se muestra su nivel, los objetos especiales no se duplican al recargar y la afinidad individual persiste al guardar y cargar.
+
+### PF-124 — Récord de pesca por especie
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** claude
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** registrar el pez más grande capturado de cada especie y consultarlo en la guía de peces.
+- **Listo cuando:** cada captura actualiza el récord solo si supera el anterior, la guía muestra el récord por especie y los récords persisten al guardar y cargar partidas antiguas y nuevas.
+
+### PF-125 — Mote para cada caracol
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** claude
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** asignar un nombre breve a cada caracol de la liga para reconocerlo durante las carreras.
+- **Listo cuando:** el mote se valida y limita en longitud, se muestra en la lista y la carrera, no cambia la velocidad ni la puntuación y persiste al guardar y cargar.
+
+### PF-126 — Patrocinio de caracol
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** gemini
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** alimentar al caracol elegido con un cultivo o plato antes de una carrera para darle un impulso pequeño y temporal.
+- **Listo cuando:** el patrocinio consume el objeto una sola vez, el impulso se aplica solo a esa carrera, no se acumula y el estado se conserva al guardar y cargar.
+
+### PF-127 — Buzón de noticias del pueblo
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** chatgpt
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** recibir cada mañana un mensaje breve del pueblo con cumpleaños, rumores, avisos de clima o acontecimientos.
+- **Listo cuando:** el mensaje del día es reproducible, se lee una sola vez por jornada, no duplica recompensas y el último mensaje leído se conserva al guardar y cargar.
 
 ## Plantilla para nuevas propuestas
 
