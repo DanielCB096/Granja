@@ -26,6 +26,8 @@
     const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'];
     const WORLD = { width: 768, height: 448, tile: 32 };
     const MAX_PLOT_NAME_LENGTH = 12;
+    const MAX_DECORATION_NAME_LENGTH = 24;
+    const DECORATION_NAME_INTERACTION_RANGE = 56;
     const MAX_MAP_MARKERS = 3;
     const MAX_MAP_MARKER_NAME_LENGTH = 40;
     const DEFAULT_FARM_NAME = 'Granja Brisa';
@@ -1499,6 +1501,10 @@
             /^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[ '-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*$/u.test(normalized)
             ? normalized
             : '';
+    }
+
+    function normalizeDecorationName(name) {
+        return typeof name === 'string' ? name.trim() : '';
     }
 
     function getNearbyActionHint(promptText) {
@@ -3249,6 +3255,38 @@
             return { ok: false, code: 'invalid-state' };
         }
         plot.name = normalizedName;
+        return { ok: true, code: 'renamed', name: normalizedName };
+    }
+
+    function setDecorationName(state, decorationIndex, name) {
+        if (!state || typeof state !== 'object' || !Array.isArray(state.decorations)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Number.isInteger(decorationIndex) || decorationIndex < 0 || !state.decorations[decorationIndex]) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        const decoration = state.decorations[decorationIndex];
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - (decoration.x + 16), player.y + 24 - (decoration.y + 16)) >=
+            DECORATION_NAME_INTERACTION_RANGE) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (name === null) {
+            delete decoration.name;
+            return { ok: true, code: 'removed' };
+        }
+        const normalizedName = normalizeDecorationName(name);
+        if (!normalizedName) {
+            return { ok: false, code: 'empty-name' };
+        }
+        if (normalizedName.length > MAX_DECORATION_NAME_LENGTH) {
+            return { ok: false, code: 'name-too-long' };
+        }
+        decoration.name = normalizedName;
         return { ok: true, code: 'renamed', name: normalizedName };
     }
 
@@ -7459,6 +7497,10 @@
                     continue;
                 }
                 const normalizedDecoration = { id: decoration.id, x: decoration.x, y: decoration.y };
+                const decorationName = normalizeDecorationName(decoration.name);
+                if (decorationName.length > 0 && decorationName.length <= MAX_DECORATION_NAME_LENGTH) {
+                    normalizedDecoration.name = decorationName;
+                }
                 if (decoration.id === BIRD_FEEDER_DEFINITION.id) {
                     if (state.decorations.some((item) => item.id === decoration.id)) {
                         continue;
@@ -7989,6 +8031,8 @@
     const rules = {
         ALL_PLOT_POSITIONS,
         MAX_PLOT_NAME_LENGTH,
+        MAX_DECORATION_NAME_LENGTH,
+        DECORATION_NAME_INTERACTION_RANGE,
         ACHIEVEMENT_DEFINITIONS,
         DEFAULT_FARM_NAME,
         MAX_FARM_NAME_LENGTH,
@@ -8263,6 +8307,7 @@
         isPlayerBlockedBy,
         isFarmPlotUnlocked,
         setPlotName,
+        setDecorationName,
         isCropInSeason,
         isDecorationPositionAvailable,
         isHouseFurniturePositionAvailable,
@@ -10179,11 +10224,14 @@
 
         const target = findInteractionTarget();
         if (!target) {
-            ui.prompt.textContent = state.location === 'house'
-                ? 'Explora la casa y acércate a la puerta o la cama.'
-                : state.location === 'grandma-house'
-                    ? 'Explora la casa de la anciana y acércate a la puerta o a ella.'
-                : `Explora ${LOCATION_NAMES[state.location] || 'la zona'} y acércate a una parcela, salida, vecino u orilla.`;
+            const decorationTarget = findNearbyDecorationTarget();
+            ui.prompt.textContent = decorationTarget
+                ? 'N · Poner o cambiar la placa de la decoración cercana'
+                : state.location === 'house'
+                    ? 'Explora la casa y acércate a la puerta o la cama.'
+                    : state.location === 'grandma-house'
+                        ? 'Explora la casa de la anciana y acércate a la puerta o a ella.'
+                        : `Explora ${LOCATION_NAMES[state.location] || 'la zona'} y acércate a una parcela, salida, vecino u orilla.`;
             return;
         }
         if (target.type === 'rest-spot') {
@@ -10378,7 +10426,10 @@
         } else if (target.type === 'bed') {
             ui.prompt.textContent = state.hour >= 20 ? 'E · Dormir y comenzar un nuevo día' : 'La casa · vuelve cuando anochezca para dormir.';
         }
-        if (target.type === 'plot' && rules.isFarmPlotUnlocked(state, target.index)) {
+        const decorationTarget = findNearbyDecorationTarget();
+        if (decorationTarget) {
+            ui.prompt.textContent += ' · N · Nombrar decoración';
+        } else if (target.type === 'plot' && rules.isFarmPlotUnlocked(state, target.index)) {
             ui.prompt.textContent += ' · N · Nombrar';
         }
         nearbyActionHint = rules.getNearbyActionHint(ui.prompt.textContent);
@@ -10430,6 +10481,22 @@
             }
         }
         return nearestPlot >= 0 ? { type: 'plot', index: nearestPlot } : null;
+    }
+
+    function findNearbyDecorationTarget() {
+        if (state.location !== 'farm' || !Array.isArray(state.decorations)) {
+            return null;
+        }
+        let nearestIndex = -1;
+        let nearestDistance = rules.DECORATION_NAME_INTERACTION_RANGE;
+        state.decorations.forEach((decoration, index) => {
+            const distance = distanceTo(decoration.x + 16, decoration.y + 16);
+            if (distance < nearestDistance) {
+                nearestIndex = index;
+                nearestDistance = distance;
+            }
+        });
+        return nearestIndex >= 0 ? { type: 'decoration-name', index: nearestIndex } : null;
     }
 
     function findInteractionTarget() {
@@ -15838,6 +15905,27 @@
         ctx.fillRect(x + 5, y + 27, 22, 3);
     }
 
+    function drawDecorationNamePlate(prop) {
+        const name = normalizeDecorationName(prop.name);
+        if (!name) {
+            return;
+        }
+        ctx.save();
+        ctx.font = 'bold 6px sans-serif';
+        ctx.textAlign = 'center';
+        const plateWidth = Math.min(78, Math.max(28, ctx.measureText(name).width + 8));
+        const plateX = prop.x + 16 - plateWidth / 2;
+        const plateY = Math.max(1, prop.y - 11);
+        ctx.fillStyle = '#f6e8b8';
+        ctx.fillRect(plateX, plateY, plateWidth, 10);
+        ctx.strokeStyle = '#775337';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(plateX, plateY, plateWidth, 10);
+        ctx.fillStyle = '#573e2d';
+        ctx.fillText(name, prop.x + 16, plateY + 7, plateWidth - 4);
+        ctx.restore();
+    }
+
     function drawDecorations() {
         const beehiveProgress = state.location === 'farm' ? rules.getBeehiveProgress(state) : [];
         const beehiveDecorations = state.location === 'farm'
@@ -15853,10 +15941,12 @@
         for (const prop of decorations) {
             if (prop.id === 'caja_nido') {
                 drawNestBox(prop);
+                drawDecorationNamePlate(prop);
                 continue;
             }
             if (prop.id === BIRD_FEEDER_DEFINITION.id) {
                 drawBirdFeeder(prop);
+                drawDecorationNamePlate(prop);
                 if (target && target.type === 'bird-feeder' && target.index === state.decorations.indexOf(prop)) {
                     ctx.strokeStyle = '#ffed91';
                     ctx.lineWidth = 2;
@@ -15866,6 +15956,7 @@
             }
             if (prop.id === 'farol') {
                 drawFireflyLantern(prop);
+                drawDecorationNamePlate(prop);
                 if (target && target.type === 'firefly-lantern' && target.index === state.decorations.indexOf(prop)) {
                     ctx.strokeStyle = '#ffed91';
                     ctx.lineWidth = 2;
@@ -15899,6 +15990,7 @@
                     ctx.textAlign = 'center';
                     ctx.fillText(state.farmName, prop.x + 16, prop.y + 12, 48);
                 }
+                drawDecorationNamePlate(prop);
             }
         }
     }
@@ -16833,6 +16925,46 @@
         return ['up', 'down', 'left', 'right'].includes(action) ? action : undefined;
     }
 
+    function renameNearbyDecoration() {
+        const target = findNearbyDecorationTarget();
+        if (!target) {
+            return false;
+        }
+        const decoration = state.decorations[target.index];
+        const name = global.prompt(
+            `Nombre de la placa (máximo ${rules.MAX_DECORATION_NAME_LENGTH} caracteres):`,
+            decoration.name || ''
+        );
+        if (name === null) {
+            return true;
+        }
+        let result;
+        if (name.trim() === '' && decoration.name) {
+            if (!global.confirm(`¿Quitar la placa «${decoration.name}»?`)) {
+                return true;
+            }
+            result = rules.setDecorationName(state, target.index, null);
+        } else {
+            result = rules.setDecorationName(state, target.index, name);
+        }
+        if (!result.ok) {
+            playAudio('error');
+            showToast(result.code === 'empty-name'
+                ? 'La placa necesita un nombre; deja el campo vacío para quitarla.'
+                : result.code === 'name-too-long'
+                    ? `El nombre de la placa no puede superar ${rules.MAX_DECORATION_NAME_LENGTH} caracteres.`
+                    : 'No se pudo cambiar la placa de la decoración.');
+            return true;
+        }
+        saveGame();
+        setPrompt();
+        playAudio('reward');
+        showToast(result.code === 'removed'
+            ? 'Quitaste la placa de la decoración.'
+            : `La decoración ahora luce la placa «${result.name}».`);
+        return true;
+    }
+
     function renameNearbyPlot() {
         const target = findNearbyPlotTarget();
         if (!target) {
@@ -16968,7 +17100,9 @@
             performAction();
         } else if (event.code === 'KeyN') {
             event.preventDefault();
-            renameNearbyPlot();
+            if (!renameNearbyDecoration()) {
+                renameNearbyPlot();
+            }
         } else if (event.code === 'Escape') {
             if (postcardAlbumOpen) {
                 closePostcardAlbum();
