@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-13): 415/415.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **139 propuestas cerradas, 10 en curso y 1 disponible.** Suite final: 415/415; el juego arranca sin errores de consola ni 404 de assets.
+- **139 propuestas cerradas, 11 en curso y 0 disponibles.** Suite final: 415/415; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1463,8 +1463,8 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-145](docs/agentes/PF-145-personajes-32x32.md)
 
 ### PF-146 — Efectos ambientales con pixelfx
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** En curso
+- **Responsable:** agente-122
 - **Sugerida por:** Mugiwara / pixelfx
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** exportar sprite sheets de pixelfx y cargarlos en el juego para dar vida a humo, ondas de agua, hojas de otoño, pétalos de primavera, una mariposa animada, gemas girando y el aviso de logro. Se generan con `node tools/render.mjs <fx> --sheet` y se versionan PNG+JSON; el runtime no usa npm. Candidatos: `weather/falling-leaves`, `weather/cherry-blossoms`, `water/ripples`, `water/bubbles`, `water/drip`, `critters/butterfly`, `pickups/gem-spin` y `ui/achievement`.
