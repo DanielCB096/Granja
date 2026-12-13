@@ -23,6 +23,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - En «Objetos de la mochila», filtra por Todo, Semillas, Cosechas, Peces, Recursos o Platos; las cantidades se muestran sin consumir ni modificar objetos.
 - En la mochila, abre «Historial de diálogos» para releer en orden las diez últimas líneas de conversaciones escuchadas durante la partida.
 - En Villa Semilla, acércate a la pizarra frente a la tienda y pulsa `E` para leer la petición diaria de un vecino y la pista de Marea y el Pez arcoíris según el clima; regalar el producto pedido al vecino indicado suma una amistad adicional.
+- Los días 5, 12, 19 y 26 de cada ciclo de 28 días, acércate al escenario del teatro ambulante en Villa Semilla y pulsa `E` para ver la función. Las escenas cambian según los hitos de la partida; la primera vez que ves cada función da 8 monedas y puedes volver a consultar su guion sin repetir la recompensa.
 - `M` o botón «Mapa»: consultar tu ubicación y las salidas de la granja, Villa Semilla, Prado del Río, bosque y mirador; puedes guardar hasta tres señales con nombre, moverlas entre zonas, editarlas o quitarlas. Las señales se conservan en cada partida; el ciclo del juego continúa mientras el mapa está abierto.
 - Botón `♪ Audio`: silenciar o activar la música y los efectos a la vez; en «Controles» también puedes silenciar cada canal poniéndolo al 0 %.
 - Los vecinos siguen rutinas de mañana, tarde y noche; algunos cambian de zona y puedes hablar con ellos donde estén.
