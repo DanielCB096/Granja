@@ -111,6 +111,105 @@ test('el nombre de la granja se guarda, se recorta y se restaura al cargar', () 
         catalog.crops, evolutions, dialogues).farmName, rules.DEFAULT_FARM_NAME);
 });
 
+test('el refugio se construye y mejora con monedas hasta su nivel máximo', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.coins = rules.CREATURE_REFUGE_BUILD_COST - 1;
+
+    assert.equal(rules.buildCreatureRefuge(state).code, 'not-enough-coins');
+    state.coins = 500;
+    assert.equal(rules.buildCreatureRefuge(state).code, 'built');
+    assert.equal(rules.buildCreatureRefuge(state).code, 'already-built');
+    state.coins = rules.CREATURE_REFUGE_UPGRADE_COST - 1;
+    assert.equal(rules.upgradeCreatureRefuge(state).code, 'not-enough-coins');
+    state.coins = 500;
+    assert.equal(rules.upgradeCreatureRefuge(state).code, 'upgraded');
+    assert.equal(state.creatureRefuge.level, rules.CREATURE_REFUGE_MAX_LEVEL);
+    assert.equal(rules.upgradeCreatureRefuge(state).code, 'max-level');
+});
+
+test('el refugio solo atrae criaturas de zonas ya exploradas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.coins = 500;
+    rules.buildCreatureRefuge(state);
+
+    assert.equal(rules.setCreatureRefugeZone(state, 'caverna').code, 'invalid-zone');
+    assert.equal(rules.setCreatureRefugeZone(state, 'forest').code, 'zone-not-explored');
+    state.exploredLocations.push('forest');
+    assert.deepEqual(rules.setCreatureRefugeZone(state, 'forest'), { ok: true, code: 'zone-selected', zone: 'forest' });
+    assert.equal(state.creatureRefuge.zone, 'forest');
+});
+
+test('las visitas del refugio son reproducibles y cambian con la zona y el día', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.coins = 500;
+    state.exploredLocations.push('meadow', 'forest');
+    rules.buildCreatureRefuge(state);
+
+    const firstVisit = rules.getCreatureRefugeVisit(state);
+    assert.deepEqual(rules.getCreatureRefugeVisit(state), firstVisit);
+    state.day += 1;
+    const nextDayVisit = rules.getCreatureRefugeVisit(state);
+    assert.notEqual(nextDayVisit.speciesId, firstVisit.speciesId);
+    rules.setCreatureRefugeZone(state, 'forest');
+    assert.equal(rules.getCreatureRefugeVisit(state).zone, 'forest');
+    assert.notEqual(rules.getCreatureRefugeVisit(state).speciesId, nextDayVisit.speciesId);
+});
+
+test('atender una visita consume un alimento favorito y entrega un premio irrepetible', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.coins = 500;
+    state.inventory.fresa = 1;
+    state.exploredLocations.push('meadow');
+    rules.buildCreatureRefuge(state);
+    const visit = rules.getCreatureRefugeVisit(state);
+    const visitor = rules.CREATURE_REFUGE_SPECIES.find((species) => species.id === visit.speciesId);
+    state.inventory[visitor.preferenceItemId] = 1;
+    const coinsBeforeCare = state.coins;
+
+    const result = rules.careForCreatureRefugeVisitor(state, visitor.preferenceItemId);
+    assert.equal(result.ok, true);
+    assert.equal(result.rewarded, true);
+    assert.equal(result.preferenceFound, true);
+    assert.equal(state.inventory[visitor.preferenceItemId], 0);
+    assert.equal(state.coins, coinsBeforeCare + visitor.rewardCoins);
+    assert.ok(state.creatureRefuge.discoveredSpecies.includes(visitor.id));
+    assert.ok(state.creatureRefuge.discoveredPreferences.includes(visitor.id));
+    assert.equal(rules.careForCreatureRefugeVisitor(state, visitor.preferenceItemId).code, 'already-attended');
+    assert.equal(state.coins, coinsBeforeCare + visitor.rewardCoins);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.creatureRefuge, state.creatureRefuge);
+    const oldSave = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.creatureRefuge, {
+        built: false,
+        level: 0,
+        zone: 'meadow',
+        visits: [],
+        discoveredSpecies: [],
+        discoveredPreferences: []
+    });
+});
+
+test('una visita sin alimento no se consume y una ofrenda equivocada no da premio', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.coins = 500;
+    state.exploredLocations.push('meadow');
+    rules.buildCreatureRefuge(state);
+    const visit = rules.getCreatureRefugeVisit(state);
+    const visitor = rules.CREATURE_REFUGE_SPECIES.find((species) => species.id === visit.speciesId);
+    const otherFood = rules.CREATURE_REFUGE_FOOD_IDS.find((itemId) => itemId !== visitor.preferenceItemId);
+
+    assert.equal(rules.careForCreatureRefugeVisitor(state, visitor.preferenceItemId).code, 'no-food');
+    state.inventory[otherFood] = 1;
+    const coinsBeforeCare = state.coins;
+    const result = rules.careForCreatureRefugeVisitor(state, otherFood);
+    assert.equal(result.ok, true);
+    assert.equal(result.rewarded, false);
+    assert.equal(state.inventory[otherFood], 0);
+    assert.equal(state.coins, coinsBeforeCare);
+    assert.equal(rules.careForCreatureRefugeVisitor(state, visitor.preferenceItemId).code, 'already-attended');
+});
+
 test('el nombre de la granja rechaza espacios vacíos y nombres demasiado largos', () => {
     const state = rules.createInitialState(catalog.crops);
     state.farmName = 'Valle Verde';
