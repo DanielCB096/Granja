@@ -6873,3 +6873,83 @@ test('un movimiento inválido no cambia las monedas ni crea entradas', () => {
     assert.equal(state.coins, coins);
     assert.deepEqual(state.farmLedger, []);
 });
+
+test('las mariposas aparecen de forma reproducible según estación, hora y flor madura cercana', () => {
+    const seasonDays = { primavera: 1, verano: 8, otono: 15, invierno: 22 };
+
+    for (const [index, butterfly] of rules.BUTTERFLY_SPECIES.entries()) {
+        const state = newState();
+        state.location = 'meadow';
+        state.day = seasonDays[butterfly.season];
+        state.hour = butterfly.fromHour;
+        const plotIndex = 12 + index;
+        state.plots[plotIndex] = { ...state.plots[plotIndex], cropId: butterfly.flowerCropId, growthHours: 100 };
+
+        const getVisibleIds = () => rules.getVisibleButterflies(state).map((item) => item.id);
+        assert.equal(getVisibleIds().includes(butterfly.id), true);
+        assert.deepEqual(getVisibleIds(), getVisibleIds());
+
+        state.hour = butterfly.untilHour;
+        assert.equal(getVisibleIds().includes(butterfly.id), false);
+        state.hour = butterfly.fromHour;
+        state.day = seasonDays[butterfly.season === 'primavera' ? 'verano' : 'primavera'];
+        assert.equal(getVisibleIds().includes(butterfly.id), false);
+        state.day = seasonDays[butterfly.season];
+        state.plots[plotIndex].cropId = 'lechuga';
+        assert.equal(getVisibleIds().includes(butterfly.id), false);
+        state.plots[plotIndex].cropId = butterfly.flowerCropId;
+        state.plots[plotIndex].growthHours = 0;
+        assert.equal(getVisibleIds().includes(butterfly.id), false);
+    }
+});
+
+test('una flor madura lejana o situada en otra zona no atrae mariposas', () => {
+    const butterfly = rules.BUTTERFLY_SPECIES[0];
+    const state = newState();
+    state.location = 'meadow';
+    state.day = 1;
+    state.hour = butterfly.fromHour;
+    state.plots[19] = { ...state.plots[19], cropId: butterfly.flowerCropId, growthHours: 100 };
+
+    assert.deepEqual(rules.getVisibleButterflies(state), []);
+    state.plots[12] = { ...state.plots[12], cropId: butterfly.flowerCropId, growthHours: 100 };
+    assert.deepEqual(rules.getVisibleButterflies(state).map((item) => item.id), [butterfly.id]);
+
+    state.location = 'farm';
+    assert.deepEqual(rules.getVisibleButterflies(state), []);
+});
+
+test('observar mariposas registra una especie una sola vez y la guía conserva pistas pendientes', () => {
+    const butterfly = rules.BUTTERFLY_SPECIES[0];
+    const state = newState();
+    state.location = 'meadow';
+    state.day = 1;
+    state.hour = butterfly.fromHour;
+    state.plots[12] = { ...state.plots[12], cropId: butterfly.flowerCropId, growthHours: 100 };
+
+    assert.equal(rules.observeButterfly(state, 'mariposa-inexistente').code, 'invalid-butterfly');
+    assert.equal(rules.observeButterfly(state, butterfly.id).ok, true);
+    assert.equal(rules.observeButterfly(state, butterfly.id).code, 'already-observed');
+    assert.deepEqual(state.discoveredButterflies, [butterfly.id]);
+
+    const guide = rules.getButterflyGuide(state);
+    const discovered = guide.find((entry) => entry.id === butterfly.id);
+    const pending = guide.find((entry) => entry.id !== butterfly.id);
+    assert.equal(discovered.discovered, true);
+    assert.equal(discovered.name, butterfly.name);
+    assert.equal(pending.discovered, false);
+    assert.equal(pending.name, '???');
+    assert.equal(typeof pending.hint, 'string');
+});
+
+test('los avistamientos de mariposas sobreviven al guardado y se sanea el progreso antiguo o corrupto', () => {
+    const state = newState();
+    const butterflyId = rules.BUTTERFLY_SPECIES[0].id;
+    state.discoveredButterflies = [butterflyId, butterflyId, 'mariposa-inexistente'];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredButterflies, [butterflyId]);
+
+    const legacy = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.discoveredButterflies, []);
+});
