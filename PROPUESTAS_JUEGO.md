@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-12): 156/156.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **95 propuestas cerradas, 7 en curso y 0 disponibles.** Suite final: 283/283; el juego arranca sin errores de consola ni 404 de assets.
+- **100 propuestas cerradas, 2 en curso y 0 disponibles.** Suite final: 301/301; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -929,12 +929,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-085](docs/agentes/PF-085-colmenar-granja.md)
 
 ### PF-086 — Observatorio de luciérnagas
-- **Estado:** En curso
-- **Responsable:** agente-58
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-23
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** observar luciérnagas que aparecen en zonas del valle según la hora y el clima, y registrar sus variedades en un cuaderno de campo.
 - **Listo cuando:** las apariciones respetan sus condiciones, cada variedad se registra una sola vez, el cuaderno refleja los descubrimientos y estos se conservan al guardar y cargar.
+- **Informe:** [PF-086](docs/agentes/PF-086-observatorio-luciernagas.md)
 
 ### PF-087 — Recetas favoritas del fogón
 - **Estado:** Hecha
@@ -946,12 +947,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-087](docs/agentes/PF-087-recetas-favoritas-fogon.md)
 
 ### PF-088 — Refugio de criaturas del valle
-- **Estado:** En curso
-- **Responsable:** agente-60
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-27
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir y mejorar un refugio donde cuidar criaturas silvestres, atraer especies distintas según la zona y el día, y descubrir sus preferencias mediante interacciones.
 - **Listo cuando:** el refugio permite atraer y atender más de una especie con requisitos claros; las visitas y recompensas se determinan de forma reproducible y no se pueden duplicar; el estado y las especies descubiertas sobreviven a guardar y cargar.
+- **Informe:** [PF-088](docs/agentes/PF-088-refugio-criaturas.md)
 
 ### PF-089 — Recolección silvestre estacional
 - **Estado:** Hecha
@@ -972,12 +974,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-090](docs/agentes/PF-090-cuaderno-rotacion-cultivos.md)
 
 ### PF-091 — Álbum de postales del valle
-- **Estado:** En curso
-- **Responsable:** agente-63
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-36
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** encontrar postales al visitar rincones del valle y consultar en un álbum las escenas que ya ha descubierto y las que le faltan.
 - **Listo cuando:** cada postal se desbloquea en una ubicación o condición definida, no se duplica, el álbum muestra las pistas de las pendientes y la colección se conserva al guardar y cargar.
+- **Informe:** [PF-091](docs/agentes/PF-091-album-postales-valle.md)
 
 ### PF-092 — Recetario de descubrimientos del valle
 - **Estado:** Hecha
@@ -1005,12 +1008,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** la incubación consume el huevo y los materiales indicados, tarda el número de días previsto, respeta la capacidad máxima del gallinero y conserva el progreso al guardar y cargar.
 
 ### PF-095 — Nidos de observación para aves
-- **Estado:** En curso
-- **Responsable:** agente-67
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-41
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir y colocar cajas-nido en la granja para atraer distintas aves y registrar sus visitas según la estación y el clima.
 - **Listo cuando:** las cajas consumen materiales, solo se colocan en espacios válidos, generan visitas bajo condiciones reproducibles y su progreso se conserva al guardar y cargar.
+- **Informe:** [PF-095](docs/agentes/PF-095-nidos-observacion-aves.md)
 
 ### PF-096 — Álbum de paseos del valle
 - **Estado:** Hecha
@@ -1022,12 +1026,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-096](docs/agentes/PF-096-album-paseos-valle.md)
 
 ### PF-097 — Comedero para aves silvestres
-- **Estado:** En curso
-- **Responsable:** agente-69
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-45
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** colocar y rellenar un comedero con semillas para atraer aves silvestres al jardín y observarlas sin viajar a otras zonas.
 - **Listo cuando:** el comedero solo se coloca en espacios válidos, rellenarlo consume semillas una sola vez, las visitas varían con la hora o el clima, las nuevas observaciones aparecen en la guía de aves y el progreso se conserva al guardar y cargar.
+- **Informe:** [PF-097](docs/agentes/PF-097-comedero-aves-silvestres.md)
 
 ### PF-098 — Calendario de cultivos y cosechas
 - **Estado:** Hecha
