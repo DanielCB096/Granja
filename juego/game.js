@@ -693,13 +693,33 @@
         centerY: 161,
         interactionRadius: 58
     });
+    const MAX_INVENTORY_SLOTS = 40;
+    const VILLAGE_BARTER_HISTORY_LIMIT = 100;
     const DAILY_BARTER_OFFERS = [
-        { sellerId: 'nina', requestedItemId: 'pescado_carpa', rewardItemId: 'semilla_fresa_invernal' },
-        { sellerId: 'nino', requestedItemId: 'ensalada_campesina', rewardItemId: 'semilla_uva_cristalina' },
-        { sellerId: 'medica', requestedItemId: 'pescado_trucha', rewardItemId: 'semilla_fresa_invernal' },
-        { sellerId: 'pescador', requestedItemId: 'sopa_del_huerto', rewardItemId: 'semilla_uva_cristalina' },
-        { sellerId: 'panadero', requestedItemId: 'pescado_luna', rewardItemId: 'semilla_fresa_invernal' },
-        { sellerId: 'posadera', requestedItemId: 'ensalada_campesina', rewardItemId: 'semilla_uva_cristalina' }
+        {
+            sellerId: 'nina', family: 'verdura', requestedItemId: 'tomate', requestedQuantity: 1,
+            rewardItemId: 'semilla_calabacin', rewardQuantity: 1
+        },
+        {
+            sellerId: 'nino', family: 'fruta', requestedItemId: 'fresa', requestedQuantity: 1,
+            rewardItemId: 'semilla_sandia', rewardQuantity: 1
+        },
+        {
+            sellerId: 'medica', family: 'verdura', requestedItemId: 'zanahoria', requestedQuantity: 1,
+            rewardItemId: 'semilla_pimiento', rewardQuantity: 1
+        },
+        {
+            sellerId: 'pescador', family: 'fruta', requestedItemId: 'uva', requestedQuantity: 1,
+            rewardItemId: 'semilla_fresa_invernal', rewardQuantity: 1
+        },
+        {
+            sellerId: 'panadero', family: 'verdura', requestedItemId: 'calabacin', requestedQuantity: 1,
+            rewardItemId: 'semilla_maiz', rewardQuantity: 1
+        },
+        {
+            sellerId: 'posadera', family: 'fruta', requestedItemId: 'sandia', requestedQuantity: 1,
+            rewardItemId: 'semilla_uva', rewardQuantity: 1
+        }
     ];
     const HARVEST_SHOWCASE_TASTES = Object.freeze({
         tendero: 'crop',
@@ -2724,6 +2744,7 @@
             exploredLocations: ['farm'],
             exploredLocationDays: { farm: 1 },
             barterCompletedDay: 0,
+            barterHistory: [],
             travelingMerchantPurchases: [],
             harvestShowcase: null,
             sharedMeal: null,
@@ -5348,6 +5369,54 @@
         return { ...DAILY_BARTER_OFFERS[(currentDay - 1) % DAILY_BARTER_OFFERS.length], day: currentDay };
     }
 
+    function normalizeBarterHistory(rawHistory, currentDay) {
+        if (!Array.isArray(rawHistory)) {
+            return [];
+        }
+        const seenDays = new Set();
+        return rawHistory.filter((entry) => {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+                !Number.isInteger(entry.day) || entry.day < 1 || entry.day > currentDay || seenDays.has(entry.day)) {
+                return false;
+            }
+            const offer = getDailyBarterOffer(entry.day);
+            const valid = entry.sellerId === offer.sellerId &&
+                entry.requestedItemId === offer.requestedItemId &&
+                entry.requestedQuantity === offer.requestedQuantity &&
+                entry.rewardItemId === offer.rewardItemId &&
+                entry.rewardQuantity === offer.rewardQuantity;
+            if (valid) {
+                seenDays.add(entry.day);
+            }
+            return valid;
+        }).map((entry) => ({
+            day: entry.day,
+            sellerId: entry.sellerId,
+            requestedItemId: entry.requestedItemId,
+            requestedQuantity: entry.requestedQuantity,
+            rewardItemId: entry.rewardItemId,
+            rewardQuantity: entry.rewardQuantity
+        })).sort((left, right) => left.day - right.day).slice(-VILLAGE_BARTER_HISTORY_LIMIT);
+    }
+
+    function getInventorySlotCount(state) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object' || Array.isArray(state.inventory)) {
+            return 0;
+        }
+        return Object.values(state.inventory).filter((count) => Number.isFinite(count) && count > 0).length;
+    }
+
+    function hasInventorySpace(state, itemId) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object' || Array.isArray(state.inventory) ||
+            typeof itemId !== 'string' || !itemId) {
+            return false;
+        }
+        if (Number.isFinite(state.inventory[itemId]) && state.inventory[itemId] > 0) {
+            return true;
+        }
+        return getInventorySlotCount(state) < MAX_INVENTORY_SLOTS;
+    }
+
     function completeVillageBarter(state, offeredItemId) {
         if (!state || !state.inventory || typeof state.inventory !== 'object') {
             return { ok: false, code: 'invalid-state' };
@@ -5366,14 +5435,28 @@
         if (offeredItemId !== offer.requestedItemId) {
             return { ok: false, code: 'wrong-item', offer };
         }
-        if (!Number.isInteger(state.inventory[offer.requestedItemId]) || state.inventory[offer.requestedItemId] < 1) {
+        if (!Number.isInteger(state.inventory[offer.requestedItemId]) ||
+            state.inventory[offer.requestedItemId] < offer.requestedQuantity) {
             return { ok: false, code: 'not-enough-items', offer };
         }
+        if (!hasInventorySpace(state, offer.rewardItemId)) {
+            return { ok: false, code: 'inventory-full', offer };
+        }
 
-        consumeCropQualityInventory(state, offer.requestedItemId, 1);
-        state.inventory[offer.requestedItemId] -= 1;
-        state.inventory[offer.rewardItemId] = (state.inventory[offer.rewardItemId] || 0) + 1;
+        consumeCropQualityInventory(state, offer.requestedItemId, offer.requestedQuantity);
+        state.inventory[offer.requestedItemId] -= offer.requestedQuantity;
+        state.inventory[offer.rewardItemId] = (state.inventory[offer.rewardItemId] || 0) + offer.rewardQuantity;
         state.barterCompletedDay = offer.day;
+        state.barterHistory = normalizeBarterHistory(state.barterHistory, offer.day);
+        state.barterHistory.push({
+            day: offer.day,
+            sellerId: offer.sellerId,
+            requestedItemId: offer.requestedItemId,
+            requestedQuantity: offer.requestedQuantity,
+            rewardItemId: offer.rewardItemId,
+            rewardQuantity: offer.rewardQuantity
+        });
+        state.barterHistory = state.barterHistory.slice(-VILLAGE_BARTER_HISTORY_LIMIT);
         return { ok: true, code: 'traded', offer };
     }
 
@@ -6321,6 +6404,10 @@
         state.mapMarkers = normalizeMapMarkers(raw.mapMarkers);
         state.barterCompletedDay = Number.isInteger(raw.barterCompletedDay) &&
             raw.barterCompletedDay > 0 && raw.barterCompletedDay <= state.day ? raw.barterCompletedDay : 0;
+        state.barterHistory = normalizeBarterHistory(raw.barterHistory, state.day);
+        if (state.barterHistory.some((entry) => entry.day === state.day)) {
+            state.barterCompletedDay = state.day;
+        }
         const merchantVisit = getTravelingMerchantVisit(state.day, crops);
         const merchantProductIds = new Set(merchantVisit ? merchantVisit.products.map((item) => item.itemId) : []);
         state.travelingMerchantPurchases = Array.isArray(raw.travelingMerchantPurchases)
@@ -6995,6 +7082,8 @@
         NPC_SPONTANEOUS_CONVERSATIONS,
         REST_DURATION_HOURS,
         REST_SPOTS,
+        MAX_INVENTORY_SLOTS,
+        VILLAGE_BARTER_HISTORY_LIMIT,
         TRAVELING_MERCHANT_VISIT_DAYS,
         VILLAGE_TRAVELING_MERCHANT_STALL,
         VILLAGE_BARTER_STALL,
@@ -7077,6 +7166,8 @@
         getPreservingProgress,
         startPreserving,
         completeVillageBarter,
+        getInventorySlotCount,
+        hasInventorySpace,
         donateMuseumProduct,
         depositToStorageChest,
         deliverOrder,
@@ -7400,6 +7491,7 @@
         barterPanel: document.getElementById('barter-panel'),
         barterSummary: document.getElementById('barter-summary'),
         barterList: document.getElementById('barter-list'),
+        barterHistory: document.getElementById('barter-history'),
         barterMessage: document.getElementById('barter-message'),
         barterCloseButton: document.getElementById('barter-close'),
         harvestShowcasePanel: document.getElementById('harvest-showcase-panel'),
@@ -10967,26 +11059,31 @@
         const available = state.inventory[offer.requestedItemId] || 0;
         const alreadyTraded = state.barterCompletedDay === state.day;
         const open = state.hour >= 12 && state.hour < 18;
+        const hasSpace = rules.hasInventorySpace(state, offer.rewardItemId);
+        const occupiedSlots = rules.getInventorySlotCount(state);
         ui.barterSummary.textContent = alreadyTraded
             ? `Día ${state.day}: ya completaste el trueque de hoy.`
-            : `${seller ? seller.name.es : 'Un vecino'} ofrece este intercambio hoy. El puesto abre de 12:00 a 18:00.`;
+            : `${seller ? seller.name.es : 'Un vecino'} ofrece ${offer.family} hoy. El puesto abre de 12:00 a 18:00. ` +
+                `Mochila: ${occupiedSlots}/${rules.MAX_INVENTORY_SLOTS} espacios.`;
         ui.barterList.replaceChildren();
+        ui.barterHistory.replaceChildren();
 
         const card = document.createElement('div');
         card.className = 'recipe-card';
         const details = document.createElement('div');
         details.className = 'recipe-details';
         const title = document.createElement('h3');
-        title.textContent = `${requiredName} ×1`;
+        title.textContent = `${requiredName} ×${offer.requestedQuantity}`;
         const note = document.createElement('p');
-        note.textContent = `Entregas ${requiredName} y recibes ${rewardName}. En la mochila: ${available}.`;
+        note.textContent = `Entregas ${requiredName} y recibes ${rewardName} ×${offer.rewardQuantity}. ` +
+            `En la mochila tienes ${available}; ${hasSpace ? 'hay espacio para la semilla.' : 'libera un espacio para la semilla.'}`;
         details.append(title, note);
 
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'recipe-cook-button';
         button.textContent = 'Intercambiar';
-        button.disabled = !open || alreadyTraded || available < 1;
+        button.disabled = !open || alreadyTraded || available < offer.requestedQuantity || !hasSpace;
         button.addEventListener('click', () => {
             const result = rules.completeVillageBarter(state, offer.requestedItemId);
             if (!result.ok) {
@@ -10994,7 +11091,9 @@
                     ? 'Ya completaste el trueque de hoy.'
                     : result.code === 'closed'
                         ? 'El puesto abre por la tarde, de 12:00 a 18:00.'
-                        : 'No tienes el objeto que pide el vecino.';
+                        : result.code === 'inventory-full'
+                            ? 'Libera un espacio de la mochila para recibir la semilla.'
+                            : 'No tienes la cosecha que pide el vecino.';
                 renderBarterMenu();
                 return;
             }
@@ -11006,6 +11105,22 @@
         });
         card.append(details, button);
         ui.barterList.append(card);
+
+        const history = (Array.isArray(state.barterHistory) ? state.barterHistory : []).slice(-5).reverse();
+        if (history.length === 0) {
+            const emptyHistory = document.createElement('p');
+            emptyHistory.textContent = 'Todavía no has hecho intercambios.';
+            ui.barterHistory.append(emptyHistory);
+            return;
+        }
+        for (const entry of history) {
+            const historyEntry = document.createElement('p');
+            const historySeller = findNpcData(entry.sellerId);
+            historyEntry.textContent = `Día ${entry.day}: ${historySeller ? historySeller.name.es : 'Vecino'} ` +
+                `recibió ${getBarterItemName(entry.requestedItemId)} ×${entry.requestedQuantity} y entregó ` +
+                `${getBarterItemName(entry.rewardItemId)} ×${entry.rewardQuantity}.`;
+            ui.barterHistory.append(historyEntry);
+        }
     }
 
     function openBarterMenu() {
