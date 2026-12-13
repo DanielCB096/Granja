@@ -919,13 +919,32 @@
             name: 'Compost casero',
             ingredients: { lechuga: 1, zanahoria: 1 },
             product: { id: 'compost', name: 'Compost', sell: 0, sellable: false }
+        },
+        {
+            id: 'te_montana',
+            name: 'Té de la montaña',
+            kind: 'infusion',
+            ingredients: { hierba_aromatica: 1, flor_silvestre: 1 },
+            product: { id: 'te_montana', name: 'Té de la montaña', sell: 0, sellable: false },
+            description: 'Compártelo en la plaza para descubrir el gusto de un vecino.'
+        },
+        {
+            id: 'infusion_bosque',
+            name: 'Infusión del bosque',
+            kind: 'infusion',
+            ingredients: { hierba_aromatica: 1, seta_del_prado: 1 },
+            product: { id: 'infusion_bosque', name: 'Infusión del bosque', sell: 0, sellable: false },
+            description: 'Compártela en la plaza para descubrir el gusto de un vecino.'
         }
     ];
+    const INFUSION_RECIPES = Object.freeze(COOKING_RECIPES.filter((recipe) => recipe.kind === 'infusion'));
     const INITIAL_COOKING_RECIPE_IDS = Object.freeze(['ensalada_campesina']);
     const COOKING_RECIPE_DISCOVERIES = Object.freeze([
         { recipeId: 'sopa_del_huerto', npcId: 'anciana', npcName: 'la Anciana' },
         { recipeId: 'tortilla_gallinera', npcId: 'panadero', npcName: 'el Panadero' },
-        { recipeId: 'compost_basico', npcId: 'granjera', npcName: 'la Granjera' }
+        { recipeId: 'compost_basico', npcId: 'granjera', npcName: 'la Granjera' },
+        { recipeId: 'te_montana', npcId: 'anciana', npcName: 'la Anciana' },
+        { recipeId: 'infusion_bosque', npcId: 'guia_bosque', npcName: 'la guía del bosque' }
     ]);
     const VILLAGE_MEAL_TABLE = Object.freeze({
         x: 352,
@@ -1276,6 +1295,23 @@
         maestro: 'pera',
         guardia: 'cereza',
         posadera: 'pera'
+    });
+    const INFUSION_PREFERENCES = Object.freeze({
+        guia_bosque: 'infusion_bosque',
+        granjero: 'te_montana',
+        granjera: 'infusion_bosque',
+        tendero: 'te_montana',
+        alcalde: 'infusion_bosque',
+        herrera: 'te_montana',
+        anciana: 'te_montana',
+        nina: 'infusion_bosque',
+        nino: 'te_montana',
+        medica: 'te_montana',
+        pescador: 'infusion_bosque',
+        panadero: 'te_montana',
+        maestro: 'infusion_bosque',
+        guardia: 'te_montana',
+        posadera: 'infusion_bosque'
     });
     const FRUIT_BASKET_REACTIONS = Object.freeze({
         manzana: '¡Las manzanas crujientes son mis favoritas!',
@@ -2994,8 +3030,10 @@
         addItems(FISH_DEFINITIONS, 'fish');
         addItems(MAIL_ITEMS.concat(WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
             [GEODE_DEFINITION, HONEY_PRODUCT, GOAT_STABLE_MILK_PRODUCT, SPRINKLER_DEFINITION, FIREFLY_ITEM]), 'resources');
-        addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable !== false).map((recipe) => recipe.product), 'dishes');
-        addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable === false).map((recipe) => recipe.product), 'resources');
+        addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable !== false || recipe.kind === 'infusion')
+            .map((recipe) => recipe.product), 'dishes');
+        addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable === false && recipe.kind !== 'infusion')
+            .map((recipe) => recipe.product), 'resources');
         addItems(DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })), 'resources');
         addItems(getPreservedProductDefinitions(crops), 'resources');
         addItems(PLACEABLE_DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name })), 'resources');
@@ -3844,6 +3882,8 @@
             friendshipTalkedDay: {},
             friendshipGiftedDay: {},
             fruitBasketDeliveries: {},
+            teaPreferences: {},
+            teaSharedDay: {},
             upgrades: { wateringCan: false },
             farmExpansionLevel: 0,
             beehives: [],
@@ -7045,7 +7085,9 @@
                 ingredients,
                 favorite: favoriteIds.has(recipe.id),
                 maxServings,
-                outputPerServing: state && state.farmSpecializationId === 'agricultura_artesanal' ? 2 : 1,
+                outputPerServing: recipe.kind !== 'infusion' && state && state.farmSpecializationId === 'agricultura_artesanal'
+                    ? 2
+                    : 1,
                 canCook: maxServings > 0
             };
         });
@@ -7115,7 +7157,7 @@
             consumeCropQualityInventory(state, itemId, quantity);
             state.inventory[itemId] -= quantity;
         }
-        const outputPerServing = state.farmSpecializationId === 'agricultura_artesanal' ? 2 : 1;
+        const outputPerServing = recipe.kind !== 'infusion' && state.farmSpecializationId === 'agricultura_artesanal' ? 2 : 1;
         const quantity = servings * outputPerServing;
         state.inventory[recipe.product.id] = (state.inventory[recipe.product.id] || 0) + quantity;
         recordFarmStatistic(state, 'dishesCooked', quantity);
@@ -7380,7 +7422,8 @@
         if (!state || state.location !== 'village') {
             return { ok: false, code: 'not-in-village' };
         }
-        const recipe = COOKING_RECIPES.find((item) => item.id === recipeId && item.product.sellable !== false);
+        const recipe = COOKING_RECIPES.find((item) => item.id === recipeId &&
+            (item.product.sellable !== false || item.kind === 'infusion'));
         if (!recipe) {
             return { ok: false, code: 'invalid-recipe' };
         }
@@ -7402,12 +7445,21 @@
             }))
             .filter((npc) => npc.distance <= VILLAGE_MEAL_TABLE.neighborRadius)
             .sort((left, right) => left.distance - right.distance);
-        const npc = nearbyNpcs[0];
+        const teaSharedDay = state.teaSharedDay && typeof state.teaSharedDay === 'object' && !Array.isArray(state.teaSharedDay)
+            ? state.teaSharedDay
+            : {};
+        const availableNpcs = recipe.kind === 'infusion'
+            ? nearbyNpcs.filter((npc) => teaSharedDay[npc.id] !== state.day)
+            : nearbyNpcs;
+        const npc = availableNpcs[0];
         if (!npc) {
-            return { ok: false, code: 'no-neighbor', recipe };
+            return { ok: false, code: nearbyNpcs.length > 0 && recipe.kind === 'infusion' ? 'already-shared-today' : 'no-neighbor', recipe };
         }
 
         state.inventory[recipe.product.id] = available - 1;
+        if (recipe.kind === 'infusion') {
+            state.teaSharedDay = { ...teaSharedDay, [npc.id]: state.day };
+        }
         state.sharedMeal = {
             recipeId: recipe.id,
             npcId: npc.id,
@@ -7417,6 +7469,28 @@
             phase: 'approaching'
         };
         return { ok: true, code: 'placed', recipe, npc };
+    }
+
+    function revealInfusionPreference(state, npcId, recipe) {
+        const preferredRecipeId = INFUSION_PREFERENCES[npcId];
+        const preferredRecipe = INFUSION_RECIPES.find((item) => item.id === preferredRecipeId);
+        if (!preferredRecipe || !state.friendship || !Object.hasOwn(state.friendship, npcId)) {
+            return null;
+        }
+        if (!state.teaPreferences || typeof state.teaPreferences !== 'object' || Array.isArray(state.teaPreferences)) {
+            state.teaPreferences = {};
+        }
+
+        const preferenceDiscovered = !Object.hasOwn(state.teaPreferences, npcId);
+        state.teaPreferences[npcId] = preferredRecipe.id;
+        const liked = recipe.id === preferredRecipe.id;
+        const previousFriendship = state.friendship[npcId];
+        addFriendship(state, npcId, liked ? 2 : 1);
+        const gained = state.friendship[npcId] - previousFriendship;
+        const dialogue = liked
+            ? `¡${recipe.name} es mi favorita! Me alegra compartirla contigo.`
+            : `Gracias por la taza. Mi favorita es ${preferredRecipe.name.toLowerCase()}.`;
+        return { preferredRecipeId: preferredRecipe.id, preferredName: preferredRecipe.name, liked, gained, preferenceDiscovered, dialogue };
     }
 
     function advanceSharedMeal(state, elapsedSeconds) {
@@ -7433,6 +7507,7 @@
         let remaining = Number.isFinite(elapsedSeconds) ? Math.max(0, elapsedSeconds) : 0;
         let arrived = false;
         let finished = false;
+        let teaEffect = null;
         while (remaining > 0) {
             const duration = meal.phase === 'approaching' ? SHARED_MEAL_WALK_SECONDS : SHARED_MEAL_EAT_SECONDS;
             const step = Math.min(remaining, duration - meal.elapsed);
@@ -7445,6 +7520,9 @@
                 meal.phase = 'eating';
                 meal.elapsed = 0;
                 arrived = true;
+                if (recipe.kind === 'infusion') {
+                    teaEffect = revealInfusionPreference(state, meal.npcId, recipe);
+                }
             } else {
                 state.sharedMeal = null;
                 finished = true;
@@ -7461,7 +7539,10 @@
             code: finished ? 'finished' : arrived ? 'arrived' : 'moving',
             npcId: meal.npcId,
             recipe,
-            dialogue: recipe.sharedReaction || `¡Qué rico está ${recipe.name.toLowerCase()}!`,
+            dialogue: teaEffect
+                ? teaEffect.dialogue
+                : recipe.sharedReaction || `¡Qué rico está ${recipe.name.toLowerCase()}!`,
+            teaEffect,
             phase: state.sharedMeal ? meal.phase : 'finished',
             arrived,
             finished,
@@ -8530,6 +8611,18 @@
 
         state.farmName = normalizeFarmName(raw.farmName);
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
+        const infusionRecipeIds = new Set(INFUSION_RECIPES.map((recipe) => recipe.id));
+        const rawTeaPreferences = raw.teaPreferences && typeof raw.teaPreferences === 'object' && !Array.isArray(raw.teaPreferences)
+            ? raw.teaPreferences
+            : {};
+        state.teaPreferences = Object.fromEntries(Object.entries(rawTeaPreferences).filter(([npcId, recipeId]) =>
+            Object.hasOwn(INFUSION_PREFERENCES, npcId) && infusionRecipeIds.has(recipeId)));
+        const rawTeaSharedDay = raw.teaSharedDay && typeof raw.teaSharedDay === 'object' && !Array.isArray(raw.teaSharedDay)
+            ? raw.teaSharedDay
+            : {};
+        state.teaSharedDay = Object.fromEntries(NPC_LAYOUT.filter((npc) =>
+            Number.isInteger(rawTeaSharedDay[npc.id]) && rawTeaSharedDay[npc.id] > 0 && rawTeaSharedDay[npc.id] <= state.day)
+            .map((npc) => [npc.id, rawTeaSharedDay[npc.id]]));
         state.watchedTheaterShows = normalizeWatchedTheaterShows(raw.watchedTheaterShows, state.day);
         state.mountainExpedition = normalizeMountainExpedition(raw.mountainExpedition, state.day);
         state.snailRace = normalizeSnailRace(raw.snailRace, state.day);
@@ -8927,7 +9020,7 @@
             ? raw.sharedMeal
             : null;
         const sharedMealRecipe = rawSharedMeal && COOKING_RECIPES.find((recipe) =>
-            recipe.id === rawSharedMeal.recipeId && recipe.product.sellable !== false
+            recipe.id === rawSharedMeal.recipeId && (recipe.product.sellable !== false || recipe.kind === 'infusion')
         );
         const villageNpcIds = new Set(NPC_LAYOUT.filter((npc) => npc.location === 'village').map((npc) => npc.id));
         if (sharedMealRecipe && villageNpcIds.has(rawSharedMeal.npcId) &&
@@ -8942,6 +9035,9 @@
                 elapsed: Math.max(0, Math.min(duration, rawSharedMeal.elapsed)),
                 phase: rawSharedMeal.phase
             };
+            if (sharedMealRecipe.kind === 'infusion' && state.teaSharedDay[rawSharedMeal.npcId] !== state.day) {
+                state.teaSharedDay[rawSharedMeal.npcId] = state.day;
+            }
         }
         const constellationIds = new Set(CONSTELLATION_DEFINITIONS.map((item) => item.id));
         state.observedConstellations = Array.isArray(raw.observedConstellations)
@@ -9541,6 +9637,8 @@
         GOAT_STABLE_FEED_ITEM_ID,
         GOAT_STABLE_MILK_PRODUCT,
         COOKING_RECIPES,
+        INFUSION_PREFERENCES,
+        INFUSION_RECIPES,
         FRUIT_BASKET_PREFERENCES,
         FRUIT_BASKET_RECIPE,
         INVENTORY_CATEGORIES,
@@ -13757,15 +13855,21 @@
             }
             const ingredients = recipe.ingredients.map(({ itemId, required, available }) => {
                 const crop = data.crops.find((item) => item.product.id === itemId);
-                return `${required} ${crop ? crop.product.name.toLowerCase() : itemId} (${available}/${required})`;
+                const wildResource = WILD_RESOURCE_DEFINITIONS.find((item) => item.id === itemId);
+                const name = crop ? crop.product.name : wildResource ? wildResource.name : itemId;
+                return `${required} ${name.toLowerCase()} (${available}/${required})`;
             });
-            const use = recipe.product.sellable === false
-                ? 'Acelera un cultivo hasta 4 horas'
-                : `Venta: ${recipe.product.sell} monedas`;
+            const use = recipe.kind === 'infusion'
+                ? recipe.description
+                : recipe.product.sellable === false
+                    ? 'Acelera un cultivo hasta 4 horas'
+                    : `Venta: ${recipe.product.sell} monedas`;
             const maxServings = recipe.maxServings === 1 ? 'Máximo: 1 porción' : `Máximo: ${recipe.maxServings} porciones`;
-            const outputPerServing = recipe.outputPerServing === 1
-                ? '1 unidad por porción'
-                : `${recipe.outputPerServing} unidades por porción con Agricultura artesanal`;
+            const outputPerServing = recipe.kind === 'infusion'
+                ? '1 taza por preparación'
+                : recipe.outputPerServing === 1
+                    ? '1 unidad por porción'
+                    : `${recipe.outputPerServing} unidades por porción con Agricultura artesanal`;
             note.textContent = `${recipe.product.name} · Ingredientes: ${ingredients.join(' · ')} · ${use} · ${maxServings} · ${outputPerServing}`;
             details.append(title, note);
 
@@ -13811,7 +13915,9 @@
                 ? 'Ve a casa para cocinar'
                 : !recipe.canCook
                 ? 'Faltan ingredientes'
-                : recipe.product.sellable === false ? 'Preparar tanda' : 'Cocinar tanda';
+                : recipe.kind === 'infusion'
+                    ? 'Preparar infusión'
+                    : recipe.product.sellable === false ? 'Preparar tanda' : 'Cocinar tanda';
             button.disabled = state.location !== 'house' || !recipe.canCook;
             button.addEventListener('click', () => {
                 const result = rules.cookRecipe(state, recipe.id, Number(quantityInput.value));
@@ -13823,9 +13929,11 @@
                 renderCooking();
                 if (result.ok) {
                     const servingLabel = result.servings === 1 ? 'porción' : 'porciones';
-                    const outputLabel = recipe.product.sellable === false
-                        ? result.quantity === 1 ? 'unidad de compost' : 'unidades de compost'
-                        : result.quantity === 1 ? `ración de ${recipe.name.toLowerCase()}` : `raciones de ${recipe.name.toLowerCase()}`;
+                    const outputLabel = recipe.kind === 'infusion'
+                        ? result.quantity === 1 ? `taza de ${recipe.name.toLowerCase()}` : `tazas de ${recipe.name.toLowerCase()}`
+                        : recipe.product.sellable === false
+                            ? result.quantity === 1 ? 'unidad de compost' : 'unidades de compost'
+                            : result.quantity === 1 ? `ración de ${recipe.name.toLowerCase()}` : `raciones de ${recipe.name.toLowerCase()}`;
                     ui.cookingMessage.textContent = `Preparaste ${result.servings} ${servingLabel} de ${recipe.name.toLowerCase()} y obtuviste ${result.quantity} ${outputLabel}.`;
                 } else if (result.code === 'invalid-quantity') {
                     ui.cookingMessage.textContent = 'Indica un número entero de porciones mayor que cero.';
@@ -14781,12 +14889,18 @@
         const pending = state.sharedMeal;
         const npc = pending ? findNpcData(pending.npcId) : null;
         const recipe = pending && COOKING_RECIPES.find((item) => item.id === pending.recipeId);
+        const discoveredPreferences = Object.entries(state.teaPreferences || {}).map(([npcId, recipeId]) => {
+            const neighbor = findNpcData(npcId);
+            const preferredRecipe = INFUSION_RECIPES.find((item) => item.id === recipeId);
+            return neighbor && preferredRecipe ? `${neighbor.name.es}: ${preferredRecipe.name}` : null;
+        }).filter(Boolean);
         ui.sharedMealSummary.textContent = pending
             ? `${recipe ? recipe.name : 'El plato'} está en la mesa; ${npc ? npc.name.es : 'un vecino'} ${pending.phase === 'approaching' ? 'se acerca' : 'lo está probando'}.`
-            : 'Elige un plato cocinado; el vecino más cercano de la plaza vendrá a probarlo.';
+            : `Elige un plato o una infusión; el vecino más cercano vendrá a compartirlo. Las infusiones se comparten una vez al día por vecino: +2 amistad si son su favorita, +1 si no. ` +
+                `Preferencias descubiertas: ${discoveredPreferences.join(' · ') || 'ninguna'}.`;
         ui.sharedMealList.replaceChildren();
 
-        for (const mealRecipe of COOKING_RECIPES.filter((item) => item.product.sellable !== false)) {
+        for (const mealRecipe of COOKING_RECIPES.filter((item) => item.product.sellable !== false || item.kind === 'infusion')) {
             const count = state.inventory[mealRecipe.product.id] || 0;
             const card = document.createElement('article');
             card.className = 'recipe-card';
@@ -14795,7 +14909,9 @@
             const title = document.createElement('h3');
             title.textContent = mealRecipe.name;
             const reaction = document.createElement('p');
-            reaction.textContent = `Reacción: ${mealRecipe.sharedReaction}`;
+            reaction.textContent = mealRecipe.kind === 'infusion'
+                ? 'Al compartirla descubrirás el té favorito del vecino y sumarás amistad.'
+                : `Reacción: ${mealRecipe.sharedReaction}`;
             const quantity = document.createElement('p');
             quantity.textContent = `En la mochila: ${count}`;
             details.append(title, reaction, quantity);
@@ -14817,9 +14933,11 @@
                 }
                 ui.sharedMealMessage.textContent = result.code === 'no-neighbor'
                     ? 'Ahora no hay ningún vecino cerca de la mesa.'
-                    : result.code === 'not-enough-meals'
-                        ? 'No tienes ese plato en la mochila.'
-                        : 'No se pudo dejar el plato en la mesa.';
+                    : result.code === 'already-shared-today'
+                        ? 'Todos los vecinos cercanos ya compartieron una infusión hoy.'
+                        : result.code === 'not-enough-meals'
+                            ? `No tienes ${mealRecipe.kind === 'infusion' ? 'esa infusión' : 'ese plato'} en la mochila.`
+                            : 'No se pudo compartir el producto en la mesa.';
                 renderSharedMealMenu();
             });
             card.append(details, button);
@@ -16933,7 +17051,12 @@
                 text: result.dialogue,
                 remaining: SHARED_MEAL_EAT_SECONDS
             };
-            showToast(`${npc ? npc.name.es : 'Tu vecino'}: ${result.dialogue}`);
+            const friendshipMessage = result.teaEffect
+                ? ` Ganó ${result.teaEffect.gained} de amistad.${result.teaEffect.preferenceDiscovered
+                    ? ` Descubriste que prefiere ${result.teaEffect.preferredName.toLowerCase()}.`
+                    : ''}`
+                : '';
+            showToast(`${npc ? npc.name.es : 'Tu vecino'}: ${result.dialogue}${friendshipMessage}`);
             playAudio('dialogue');
         }
         if (result.finished) {

@@ -3611,12 +3611,12 @@ test('las conversaciones enseñan recetas una sola vez y el descubrimiento se co
 
     assert.deepEqual(state.discoveredCookingRecipes, ['ensalada_campesina']);
     assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, 'anciana').map((recipe) => recipe.id),
-        ['sopa_del_huerto']);
+        ['sopa_del_huerto', 'te_montana']);
     assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, 'anciana'), []);
     assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, 'tendero'), []);
 
     const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
-    assert.deepEqual(restored.discoveredCookingRecipes, ['ensalada_campesina', 'sopa_del_huerto']);
+    assert.deepEqual(restored.discoveredCookingRecipes, ['ensalada_campesina', 'sopa_del_huerto', 'te_montana']);
     const invalid = rules.normalizeState({ ...state, discoveredCookingRecipes: ['sopa_del_huerto', 'receta-falsa', 'sopa_del_huerto'] },
         catalog.crops, evolutions, dialogues);
     assert.deepEqual(invalid.discoveredCookingRecipes, ['sopa_del_huerto']);
@@ -4002,6 +4002,107 @@ test('compartir platos rechaza recetas, lugares, vecinos o cantidades inválidas
     assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).ok, true);
     assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).code, 'meal-pending');
     assert.equal(state.inventory.ensalada_campesina, 0);
+});
+
+test('las infusiones se descubren conversando y se preparan en casa con ingredientes exactos', () => {
+    const state = newState();
+    const mountainTea = rules.COOKING_RECIPES.find((recipe) => recipe.id === 'te_montana');
+    const forestTea = rules.COOKING_RECIPES.find((recipe) => recipe.id === 'infusion_bosque');
+
+    assert.ok(mountainTea);
+    assert.ok(forestTea);
+    assert.equal(state.discoveredCookingRecipes.includes(mountainTea.id), false);
+    assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, 'anciana').map((recipe) => recipe.id),
+        ['sopa_del_huerto', 'te_montana']);
+    assert.deepEqual(rules.discoverCookingRecipesFromConversation(state, 'guia_bosque').map((recipe) => recipe.id),
+        ['infusion_bosque']);
+
+    state.location = 'house';
+    state.farmSpecializationId = 'agricultura_artesanal';
+    state.inventory.hierba_aromatica = 2;
+    state.inventory.flor_silvestre = 1;
+    const prepared = rules.cookRecipe(state, mountainTea.id);
+
+    assert.equal(prepared.ok, true);
+    assert.equal(prepared.quantity, 1);
+    assert.equal(state.inventory.hierba_aromatica, 1);
+    assert.equal(state.inventory.flor_silvestre, 0);
+    assert.equal(state.inventory[mountainTea.product.id], 1);
+    assert.equal(rules.getInventoryItemsByCategory(state, catalog.crops, 'dishes')
+        .some((item) => item.id === mountainTea.product.id), true);
+    assert.equal(rules.cookRecipe(state, mountainTea.id, 2).code, 'not-enough-ingredients');
+    assert.equal(state.inventory[mountainTea.product.id], 1);
+});
+
+test('compartir una infusión revela el gusto y da amistad una vez al día', () => {
+    const state = newState();
+    const teaId = 'te_montana';
+    const npc = { id: 'medica', location: 'village', x: 320, y: 260 };
+    state.location = 'village';
+    state.inventory[teaId] = 2;
+
+    assert.equal(rules.placeSharedMeal(state, teaId, []).code, 'no-neighbor');
+    assert.equal(state.inventory[teaId], 2);
+
+    const shared = rules.placeSharedMeal(state, teaId, [npc]);
+    assert.equal(shared.ok, true);
+    assert.equal(state.inventory[teaId], 1);
+    assert.equal(state.teaSharedDay.medica, state.day);
+
+    const arrived = rules.advanceSharedMeal(state, 2);
+    assert.equal(arrived.arrived, true);
+    assert.equal(arrived.teaEffect.liked, true);
+    assert.equal(arrived.teaEffect.preferredRecipeId, teaId);
+    assert.equal(arrived.teaEffect.gained, 2);
+    assert.equal(state.friendship.medica, 2);
+    assert.equal(state.teaPreferences.medica, teaId);
+    rules.advanceSharedMeal(state, 1.5);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.teaPreferences.medica, teaId);
+    assert.equal(restored.teaSharedDay.medica, state.day);
+    assert.equal(rules.placeSharedMeal(restored, teaId, [npc]).code, 'already-shared-today');
+    assert.equal(restored.inventory[teaId], 1);
+
+    restored.day += 1;
+    assert.equal(rules.placeSharedMeal(restored, teaId, [npc]).ok, true);
+    assert.equal(restored.inventory[teaId], 0);
+});
+
+test('compartir una infusión que no es la favorita también revela la preferencia sin alterar el efecto diario', () => {
+    const state = newState();
+    const npc = { id: 'nino', location: 'village', x: 320, y: 260 };
+    state.location = 'village';
+    state.inventory.infusion_bosque = 1;
+
+    assert.equal(rules.placeSharedMeal(state, 'infusion_bosque', [npc]).ok, true);
+    const arrived = rules.advanceSharedMeal(state, 2);
+
+    assert.equal(arrived.teaEffect.liked, false);
+    assert.equal(arrived.teaEffect.preferredRecipeId, rules.INFUSION_PREFERENCES.nino);
+    assert.equal(arrived.teaEffect.gained, 1);
+    assert.equal(state.friendship.nino, 1);
+    assert.equal(state.teaPreferences.nino, rules.INFUSION_PREFERENCES.nino);
+});
+
+test('las preferencias y el límite diario de infusiones se normalizan al migrar guardados', () => {
+    const legacy = rules.normalizeState({ version: 1, day: 4 }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(legacy.teaPreferences, {});
+    assert.deepEqual(legacy.teaSharedDay, {});
+    assert.deepEqual(legacy.discoveredCookingRecipes, ['ensalada_campesina']);
+
+    const restored = rules.normalizeState({
+        version: 1,
+        day: 4,
+        teaPreferences: { medica: 'te_montana', nino: 'receta-invalida', desconocido: 'te_montana' },
+        teaSharedDay: { medica: 3, nino: 5, desconocido: 4 },
+        discoveredCookingRecipes: ['te_montana', 'receta-invalida', 'te_montana']
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.teaPreferences, { medica: 'te_montana' });
+    assert.deepEqual(restored.teaSharedDay, { medica: 3 });
+    assert.deepEqual(restored.discoveredCookingRecipes, ['te_montana']);
 });
 
 test('el rincón de trueque rota vecinos y pide el objeto exacto una sola vez al día', () => {
