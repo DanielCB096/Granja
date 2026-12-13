@@ -4277,6 +4277,22 @@
         return { ok: true, code: 'collected', debris, completed, reward };
     }
 
+    function getCookingRecipeBook(state) {
+        const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
+        return COOKING_RECIPES.map((recipe) => {
+            const ingredients = Object.entries(recipe.ingredients).map(([itemId, required]) => ({
+                itemId,
+                required,
+                available: Number.isInteger(inventory[itemId]) ? Math.max(0, inventory[itemId]) : 0
+            }));
+            return {
+                ...recipe,
+                ingredients,
+                canCook: ingredients.every((ingredient) => ingredient.available >= ingredient.required)
+            };
+        });
+    }
+
     function cookRecipe(state, recipeId) {
         if (state.location !== 'house') {
             return { ok: false, code: 'not-in-kitchen' };
@@ -6042,6 +6058,7 @@
         collectHarvestShowcaseTip,
         collectHoney,
         cookRecipe,
+        getCookingRecipeBook,
         getPreservedProductDefinitions,
         getPreservingProgress,
         startPreserving,
@@ -8607,9 +8624,7 @@
         ui.cookingMessage.textContent = '';
         ui.cookingList.replaceChildren();
 
-        for (const recipe of COOKING_RECIPES) {
-            const missingIngredients = Object.entries(recipe.ingredients)
-                .filter(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity);
+        for (const recipe of rules.getCookingRecipeBook(state)) {
             const card = document.createElement('article');
             card.className = 'recipe-card';
             const details = document.createElement('div');
@@ -8617,9 +8632,9 @@
             const title = document.createElement('h3');
             title.textContent = recipe.name;
             const note = document.createElement('p');
-            const ingredients = Object.entries(recipe.ingredients).map(([itemId, quantity]) => {
+            const ingredients = recipe.ingredients.map(({ itemId, required, available }) => {
                 const crop = data.crops.find((item) => item.product.id === itemId);
-                return `${quantity} ${crop ? crop.product.name.toLowerCase() : itemId} (${state.inventory[itemId] || 0}/${quantity})`;
+                return `${required} ${crop ? crop.product.name.toLowerCase() : itemId} (${available}/${required})`;
             });
             const use = recipe.product.sellable === false
                 ? 'Acelera un cultivo hasta 4 horas'
@@ -8630,10 +8645,10 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'recipe-cook-button';
-            button.textContent = missingIngredients.length > 0
+            button.textContent = !recipe.canCook
                 ? 'Faltan ingredientes'
                 : recipe.product.sellable === false ? 'Preparar compost' : 'Cocinar';
-            button.disabled = missingIngredients.length > 0;
+            button.disabled = !recipe.canCook;
             button.addEventListener('click', () => {
                 const result = rules.cookRecipe(state, recipe.id);
                 if (result.ok) {

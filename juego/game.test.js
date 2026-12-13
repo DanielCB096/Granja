@@ -2389,6 +2389,38 @@ test('la reputación comercial mejora el pago por ventas y persiste entre partid
     assert.equal(thirdLevel.bonus, 30);
 });
 
+test('el recetario muestra todas las recetas y cantidades sin modificar la mochila', () => {
+    const state = newState();
+    state.inventory.lechuga = 2;
+    state.inventory.zanahoria = 1;
+    state.inventory.huevo = 2;
+    state.inventory.patata = 1;
+    const inventoryBefore = { ...state.inventory };
+
+    const recipes = rules.getCookingRecipeBook(state);
+    const salad = recipes.find((recipe) => recipe.id === 'ensalada_campesina');
+    const soup = recipes.find((recipe) => recipe.id === 'sopa_del_huerto');
+    const tortilla = recipes.find((recipe) => recipe.id === 'tortilla_gallinera');
+
+    assert.equal(recipes.length, rules.COOKING_RECIPES.length);
+    assert.deepEqual(salad.ingredients, [
+        { itemId: 'lechuga', required: 1, available: 2 },
+        { itemId: 'tomate', required: 1, available: 0 }
+    ]);
+    assert.equal(salad.canCook, false);
+    assert.deepEqual(soup.ingredients, [
+        { itemId: 'zanahoria', required: 1, available: 1 },
+        { itemId: 'patata', required: 1, available: 1 }
+    ]);
+    assert.equal(soup.canCook, true);
+    assert.deepEqual(tortilla.ingredients, [
+        { itemId: 'huevo', required: 1, available: 2 },
+        { itemId: 'patata', required: 1, available: 1 }
+    ]);
+    assert.equal(tortilla.canCook, true);
+    assert.deepEqual(state.inventory, inventoryBefore);
+});
+
 test('cocinar en casa consume los ingredientes y conserva y permite vender el plato', () => {
     const state = newState();
     const recipe = rules.COOKING_RECIPES.find((item) => item.id === 'ensalada_campesina');
