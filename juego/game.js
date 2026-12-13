@@ -936,6 +936,7 @@
         cereza: '¡Las cerezas son mi debilidad!'
     });
     const CALENDAR_DAYS = 28;
+    const DAYLIGHT_GROWTH_HOURS = 18;
     const SEASONS = Object.freeze([
         Object.freeze({ id: 'primavera', name: 'Primavera' }),
         Object.freeze({ id: 'verano', name: 'Verano' }),
@@ -1186,6 +1187,64 @@
     function isCropInSeason(crop, day) {
         const season = getSeasonForDay(day);
         return Boolean(season && getCropSeasons(crop).includes(season.id));
+    }
+
+    function getNextCropSeason(crop, day) {
+        const cropSeasons = new Set(getCropSeasons(crop));
+        for (let daysUntil = 1; daysUntil <= CALENDAR_DAYS; daysUntil += 1) {
+            const season = getSeasonForDay(day + daysUntil);
+            if (season && cropSeasons.has(season.id)) {
+                return { ...season, daysUntil };
+            }
+        }
+        return null;
+    }
+
+    function getSowingPlan(state, crops) {
+        const calendarDay = getCalendarDay(state && state.day);
+        const currentSeason = getSeasonForDay(state && state.day);
+        if (!state || typeof state !== 'object' || !Array.isArray(crops) || !calendarDay || !currentSeason) {
+            return [];
+        }
+
+        const hour = Number.isFinite(state.hour) ? Math.max(6, Math.min(24, state.hour)) : 6;
+        const seasonEndDay = (Math.floor((calendarDay - 1) / (CALENDAR_DAYS / SEASONS.length)) + 1) *
+            (CALENDAR_DAYS / SEASONS.length);
+        const seasonDaysRemaining = seasonEndDay - calendarDay + 1;
+        const seasonHoursRemaining = Math.max(0, 24 - hour + (seasonDaysRemaining - 1) * DAYLIGHT_GROWTH_HOURS);
+
+        return crops.filter((crop) => crop && crop.seed && crop.growth && Number.isFinite(crop.growth.hours))
+            .map((crop) => {
+                const growthHours = Math.max(0, crop.growth.hours);
+                const greenhouseOnly = Boolean(crop.greenhouseOnly);
+                const inSeason = isCropInSeason(crop, state.day);
+                const marginHours = !greenhouseOnly && inSeason ? seasonHoursRemaining - growthHours : null;
+                const nextSeason = !greenhouseOnly && !inSeason ? getNextCropSeason(crop, state.day) : null;
+                const greenhouseBuilt = Boolean(state.greenhouseBuilt);
+                const growthDays = crop.fruitTree && Number.isFinite(crop.fruitTree.maturationDays)
+                    ? Math.max(0, Math.ceil(crop.fruitTree.maturationDays))
+                    : Math.ceil(growthHours / DAYLIGHT_GROWTH_HOURS);
+
+                return {
+                    cropId: crop.id,
+                    seedId: crop.seed.id,
+                    growthHours,
+                    growthDays,
+                    fruitTree: Boolean(crop.fruitTree),
+                    greenhouseOnly,
+                    greenhouseBuilt,
+                    currentSeasonId: currentSeason.id,
+                    currentSeasonName: currentSeason.name,
+                    inSeason,
+                    seasonDaysRemaining: greenhouseOnly || !inSeason ? null : seasonDaysRemaining,
+                    seasonHoursRemaining: greenhouseOnly || !inSeason ? null : seasonHoursRemaining,
+                    marginHours,
+                    canMatureThisSeason: greenhouseOnly ? greenhouseBuilt : inSeason && marginHours >= 0,
+                    nextSeasonId: nextSeason ? nextSeason.id : null,
+                    nextSeasonName: nextSeason ? nextSeason.name : null,
+                    daysUntilNextSeason: nextSeason ? nextSeason.daysUntil : null
+                };
+            });
     }
 
     function getTravelingMerchantVisit(day, crops) {
@@ -6987,6 +7046,7 @@
         findNearbyNpc,
         findNearbyRestSpot,
         getCalendarDay,
+        getSowingPlan,
         getWeeklyVisitor,
         getVisitorBonusPercent,
         getVisitorSalePrice,
@@ -11099,31 +11159,44 @@
 
     function renderSeedMenu() {
         ui.seedMenuList.replaceChildren();
+        const plansById = new Map(rules.getSowingPlan(state, data.crops).map((plan) => [plan.cropId, plan]));
         for (const crop of data.crops) {
-            if (crop.greenhouseOnly && !state.greenhouseBuilt) {
+            const plan = plansById.get(crop.id);
+            if (!plan) {
                 continue;
             }
             const count = state.inventory[crop.seed.id] || 0;
-            const usableHere = !crop.greenhouseOnly || state.location === 'greenhouse';
+            const usableHere = !plan.greenhouseOnly || (plan.greenhouseBuilt && state.location === 'greenhouse');
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'seed-choice';
             button.disabled = count < 1 || !usableHere;
             button.setAttribute('aria-pressed', String(crop.id === state.selectedSeed));
-            button.setAttribute('aria-label', `${crop.name}, ${count} semillas${crop.id === state.selectedSeed ? ', seleccionada' : ''}`);
 
             const name = document.createElement('span');
             name.className = 'seed-choice-name';
             const title = document.createElement('strong');
             title.textContent = crop.name;
-            const detail = document.createElement('small');
-            detail.textContent = usableHere ? getCropSeasonLabel(crop) : 'Solo dentro del invernadero';
-            name.append(title, detail);
+            const growth = document.createElement('small');
+            growth.textContent = getSowingGrowthLabel(plan);
+            const seasons = document.createElement('small');
+            seasons.textContent = getCropSeasonLabel(crop);
+            const seasonStatus = document.createElement('small');
+            seasonStatus.textContent = getSowingSeasonLabel(plan);
+            name.append(title, growth, seasons, seasonStatus);
+            if (plan.greenhouseOnly) {
+                const greenhouseAccess = document.createElement('small');
+                greenhouseAccess.textContent = plan.greenhouseBuilt
+                    ? 'Entra en el invernadero para plantarla.'
+                    : 'Construye el invernadero para desbloquearla.';
+                name.append(greenhouseAccess);
+            }
 
             const amount = document.createElement('span');
             amount.className = 'seed-choice-count';
             amount.textContent = `× ${count}`;
             button.append(name, amount);
+            button.setAttribute('aria-label', `${crop.name}, ${count} semillas. ${growth.textContent} ${seasonStatus.textContent}${crop.id === state.selectedSeed ? ' Semilla seleccionada.' : ''}`);
             button.addEventListener('click', () => {
                 const result = rules.selectSeed(state, crop.id, cropsById);
                 if (!result.ok) {
@@ -11159,6 +11232,42 @@
         keys.clear();
         ui.seedMenu.hidden = true;
         ui.seedMenuOpenButton.focus();
+    }
+
+    function formatSowingMargin(hours) {
+        const absoluteHours = Math.ceil(Math.abs(hours));
+        const days = Math.floor(absoluteHours / DAYLIGHT_GROWTH_HOURS);
+        const remainingHours = absoluteHours % DAYLIGHT_GROWTH_HOURS;
+        const parts = [];
+        if (days > 0) {
+            parts.push(`${days} d`);
+        }
+        if (remainingHours > 0 || parts.length === 0) {
+            parts.push(`${remainingHours} h`);
+        }
+        return `${hours < 0 ? '−' : '+'}${parts.join(' ')}`;
+    }
+
+    function getSowingGrowthLabel(plan) {
+        if (plan.fruitTree) {
+            return `Maduración: ${plan.growthDays} ${plan.growthDays === 1 ? 'día' : 'días'} (${plan.growthHours} h).`;
+        }
+        return `Crecimiento: ${plan.growthHours} h · ${plan.growthDays} ${plan.growthDays === 1 ? 'día' : 'días'} completos aprox.`;
+    }
+
+    function getSowingSeasonLabel(plan) {
+        if (plan.greenhouseOnly) {
+            return plan.greenhouseBuilt
+                ? 'Todo el año en el invernadero.'
+                : 'Todo el año en el invernadero · pendiente de construir.';
+        }
+        if (!plan.inSeason) {
+            const dayWord = plan.daysUntilNextSeason === 1 ? 'día' : 'días';
+            return `Fuera de temporada · ${plan.nextSeasonName} en ${plan.daysUntilNextSeason} ${dayWord}.`;
+        }
+        const dayWord = plan.seasonDaysRemaining === 1 ? 'día' : 'días';
+        const harvestStatus = plan.canMatureThisSeason ? 'llega a madurar' : 'no llega a madurar';
+        return `${plan.currentSeasonName} · quedan ${plan.seasonDaysRemaining} ${dayWord} · margen ${formatSowingMargin(plan.marginHours)} (${harvestStatus}).`;
     }
 
     function renderDecorationMenu() {

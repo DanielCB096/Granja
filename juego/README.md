@@ -34,7 +34,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - Habla con la granjera del Prado, el alcalde y la herrera para que aporten una vez cada uno al invernadero comunitario; con los tres aportes se abre el edificio de la granja. Compra semillas de Fresa invernal y Uva cristalina en la tienda y plántalas en sus cuatro parcelas interiores.
 - Desde el extremo sur del Prado sigue el sendero al Mirador y pulsa `E` junto al telescopio: la Semilla del Norte aparece de 19:00 a 20:00, el Río de Plata de 20:00 a 21:00 y el Zorro Celeste de 21:00 a medianoche. Cada observación se registra una sola vez y se conserva al guardar.
 - En el Bosque de los Susurros sigue el sendero hasta el manantial y habla con Lira, la guía del bosque.
-- `Q`: abrir el menú de semillas y elegir una que tengas en la mochila.
+- `Q`: abrir el planificador de siembras; cada semilla muestra su tiempo de crecimiento, temporadas y margen para madurar con riego diario. Revisarlo no consume semillas ni cambia las parcelas; las variedades del invernadero se distinguen aunque todavía no esté construido.
 - En la tienda compra decoraciones; en la granja pulsa `P` para elegir una y `E` para colocarla delante de ti. `Escape` cancela; los edificios, parcelas, vecinos y objetos ocupados no se pueden tapar. En el mismo menú fabrica tintes con bayas, hierbas aromáticas o setas y aplícalos a las decoraciones colocadas.
 - Pulsa `O` para abrir el armario y cambiar entre los atuendos desbloqueados al cosechar, completar encargos o cultivar variedades; la selección se guarda.
 - `1`–`4`: seleccionar rápidamente una de las cuatro semillas comunes disponibles.

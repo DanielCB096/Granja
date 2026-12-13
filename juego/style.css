@@ -229,6 +229,8 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .shop-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
 .commercial-reputation { flex: 0 0 auto; margin: 0 0 8px; color: #657766; font-size: 0.82rem; }
 .seed-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
+.seed-panel .seed-list { grid-template-columns: 1fr; }
+.seed-panel .seed-choice { align-items: flex-start; }
 .decoration-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; overflow-y: auto; }
 .dye-workshop { flex: 0 0 auto; margin-top: 12px; border-top: 1px solid #e8ebdf; padding-top: 10px; }
 .dye-workshop h3 { margin: 0 0 5px; color: #536857; font-size: 0.9rem; }
