@@ -106,6 +106,7 @@
     const SNAIL_RACE_WEEKLY_PRIZE = 60;
     const SNAIL_RACE_MAX_TRAINING = 3;
     const SNAIL_RACE_TRAINING_BONUS = 0.15;
+    const SNAIL_RACE_SPONSOR_BONUS = 0.15;
     const RAINWATER_TANK_POSITION = { x: 392, y: 278 };
     const STREAM_BRIDGES = Object.freeze([
         Object.freeze({
@@ -3473,6 +3474,7 @@
             selectedShellBySnail: Object.fromEntries(SNAIL_RACE_SNAILS.map((snail) => [snail.id, 'natural'])),
             leagueWeek: getSnailRaceWeek(day),
             leaguePoints: createSnailRacePoints(),
+            sponsorship: null,
             prizeHistory: [],
             completedEventIds: [],
             activeRace: null,
@@ -3480,7 +3482,37 @@
         };
     }
 
-    function normalizeSnailRace(rawRace, day) {
+    function getSnailRaceSponsorItems(crops) {
+        const cropItems = getCropDefinitions(crops)
+            .filter((crop) => crop.product && crop.product.id && crop.product.name)
+            .map((crop) => ({ id: crop.product.id, name: crop.product.name, type: 'cultivo' }));
+        const dishItems = COOKING_RECIPES
+            .filter((recipe) => recipe.product.sellable !== false && Number.isFinite(recipe.product.sell) && recipe.product.sell > 0)
+            .map((recipe) => ({ id: recipe.product.id, name: recipe.product.name, type: 'plato' }));
+        const uniqueItems = new Map();
+        for (const item of cropItems.concat(dishItems)) {
+            if (!uniqueItems.has(item.id)) {
+                uniqueItems.set(item.id, item);
+            }
+        }
+        return [...uniqueItems.values()];
+    }
+
+    function getSnailRaceSponsorItem(itemId, crops) {
+        return getSnailRaceSponsorItems(crops).find((item) => item.id === itemId) || null;
+    }
+
+    function getSnailRaceSponsorChoices(state, crops) {
+        const inventory = state && state.inventory && typeof state.inventory === 'object' && !Array.isArray(state.inventory)
+            ? state.inventory
+            : {};
+        return getSnailRaceSponsorItems(crops).map((item) => ({
+            ...item,
+            quantity: Number.isInteger(inventory[item.id]) ? Math.max(0, inventory[item.id]) : 0
+        }));
+    }
+
+    function normalizeSnailRace(rawRace, day, crops) {
         const leagueWeek = getSnailRaceWeek(day);
         const race = createEmptySnailRace(day);
         if (!rawRace || typeof rawRace !== 'object' || Array.isArray(rawRace)) {
@@ -3541,6 +3573,13 @@
                 ? Math.max(0, Math.min(maximumLeaguePoints, rawLeaguePoints[snail.id]))
                 : 0;
         }
+        const rawSponsorship = rawRace.sponsorship && typeof rawRace.sponsorship === 'object' &&
+            !Array.isArray(rawRace.sponsorship) ? rawRace.sponsorship : null;
+        const pendingSponsorItem = rawSponsorship && getSnailRaceSponsorItem(rawSponsorship.itemId, crops);
+        if (rawSponsorship && snailIds.has(rawSponsorship.snailId) && rawSponsorship.snailId === race.selectedSnailId &&
+            pendingSponsorItem) {
+            race.sponsorship = { snailId: rawSponsorship.snailId, itemId: pendingSponsorItem.id };
+        }
         const recordedPrizeWeeks = new Set();
         for (const award of Array.isArray(rawRace.prizeHistory) ? rawRace.prizeHistory : []) {
             if (award && typeof award === 'object' && Number.isInteger(award.week) && award.week > 0 &&
@@ -3575,8 +3614,13 @@
                     Math.round(rawActiveRace.playerDistance * 100) / 100)),
                 rivalDistance: Math.max(0, Math.min(activeEvent.distance,
                     Math.round(rawActiveRace.rivalDistance * 100) / 100)),
-                turn: Math.min(1000, rawActiveRace.turn)
+                turn: Math.min(1000, rawActiveRace.turn),
+                sponsorItemId: getSnailRaceSponsorItem(rawActiveRace.sponsorItemId, crops)?.id || null,
+                sponsorBonus: getSnailRaceSponsorItem(rawActiveRace.sponsorItemId, crops)
+                    ? SNAIL_RACE_SPONSOR_BONUS
+                    : 0
             };
+            race.sponsorship = null;
         }
         const rawResult = rawRace.lastResult && typeof rawRace.lastResult === 'object' &&
             !Array.isArray(rawRace.lastResult) ? rawRace.lastResult : null;
@@ -3597,9 +3641,11 @@
         return race;
     }
 
-    function getSnailRaceProgress(state) {
+    function getSnailRaceProgress(state, crops) {
         const day = Number.isInteger(state && state.day) && state.day > 0 ? state.day : 1;
-        const race = normalizeSnailRace(state && state.snailRace, day);
+        const race = normalizeSnailRace(state && state.snailRace, day, crops);
+        const sponsorChoices = getSnailRaceSponsorChoices(state, crops);
+        const pendingItem = race.sponsorship && sponsorChoices.find((item) => item.id === race.sponsorship.itemId);
         return {
             week: race.leagueWeek,
             weekStartDay: (race.leagueWeek - 1) * 7 + 1,
@@ -3613,6 +3659,10 @@
             })),
             selectedSnailId: race.selectedSnailId,
             selectedEventId: race.selectedEventId,
+            sponsorship: race.sponsorship && {
+                ...race.sponsorship,
+                itemName: pendingItem ? pendingItem.name : race.sponsorship.itemId
+            },
             snails: SNAIL_RACE_SNAILS.map((snail) => ({
                 ...snail,
                 name: getSnailNickname(race, snail),
@@ -3669,6 +3719,9 @@
         if (state.snailRace.activeRace) {
             return { ok: false, code: 'race-in-progress' };
         }
+        if (state.snailRace.sponsorship && state.snailRace.sponsorship.snailId !== snail.id) {
+            return { ok: false, code: 'sponsorship-pending' };
+        }
         state.snailRace.selectedSnailId = snail.id;
         return { ok: true, code: 'snail-selected', snail: { ...snail, name: getSnailNickname(state.snailRace, snail) } };
     }
@@ -3695,6 +3748,37 @@
         }
         state.snailRace.nicknames[snail.id] = nickname;
         return { ok: true, code: 'renamed', name: nickname };
+    }
+
+    function sponsorSnailRace(state, itemId, crops) {
+        if (!state || !state.snailRace || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.snailRace.activeRace) {
+            return { ok: false, code: 'race-in-progress' };
+        }
+        if (state.snailRace.sponsorship) {
+            return { ok: false, code: 'sponsorship-pending' };
+        }
+        const snail = SNAIL_RACE_SNAILS.find((item) => item.id === state.snailRace.selectedSnailId);
+        if (!snail) {
+            return { ok: false, code: 'invalid-snail' };
+        }
+        const item = getSnailRaceSponsorItem(itemId, crops);
+        if (!item) {
+            return { ok: false, code: 'invalid-item' };
+        }
+        const quantity = Number.isInteger(state.inventory[item.id]) ? Math.max(0, state.inventory[item.id]) : 0;
+        if (quantity < 1) {
+            return { ok: false, code: 'not-enough-items', item };
+        }
+        if (item.type === 'cultivo') {
+            consumeCropQualityInventory(state, item.id, 1);
+        }
+        state.inventory[item.id] = quantity - 1;
+        state.snailRace.sponsorship = { snailId: snail.id, itemId: item.id };
+        return { ok: true, code: 'sponsored', snail, item, bonus: SNAIL_RACE_SPONSOR_BONUS };
     }
 
     function selectSnailShell(state, snailId, shellId) {
@@ -3796,14 +3880,20 @@
         if (!snail) {
             return { ok: false, code: 'invalid-snail' };
         }
+        if (state.snailRace.sponsorship && state.snailRace.sponsorship.snailId !== snail.id) {
+            return { ok: false, code: 'sponsorship-snail-mismatch' };
+        }
         state.snailRace.selectedEventId = event.id;
         state.snailRace.activeRace = {
             eventId: event.id,
             snailId: snail.id,
             playerDistance: 0,
             rivalDistance: 0,
-            turn: 0
+            turn: 0,
+            sponsorItemId: state.snailRace.sponsorship ? state.snailRace.sponsorship.itemId : null,
+            sponsorBonus: state.snailRace.sponsorship ? SNAIL_RACE_SPONSOR_BONUS : 0
         };
+        state.snailRace.sponsorship = null;
         return { ok: true, code: 'race-prepared', event, snail: { ...snail, name: getSnailNickname(state.snailRace, snail) } };
     }
 
@@ -3818,7 +3908,7 @@
             return { ok: false, code: 'invalid-race' };
         }
         const training = state.snailRace.training[snail.id] || 0;
-        const pace = snail.speed + training * SNAIL_RACE_TRAINING_BONUS;
+        const pace = snail.speed + training * SNAIL_RACE_TRAINING_BONUS + (race.sponsorBonus || 0);
         const roundDistance = (distance) => Math.round(distance * 100) / 100;
         race.playerDistance = Math.min(event.distance, roundDistance(race.playerDistance + pace));
         race.rivalDistance = Math.min(event.distance, roundDistance(race.rivalDistance + event.rivalSpeed));
@@ -8845,7 +8935,7 @@
         state.harvestSeed = normalizeHarvestSeed(raw.harvestSeed);
         state.watchedTheaterShows = normalizeWatchedTheaterShows(raw.watchedTheaterShows, state.day);
         state.mountainExpedition = normalizeMountainExpedition(raw.mountainExpedition, state.day);
-        state.snailRace = normalizeSnailRace(raw.snailRace, state.day);
+        state.snailRace = normalizeSnailRace(raw.snailRace, state.day, crops);
         const fireflyIds = new Set(FIREFLY_LOCATIONS.map((item) => item.id));
         const rawCapturedFireflies = raw.capturedFireflies && typeof raw.capturedFireflies === 'object' &&
             !Array.isArray(raw.capturedFireflies) ? raw.capturedFireflies : {};
@@ -9904,6 +9994,7 @@
         SNAIL_RACE_EVENTS,
         SNAIL_RACE_MAX_TRAINING,
         SNAIL_RACE_PLACE_POINTS,
+        SNAIL_RACE_SPONSOR_BONUS,
         SNAIL_RACE_SHELLS,
         SNAIL_RACE_SNAILS,
         SNAIL_RACE_WEEKLY_PRIZE,
@@ -10241,7 +10332,9 @@
         withdrawFromStorageChest,
         advanceSnailRace,
         getSnailRaceProgress,
+        getSnailRaceSponsorChoices,
         prepareSnailRace,
+        sponsorSnailRace,
         selectSnailForRace,
         setSnailNickname,
         selectSnailShell,
@@ -10531,9 +10624,11 @@
         snailRaceNicknameForm: document.getElementById('snail-race-nickname-form'),
         snailRaceNickname: document.getElementById('snail-race-nickname'),
         snailRaceEvent: document.getElementById('snail-race-event'),
+        snailRaceSponsorItem: document.getElementById('snail-race-sponsor-item'),
         snailRaceTrack: document.getElementById('snail-race-track'),
         snailRaceShellCollection: document.getElementById('snail-race-shell-collection'),
         snailRaceTrainButton: document.getElementById('snail-race-train'),
+        snailRaceSponsorButton: document.getElementById('snail-race-sponsor'),
         snailRaceStartButton: document.getElementById('snail-race-start'),
         snailRaceAdvanceButton: document.getElementById('snail-race-advance'),
         snailRaceMessage: document.getElementById('snail-race-message'),
@@ -14761,8 +14856,12 @@
     }
 
     function renderSnailRacePanel() {
-        const progress = rules.getSnailRaceProgress(state);
+        const progress = rules.getSnailRaceProgress(state, data.crops);
         const race = progress.activeRace;
+        const sponsorChoices = rules.getSnailRaceSponsorChoices(state, data.crops);
+        const sponsorship = race && race.sponsorItemId
+            ? { itemId: race.sponsorItemId, itemName: sponsorChoices.find((item) => item.id === race.sponsorItemId)?.name }
+            : progress.sponsorship;
         const event = progress.events.find((item) => item.id === (race ? race.eventId : progress.selectedEventId));
         const snail = progress.snails.find((item) => item.id === (race ? race.snailId : progress.selectedSnailId));
         const completedCount = progress.completedEventIds.length;
@@ -14770,6 +14869,11 @@
             ? `${snail.name} · ${event.name} · ${completedCount}/${progress.events.length} circuitos con premio cobrado.`
             : `${snail.name} · ${snail.style} · Entrenamiento ${snail.training}/${SNAIL_RACE_MAX_TRAINING} · ` +
                 `${completedCount}/${progress.events.length} circuitos completados.`;
+        if (sponsorship) {
+            ui.snailRaceSummary.textContent += ` Patrocinio${race ? ' aplicado' : ' pendiente'}: ` +
+                `${sponsorship.itemName || sponsorship.itemId} · +${SNAIL_RACE_SPONSOR_BONUS.toString().replace('.', ',')} pasos ` +
+                `${race ? 'en esta carrera' : 'para la próxima carrera'}.`;
+        }
         ui.snailRaceLeagueSummary.textContent =
             `Semana ${progress.week} · días ${progress.weekStartDay}–${progress.weekEndDay} · ` +
             `Puestos: 3, 2 o 1 puntos · premio final: ${progress.weeklyPrize} monedas.`;
@@ -14812,6 +14916,25 @@
         }
         ui.snailRaceEvent.value = race ? race.eventId : progress.selectedEventId;
         ui.snailRaceEvent.disabled = Boolean(race);
+
+        ui.snailRaceSponsorItem.replaceChildren();
+        const availableSponsorChoices = sponsorChoices.filter((item) => item.quantity > 0);
+        if (availableSponsorChoices.length === 0) {
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = 'Sin cultivos ni platos disponibles';
+            ui.snailRaceSponsorItem.append(option);
+        }
+        for (const candidate of availableSponsorChoices) {
+            const option = document.createElement('option');
+            option.value = candidate.id;
+            option.textContent = `${candidate.name} · ${candidate.type} (${candidate.quantity})`;
+            ui.snailRaceSponsorItem.append(option);
+        }
+        ui.snailRaceSponsorItem.value = progress.sponsorship
+            ? progress.sponsorship.itemId
+            : availableSponsorChoices.length > 0 ? availableSponsorChoices[0].id : '';
+        ui.snailRaceSponsorItem.disabled = Boolean(race) || Boolean(progress.sponsorship) || availableSponsorChoices.length === 0;
 
         const distance = event ? event.distance : 1;
         const playerDistance = race ? race.playerDistance : 0;
@@ -14880,6 +15003,10 @@
         ui.snailRaceTrainButton.textContent = selectedSnail.training >= SNAIL_RACE_MAX_TRAINING
             ? 'Entrenamiento completo'
             : selectedSnail.trainedToday ? 'Ya entrenó hoy' : `Entrenar · ${selectedSnail.training}/${SNAIL_RACE_MAX_TRAINING}`;
+        ui.snailRaceSponsorButton.disabled = Boolean(race) || Boolean(progress.sponsorship) || availableSponsorChoices.length === 0;
+        ui.snailRaceSponsorButton.textContent = race && race.sponsorItemId
+            ? 'Patrocinio aplicado'
+            : progress.sponsorship ? 'Patrocinio reservado' : `Patrocinar · +${SNAIL_RACE_SPONSOR_BONUS.toString().replace('.', ',')} pasos`;
         ui.snailRaceStartButton.hidden = Boolean(race);
         ui.snailRaceStartButton.disabled = Boolean(selectedEvent && selectedEvent.completed);
         ui.snailRaceAdvanceButton.hidden = !race;
@@ -14941,6 +15068,23 @@
             playAudio('error');
         } else {
             snailRaceUiMessage = `El caracol ahora se llama «${result.name}».`;
+            saveGame();
+        }
+        renderSnailRacePanel();
+    }
+
+    function handleSnailRaceSponsorship() {
+        const result = rules.sponsorSnailRace(state, ui.snailRaceSponsorItem.value, data.crops);
+        if (!result.ok) {
+            snailRaceUiMessage = result.code === 'not-enough-items'
+                ? 'Ya no queda ese producto para patrocinar.'
+                : result.code === 'sponsorship-pending'
+                    ? 'Ya hay un patrocinio reservado para la próxima carrera.'
+                    : 'No se pudo patrocinar al caracol.';
+        } else {
+            snailRaceUiMessage = `${result.snail.name} recibió ${result.item.name}: ` +
+                `+${result.bonus.toString().replace('.', ',')} pasos en su próxima carrera.`;
+            updateHud();
             saveGame();
         }
         renderSnailRacePanel();
@@ -20769,6 +20913,7 @@
             renderSnailRacePanel();
         });
         ui.snailRaceTrainButton.addEventListener('click', handleSnailRaceTraining);
+        ui.snailRaceSponsorButton.addEventListener('click', handleSnailRaceSponsorship);
         ui.snailRaceStartButton.addEventListener('click', handlePrepareSnailRace);
         ui.snailRaceAdvanceButton.addEventListener('click', handleSnailRaceAdvance);
         ui.seedMenuOpenButton.addEventListener('click', openSeedMenu);
