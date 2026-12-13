@@ -21376,7 +21376,7 @@
 
     function drawCharacter(image, x, y, direction, walking) {
         const frame = (direction || 0) + (walking ? 4 : 0);
-        if (!drawSprite(image, x, y, frame * 16, 0, 16, 16, 32, 32)) {
+        if (!drawSprite(image, x, y, frame * 32, 0, 32, 32, 32, 32)) {
             ctx.fillStyle = '#bd7650';
             ctx.fillRect(x + 8, y + 7, 16, 22);
             ctx.fillStyle = '#f2d2aa';

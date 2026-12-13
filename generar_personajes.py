@@ -1,7 +1,8 @@
 from PIL import Image, ImageDraw
 import json, os
 
-S = 16
+BASE_SIZE = 16
+S = 32
 FRAMES = [
     [  # abajo
         "0000000000000000", "0000044444400000", "0000444444440000", "0004444444444000",
@@ -109,7 +110,7 @@ CHARS = [
 
 
 def frame_image(grid, pal):
-    im = Image.new("P", (S, S))
+    im = Image.new("P", (BASE_SIZE, BASE_SIZE))
     flat = []
     for c in pal:
         flat += list(c)
@@ -311,6 +312,31 @@ def lift_shoe(im, f, side):
             im.putpixel((x, 14), 0)
 
 
+def make_character_frame(im, vertical_offset=0):
+    frame = Image.new("P", (S, S), 0)
+    frame.putpalette(im.getpalette())
+    scaled = im.resize((S - 4, S - 4), Image.NEAREST)
+    frame.paste(scaled, (2, 2 + vertical_offset))
+
+    pixels = frame.load()
+    visible = {
+        (x, y)
+        for y in range(S)
+        for x in range(S)
+        if pixels[x, y] != 0
+    }
+    outline = set()
+    for x, y in visible:
+        for offset_y in (-1, 0, 1):
+            for offset_x in (-1, 0, 1):
+                neighbor = (x + offset_x, y + offset_y)
+                if 0 <= neighbor[0] < S and 0 <= neighbor[1] < S and neighbor not in visible:
+                    outline.add(neighbor)
+    for x, y in outline:
+        pixels[x, y] = 1
+    return frame
+
+
 def make_static_sheet(c):
     pal = palette(c["head"], c["head_s"], c["shirt"], c["shirt_s"], c["pants"], c["shoes"], c["a1"], c["a2"])
     sheet = Image.new("P", (4 * S, S))
@@ -323,7 +349,7 @@ def make_static_sheet(c):
     for f in range(4):
         im = frame_image(FRAMES[f], pal)
         draw_accessories(im, f, c)
-        sheet.paste(im, (f * S, 0))
+        sheet.paste(make_character_frame(im), (f * S, 0))
     return sheet
 
 
@@ -342,7 +368,8 @@ def make_walk_sheet(c):
         for side in (0, 1):
             im = base.copy()
             lift_shoe(im, f, side)
-            sheet.paste(im, ((f * 2 + side) * S, 0))
+            bounce = -1 if side == 0 else 1
+            sheet.paste(make_character_frame(im, bounce), ((f * 2 + side) * S, 0))
     return sheet
 
 

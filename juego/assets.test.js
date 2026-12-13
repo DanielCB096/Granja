@@ -17,6 +17,18 @@ const evoluciones = JSON.parse(
     fs.readFileSync(path.join(root, 'criaturas_originales', 'evoluciones.json'), 'utf8')
 ).evolutions;
 
+const dimensionesBmp = (relativa) => {
+    const imagen = fs.readFileSync(path.join(root, relativa));
+    assert.equal(imagen.toString('ascii', 0, 2), 'BM');
+    return { width: imagen.readInt32LE(18), height: Math.abs(imagen.readInt32LE(22)) };
+};
+
+const dimensionesPng = (relativa) => {
+    const imagen = fs.readFileSync(path.join(root, relativa));
+    assert.equal(imagen.toString('ascii', 1, 4), 'PNG');
+    return { width: imagen.readUInt32BE(16), height: imagen.readUInt32BE(20) };
+};
+
 test('cada vecino del mapa tiene sprite estático y de caminar', () => {
     const faltan = [];
     for (const npc of rules.NPC_LAYOUT) {
@@ -27,6 +39,20 @@ test('cada vecino del mapa tiene sprite estático y de caminar', () => {
         }
     }
     assert.deepEqual(faltan, [], `sprites de vecino ausentes: ${faltan.join(', ')}`);
+});
+
+test('cada sprite de vecino usa cuadros de 32 por 32 en BMP, PNG y metadatos', () => {
+    for (const npc of rules.NPC_LAYOUT) {
+        for (const [directorio, cuadros] of [['personajes', 4], ['personajes/walk', 8]]) {
+            const ruta = `${directorio}/${npc.id}`;
+            const dimensionesEsperadas = { width: cuadros * 32, height: 32 };
+            const metadatos = JSON.parse(fs.readFileSync(path.join(root, `${ruta}.json`), 'utf8'));
+
+            assert.deepEqual(dimensionesBmp(`${ruta}.bmp`), dimensionesEsperadas, `${ruta}.bmp`);
+            assert.deepEqual(dimensionesPng(`${ruta}.png`), dimensionesEsperadas, `${ruta}.png`);
+            assert.deepEqual(metadatos, { type: 'sprite', width: 32, height: 32 }, `${ruta}.json`);
+        }
+    }
 });
 
 test('cada criatura base declara sprites que existen', () => {
