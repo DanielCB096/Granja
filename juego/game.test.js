@@ -9059,3 +9059,53 @@ test('el terreno y los edificios mapean sus colores hex a la paleta', () => {
 
     assert.equal(hexColors.length, 0, `Se encontraron ${hexColors.length} literales hex.`);
 });
+
+test('la dirección del jugador prioriza al granjero frente al cofre cercano', () => {
+    const granjero = rules.getNpcLayout(newState().hour).find((npc) => npc.id === 'granjero');
+    const target = rules.selectDirectionalInteractionTarget([
+        { target: { type: 'storage-chest' }, x: rules.FARM_STORAGE_CHEST.x + 16, y: rules.FARM_STORAGE_CHEST.y + 24, range: 58 },
+        { target: { type: 'npc', id: granjero.id }, x: granjero.x + 16, y: granjero.y + 24, range: 48 }
+    ], 178, 168, 3);
+
+    assert.deepEqual(target, { type: 'npc', id: 'granjero' });
+});
+
+test('desde el este, la dirección del jugador prioriza al granjero frente al buzón', () => {
+    const granjero = rules.getNpcLayout(newState().hour).find((npc) => npc.id === 'granjero');
+    const target = rules.selectDirectionalInteractionTarget([
+        { target: { type: 'seed-mailbox' }, x: rules.FARM_MAILBOX_POSITION.centerX, y: rules.FARM_MAILBOX_POSITION.centerY, range: rules.FARM_MAILBOX_POSITION.interactionRadius },
+        { target: { type: 'npc', id: granjero.id }, x: granjero.x + 16, y: granjero.y + 24, range: 48 }
+    ], 210, 168, 1);
+
+    assert.deepEqual(target, { type: 'npc', id: 'granjero' });
+});
+
+test('la pasarela norte se elige antes que el puente viejo cuando queda más cerca', () => {
+    const bridge = rules.STREAM_BRIDGES.find((item) => item.id === 'pasarela_norte');
+    const target = rules.selectDirectionalInteractionTarget([
+        { target: { type: 'meadow-bridge' }, x: rules.MEADOW_BRIDGE_REPAIR_POSITION.x, y: rules.MEADOW_BRIDGE_REPAIR_POSITION.y, range: 48 },
+        { target: { type: 'stream-bridge', id: bridge.id }, x: bridge.approachX, y: bridge.approachY, range: bridge.interactionRadius }
+    ], 560, 273, 0);
+
+    assert.deepEqual(target, { type: 'stream-bridge', id: 'pasarela_norte' });
+});
+
+test('el observatorio se elige antes que el depósito de lluvia cuando queda más cerca', () => {
+    const target = rules.selectDirectionalInteractionTarget([
+        { target: { type: 'rainwater-tank' }, x: rules.RAINWATER_TANK_POSITION.x + 16, y: rules.RAINWATER_TANK_POSITION.y + 24, range: 46 },
+        { target: { type: 'weather-station' }, x: rules.WEATHER_STATION_POSITION.x + 16, y: rules.WEATHER_STATION_POSITION.y + 24, range: 46 }
+    ], 442, 276, 0);
+
+    assert.deepEqual(target, { type: 'weather-station' });
+});
+
+test('el selector ignora candidatos fuera de rango y conserva un desempate independiente del registro', () => {
+    const candidates = [
+        { target: { type: 'zeta' }, x: 90, y: 100, range: 20 },
+        { target: { type: 'alfa' }, x: 90, y: 100, range: 20 },
+        { target: { type: 'fuera-de-rango' }, x: 100, y: 140, range: 10 }
+    ];
+
+    assert.deepEqual(rules.selectDirectionalInteractionTarget(candidates, 100, 100, 3), { type: 'alfa' });
+    assert.equal(rules.selectDirectionalInteractionTarget([candidates[2]], 100, 100, 3), null);
+});

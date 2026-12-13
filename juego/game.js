@@ -11028,8 +11028,39 @@
         return { ok: true, code: 'donated', item, donated: progress.donated + 1, total: progress.total };
     }
 
+    function selectDirectionalInteractionTarget(candidates, playerCenterX, playerCenterY, direction) {
+        if (!Array.isArray(candidates) || !Number.isFinite(playerCenterX) || !Number.isFinite(playerCenterY)) {
+            return null;
+        }
+        const facing = {
+            0: { x: 0, y: 1 },
+            1: { x: -1, y: 0 },
+            2: { x: 0, y: -1 },
+            3: { x: 1, y: 0 }
+        }[direction];
+        const available = candidates.map((candidate) => {
+            if (!candidate || !candidate.target || !Number.isFinite(candidate.x) || !Number.isFinite(candidate.y) ||
+                !Number.isFinite(candidate.range) || candidate.range < 0) {
+                return null;
+            }
+            const dx = candidate.x - playerCenterX;
+            const dy = candidate.y - playerCenterY;
+            const distance = Math.hypot(dx, dy);
+            return distance < candidate.range
+                ? { candidate, distance, inFront: facing ? dx * facing.x + dy * facing.y > 0 : false }
+                : null;
+        }).filter(Boolean);
+        const inFront = available.filter((item) => item.inFront);
+        const selected = (inFront.length > 0 ? inFront : available)
+            .sort((left, right) => left.distance - right.distance ||
+                `${left.candidate.target.type || ''}:${left.candidate.target.id || ''}:${left.candidate.target.index ?? ''}`
+                    .localeCompare(`${right.candidate.target.type || ''}:${right.candidate.target.id || ''}:${right.candidate.target.index ?? ''}`))[0];
+        return selected ? selected.candidate.target : null;
+    }
+
     const rules = {
         ALL_PLOT_POSITIONS,
+        selectDirectionalInteractionTarget,
         MAX_PLOT_NAME_LENGTH,
         MAX_SNAIL_NICKNAME_LENGTH,
         MAX_DECORATION_NAME_LENGTH,
@@ -11104,6 +11135,7 @@
         RAINWATER_TANK_CAPACITY,
         RAINWATER_TANK_COST,
         RAINWATER_TANK_POSITION,
+        WEATHER_STATION_POSITION,
         SNAIL_RACE_EVENTS,
         SNAIL_RACE_MAX_TRAINING,
         SNAIL_RACE_PLACE_POINTS,
@@ -14214,6 +14246,15 @@
         return Math.hypot(playerCenterX - x, playerCenterY - y);
     }
 
+    function selectCurrentInteractionTarget(candidates) {
+        return rules.selectDirectionalInteractionTarget(
+            candidates,
+            state.player.x + 16,
+            state.player.y + 24,
+            state.player.direction
+        );
+    }
+
     function getCurrentNpcLayout() {
         let npcs = rules.getNpcLayout(state.hour);
         if (state.location === 'village' && state.hour >= 12 && state.hour < 18) {
@@ -14274,6 +14315,25 @@
         }
         if (state.location === 'meadow' && !state.meadowBridgeRepaired &&
             distanceTo(MEADOW_BRIDGE_REPAIR_POSITION.x, MEADOW_BRIDGE_REPAIR_POSITION.y) < 48) {
+            const nearbyBridge = STREAM_BRIDGES.find((bridge) =>
+                distanceTo(bridge.approachX, bridge.approachY) < bridge.interactionRadius
+            );
+            if (nearbyBridge) {
+                return selectCurrentInteractionTarget([
+                    {
+                        target: { type: 'meadow-bridge' },
+                        x: MEADOW_BRIDGE_REPAIR_POSITION.x,
+                        y: MEADOW_BRIDGE_REPAIR_POSITION.y,
+                        range: 48
+                    },
+                    {
+                        target: { type: 'stream-bridge', id: nearbyBridge.id },
+                        x: nearbyBridge.approachX,
+                        y: nearbyBridge.approachY,
+                        range: nearbyBridge.interactionRadius
+                    }
+                ]);
+            }
             return { type: 'meadow-bridge' };
         }
         if (state.location === 'meadow-riverbank' &&
@@ -14314,10 +14374,48 @@
         }
         if (state.location === 'farm' &&
             distanceTo(FARM_MAILBOX_POSITION.centerX, FARM_MAILBOX_POSITION.centerY) < FARM_MAILBOX_POSITION.interactionRadius) {
+            const nearbyNpc = findNearbyNpc(
+                getCurrentNpcLayout(),
+                state.location,
+                state.player.x + 16,
+                state.player.y + 24
+            );
+            if (nearbyNpc) {
+                return selectCurrentInteractionTarget([
+                    {
+                        target: { type: 'seed-mailbox' },
+                        x: FARM_MAILBOX_POSITION.centerX,
+                        y: FARM_MAILBOX_POSITION.centerY,
+                        range: FARM_MAILBOX_POSITION.interactionRadius
+                    },
+                    {
+                        target: { type: 'npc', id: nearbyNpc.id },
+                        x: nearbyNpc.x + 16,
+                        y: nearbyNpc.y + 24,
+                        range: 48
+                    }
+                ]);
+            }
             return { type: 'seed-mailbox' };
         }
         if (state.location === 'farm' &&
             distanceTo(RAINWATER_TANK_POSITION.x + 16, RAINWATER_TANK_POSITION.y + 24) < 46) {
+            if (distanceTo(WEATHER_STATION_POSITION.x + 16, WEATHER_STATION_POSITION.y + 24) < 46) {
+                return selectCurrentInteractionTarget([
+                    {
+                        target: { type: 'rainwater-tank' },
+                        x: RAINWATER_TANK_POSITION.x + 16,
+                        y: RAINWATER_TANK_POSITION.y + 24,
+                        range: 46
+                    },
+                    {
+                        target: { type: 'weather-station' },
+                        x: WEATHER_STATION_POSITION.x + 16,
+                        y: WEATHER_STATION_POSITION.y + 24,
+                        range: 46
+                    }
+                ]);
+            }
             return { type: 'rainwater-tank' };
         }
         if (state.location === 'farm' &&
@@ -14375,6 +14473,28 @@
             return { type: 'shared-meal-table' };
         }
         if (state.location === 'farm' && distanceTo(FARM_STORAGE_CHEST.x + 16, FARM_STORAGE_CHEST.y + 24) < 58) {
+            const nearbyNpc = findNearbyNpc(
+                getCurrentNpcLayout(),
+                state.location,
+                state.player.x + 16,
+                state.player.y + 24
+            );
+            if (nearbyNpc) {
+                return selectCurrentInteractionTarget([
+                    {
+                        target: { type: 'storage-chest' },
+                        x: FARM_STORAGE_CHEST.x + 16,
+                        y: FARM_STORAGE_CHEST.y + 24,
+                        range: 58
+                    },
+                    {
+                        target: { type: 'npc', id: nearbyNpc.id },
+                        x: nearbyNpc.x + 16,
+                        y: nearbyNpc.y + 24,
+                        range: 48
+                    }
+                ]);
+            }
             return { type: 'storage-chest' };
         }
         if (state.location === 'farm') {
