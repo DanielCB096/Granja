@@ -2041,6 +2041,61 @@ test('el cuaderno predice el día siguiente tras seis registros y acierta', () =
     assert.equal(state.weather, journal.forecast.weather);
 });
 
+test('el observatorio consume cobre y hierro una sola vez y solo se construye en la granja', () => {
+    const state = newState();
+    const missingMaterials = rules.buildWeatherStation(state);
+    assert.equal(missingMaterials.code, 'not-enough-materials');
+    assert.equal(state.weatherStationBuilt, false);
+    state.inventory.mineral_cobre = 1;
+    assert.equal(rules.buildWeatherStation(state).code, 'not-enough-materials');
+    assert.equal(state.inventory.mineral_cobre, 1);
+
+    state.inventory.mineral_hierro = 1;
+    state.location = 'village';
+
+    assert.deepEqual(rules.buildWeatherStation(state), { ok: false, code: 'wrong-location' });
+    assert.equal(state.inventory.mineral_cobre, 1);
+    assert.equal(state.inventory.mineral_hierro, 1);
+
+    state.location = 'farm';
+    assert.deepEqual(rules.buildWeatherStation(state), { ok: true, code: 'built' });
+    assert.equal(state.weatherStationBuilt, true);
+    assert.equal(state.inventory.mineral_cobre, 0);
+    assert.equal(state.inventory.mineral_hierro, 0);
+    assert.deepEqual(rules.buildWeatherStation(state), { ok: false, code: 'already-built' });
+});
+
+test('el observatorio pronostica tres días reales sin alterar el estado al consultarlo', () => {
+    const state = newState();
+    assert.deepEqual(rules.getWeatherStationProgress(state).forecast, []);
+    state.weatherStationBuilt = true;
+    const stateBeforeReading = structuredClone(state);
+
+    const forecast = rules.getWeatherStationProgress(state).forecast;
+
+    assert.deepEqual(forecast, [
+        { day: 2, weather: 'sunny' },
+        { day: 3, weather: 'rainy' },
+        { day: 4, weather: 'sunny' }
+    ]);
+    assert.deepEqual(state, stateBeforeReading);
+    for (const entry of forecast) {
+        rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+        assert.equal(state.day, entry.day);
+        assert.equal(state.weather, entry.weather);
+    }
+});
+
+test('el estado del observatorio se conserva y los guardados antiguos lo migran apagado', () => {
+    const state = newState();
+    state.weatherStationBuilt = true;
+
+    assert.equal(rules.normalizeState(state, catalog.crops, evolutions, dialogues).weatherStationBuilt, true);
+    assert.equal(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).weatherStationBuilt, false);
+    assert.equal(rules.normalizeState({ ...state, weatherStationBuilt: 'sí' }, catalog.crops, evolutions, dialogues)
+        .weatherStationBuilt, false);
+});
+
 test('el cuaderno persiste registros válidos y consultarlo no duplica el crecimiento', () => {
     const state = newState();
     state.day = 4;
