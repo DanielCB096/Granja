@@ -9059,3 +9059,31 @@ test('el terreno y los edificios mapean sus colores hex a la paleta', () => {
 
     assert.equal(hexColors.length, 0, `Se encontraron ${hexColors.length} literales hex.`);
 });
+
+test('la variación del suelo es estable y mantiene cuatro verdes, briznas y flores', () => {
+    const palette = rules.CANVAS_PALETTE;
+    const expectedGreens = [palette.pasto, palette.pastoClaro, palette.pastoSombra, palette.pastoProfundo];
+    const tileVariations = [];
+
+    for (let y = 0; y < 100; y += 1) {
+        for (let x = 0; x < 100; x += 1) {
+            const variation = rules.getGroundTileVariation(x, y, 'farm');
+            assert.deepEqual(variation, rules.getGroundTileVariation(x, y, 'farm'));
+            tileVariations.push(variation);
+        }
+    }
+
+    assert.ok(Object.values(rules.SEASON_GROUND_PALETTES).every((season) =>
+        expectedGreens.every((color) => season.tiles.includes(color))));
+    assert.deepEqual(new Set(tileVariations.map((tile) => tile.variant)), new Set([0, 1, 2, 3]));
+    const darkShadeRate = tileVariations.filter((tile) => tile.variant >= 2).length / tileVariations.length;
+    const bladeRate = tileVariations.filter((tile) => tile.hasBlades).length / tileVariations.length;
+    const flowerRate = tileVariations.filter((tile) => tile.hasFlower).length / tileVariations.length;
+    assert.ok(darkShadeRate >= 0.08 && darkShadeRate <= 0.12, `Verdes oscuros: ${darkShadeRate}`);
+    assert.ok(bladeRate >= 0.14 && bladeRate <= 0.16, `Briznas: ${bladeRate}`);
+    assert.ok(flowerRate >= 0.02 && flowerRate <= 0.04, `Flores: ${flowerRate}`);
+    assert.notDeepEqual(
+        rules.getGroundTileVariation(8, 12, 'farm'),
+        rules.getGroundTileVariation(8, 12, 'forest')
+    );
+});
