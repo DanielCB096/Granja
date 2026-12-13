@@ -195,6 +195,69 @@
     const BEEHIVE_CYCLE_DAYS = 3;
     const BEEHIVE_POLLINATION_RADIUS = 100;
     const BEEHIVE_INTERACTION_RADIUS = 36;
+    const MELIFEROUS_FLOWER_MAX_BONUS = 3;
+    const MELIFEROUS_FLOWER_DEFINITIONS = [
+        {
+            id: 'manzanilla_valle',
+            name: 'Manzanilla del valle',
+            tier: 4,
+            category: 'flor',
+            description: 'Flor autóctona que alimenta a las abejas.',
+            seed: { id: 'semilla_manzanilla_valle', name: 'Semillas de manzanilla', buy: 6 },
+            product: { id: 'flor_manzanilla_valle', name: 'Manzanilla del valle', sell: 5 },
+            growth: {
+                hours: 18,
+                stage_hours: [0, 6, 12, 18],
+                stages: 4,
+                stage_names: ['brote', 'tallo', 'botón', 'floración'],
+                yield: 1,
+                regrow_hours: null
+            },
+            meliferaFlower: true,
+            honeyBonus: 1,
+            flowerColor: '#f1d45e'
+        },
+        {
+            id: 'lavanda_prado',
+            name: 'Lavanda del prado',
+            tier: 4,
+            category: 'flor',
+            description: 'Flor autóctona aromática que atrae a las abejas.',
+            seed: { id: 'semilla_lavanda_prado', name: 'Semillas de lavanda', buy: 8 },
+            product: { id: 'flor_lavanda_prado', name: 'Lavanda del prado', sell: 7 },
+            growth: {
+                hours: 24,
+                stage_hours: [0, 8, 16, 24],
+                stages: 4,
+                stage_names: ['brote', 'tallo', 'botón', 'floración'],
+                yield: 1,
+                regrow_hours: null
+            },
+            meliferaFlower: true,
+            honeyBonus: 2,
+            flowerColor: '#a77ac7'
+        },
+        {
+            id: 'calendula_serrana',
+            name: 'Caléndula serrana',
+            tier: 4,
+            category: 'flor',
+            description: 'Flor autóctona de larga floración, muy apreciada por las abejas.',
+            seed: { id: 'semilla_calendula_serrana', name: 'Semillas de caléndula', buy: 10 },
+            product: { id: 'flor_calendula_serrana', name: 'Caléndula serrana', sell: 9 },
+            growth: {
+                hours: 30,
+                stage_hours: [0, 10, 20, 30],
+                stages: 4,
+                stage_names: ['brote', 'tallo', 'botón', 'floración'],
+                yield: 1,
+                regrow_hours: null
+            },
+            meliferaFlower: true,
+            honeyBonus: 3,
+            flowerColor: '#e98746'
+        }
+    ];
     const ALL_PLOT_POSITIONS = [
         ...PLOT_POSITIONS.map((position) => ({ ...position, location: 'farm' })),
         ...FIELD_PLOT_POSITIONS.map((position) => ({ ...position, location: 'meadow' })),
@@ -1130,7 +1193,9 @@
     function getCropDefinitions(crops) {
         const definitions = Array.isArray(crops) ? crops : [];
         const knownCropIds = new Set(definitions.map((crop) => crop.id));
-        return definitions.concat(FRUIT_TREE_DEFINITIONS.filter((tree) => !knownCropIds.has(tree.id)));
+        const extraCrops = FRUIT_TREE_DEFINITIONS.concat(MELIFEROUS_FLOWER_DEFINITIONS)
+            .filter((crop) => !knownCropIds.has(crop.id));
+        return definitions.concat(extraCrops);
     }
 
     function normalizeRotationHistory(rawHistory, cropIds) {
@@ -3039,6 +3104,33 @@
         return Math.floor((day - beehive.nextReadyDay) / BEEHIVE_CYCLE_DAYS) + 1;
     }
 
+    function getMeliferaGardenProgress(state, siteId) {
+        const site = BEEHIVE_SITES.find((item) => item.id === siteId);
+        const cropById = new Map(MELIFEROUS_FLOWER_DEFINITIONS.map((flower) => [flower.id, flower]));
+        if (!site || !state || !Array.isArray(state.plots)) {
+            return { flowerCount: 0, flowerBonus: 0, flowerNames: [] };
+        }
+
+        const flowers = ALL_PLOT_POSITIONS.reduce((found, position, index) => {
+            const plot = state.plots[index];
+            const flower = plot && cropById.get(plot.cropId);
+            if (position.location !== 'farm' || !isFarmPlotUnlocked(state, index) || !flower ||
+                !isReadyToHarvest(plot, flower, getEffectiveGrowthHours(state, index, plot)) ||
+                Math.hypot(position.x + 17 - (site.x + 16), position.y + 17 - (site.y + 16)) >
+                BEEHIVE_POLLINATION_RADIUS) {
+                return found;
+            }
+            found.push(flower);
+            return found;
+        }, []);
+        return {
+            flowerCount: flowers.length,
+            flowerBonus: Math.min(MELIFEROUS_FLOWER_MAX_BONUS,
+                flowers.reduce((total, flower) => total + flower.honeyBonus, 0)),
+            flowerNames: [...new Set(flowers.map((flower) => flower.name))]
+        };
+    }
+
     function getBeehiveProgress(state) {
         const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
         const beehives = Array.isArray(state && state.beehives) ? state.beehives : [];
@@ -3060,12 +3152,18 @@
         return BEEHIVE_SITES.map((site) => {
             const beehive = beehivesBySite.get(site.id) || null;
             const available = Boolean(nextSite && nextSite.id === site.id);
+            const garden = beehive
+                ? getMeliferaGardenProgress(state, site.id)
+                : { flowerCount: 0, flowerBonus: 0, flowerNames: [] };
+            const readyCycles = getBeehiveReadyQuantity(beehive, state && state.day);
             return {
                 ...site,
                 owned: Boolean(beehive),
                 available,
                 nextReadyDay: beehive ? beehive.nextReadyDay : null,
-                readyQuantity: getBeehiveReadyQuantity(beehive, state && state.day),
+                readyCycles,
+                readyQuantity: readyCycles * (1 + garden.flowerBonus),
+                ...garden,
                 missingMaterials,
                 canBuild: available && canAfford
             };
@@ -3121,16 +3219,27 @@
             Math.hypot(player.x + 16 - (site.x + 16), player.y + 24 - (site.y + 16)) >= BEEHIVE_INTERACTION_RADIUS) {
             return { ok: false, code: 'too-far' };
         }
-        const quantity = getBeehiveReadyQuantity(beehive, state.day);
-        if (quantity < 1) {
+        const readyCycles = getBeehiveReadyQuantity(beehive, state.day);
+        if (readyCycles < 1) {
             return { ok: false, code: 'not-ready', nextReadyDay: beehive.nextReadyDay };
         }
 
+        const garden = getMeliferaGardenProgress(state, siteId);
+        const quantity = readyCycles * (1 + garden.flowerBonus);
         state.inventory[HONEY_PRODUCT.id] = (Number.isFinite(state.inventory[HONEY_PRODUCT.id])
             ? Math.max(0, Math.floor(state.inventory[HONEY_PRODUCT.id]))
             : 0) + quantity;
-        beehive.nextReadyDay += quantity * BEEHIVE_CYCLE_DAYS;
-        return { ok: true, code: 'collected', quantity, product: HONEY_PRODUCT, nextReadyDay: beehive.nextReadyDay };
+        beehive.nextReadyDay += readyCycles * BEEHIVE_CYCLE_DAYS;
+        return {
+            ok: true,
+            code: 'collected',
+            quantity,
+            readyCycles,
+            flowerBonus: garden.flowerBonus,
+            flowerNames: garden.flowerNames,
+            product: HONEY_PRODUCT,
+            nextReadyDay: beehive.nextReadyDay
+        };
     }
 
     function getFarmSpecializationProgress(state) {
@@ -5457,6 +5566,7 @@
         BEEHIVE_CYCLE_DAYS,
         BEEHIVE_DEFINITION,
         BEEHIVE_SITES,
+        MELIFEROUS_FLOWER_DEFINITIONS,
         COOKING_RECIPES,
         FRUIT_TREE_DEFINITIONS,
         SPRINKLER_DEFINITION,
@@ -5613,6 +5723,7 @@
         getGreenhouseProgress,
         getRainwaterTankProgress,
         getBeehiveProgress,
+        getMeliferaGardenProgress,
         getPollinatedPlotIndices,
         getStorageItems,
         getFarmExpansionProgress,
@@ -7033,9 +7144,12 @@
             ui.prompt.textContent = 'E · Abrir el cofre de la granja';
         } else if (target.type === 'beehive') {
             const beehive = rules.getBeehiveProgress(state).find((item) => item.id === target.id);
+            const gardenHint = beehive && beehive.flowerBonus > 0
+                ? ` · jardín +${beehive.flowerBonus} por ciclo (${beehive.flowerNames.join(', ')})`
+                : ' · planta flores maduras cerca para mejorar la producción';
             ui.prompt.textContent = beehive && beehive.readyQuantity > 0
-                ? `E · Recoger miel · ×${beehive.readyQuantity}`
-                : `Colmena · próxima miel el día ${beehive ? beehive.nextReadyDay : '—'}`;
+                ? `E · Recoger miel · ×${beehive.readyQuantity}${gardenHint}`
+                : `Colmena · próxima miel el día ${beehive ? beehive.nextReadyDay : '—'}${gardenHint}`;
         } else if (target.type === 'traveling-merchant') {
             const visit = rules.getTravelingMerchantVisit(state.day, data.crops);
             ui.prompt.textContent = `E · Mercader ambulante · ${visit.products.length} productos hasta agotar existencias`;
@@ -9247,7 +9361,9 @@
             ).join(' · ');
             const visitorBonusPercent = rules.getVisitorBonusPercent(state, crop.product.id);
             const visitorNote = visitorBonusPercent > 0 ? ` · visitante especial +${visitorBonusPercent}% hoy` : '';
-            note.textContent = `${getCropSeasonLabel(crop)} · semilla base ${crop.seed.buy} · mercado ${trendArrow} ${marketQuote.pricePercent}% · venta ${qualityPrices} monedas${visitorNote}`;
+            note.textContent = crop.meliferaFlower
+                ? `${getCropSeasonLabel(crop)} · semilla base ${crop.seed.buy} · al florecer: +${crop.honeyBonus} miel por ciclo cercano`
+                : `${getCropSeasonLabel(crop)} · semilla base ${crop.seed.buy} · mercado ${trendArrow} ${marketQuote.pricePercent}% · venta ${qualityPrices} monedas${visitorNote}`;
             details.append(note);
             const button = document.createElement('button');
             button.type = 'button';
@@ -9718,7 +9834,10 @@
             const result = rules.collectHoney(state, target.id);
             if (result.ok) {
                 playAudio('reward');
-                showToast(`Recogiste ${result.quantity} ${result.quantity === 1 ? 'tarro de miel' : 'tarros de miel'}.`);
+                const flowerNote = result.flowerBonus > 0
+                    ? ` El jardín añadió ${result.flowerBonus} tarros por ciclo.`
+                    : '';
+                showToast(`Recogiste ${result.quantity} ${result.quantity === 1 ? 'tarro de miel' : 'tarros de miel'}.${flowerNote}`);
                 updateHud();
                 saveGame();
             } else if (result.code === 'not-ready') {
@@ -11589,6 +11708,8 @@
                 if (crop.fruitTree) {
                     drawFruitTree(position.x, position.y, crop, stage,
                         isPlotReadyToHarvest(state, index, cropsById));
+                } else if (crop.meliferaFlower) {
+                    drawMeliferaFlower(position.x, position.y, crop, stage);
                 } else if (!drawSprite(image, position.x + 1, position.y - 1, stage * 32, 0, 32, 32, 32, 32)) {
                     drawFallbackCrop(position.x, position.y, stage);
                 }
@@ -11658,6 +11779,31 @@
             ctx.fillRect(x + 8, y + 11, 3, 3);
             ctx.fillRect(x + 22, y + 8, 3, 3);
             ctx.fillRect(x + 18, y + 19, 3, 3);
+        }
+    }
+
+    function drawMeliferaFlower(x, y, crop, stage) {
+        ctx.fillStyle = '#527849';
+        ctx.fillRect(x + 15, y + 17, 3, 12);
+        ctx.fillRect(x + 11, y + 22, 5, 3);
+        ctx.fillRect(x + 18, y + 19, 5, 3);
+        if (stage < 2) {
+            ctx.fillStyle = '#83aa55';
+            ctx.fillRect(x + 12, y + 16, 5, 4);
+            return;
+        }
+
+        const flowerCenters = stage >= 3
+            ? [{ x: x + 12, y: y + 13 }, { x: x + 20, y: y + 11 }, { x: x + 16, y: y + 18 }]
+            : [{ x: x + 14, y: y + 14 }, { x: x + 20, y: y + 17 }];
+        for (const center of flowerCenters) {
+            ctx.fillStyle = crop.flowerColor;
+            ctx.fillRect(center.x - 3, center.y, 3, 2);
+            ctx.fillRect(center.x + 2, center.y, 3, 2);
+            ctx.fillRect(center.x, center.y - 3, 2, 3);
+            ctx.fillRect(center.x, center.y + 2, 2, 3);
+            ctx.fillStyle = '#f6edb0';
+            ctx.fillRect(center.x, center.y, 2, 2);
         }
     }
 

@@ -4175,3 +4175,73 @@ test('la miel aparece en el cofre y se vende como producto', () => {
     assert.equal(state.inventory.miel, 0);
     assert.equal(state.storageChest.miel, 1);
 });
+
+test('las flores melíferas necesitan semillas y riego para crecer', () => {
+    const flower = rules.MELIFEROUS_FLOWER_DEFINITIONS[0];
+    const flowerCropsById = { ...cropsById, [flower.id]: flower };
+    const state = newState();
+    state.coins = 100;
+
+    assert.equal(rules.plantSeed(state, 0, flower.id, flowerCropsById).code, 'no-seeds');
+    assert.equal(rules.buySeed(state, flower, 1).ok, true);
+    assert.equal(rules.plantSeed(state, 0, flower.id, flowerCropsById).ok, true);
+    rules.advanceHours(state, 1, flowerCropsById, evolutions, () => 0.99);
+    assert.equal(state.plots[0].growthHours, 0);
+
+    assert.equal(rules.waterPlot(state, 0, flowerCropsById).ok, true);
+    rules.advanceHours(state, 1, flowerCropsById, evolutions, () => 0.99);
+    assert.equal(state.plots[0].growthHours, 1);
+});
+
+test('las flores maduras de variedades distintas aumentan la miel cercana y persisten al cargar', () => {
+    const flowerCropsById = {
+        ...cropsById,
+        ...Object.fromEntries(rules.MELIFEROUS_FLOWER_DEFINITIONS.map((flower) => [flower.id, flower]))
+    };
+    const state = newState();
+    const site = rules.BEEHIVE_SITES[0];
+    state.day = 4;
+    state.location = 'farm';
+    state.player = { x: site.x, y: site.y - 8 };
+    state.beehives = [{ siteId: site.id, nextReadyDay: 4 }];
+
+    for (const flower of rules.MELIFEROUS_FLOWER_DEFINITIONS) {
+        state.plots[0] = {
+            ...state.plots[0],
+            cropId: flower.id,
+            growthHours: flower.growth.hours,
+            wateredDay: state.day
+        };
+        const progress = rules.getBeehiveProgress(state)[0];
+        assert.equal(progress.flowerBonus, flower.honeyBonus);
+        assert.equal(progress.readyQuantity, 1 + flower.honeyBonus);
+    }
+
+    [0, 4, 8].forEach((plotIndex, index) => {
+        const flower = rules.MELIFEROUS_FLOWER_DEFINITIONS[index];
+        state.plots[plotIndex] = {
+            ...state.plots[plotIndex],
+            cropId: flower.id,
+            growthHours: flower.growth.hours,
+            wateredDay: state.day,
+            weed: false
+        };
+    });
+    assert.equal(rules.getMeliferaGardenProgress(state, site.id).flowerBonus, 3);
+
+    [4, 8].forEach((plotIndex) => {
+        state.plots[plotIndex] = { ...state.plots[plotIndex], cropId: null, growthHours: 0, wateredDay: null };
+    });
+    const flower = rules.MELIFEROUS_FLOWER_DEFINITIONS[1];
+    state.plots[0] = { ...state.plots[0], cropId: flower.id, growthHours: flower.growth.hours };
+    state.plots[3] = { ...state.plots[3], cropId: flower.id, growthHours: flower.growth.hours };
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.plots[0].cropId, flower.id);
+    assert.equal(rules.getBeehiveProgress(restored)[0].flowerBonus, flower.honeyBonus);
+    assert.equal(rules.getBeehiveProgress(restored)[0].readyQuantity, 1 + flower.honeyBonus);
+
+    const collected = rules.collectHoney(restored, site.id);
+    assert.equal(collected.quantity, 1 + flower.honeyBonus);
+    assert.equal(restored.inventory.miel, 1 + flower.honeyBonus);
+    assert.equal(restored.beehives[0].nextReadyDay, 7);
+});
