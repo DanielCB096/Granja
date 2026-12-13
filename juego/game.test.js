@@ -1186,6 +1186,37 @@ test('fabricar un aspersor consume barro y cobre de la mochila', () => {
     assert.equal(restored.inventory.barro, 0);
 });
 
+test('la vista previa del aspersor marca solo parcelas cardinales válidas y desbloqueadas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.inventory.aspersor_barro = 1;
+    const plotIndex = 5;
+    const position = rules.ALL_PLOT_POSITIONS[plotIndex];
+    state.player = { x: position.x, y: position.y - 8 };
+    const unchanged = JSON.stringify({ inventory: state.inventory, plots: state.plots, sprinklers: state.sprinklers });
+
+    assert.deepEqual(rules.getSprinklerPlacementPreviewPlotIndices(state, plotIndex), [1, 4, 6, 9]);
+    assert.equal(JSON.stringify({ inventory: state.inventory, plots: state.plots, sprinklers: state.sprinklers }), unchanged);
+
+    const expansionPlotIndex = 20;
+    const expansionPosition = rules.ALL_PLOT_POSITIONS[expansionPlotIndex];
+    state.player = { x: expansionPosition.x, y: expansionPosition.y - 8 };
+    assert.deepEqual(rules.getSprinklerPlacementPreviewPlotIndices(state, expansionPlotIndex), []);
+    state.farmExpansionLevel = 1;
+    assert.deepEqual(rules.getSprinklerPlacementPreviewPlotIndices(state, expansionPlotIndex), [21, 22]);
+
+    state.plots[expansionPlotIndex].weed = true;
+    assert.deepEqual(rules.getSprinklerPlacementPreviewPlotIndices(state, expansionPlotIndex), []);
+    state.plots[expansionPlotIndex].weed = false;
+    state.sprinklers = [{ plotIndex: expansionPlotIndex }];
+    assert.deepEqual(rules.getSprinklerPlacementPreviewPlotIndices(state, expansionPlotIndex), []);
+    state.sprinklers = [];
+    state.player.x += 60;
+    assert.deepEqual(rules.getSprinklerPlacementPreviewPlotIndices(state, expansionPlotIndex), []);
+    state.player.x -= 60;
+    state.inventory.aspersor_barro = 0;
+    assert.deepEqual(rules.getSprinklerPlacementPreviewPlotIndices(state, expansionPlotIndex), []);
+});
+
 test('colocar aspersores exige una parcela vacía de la granja y se conserva al cargar', () => {
     const state = rules.createInitialState(catalog.crops);
     const plotIndex = 5;
