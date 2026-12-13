@@ -35,6 +35,7 @@
         house: 'Casa',
         village: 'Villa Semilla',
         meadow: 'Prado del Río',
+        'meadow-riverbank': 'Remanso del Prado',
         forest: 'Bosque de los Susurros',
         lookout: 'Mirador de las constelaciones',
         greenhouse: 'Invernadero comunitario',
@@ -45,6 +46,7 @@
         house: 'En casa, el aroma del fogón se mezcla con la calma del jardín.',
         village: 'En Villa Semilla, cada saludo parece conocer una historia del valle.',
         meadow: 'El río cruza el prado entre hierbas silvestres y caminos al bosque.',
+        'meadow-riverbank': 'Al otro lado del puente, el remanso guarda una piedra marcada por el agua.',
         forest: 'En el Bosque de los Susurros, las hojas cuentan secretos al viento.',
         lookout: 'Desde el mirador, las constelaciones dibujan rutas sobre el valle.',
         greenhouse: 'El invernadero comunitario conserva cultivos incluso cuando cambia la estación.',
@@ -508,6 +510,15 @@
         }
     ];
     const FISHING_SPOT = { x: 582, y: 302 };
+    const MEADOW_BRIDGE_REPAIR_POSITION = Object.freeze({ x: 566, y: 250 });
+    const MEADOW_BRIDGE_BLOCKER = Object.freeze({ x: 580, y: 260, w: 122, h: 34 });
+    const MEADOW_BRIDGE_MATERIALS = Object.freeze({ mineral_cobre: 2, barro: 3 });
+    const MEADOW_RIVERBANK_LANDMARK = Object.freeze({
+        x: 580,
+        y: 264,
+        name: 'Piedra del Remanso',
+        story: 'Las marcas del agua cuentan cómo el río cambió de curso antes de que el puente quedara abandonado.'
+    });
     const RAINBOW_FISH = {
         id: 'pescado_arcoiris',
         name: 'Pez arcoíris',
@@ -853,7 +864,11 @@
             farm: { x: 48, y: 270 },
             village: { x: 352, y: 48 },
             forest: { x: 48, y: 150 },
-            lookout: { x: 48, y: 352 }
+            lookout: { x: 48, y: 352 },
+            'meadow-riverbank': { x: 48, y: 320 }
+        },
+        'meadow-riverbank': {
+            meadow: { x: 700, y: 276 }
         },
         forest: {
             meadow: { x: 680, y: 150 }
@@ -881,7 +896,11 @@
             { x: 748, y: 284, destination: 'farm', label: 'Granja' },
             { x: 384, y: 420, destination: 'village', label: 'Pueblo' },
             { x: 748, y: 164, destination: 'forest', label: 'Bosque' },
-            { x: 748, y: 384, destination: 'lookout', label: 'Mirador' }
+            { x: 748, y: 384, destination: 'lookout', label: 'Mirador' },
+            { x: 704, y: 276, destination: 'meadow-riverbank', label: 'Remanso' }
+        ],
+        'meadow-riverbank': [
+            { x: 20, y: 320, destination: 'meadow', label: 'Puente' }
         ],
         forest: [
             { x: 20, y: 164, destination: 'meadow', label: 'Prado' }
@@ -3178,6 +3197,8 @@
             farmMonumentStage: 0,
             farmSpecializationId: null,
             greenhouseBuilt: false,
+            meadowBridgeRepaired: false,
+            meadowRiverbankLandmarkObserved: false,
             rainwaterTank: { built: false, water: 0, lastCollectedDay: null },
             fishPond: emptyFishPond(),
             seedPressBuilt: false,
@@ -6871,8 +6892,45 @@
         return { ok: true, code: 'observed', constellation };
     }
 
+    function repairMeadowBridge(state) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.meadowBridgeRepaired === true) {
+            return { ok: false, code: 'already-repaired' };
+        }
+        if (state.location !== 'meadow') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!state.player || !Number.isFinite(state.player.x) || !Number.isFinite(state.player.y) ||
+            Math.hypot(state.player.x + 16 - MEADOW_BRIDGE_REPAIR_POSITION.x,
+                state.player.y + 24 - MEADOW_BRIDGE_REPAIR_POSITION.y) > 48) {
+            return { ok: false, code: 'too-far' };
+        }
+        const inventory = state.inventory && typeof state.inventory === 'object' && !Array.isArray(state.inventory)
+            ? state.inventory
+            : {};
+        const missingMaterials = Object.fromEntries(Object.entries(MEADOW_BRIDGE_MATERIALS)
+            .filter(([itemId, quantity]) => (Number.isFinite(inventory[itemId]) ? inventory[itemId] : 0) < quantity)
+            .map(([itemId, quantity]) => [itemId, quantity - (Number.isFinite(inventory[itemId]) ? inventory[itemId] : 0)]));
+        if (Object.keys(missingMaterials).length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials };
+        }
+        for (const [itemId, quantity] of Object.entries(MEADOW_BRIDGE_MATERIALS)) {
+            inventory[itemId] -= quantity;
+        }
+        state.inventory = inventory;
+        state.meadowBridgeRepaired = true;
+        return { ok: true, code: 'repaired', materials: { ...MEADOW_BRIDGE_MATERIALS } };
+    }
+
+    function getMeadowBridgeBlockers(meadowBridgeRepaired = false) {
+        return meadowBridgeRepaired === true ? [] : [MEADOW_BRIDGE_BLOCKER];
+    }
+
     function travelToLocation(state, destination) {
-        if (destination === 'greenhouse' && !state.greenhouseBuilt) {
+        if ((destination === 'greenhouse' && !state.greenhouseBuilt) ||
+            (destination === 'meadow-riverbank' && state.meadowBridgeRepaired !== true)) {
             return { ok: false, code: 'locked' };
         }
         const entry = MAP_CONNECTIONS[state.location] && MAP_CONNECTIONS[state.location][destination];
@@ -6890,7 +6948,8 @@
             return { ok: false, code: 'invalid-state' };
         }
         if (!Object.hasOwn(EXPLORATION_NOTES, location) ||
-            (location === 'greenhouse' && state.greenhouseBuilt !== true)) {
+            (location === 'greenhouse' && state.greenhouseBuilt !== true) ||
+            (location === 'meadow-riverbank' && state.meadowBridgeRepaired !== true)) {
             return { ok: false, code: 'invalid-location' };
         }
         if (!Array.isArray(state.exploredLocations)) {
@@ -6923,6 +6982,25 @@
             firstVisit,
             postcards: postcards.map((postcard) => postcard.id)
         };
+    }
+
+    function observeMeadowRiverbankLandmark(state) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'meadow-riverbank' || state.meadowBridgeRepaired !== true) {
+            return { ok: false, code: 'locked' };
+        }
+        if (!state.player || !Number.isFinite(state.player.x) || !Number.isFinite(state.player.y) ||
+            Math.hypot(state.player.x + 16 - MEADOW_RIVERBANK_LANDMARK.x,
+                state.player.y + 24 - MEADOW_RIVERBANK_LANDMARK.y) > 56) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.meadowRiverbankLandmarkObserved === true) {
+            return { ok: false, code: 'already-observed', landmark: MEADOW_RIVERBANK_LANDMARK };
+        }
+        state.meadowRiverbankLandmarkObserved = true;
+        return { ok: true, code: 'observed', landmark: MEADOW_RIVERBANK_LANDMARK };
     }
 
     function getExplorationJournal(state) {
@@ -7140,6 +7218,9 @@
             ? [...new Set(raw.greenhouseContributors.filter((npcId) => GREENHOUSE_CONTRIBUTORS.includes(npcId)))]
             : [];
         state.greenhouseBuilt = raw.greenhouseBuilt === true || greenhouseContributors.length === GREENHOUSE_CONTRIBUTORS.length;
+        state.meadowBridgeRepaired = raw.meadowBridgeRepaired === true;
+        state.meadowRiverbankLandmarkObserved = state.meadowBridgeRepaired &&
+            raw.meadowRiverbankLandmarkObserved === true;
         state.greenhouseContributors = state.greenhouseBuilt ? [...GREENHOUSE_CONTRIBUTORS] : greenhouseContributors;
         state.commercialSales = Number.isFinite(raw.commercialSales)
             ? Math.max(0, Math.floor(raw.commercialSales))
@@ -7326,10 +7407,12 @@
             };
         }
         state.location = Object.hasOwn(LOCATION_NAMES, raw.location) &&
-            (raw.location !== 'greenhouse' || state.greenhouseBuilt) ? raw.location : 'farm';
+            (raw.location !== 'greenhouse' || state.greenhouseBuilt) &&
+            (raw.location !== 'meadow-riverbank' || state.meadowBridgeRepaired) ? raw.location : 'farm';
         const rawExploredLocations = Array.isArray(raw.exploredLocations) ? raw.exploredLocations : ['farm'];
         state.exploredLocations = [...new Set(rawExploredLocations.filter((location) =>
-            Object.hasOwn(EXPLORATION_NOTES, location) && (location !== 'greenhouse' || state.greenhouseBuilt)
+            Object.hasOwn(EXPLORATION_NOTES, location) && (location !== 'greenhouse' || state.greenhouseBuilt) &&
+            (location !== 'meadow-riverbank' || state.meadowBridgeRepaired)
         ))];
         if (!state.exploredLocations.includes(state.location)) {
             state.exploredLocations.push(state.location);
@@ -8079,6 +8162,10 @@
         REST_DURATION_HOURS,
         REST_SPOTS,
         MAX_INVENTORY_SLOTS,
+        MEADOW_BRIDGE_BLOCKER,
+        MEADOW_BRIDGE_MATERIALS,
+        MEADOW_BRIDGE_REPAIR_POSITION,
+        MEADOW_RIVERBANK_LANDMARK,
         VILLAGE_BARTER_HISTORY_LIMIT,
         TRAVELING_MERCHANT_VISIT_DAYS,
         VILLAGE_TRAVELING_MERCHANT_STALL,
@@ -8153,6 +8240,9 @@
         feedChickenCoop,
         canSleep,
         createInitialState,
+        getMeadowBridgeBlockers,
+        observeMeadowRiverbankLandmark,
+        repairMeadowBridge,
         buildCreatureRefuge,
         upgradeCreatureRefuge,
         setCreatureRefugeZone,
@@ -8762,12 +8852,15 @@
         ],
         meadow: [
             { x: 37, y: 75, w: 116, h: 64 },
-            { x: 580, y: 250, w: 122, h: 91 },
+            { x: 580, y: 250, w: 122, h: 10 },
+            MEADOW_BRIDGE_BLOCKER,
+            { x: 580, y: 294, w: 122, h: 47 },
             { x: 41, y: 165, w: 24, h: 25 },
             { x: 691, y: 53, w: 24, h: 25 },
             ...MINERAL_VEIN_DEFINITIONS.map((vein) => ({ x: vein.x - 10, y: vein.y - 8, w: 20, h: 16 })),
             ...REST_SPOTS.filter((spot) => spot.location === 'meadow').map((spot) => spot.blocker)
         ],
+        'meadow-riverbank': [],
         forest: FOREST_BLOCKERS,
         lookout: LOOKOUT_BLOCKERS,
         greenhouse: GREENHOUSE_BLOCKERS
@@ -10348,8 +10441,16 @@
             ui.prompt.textContent = 'E · Salir al jardín';
         } else if (target.type === 'neighbor-house-exit') {
             ui.prompt.textContent = 'E · Salir a Villa Semilla';
+        } else if (target.type === 'meadow-bridge') {
+            ui.prompt.textContent = `E · Reparar puente · ${MEADOW_BRIDGE_MATERIALS.mineral_cobre} mineral de cobre + ${MEADOW_BRIDGE_MATERIALS.barro} barro`;
+        } else if (target.type === 'riverbank-landmark') {
+            ui.prompt.textContent = state.meadowRiverbankLandmarkObserved
+                ? `E · Volver a observar ${MEADOW_RIVERBANK_LANDMARK.name.toLowerCase()}`
+                : `E · Observar ${MEADOW_RIVERBANK_LANDMARK.name.toLowerCase()}`;
         } else if (target.type === 'map-exit') {
-            ui.prompt.textContent = `E · Viajar a ${target.label}`;
+            ui.prompt.textContent = target.destination === 'meadow-riverbank' && !state.meadowBridgeRepaired
+                ? 'El puente está cerrado · repáralo desde la orilla'
+                : `E · Viajar a ${target.label}`;
         } else if (target.type === 'plot') {
             const plot = state.plots[target.index];
             const crop = plot.cropId && cropById(plot.cropId);
@@ -10435,6 +10536,14 @@
     function findInteractionTarget() {
         if (sprinklerPlacementMode) {
             return findNearbyPlotTarget(true);
+        }
+        if (state.location === 'meadow' && !state.meadowBridgeRepaired &&
+            distanceTo(MEADOW_BRIDGE_REPAIR_POSITION.x, MEADOW_BRIDGE_REPAIR_POSITION.y) < 48) {
+            return { type: 'meadow-bridge' };
+        }
+        if (state.location === 'meadow-riverbank' &&
+            distanceTo(MEADOW_RIVERBANK_LANDMARK.x, MEADOW_RIVERBANK_LANDMARK.y) < 56) {
+            return { type: 'riverbank-landmark' };
         }
         if (state.location === 'house') {
             if (distanceTo(HOUSE_EXIT.x, HOUSE_EXIT.y) < 44) {
@@ -13633,6 +13742,9 @@
     function transitionLocation(destination, message) {
         const result = rules.travelToLocation(state, destination);
         if (!result.ok) {
+            if (destination === 'meadow-riverbank' && result.code === 'locked') {
+                showToast('El puente viejo sigue cerrado; repáralo desde la orilla del Prado.');
+            }
             return false;
         }
         follower = { x: state.player.x - 28, y: state.player.y + 5 };
@@ -13788,6 +13900,36 @@
             showToast(state.location === 'house'
                 ? 'Acércate a la puerta o a la cama.'
                 : 'Acércate a una parcela, a un vecino, a la casa o a la orilla del río.');
+            return;
+        }
+        if (target.type === 'meadow-bridge') {
+            const result = rules.repairMeadowBridge(state);
+            if (result.ok) {
+                playAudio('reward');
+                showToast('¡Puente reparado! Ya puedes cruzar al Remanso del Prado.');
+                updateHud();
+                saveGame();
+            } else if (result.code === 'not-enough-materials') {
+                const missing = Object.entries(result.missingMaterials).map(([itemId, quantity]) => {
+                    const material = WILD_RESOURCE_DEFINITIONS.concat(MINERAL_DEFINITIONS)
+                        .find((item) => item.id === itemId);
+                    return `${quantity} ${material ? material.name.toLowerCase() : itemId}`;
+                });
+                playAudio('error');
+                showToast(`Te faltan ${missing.join(' y ')} para reparar el puente.`);
+            }
+            return;
+        }
+        if (target.type === 'riverbank-landmark') {
+            const result = rules.observeMeadowRiverbankLandmark(state);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(result.landmark.story);
+                updateHud();
+                saveGame();
+            } else if (result.code === 'already-observed') {
+                showToast('Ya conoces la historia de la Piedra del Remanso.');
+            }
             return;
         }
         if (target.type === 'snail-race-stall') {
@@ -14382,12 +14524,18 @@
                 }
             ].filter((blocker) => !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
+        const locationBlockers = LOCATION_BLOCKERS[state.location] || BLOCKERS;
+        const meadowBridgeBlockers = rules.getMeadowBridgeBlockers(state.meadowBridgeRepaired);
+        const activeLocationBlockers = state.location === 'meadow'
+            ? locationBlockers.filter((blocker) => blocker !== MEADOW_BRIDGE_BLOCKER ||
+                meadowBridgeBlockers.includes(blocker))
+            : locationBlockers;
         const sceneBlockers = state.location === 'house'
             ? HOUSE_BLOCKERS.concat(houseFurnitureBlockers)
             : state.location === 'grandma-house'
                 ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
-                : (LOCATION_BLOCKERS[state.location] || BLOCKERS)
-                    .concat(fairBlockers, merchantBlockers, npcBlockers, decorationBlockers, chickenCoopBlockers);
+                : activeLocationBlockers.concat(fairBlockers, merchantBlockers, npcBlockers,
+                    decorationBlockers, chickenCoopBlockers);
         return isPlayerBlockedBy(x, y, sceneBlockers);
     }
 
@@ -14662,6 +14810,19 @@
             ctx.fillStyle = '#d7bd80';
             ctx.fillRect(350, 384, WORLD.width - 350, 40);
             drawPathDetails(350, 384, WORLD.width - 350, 40, true);
+        } else if (state.location === 'meadow-riverbank') {
+            ctx.fillStyle = '#6eafb1';
+            ctx.fillRect(0, 112, 256, 184);
+            ctx.fillStyle = '#91ced0';
+            ctx.fillRect(18, 132, 218, 142);
+            ctx.fillStyle = '#d7bd80';
+            ctx.fillRect(0, 300, WORLD.width, 48);
+            ctx.fillRect(560, 256, 40, 64);
+            drawPathDetails(0, 300, WORLD.width, 48, true);
+            drawPathDetails(560, 256, 40, 64, false);
+            ctx.fillStyle = '#f0d98a';
+            ctx.fillRect(58, 158, 4, 4);
+            ctx.fillRect(198, 246, 3, 3);
         } else if (state.location === 'forest') {
             ctx.fillStyle = 'rgba(45, 78, 47, 0.18)';
             ctx.fillRect(0, 0, WORLD.width, WORLD.height);
@@ -14698,6 +14859,48 @@
             drawPathDetails(0, 340, 384, 40, true);
             drawPathDetails(352, 200, 64, 180, false);
         }
+    }
+
+    function drawMeadowBridge() {
+        const { x, y, w, h } = MEADOW_BRIDGE_BLOCKER;
+        ctx.fillStyle = '#58432f';
+        ctx.fillRect(x - 4, y - 5, w + 8, 5);
+        ctx.fillRect(x - 4, y + h, w + 8, 5);
+        ctx.fillStyle = '#a77b4e';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#75543a';
+        for (let plankX = x + 3; plankX < x + w; plankX += 12) {
+            ctx.fillRect(plankX, y + 2, 2, h - 4);
+        }
+        if (!state.meadowBridgeRepaired) {
+            ctx.fillStyle = '#75b9bc';
+            ctx.fillRect(606, y + 3, 14, h - 6);
+            ctx.fillRect(655, y + 3, 11, h - 6);
+            ctx.fillStyle = '#68482f';
+            ctx.fillRect(599, y - 2, 8, 5);
+            ctx.fillRect(666, y + h - 4, 9, 5);
+        }
+        ctx.fillStyle = '#f3e7c1';
+        ctx.font = 'bold 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('PUENTE VIEJO', x + w / 2, y - 9);
+    }
+
+    function drawMeadowRiverbankLandmark() {
+        const { x, y, name } = MEADOW_RIVERBANK_LANDMARK;
+        ctx.fillStyle = '#6f604b';
+        ctx.fillRect(x - 24, y + 13, 48, 5);
+        ctx.fillStyle = '#847e70';
+        ctx.fillRect(x - 15, y - 10, 30, 24);
+        ctx.fillStyle = '#a59b85';
+        ctx.fillRect(x - 11, y - 14, 22, 7);
+        ctx.fillStyle = '#5c5548';
+        ctx.fillRect(x - 2, y - 8, 2, 16);
+        ctx.fillRect(x + 1, y - 2, 5, 2);
+        ctx.fillStyle = '#f3e7c1';
+        ctx.font = 'bold 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(name.toUpperCase(), x, y - 20);
     }
 
     function drawRiverbankDetails() {
@@ -15705,6 +15908,9 @@
             ctx.fillRect(180, 174, 3, 130);
             ctx.fillRect(383, 174, 3, 130);
             ctx.fillRect(180, 301, 206, 3);
+            drawMeadowBridge();
+        } else if (state.location === 'meadow-riverbank') {
+            drawMeadowRiverbankLandmark();
         } else if (state.location === 'forest') {
             ctx.fillStyle = '#65714c';
             ctx.fillRect(530, 218, 112, 6);

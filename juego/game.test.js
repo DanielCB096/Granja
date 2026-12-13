@@ -886,6 +886,97 @@ test('el Mirador de las constelaciones conecta con el prado y conserva su ubicac
     assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 720, y: 380 });
 });
 
+test('el puente viejo del Prado exige los materiales exactos antes de abrir el remanso', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = {
+        x: rules.MEADOW_BRIDGE_REPAIR_POSITION.x - 16,
+        y: rules.MEADOW_BRIDGE_REPAIR_POSITION.y - 24
+    };
+    state.inventory.mineral_cobre = 1;
+    state.inventory.barro = 3;
+
+    assert.equal(rules.travelToLocation(state, 'meadow-riverbank').code, 'locked');
+    assert.equal(rules.getMeadowBridgeBlockers(false).includes(rules.MEADOW_BRIDGE_BLOCKER), true);
+    const failedRepair = rules.repairMeadowBridge(state);
+    assert.equal(failedRepair.code, 'not-enough-materials');
+    assert.equal(state.inventory.mineral_cobre, 1);
+    assert.equal(state.inventory.barro, 3);
+
+    state.inventory.mineral_cobre = 3;
+    state.inventory.barro = 5;
+    assert.equal(rules.repairMeadowBridge(state).code, 'repaired');
+    assert.equal(state.meadowBridgeRepaired, true);
+    assert.equal(state.inventory.mineral_cobre, 1);
+    assert.equal(state.inventory.barro, 2);
+    assert.equal(rules.repairMeadowBridge(state).code, 'already-repaired');
+    assert.equal(state.inventory.mineral_cobre, 1);
+    assert.equal(state.inventory.barro, 2);
+    assert.equal(rules.getMeadowBridgeBlockers(true).includes(rules.MEADOW_BRIDGE_BLOCKER), false);
+
+    assert.equal(rules.travelToLocation(state, 'meadow-riverbank').ok, true);
+    assert.equal(state.location, 'meadow-riverbank');
+    assert.equal(state.exploredLocations.includes('meadow-riverbank'), true);
+    assert.equal(rules.travelToLocation(state, 'meadow').ok, true);
+});
+
+test('el hito del remanso y el puente reparado persisten solo en su ranura', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = {
+        x: rules.MEADOW_BRIDGE_REPAIR_POSITION.x - 16,
+        y: rules.MEADOW_BRIDGE_REPAIR_POSITION.y - 24
+    };
+    state.inventory.mineral_cobre = rules.MEADOW_BRIDGE_MATERIALS.mineral_cobre;
+    state.inventory.barro = rules.MEADOW_BRIDGE_MATERIALS.barro;
+    assert.equal(rules.repairMeadowBridge(state).ok, true);
+    assert.equal(rules.travelToLocation(state, 'meadow-riverbank').ok, true);
+    state.player = {
+        x: rules.MEADOW_RIVERBANK_LANDMARK.x - 16,
+        y: rules.MEADOW_RIVERBANK_LANDMARK.y - 24
+    };
+    assert.equal(rules.observeMeadowRiverbankLandmark(state).code, 'observed');
+    assert.equal(rules.observeMeadowRiverbankLandmark(state).code, 'already-observed');
+
+    const firstSlot = rules.createSaveSlot([], state);
+    const secondSlot = rules.createSaveSlot(firstSlot.slots, newState());
+    const savedFirst = rules.normalizeState(secondSlot.slots[0].state, catalog.crops, evolutions, dialogues);
+    const savedSecond = rules.normalizeState(secondSlot.slots[1].state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(savedFirst.meadowBridgeRepaired, true);
+    assert.equal(savedFirst.meadowRiverbankLandmarkObserved, true);
+    assert.equal(savedFirst.location, 'meadow-riverbank');
+    assert.equal(savedSecond.meadowBridgeRepaired, false);
+    assert.equal(savedSecond.meadowRiverbankLandmarkObserved, false);
+    assert.equal(savedSecond.location, 'farm');
+});
+
+test('los guardados antiguos no desbloquean el remanso y los hitos inválidos se descartan', () => {
+    const oldSave = rules.normalizeState({
+        day: 5,
+        coins: 20,
+        location: 'meadow-riverbank',
+        exploredLocations: ['farm', 'meadow-riverbank'],
+        meadowRiverbankLandmarkObserved: true
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.equal(oldSave.meadowBridgeRepaired, false);
+    assert.equal(oldSave.meadowRiverbankLandmarkObserved, false);
+    assert.equal(oldSave.location, 'farm');
+    assert.deepEqual(oldSave.exploredLocations, ['farm']);
+
+    const invalidObservation = rules.normalizeState({
+        ...oldSave,
+        location: 'meadow-riverbank',
+        exploredLocations: ['farm', 'meadow-riverbank'],
+        meadowBridgeRepaired: true,
+        meadowRiverbankLandmarkObserved: 'true'
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(invalidObservation.meadowBridgeRepaired, true);
+    assert.equal(invalidObservation.meadowRiverbankLandmarkObserved, false);
+    assert.equal(invalidObservation.location, 'meadow-riverbank');
+});
+
 test('el diario registra cada zona al visitarla una sola vez y revela sus notas', () => {
     const state = rules.createInitialState();
 
