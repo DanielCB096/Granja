@@ -4385,6 +4385,7 @@
             museumDonations: [],
             dailyOrders: createDailyOrders(1, cropDefinitions),
             seedOrders: [],
+            seedOrderDeliveryNotices: [],
             correspondence: { lastSentDay: 0, pending: [], received: [] },
             mapMarkers: [],
             snailRace: createEmptySnailRace(),
@@ -5491,14 +5492,26 @@
         return rawOrders.filter((order) => order && typeof order === 'object' && !Array.isArray(order) &&
             cropIds.has(order.cropId) && Number.isInteger(order.placedDay) && order.placedDay > 0 &&
             order.placedDay <= day && order.quantity === SEED_ORDER_PACKAGE_SIZE &&
-            Number.isInteger(order.deliveryDay) && order.deliveryDay === order.placedDay + SEED_ORDER_DELIVERY_DAYS &&
-            order.deliveryDay > day)
+            Number.isInteger(order.deliveryDay) && order.deliveryDay === order.placedDay + SEED_ORDER_DELIVERY_DAYS)
             .map((order) => ({
                 cropId: order.cropId,
                 quantity: SEED_ORDER_PACKAGE_SIZE,
                 placedDay: order.placedDay,
                 deliveryDay: order.deliveryDay
             }));
+    }
+
+    function normalizeSeedOrderDeliveryNotices(rawNotices, crops) {
+        if (!Array.isArray(rawNotices)) {
+            return [];
+        }
+        const cropsById = Object.fromEntries(crops.map((crop) => [crop.id, crop]));
+        return rawNotices.flatMap((notice) => {
+            const crop = notice && notice.type === 'seed-order-delivered' && cropsById[notice.cropId];
+            return crop && crop.seed && notice.quantity === SEED_ORDER_PACKAGE_SIZE
+                ? [{ type: 'seed-order-delivered', cropId: crop.id, cropName: crop.name, quantity: notice.quantity }]
+                : [];
+        });
     }
 
     function deliverSeedOrders(state, day, cropsById) {
@@ -5530,6 +5543,15 @@
         }
         state.seedOrders = pending;
         return events;
+    }
+
+    function takeSeedOrderDeliveryNotices(state) {
+        if (!state || typeof state !== 'object' || !Array.isArray(state.seedOrderDeliveryNotices)) {
+            return [];
+        }
+        const notices = state.seedOrderDeliveryNotices;
+        state.seedOrderDeliveryNotices = [];
+        return notices;
     }
 
     function emptyCorrespondence() {
@@ -10514,6 +10536,7 @@
             wateringCan: Boolean(raw.upgrades && raw.upgrades.wateringCan === true)
         };
         state.seedOrders = normalizeSeedOrders(raw.seedOrders, state.day, crops);
+        state.seedOrderDeliveryNotices = normalizeSeedOrderDeliveryNotices(raw.seedOrderDeliveryNotices, crops);
         state.correspondence = normalizeCorrespondence(raw.correspondence, state.day);
         state.dailyOrders = normalizeDailyOrders(raw.dailyOrders, state.day, crops);
         state.dailyRumors = normalizeDailyRumors(raw.dailyRumors, state.day, crops);
@@ -10634,6 +10657,11 @@
         state.achievements = Array.isArray(raw.achievements)
             ? [...new Set(raw.achievements.filter((achievementId) => achievementIds.has(achievementId)))]
             : [];
+        state.seedOrderDeliveryNotices.push(...deliverSeedOrders(
+            state,
+            state.day,
+            Object.fromEntries(crops.map((crop) => [crop.id, crop]))
+        ));
         updateAchievements(state);
         const savedOutfit = OUTFIT_DEFINITIONS.find((outfit) => outfit.id === raw.selectedOutfitId);
         state.selectedOutfitId = savedOutfit && isOutfitUnlocked(state, savedOutfit) ? savedOutfit.id : 'tradicional';
@@ -11168,6 +11196,7 @@
         applyCompost,
         advanceHours,
         deliverSeedOrders,
+        takeSeedOrderDeliveryNotices,
         sendCorrespondence,
         CROW_ATTACK_CHANCE,
         buildRainwaterTank,
@@ -12373,6 +12402,7 @@
         sharedMealDialogue = null;
         ui.dialoguePanel.hidden = true;
         updateHud();
+        processSeedOrderDeliveryNotices();
     }
 
     function renderSaveSlots() {
@@ -18992,6 +19022,15 @@
         saveGame();
     }
 
+    function processSeedOrderDeliveryNotices() {
+        const events = rules.takeSeedOrderDeliveryNotices(state);
+        if (events.length === 0) {
+            return;
+        }
+        processEvents(events);
+        saveGame();
+    }
+
     function processEvents(events) {
         for (const event of events) {
             if (event.type === 'new-day') {
@@ -22877,6 +22916,7 @@
             follower = { x: state.player.x - 28, y: state.player.y + 5 };
             initialized = true;
             updateHud();
+            processSeedOrderDeliveryNotices();
             bindControls();
             ui.prompt.textContent = 'Explora la granja y habla con el granjero.';
             requestAnimationFrame(gameLoop);
