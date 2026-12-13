@@ -624,7 +624,9 @@ test('las cosechas doradas son raras, se venden mejor y su secuencia persiste al
     goldenOnly.cropQualityInventory[crop.product.id].dorada = 1;
     const sale = rules.sellProduce(goldenOnly, catalog.crops);
     assert.equal(sale.quantity, 1);
-    assert.equal(sale.total, rules.getHarvestQualityPrice(crop.product, 'dorada'));
+    const expectedGolden = rules.getWeeklyMarketSalePrice(goldenOnly, crop.product,
+        rules.getVisitorSalePrice(goldenOnly, crop.product, 'dorada'), catalog.crops);
+    assert.equal(sale.total, expectedGolden);
     assert.ok(sale.total > rules.getHarvestQualityPrice(crop.product, 'normal'));
 });
 
@@ -750,11 +752,11 @@ test('las calidades persisten, dan precios distintos y los guardados antiguos qu
 
     const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
     assert.deepEqual(restored.cropQualityInventory[crop.product.id], { normal: 1, buena: 1, excepcional: 1, dorada: 0 });
+    const qualityCounts = { ...restored.cropQualityInventory[crop.product.id] };
     const sale = rules.sellProduce(restored, catalog.crops);
-    const expectedTotal = rules.HARVEST_QUALITIES.reduce((total, quality) => {
-        const basePrice = rules.getHarvestQualityPrice(crop.product, quality.id);
-        return total + rules.getWeeklyMarketSalePrice(restored, crop.product, basePrice, catalog.crops);
-    }, 0);
+    const expectedTotal = rules.HARVEST_QUALITIES.reduce((total, quality) =>
+        total + qualityCounts[quality.id] * rules.getWeeklyMarketSalePrice(restored, crop.product,
+            rules.getVisitorSalePrice(restored, crop.product, quality.id), catalog.crops), 0);
     assert.equal(sale.quantity, 3);
     assert.equal(sale.total, expectedTotal);
     assert.equal(restored.inventory[crop.product.id], 0);
