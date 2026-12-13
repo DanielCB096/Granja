@@ -3,23 +3,24 @@
 - **Agente:** agente-84
 - **Fecha:** 2026-12-13
 - **Estado final:** Hecha
-- **Commit:** Pendiente de crear
+- **Commit:** `3556535`
 - **Carril:** PF-112
 
 ## Qué se hizo
 
-La tienda permite marcar y desmarcar hasta tres variedades, las coloca al principio de la lista y muestra una estrella y una etiqueta para reconocerlas. La selección se guarda dentro de cada partida y no afecta las monedas ni las existencias.
+La tienda permitió marcar y desmarcar hasta tres variedades, las colocó al principio de la lista y mostró una estrella y una etiqueta para reconocerlas. La selección quedó guardada dentro de cada partida y no afectó las monedas ni las existencias.
 
 ## Decisiones y por qué
 
-- Se guardan IDs de cultivo y se sanea la lista al cargar para descartar duplicados, variedades desconocidas y elementos posteriores al límite.
-- La marca usa un botón separado del botón de compra para evitar que cambiar favoritas dispare una transacción.
+- Se guardaron IDs de cultivo en vez de etiquetas visibles y se saneó la lista al cargar para descartar duplicados, variedades desconocidas y elementos posteriores al límite.
+- Se usó un botón separado del botón de compra en vez de reutilizar la acción de compra, para que cambiar favoritas no dispare una transacción.
 
 ## Archivos tocados
 
 - `juego/game.js` — estado, reglas de favoritas, normalización, orden y controles de la tienda.
 - `juego/game.test.js` — límite, orden, compras sin cambios y saneamiento de partidas.
 - `juego/style.css` — estilos de la estrella y la etiqueta visible.
+- `TAREA.txt` — eliminado según la instrucción del worktree.
 - `propuestas/agente-84.md` — propuesta nueva para la galería de postales del hogar.
 
 ## Pruebas
