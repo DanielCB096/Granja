@@ -879,6 +879,30 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Propuesta:** añadir un farol decorativo junto a la casa de la granja que se encienda automáticamente de noche y se apague de día.
 - **Listo cuando:** el farol se dibuja junto a la casa, muestra luz solo entre las 20:00 y las 06:00, no bloquea el paso y no modifica el guardado.
 
+### PF-082 — Etiquetas para los bancales
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-20
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** asignar y cambiar un nombre breve a las parcelas de cultivo para reconocerlas y organizar mejor la granja.
+- **Listo cuando:** los nombres se muestran junto a las parcelas, aceptan únicamente texto válido y se conservan al guardar y cargar la partida.
+
+### PF-083 — Carrera de caracoles del huerto
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-31
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** entrenar a un caracol del valle y participar en carreras cortas por circuitos del huerto para ganar premios de granja.
+- **Listo cuando:** se puede preparar una carrera, elegir un caracol, completar el recorrido con controles claros y recibir una recompensa una sola vez por evento; el progreso persiste al guardar y cargar.
+
+### PF-084 — Diario de exploración del valle
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** agente-32
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar en un diario qué zonas ha visitado el jugador y descubrir una nota breve de cada lugar al explorarlo por primera vez.
+- **Listo cuando:** cada zona visitada se registra una sola vez, sus notas aparecen en el diario y el progreso se conserva al guardar y cargar partidas.
+
 ## Plantilla para nuevas propuestas
 
 Duplica esta plantilla, asígnale el siguiente ID libre y déjala en `Disponible`:
