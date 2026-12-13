@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 366/366.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **120 propuestas cerradas, 18 en curso y 0 disponibles.** Suite final: 366/366; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 414/414.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **138 propuestas cerradas, 0 en curso y 0 disponibles.** Suite final: 414/414; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1244,148 +1244,166 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-120](docs/agentes/PF-120-sonidos-pasos-superficie.md)
 
 ### PF-121 — Mercado rotativo semanal
-- **Estado:** En curso
-- **Responsable:** agente-93
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** chatgpt
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cada semana, un comerciante compra dos productos concretos a mejor precio, con ofertas que cambian y pueden consultarse antes de vender.
 - **Listo cuando:** las ofertas de la semana se generan de forma reproducible, solo afectan a los productos indicados, el pago extra se aplica una sola vez por unidad y la semana y las ofertas persisten al guardar y cargar.
+- **Informe:** [PF-121](docs/agentes/PF-121-mercado-rotativo-semanal.md)
 
 ### PF-122 — Cosechas especiales
-- **Estado:** En curso
-- **Responsable:** agente-94
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** chatgpt
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** obtener ocasionalmente cultivos dorados de una cosecha, que se venden mejor o sirven para encargos especiales.
 - **Listo cuando:** la probabilidad es reproducible y no depende de recargar, el cultivo especial se distingue en inventario y venta, y la calidad especial se conserva al guardar y cargar sin alterar las cosechas normales.
+- **Informe:** [PF-122](docs/agentes/PF-122-cosechas-especiales.md)
 
 ### PF-123 — Afinidad con los animales
-- **Estado:** En curso
-- **Responsable:** agente-95
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** chatgpt
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** acariciar y alimentar a las gallinas y cabras para subir su confianza; al alcanzar ciertos niveles producen ocasionalmente objetos especiales.
 - **Listo cuando:** la afinidad sube una vez por interacción diaria, se muestra su nivel, los objetos especiales no se duplican al recargar y la afinidad individual persiste al guardar y cargar.
+- **Informe:** [PF-123](docs/agentes/PF-123-afinidad-animales.md)
 
 ### PF-124 — Récord de pesca por especie
-- **Estado:** En curso
-- **Responsable:** agente-96
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** claude
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** registrar el pez más grande capturado de cada especie y consultarlo en la guía de peces.
 - **Listo cuando:** cada captura actualiza el récord solo si supera el anterior, la guía muestra el récord por especie y los récords persisten al guardar y cargar partidas antiguas y nuevas.
+- **Informe:** [PF-124](docs/agentes/PF-124-record-pesca-especie.md)
 
 ### PF-125 — Mote para cada caracol
-- **Estado:** En curso
-- **Responsable:** agente-97
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** claude
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** asignar un nombre breve a cada caracol de la liga para reconocerlo durante las carreras.
 - **Listo cuando:** el mote se valida y limita en longitud, se muestra en la lista y la carrera, no cambia la velocidad ni la puntuación y persiste al guardar y cargar.
+- **Informe:** [PF-125](docs/agentes/PF-125-mote-para-cada-caracol.md)
 
 ### PF-126 — Patrocinio de caracol
-- **Estado:** En curso
-- **Responsable:** agente-98
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** gemini
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** alimentar al caracol elegido con un cultivo o plato antes de una carrera para darle un impulso pequeño y temporal.
 - **Listo cuando:** el patrocinio consume el objeto una sola vez, el impulso se aplica solo a esa carrera, no se acumula y el estado se conserva al guardar y cargar.
+- **Informe:** [PF-126](docs/agentes/PF-126-patrocinio-caracol.md)
 
 ### PF-127 — Buzón de noticias del pueblo
-- **Estado:** En curso
-- **Responsable:** agente-99
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** chatgpt
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** recibir cada mañana un mensaje breve del pueblo con cumpleaños, rumores, avisos de clima o acontecimientos.
 - **Listo cuando:** el mensaje del día es reproducible, se lee una sola vez por jornada, no duplica recompensas y el último mensaje leído se conserva al guardar y cargar.
+- **Informe:** [PF-127](docs/agentes/PF-127-buzon-noticias-pueblo.md)
 
 ### PF-128 — Ampliación del establo de cabras
-- **Estado:** En curso
-- **Responsable:** agente-100
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-75
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** mejorar el establo para alojar más cabras y ampliar el ritmo de producción lechera a medida que crece la granja.
 - **Listo cuando:** cada mejora aumenta de forma visible la capacidad y añade las cabras correspondientes hasta un límite definido; la mejora valida y consume sus monedas y materiales una sola vez; la alimentación y producción se ajustan al número de cabras; y la capacidad, los animales y la leche pendiente persisten al guardar y cargar sin duplicar recompensas.
+- **Informe:** [PF-128](docs/agentes/PF-128-ampliacion-establo-cabras.md)
 
 ### PF-129 — Cuaderno de gira del teatro
-- **Estado:** En curso
-- **Responsable:** agente-101
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-76
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar desde la mochila un archivo de las funciones del teatro ambulante ya vistas, con el día, el título y las líneas del guion.
 - **Listo cuando:** el cuaderno enumera solo las escenas vistas, conserva títulos y guiones al guardar y cargar cada partida, y abrirlo no modifica el día, las monedas ni el progreso del teatro.
+- **Informe:** [PF-129](docs/agentes/PF-129-cuaderno-gira-teatro.md)
 
 ### PF-130 — Historial de tandas del fogón
-- **Estado:** En curso
-- **Responsable:** agente-102
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-77
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un registro de las tandas cocinadas, con la receta, las porciones, la producción obtenida y el día en que se prepararon.
 - **Listo cuando:** cada tanda se registra una sola vez; el historial y el resumen por receta se conservan en cada ranura al guardar y cargar; consultar el registro no consume ingredientes ni modifica el inventario.
+- **Informe:** [PF-130](docs/agentes/PF-130-historial-tandas-fogon.md)
 
 ### PF-131 — Correspondencia del valle
-- **Estado:** En curso
-- **Responsable:** agente-103
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-78
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** enviar cartas a los vecinos desde el buzón para recibir respuestas con noticias y pistas de sus historias.
 - **Listo cuando:** cada envío valida al destinatario y el límite diario antes de consumir monedas; las respuestas llegan tras un plazo definido, los envíos no repiten recompensas y las cartas pendientes y recibidas se conservan al guardar y cargar.
+- **Informe:** [PF-131](docs/agentes/PF-131-correspondencia-valle.md)
 
 ### PF-132 — Alarmas de jornada
-- **Estado:** En curso
-- **Responsable:** agente-104
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-79
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** configurar recordatorios breves para labores de la granja, como revisar cultivos maduros o recoger encargos, sin avanzar el reloj.
 - **Listo cuando:** se pueden crear, editar y quitar hasta tres alarmas con hora y texto corto; se muestran al llegar la hora sin alterar el estado ni duplicarse; y la lista queda aislada por partida y sobrevive a guardar y cargar.
+- **Informe:** [PF-132](docs/agentes/PF-132-alarmas-de-jornada.md)
 
 ### PF-133 — Exportación del libro de cuentas
-- **Estado:** En curso
-- **Responsable:** agente-105
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-80
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** descargar los movimientos contables de una partida en un archivo CSV para consultarlos en una hoja de cálculo.
 - **Listo cuando:** la exportación incluye día, tipo, importe y motivo sin modificar el saldo ni los guardados; usa encabezados legibles y caracteres españoles correctos, y el archivo se abre como CSV válido.
+- **Informe:** [PF-133](docs/agentes/PF-133-exportacion-libro-cuentas.md)
 
 ### PF-134 — Recetario estacional del valle
-- **Estado:** En curso
-- **Responsable:** agente-106
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-82
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** descubrir recetas que solo se preparan en determinadas estaciones, aprovechando ingredientes locales y conversaciones con los vecinos.
 - **Listo cuando:** las recetas estacionales indican temporada e ingredientes; se pueden aprender mediante fuentes reproducibles; cocinar consume los ingredientes una sola vez; y el recetario aprendido persiste al guardar y cargar partidas antiguas y nuevas.
+- **Informe:** [PF-134](docs/agentes/PF-134-recetario-estacional.md)
 
 ### PF-135 — Vivero de plantones frutales
-- **Estado:** En curso
-- **Responsable:** agente-107
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-83
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir un vivero donde guardar y reproducir plantones de árboles frutales ya descubiertos, para planificar la expansión del huerto.
 - **Listo cuando:** el vivero se construye con un coste visible y se conserva al guardar y cargar; permite obtener plantones solo de variedades descubiertas; y consultar o reproducir una variedad no consume recursos si faltan materiales ni duplica plantones.
+- **Informe:** [PF-135](docs/agentes/PF-135-vivero-plantones-frutales.md)
 
 ### PF-136 — Tés de hierbas de la montaña
-- **Estado:** En curso
-- **Responsable:** agente-108
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-88
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** preparar infusiones con hierbas y flores del valle para compartir una bebida con los vecinos y descubrir sus preferencias.
 - **Listo cuando:** cada infusión consume los ingredientes definidos una sola vez, puede prepararse en una estación de la casa, compartirla aplica un efecto diario reproducible y tanto recetas descubiertas como preferencias se conservan al guardar y cargar partidas antiguas y nuevas.
+- **Informe:** [PF-136](docs/agentes/PF-136-tes-hierbas-montana.md)
 
 ### PF-137 — Modo de alto contraste
-- **Estado:** En curso
-- **Responsable:** agente-109
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-89
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** activar una paleta de alto contraste para distinguir con mayor facilidad los avisos, textos y controles de la granja.
 - **Listo cuando:** el modo se puede activar y desactivar desde los ajustes, mantiene legibles los indicadores y paneles principales y conserva la preferencia al recargar el juego.
+- **Informe:** [PF-137](docs/agentes/PF-137-modo-alto-contraste.md)
 
 ### PF-138 — Desafío de pesca con tirones
-- **Estado:** En curso
-- **Responsable:** agente-110
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-91
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** convertir la pesca instantánea en un desafío breve de tensar y aflojar la línea, con patrones distintos según la especie y el momento.
 - **Listo cuando:** la secuencia de tirones se determina de forma reproducible por especie y condiciones; completar el desafío añade un solo pez; fallar no entrega peces ni permite duplicar capturas; cancelar vuelve al juego sin avanzar el reloj.
+- **Informe:** [PF-138](docs/agentes/PF-138-desafio-pesca-tirones.md)
 
 ## Plantilla para nuevas propuestas
 
