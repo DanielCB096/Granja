@@ -5986,12 +5986,16 @@
                 required,
                 available: Number.isInteger(inventory[itemId]) ? Math.max(0, inventory[itemId]) : 0
             }));
+            const maxServings = Math.min(...ingredients.map((ingredient) =>
+                Math.floor(ingredient.available / ingredient.required)));
             return {
                 ...recipe,
                 known: true,
                 ingredients,
                 favorite: favoriteIds.has(recipe.id),
-                canCook: ingredients.every((ingredient) => ingredient.available >= ingredient.required)
+                maxServings,
+                outputPerServing: state && state.farmSpecializationId === 'agricultura_artesanal' ? 2 : 1,
+                canCook: maxServings > 0
             };
         });
     }
@@ -6019,7 +6023,10 @@
         return { ok: true, code: favorite ? 'favorited' : 'unfavorited', recipe, favorite };
     }
 
-    function cookRecipe(state, recipeId) {
+    function cookRecipe(state, recipeId, servings = 1) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
         if (state.location !== 'house') {
             return { ok: false, code: 'not-in-kitchen' };
         }
@@ -6030,25 +6037,37 @@
         if (!Array.isArray(state.discoveredCookingRecipes) || !state.discoveredCookingRecipes.includes(recipe.id)) {
             return { ok: false, code: 'unknown-recipe', recipe };
         }
-
-        const missingIngredients = Object.entries(recipe.ingredients)
-            .filter(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity)
-            .map(([itemId, quantity]) => ({
-                itemId,
-                required: quantity,
-                available: state.inventory[itemId] || 0
-            }));
-        if (missingIngredients.length > 0) {
-            return { ok: false, code: 'not-enough-ingredients', recipe, missingIngredients };
+        if (!Number.isInteger(servings) || servings < 1) {
+            return { ok: false, code: 'invalid-quantity', recipe };
         }
 
-        for (const [itemId, quantity] of Object.entries(recipe.ingredients)) {
+        const ingredientEntries = Object.entries(recipe.ingredients);
+        const availableFor = (itemId) => Number.isInteger(state.inventory[itemId])
+            ? Math.max(0, state.inventory[itemId])
+            : 0;
+        const maxServings = ingredientEntries.length > 0
+            ? Math.min(...ingredientEntries.map(([itemId, quantity]) => Math.floor(availableFor(itemId) / quantity)))
+            : 0;
+        const missingIngredients = ingredientEntries
+            .filter(([itemId, quantity]) => availableFor(itemId) < quantity * servings)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                required: quantity * servings,
+                available: availableFor(itemId)
+            }));
+        if (missingIngredients.length > 0) {
+            return { ok: false, code: 'not-enough-ingredients', recipe, missingIngredients, maxServings };
+        }
+
+        for (const [itemId, quantityPerServing] of ingredientEntries) {
+            const quantity = quantityPerServing * servings;
             consumeCropQualityInventory(state, itemId, quantity);
             state.inventory[itemId] -= quantity;
         }
-        const quantity = state.farmSpecializationId === 'agricultura_artesanal' ? 2 : 1;
+        const outputPerServing = state.farmSpecializationId === 'agricultura_artesanal' ? 2 : 1;
+        const quantity = servings * outputPerServing;
         state.inventory[recipe.product.id] = (state.inventory[recipe.product.id] || 0) + quantity;
-        return { ok: true, code: 'cooked', recipe, product: recipe.product, quantity };
+        return { ok: true, code: 'cooked', recipe, product: recipe.product, servings, outputPerServing, quantity };
     }
 
     function getPreservingProgress(state, cropsById) {
@@ -11811,7 +11830,11 @@
             const use = recipe.product.sellable === false
                 ? 'Acelera un cultivo hasta 4 horas'
                 : `Venta: ${recipe.product.sell} monedas`;
-            note.textContent = `${recipe.product.name} · Ingredientes: ${ingredients.join(' · ')} · ${use}`;
+            const maxServings = recipe.maxServings === 1 ? 'Máximo: 1 porción' : `Máximo: ${recipe.maxServings} porciones`;
+            const outputPerServing = recipe.outputPerServing === 1
+                ? '1 unidad por porción'
+                : `${recipe.outputPerServing} unidades por porción con Agricultura artesanal`;
+            note.textContent = `${recipe.product.name} · Ingredientes: ${ingredients.join(' · ')} · ${use} · ${maxServings} · ${outputPerServing}`;
             details.append(title, note);
 
             const actions = document.createElement('div');
@@ -11836,6 +11859,19 @@
                     : `Quitaste ${recipe.name.toLowerCase()} de favoritas.`;
             });
 
+            const quantityControl = document.createElement('label');
+            quantityControl.className = 'recipe-quantity-control';
+            quantityControl.append(document.createTextNode('Porciones '));
+            const quantityInput = document.createElement('input');
+            quantityInput.type = 'number';
+            quantityInput.min = '1';
+            quantityInput.max = String(Math.max(recipe.maxServings, 1));
+            quantityInput.step = '1';
+            quantityInput.value = '1';
+            quantityInput.disabled = state.location !== 'house' || !recipe.canCook;
+            quantityInput.setAttribute('aria-label', `Porciones de ${recipe.name}`);
+            quantityControl.append(quantityInput);
+
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'recipe-cook-button';
@@ -11843,21 +11879,32 @@
                 ? 'Ve a casa para cocinar'
                 : !recipe.canCook
                 ? 'Faltan ingredientes'
-                : recipe.product.sellable === false ? 'Preparar compost' : 'Cocinar';
+                : recipe.product.sellable === false ? 'Preparar tanda' : 'Cocinar tanda';
             button.disabled = state.location !== 'house' || !recipe.canCook;
             button.addEventListener('click', () => {
-                const result = rules.cookRecipe(state, recipe.id);
+                const result = rules.cookRecipe(state, recipe.id, Number(quantityInput.value));
                 if (result.ok) {
                     playAudio('cook');
                     updateHud();
                     saveGame();
                 }
                 renderCooking();
-                ui.cookingMessage.textContent = result.ok
-                    ? recipe.product.sellable === false ? 'Preparaste compost para tus cultivos.' : `Preparaste ${recipe.name.toLowerCase()}.`
-                    : 'Te faltan ingredientes para esa receta.';
+                if (result.ok) {
+                    const servingLabel = result.servings === 1 ? 'porción' : 'porciones';
+                    const outputLabel = recipe.product.sellable === false
+                        ? result.quantity === 1 ? 'unidad de compost' : 'unidades de compost'
+                        : result.quantity === 1 ? `ración de ${recipe.name.toLowerCase()}` : `raciones de ${recipe.name.toLowerCase()}`;
+                    ui.cookingMessage.textContent = `Preparaste ${result.servings} ${servingLabel} de ${recipe.name.toLowerCase()} y obtuviste ${result.quantity} ${outputLabel}.`;
+                } else if (result.code === 'invalid-quantity') {
+                    ui.cookingMessage.textContent = 'Indica un número entero de porciones mayor que cero.';
+                } else if (result.code === 'not-enough-ingredients') {
+                    const portionLabel = result.maxServings === 1 ? 'porción' : 'porciones';
+                    ui.cookingMessage.textContent = `Solo puedes preparar ${result.maxServings} ${portionLabel} con los ingredientes disponibles.`;
+                } else {
+                    ui.cookingMessage.textContent = 'No se pudo preparar esa receta.';
+                }
             });
-            actions.append(favoriteButton, button);
+            actions.append(favoriteButton, quantityControl, button);
             card.append(details, actions);
             ui.cookingList.append(card);
         }
