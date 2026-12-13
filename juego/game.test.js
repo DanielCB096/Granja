@@ -29,6 +29,20 @@ function advanceDayWithoutWeeds(state, cropsById) {
     }
 }
 
+function placeAtGoatStable(state) {
+    state.location = 'farm';
+    state.player = {
+        x: rules.GOAT_STABLE_SITE.x - 16,
+        y: rules.GOAT_STABLE_SITE.y - 24
+    };
+}
+
+function provideGoatStableMaterials(state, multiplier = 1) {
+    for (const [itemId, quantity] of Object.entries(rules.GOAT_STABLE_DEFINITION.materials)) {
+        state.inventory[itemId] = quantity * multiplier;
+    }
+}
+
 function placeAtSmithy(state) {
     state.location = 'village';
     state.player = { x: rules.SMITHY_POSITION.x - 16, y: rules.SMITHY_POSITION.y - 24 };
@@ -5870,6 +5884,114 @@ test('la regadera mejorada no riega árboles frutales en parcelas vecinas', () =
     assert.equal(state.plots[0].wateredDay, -1);
     assert.equal(state.plots[0].wateringStreak, 0);
     assert.equal(state.plots[1].wateredDay, state.day);
+});
+
+test('el establo de cabras valida y consume materiales y respeta su capacidad', () => {
+    const state = newState();
+    placeAtGoatStable(state);
+    state.coins = rules.GOAT_STABLE_DEFINITION.cost - 1;
+    assert.equal(rules.buildGoatStable(state).code, 'not-enough-coins');
+    state.coins = rules.GOAT_STABLE_DEFINITION.cost;
+    assert.equal(rules.buildGoatStable(state).code, 'not-enough-materials');
+
+    provideGoatStableMaterials(state);
+    const materialsBefore = Object.fromEntries(Object.keys(rules.GOAT_STABLE_DEFINITION.materials)
+        .map((itemId) => [itemId, state.inventory[itemId]]));
+    state.location = 'village';
+    assert.equal(rules.buildGoatStable(state).code, 'wrong-location');
+    state.location = 'farm';
+    state.player.x = 0;
+    state.player.y = 0;
+    assert.equal(rules.buildGoatStable(state).code, 'too-far');
+    placeAtGoatStable(state);
+
+    const built = rules.buildGoatStable(state);
+    assert.equal(built.ok, true);
+    assert.equal(built.capacity, rules.GOAT_STABLE_CAPACITY);
+    assert.equal(state.goatStable.goats, rules.GOAT_STABLE_STARTING_GOATS);
+    assert.equal(state.coins, 0);
+    for (const [itemId, quantity] of Object.entries(rules.GOAT_STABLE_DEFINITION.materials)) {
+        assert.equal(state.inventory[itemId], materialsBefore[itemId] - quantity);
+    }
+    assert.equal(rules.buildGoatStable(state).code, 'already-built');
+});
+
+test('alimentar cabras consume zanahorias y cada cabra produce leche una vez al amanecer', () => {
+    const state = newState();
+    placeAtGoatStable(state);
+    state.coins = 500;
+    provideGoatStableMaterials(state);
+    assert.equal(rules.buildGoatStable(state).ok, true);
+    assert.equal(rules.feedGoatStable(state, 1).code, 'not-enough-feed');
+
+    state.inventory.zanahoria = 2;
+    assert.equal(rules.feedGoatStable(state, 1).fed, 1);
+    assert.equal(state.inventory.zanahoria, 1);
+    assert.equal(rules.feedGoatStable(state, 1).fed, 1);
+    assert.equal(state.inventory.zanahoria, 0);
+    assert.equal(rules.feedGoatStable(state, 1).code, 'all-fed');
+
+    const firstMorning = rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.day, 2);
+    assert.equal(state.goatStable.milkReady, 2);
+    assert.equal(firstMorning.filter((event) => event.type === 'goat-stable-milk-ready').length, 1);
+    assert.equal(firstMorning.find((event) => event.type === 'goat-stable-milk-ready').quantity, 2);
+    rules.advanceHours(state, 1, cropsById, evolutions, () => 0.99);
+    assert.equal(state.goatStable.milkReady, 2);
+
+    const collected = rules.collectGoatMilk(state);
+    assert.deepEqual({ ok: collected.ok, quantity: collected.quantity }, { ok: true, quantity: 2 });
+    assert.equal(state.inventory.leche_cabra, 2);
+    assert.equal(state.goatStable.milkReady, 0);
+    assert.equal(rules.collectGoatMilk(state).code, 'not-ready');
+});
+
+test('el establo y la leche se normalizan y conservan al restaurar guardados antiguos o dañados', () => {
+    const state = newState();
+    state.day = 5;
+    state.inventory.leche_cabra = 2;
+    state.goatStable = {
+        built: true,
+        goats: rules.GOAT_STABLE_CAPACITY + 4,
+        feedDay: state.day,
+        fedToday: 99,
+        milkReady: 3,
+        lastMilkDay: state.day
+    };
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.goatStable.built, true);
+    assert.equal(restored.goatStable.goats, rules.GOAT_STABLE_CAPACITY);
+    assert.equal(restored.goatStable.fedToday, rules.GOAT_STABLE_CAPACITY);
+    assert.equal(restored.goatStable.milkReady, 3);
+    assert.equal(restored.goatStable.lastMilkDay, 5);
+    assert.equal(restored.inventory.leche_cabra, 2);
+    assert.equal(rules.getStorageItems(restored, catalog.crops)
+        .some((item) => item.id === 'leche_cabra' && item.inventoryCount === 2), true);
+
+    const reloaded = rules.normalizeState(restored, catalog.crops, evolutions, dialogues);
+    const firstMorning = rules.advanceHours(reloaded, 24 - reloaded.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(reloaded.goatStable.milkReady, 6);
+    assert.equal(firstMorning.filter((event) => event.type === 'goat-stable-milk-ready').length, 1);
+    const followingMorning = rules.advanceHours(reloaded, 24 - reloaded.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(reloaded.goatStable.milkReady, 6);
+    assert.equal(followingMorning.filter((event) => event.type === 'goat-stable-milk-ready').length, 0);
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.goatStable.built, false);
+    assert.equal(oldSave.goatStable.goats, 0);
+    assert.equal(oldSave.inventory.leche_cabra, 0);
+});
+
+test('la leche de cabra se vende por el precio definido sin alterar el guardado del establo', () => {
+    const state = newState();
+    state.inventory.leche_cabra = 2;
+
+    const sale = rules.sellProduce(state, catalog.crops);
+    assert.equal(sale.quantity, 2);
+    assert.equal(sale.total, 2 * rules.GOAT_STABLE_MILK_PRODUCT.sell);
+    assert.equal(state.inventory.leche_cabra, 0);
+    assert.equal(rules.isSellableProduct('leche_cabra', catalog.crops), true);
 });
 
 test('las colmenas cuestan recursos, se desbloquean por orden y respetan el límite de sitios', () => {
