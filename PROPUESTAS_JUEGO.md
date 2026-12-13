@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-12): 156/156.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **90 propuestas cerradas, 12 en curso y 0 disponibles.** Suite final: 269/269; el juego arranca sin errores de consola ni 404 de assets.
+- **95 propuestas cerradas, 7 en curso y 0 disponibles.** Suite final: 283/283; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -954,20 +954,22 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el refugio permite atraer y atender más de una especie con requisitos claros; las visitas y recompensas se determinan de forma reproducible y no se pueden duplicar; el estado y las especies descubiertas sobreviven a guardar y cargar.
 
 ### PF-089 — Recolección silvestre estacional
-- **Estado:** En curso
-- **Responsable:** agente-61
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-33
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** encontrar plantas y frutos silvestres distintos según la estación y la zona, y llevarlos a la tienda o usarlos en recetas y encargos.
 - **Listo cuando:** cada recurso aparece solo en las estaciones y zonas indicadas, con pistas visibles en el mundo; recogerlo consume el punto de recolección hasta su siguiente reaparición y actualiza inventario y almanaque; los descubrimientos y tiempos de reaparición se conservan al guardar y cargar.
+- **Informe:** [PF-089](docs/agentes/PF-089-recoleccion-silvestre-estacional.md)
 
 ### PF-090 — Cuaderno de rotación de cultivos
-- **Estado:** En curso
-- **Responsable:** agente-62
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-35
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar en cada parcela qué cultivos plantó recientemente y cómo la rotación afecta al rendimiento esperado.
 - **Listo cuando:** el cuaderno refleja el historial real de cada parcela, explica los efectos de repetir o alternar familias y permanece sincronizado al cosechar, guardar y cargar.
+- **Informe:** [PF-090](docs/agentes/PF-090-cuaderno-rotacion-cultivos.md)
 
 ### PF-091 — Álbum de postales del valle
 - **Estado:** En curso
@@ -978,12 +980,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** cada postal se desbloquea en una ubicación o condición definida, no se duplica, el álbum muestra las pistas de las pendientes y la colección se conserva al guardar y cargar.
 
 ### PF-092 — Recetario de descubrimientos del valle
-- **Estado:** En curso
-- **Responsable:** agente-64
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-37
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** descubrir recetas nuevas al conversar con vecinos y consultar en un recetario sus ingredientes y platos antes de cocinarlos.
 - **Listo cuando:** las recetas se desbloquean una sola vez, solo pueden prepararse cuando se conocen y el progreso persiste al guardar y cargar la partida.
+- **Informe:** [PF-092](docs/agentes/PF-092-recetario-descubrimientos-valle.md)
 
 ### PF-093 — Prensa de semillas
 - **Estado:** En curso
@@ -1054,20 +1057,22 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-100](docs/agentes/PF-100-herbario-plantas-silvestres.md)
 
 ### PF-101 — Planificador de siembras
-- **Estado:** En curso
-- **Responsable:** agente-73
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-54
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar, antes de plantar, cuánto tarda en crecer un cultivo y si la temporada actual permite que llegue a madurar.
 - **Listo cuando:** la vista previa muestra el tiempo de crecimiento y el margen de temporada para cada semilla; revisar la información no consume semillas ni altera la parcela, y los cultivos de invernadero se identifican correctamente.
+- **Informe:** [PF-101](docs/agentes/PF-101-planificador-siembras.md)
 
 ### PF-102 — Liga semanal de caracoles
-- **Estado:** En curso
-- **Responsable:** agente-74
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-55
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** enlazar las carreras de caracoles en una liga semanal con puntos por puesto para que cada circuito contribuya a una clasificación y un premio final.
 - **Listo cuando:** las posiciones de las carreras completadas suman puntos una sola vez, la clasificación semanal y el premio se conservan al guardar y cargar, y al comenzar una semana nueva se inicia una liga limpia sin borrar el historial de premios anteriores.
+- **Informe:** [PF-102](docs/agentes/PF-102-liga-semanal-caracoles.md)
 
 ## Plantilla para nuevas propuestas
 
