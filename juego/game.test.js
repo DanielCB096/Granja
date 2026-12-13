@@ -7670,3 +7670,99 @@ test('el amanecer presenta un suceso reproducible y no permite dormir antes de d
     assert.equal(rules.sleep(state, cropsById, evolutions, () => 0.99).code, 'expedition-choice-pending');
     assert.deepEqual(state, unchangedState);
 });
+
+function stateAtFruitNursery() {
+    const state = newState();
+    state.location = 'farm';
+    state.player = {
+        x: rules.FARM_FRUIT_NURSERY_SITE.centerX - 16,
+        y: rules.FARM_FRUIT_NURSERY_SITE.centerY - 24
+    };
+    return state;
+}
+
+test('el vivero muestra su coste, exige recursos completos y conserva la construcción', () => {
+    const state = stateAtFruitNursery();
+    const progress = rules.getFruitNurseryProgress(state);
+    assert.equal(progress.built, false);
+    assert.equal(progress.cost, rules.FRUIT_NURSERY_DEFINITION.cost);
+    assert.ok(progress.materials.length > 0);
+
+    state.coins = progress.cost;
+    state.inventory.barro = progress.materials.find((item) => item.itemId === 'barro').quantity;
+    state.inventory.hierba_aromatica = 0;
+    const coinsBefore = state.coins;
+    const mudBefore = state.inventory.barro;
+    assert.equal(rules.buildFruitNursery(state).code, 'not-enough-materials');
+    assert.equal(state.coins, coinsBefore);
+    assert.equal(state.inventory.barro, mudBefore);
+
+    state.inventory.hierba_aromatica = progress.materials.find((item) => item.itemId === 'hierba_aromatica').quantity;
+    state.coins = progress.cost - 1;
+    assert.equal(rules.buildFruitNursery(state).code, 'not-enough-coins');
+    assert.equal(state.coins, progress.cost - 1);
+    assert.equal(state.inventory.barro, mudBefore);
+    state.coins = progress.cost;
+    const built = rules.buildFruitNursery(state);
+    assert.equal(built.ok, true);
+    assert.equal(state.fruitNurseryBuilt, true);
+    assert.equal(state.coins, coinsBefore - progress.cost);
+    assert.equal(rules.buildFruitNursery(state).code, 'already-built');
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getFruitNurseryProgress(restored).built, true);
+    assert.equal(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).fruitNurseryBuilt, false);
+});
+
+test('el vivero solo se construye en la granja y junto a su emplazamiento', () => {
+    const state = stateAtFruitNursery();
+    state.location = 'village';
+    assert.equal(rules.buildFruitNursery(state).code, 'wrong-location');
+    state.location = 'farm';
+    state.player.x = 0;
+    state.player.y = 0;
+    assert.equal(rules.buildFruitNursery(state).code, 'too-far');
+    assert.equal(state.fruitNurseryBuilt, false);
+});
+
+test('el catálogo del vivero solo habilita frutales descubiertos y consultar no consume recursos', () => {
+    const state = stateAtFruitNursery();
+    state.fruitNurseryBuilt = true;
+    state.discoveredCrops = ['manzano'];
+    state.inventory.manzana = 2;
+    state.inventory.hierba_aromatica = 0;
+    const before = structuredClone(state);
+
+    const catalogEntries = rules.getFruitNurseryCatalog(state).entries;
+    assert.equal(catalogEntries.length, rules.FRUIT_TREE_DEFINITIONS.length);
+    assert.equal(catalogEntries.find((item) => item.id === 'manzano').discovered, true);
+    assert.equal(catalogEntries.find((item) => item.id === 'manzano').canReproduce, false);
+    assert.equal(catalogEntries.find((item) => item.id === 'peral').discovered, false);
+    assert.equal(catalogEntries.find((item) => item.id === 'peral').canReproduce, false);
+    assert.deepEqual(state, before);
+});
+
+test('el vivero rechaza variedades desconocidas o materiales insuficientes sin consumir y no duplica plantones', () => {
+    const state = stateAtFruitNursery();
+    state.fruitNurseryBuilt = true;
+    state.discoveredCrops = ['manzano'];
+    state.inventory.manzana = 1;
+    state.inventory.hierba_aromatica = 0;
+    assert.equal(rules.reproduceFruitSapling(state, 'peral').code, 'not-discovered');
+    assert.equal(rules.reproduceFruitSapling(state, 'manzano').code, 'not-enough-materials');
+    assert.equal(state.inventory.manzana, 1);
+    assert.equal(state.inventory.hierba_aromatica, 0);
+
+    state.inventory.manzana = rules.FRUIT_NURSERY_REPRODUCTION_COST.fruitQuantity;
+    state.inventory.hierba_aromatica = rules.FRUIT_NURSERY_REPRODUCTION_COST.herbQuantity;
+    const reproduced = rules.reproduceFruitSapling(state, 'manzano');
+    assert.equal(reproduced.ok, true);
+    assert.equal(state.inventory.manzana, 0);
+    assert.equal(state.inventory.hierba_aromatica, 0);
+    assert.equal(state.inventory.semilla_manzano, 1);
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.fruitNurseryBuilt, true);
+    assert.equal(restored.inventory.semilla_manzano, 1);
+    assert.equal(rules.reproduceFruitSapling(state, 'manzano').code, 'already-has-sapling');
+    assert.equal(state.inventory.semilla_manzano, 1);
+});

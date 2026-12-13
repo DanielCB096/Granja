@@ -33,6 +33,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - Brota muestra un icono pixelado al acercarte a un cultivo que necesita agua o está listo, a un vecino con quien tienes amistad o al punto de pesca.
 - Acércate a los carteles en los caminos y pulsa `E` para viajar entre los mapas.
 - Habla con la granjera del Prado, el alcalde y la herrera para que aporten una vez cada uno al invernadero comunitario; con los tres aportes se abre el edificio de la granja. Compra semillas de Fresa invernal y Uva cristalina en la tienda y plántalas en sus cuatro parcelas interiores.
+- En el claro sur de la granja, construye el vivero por 80 monedas, 2 de barro y 2 hierbas aromáticas. Descubre un árbol frutal para reproducir su plantón con 2 frutas de esa variedad y 1 hierba aromática; solo puedes llevar un plantón de cada tipo a la vez.
 - Desde el extremo sur del Prado sigue el sendero al Mirador y pulsa `E` junto al telescopio: la Semilla del Norte aparece de 19:00 a 20:00, el Río de Plata de 20:00 a 21:00 y el Zorro Celeste de 21:00 a medianoche. Cada observación se registra una sola vez y se conserva al guardar.
 - En el Bosque de los Susurros sigue el sendero hasta el manantial y habla con Lira, la guía del bosque.
 - `Q`: abrir el menú de semillas con el planificador de siembras; cada semilla muestra su tiempo de crecimiento, temporadas y margen para madurar con riego diario. Revisarlo no consume semillas ni cambia las parcelas; las variedades del invernadero se distinguen aunque todavía no esté construido.
