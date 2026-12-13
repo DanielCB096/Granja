@@ -200,6 +200,8 @@
     const GOAT_STABLE_STARTING_GOATS = 2;
     const GOAT_STABLE_FEED_ITEM_ID = 'zanahoria';
     const GOAT_STABLE_MILK_PRODUCT = Object.freeze({ id: 'leche_cabra', name: 'Leche de cabra', sell: 22 });
+    const ANIMAL_AFFINITY_MAX = 6;
+    const ANIMAL_AFFINITY_REWARD_THRESHOLDS = Object.freeze([3, 6]);
     const PRODUCT_MUSEUM_DOOR = { x: 468, y: 112 };
     const REST_DURATION_HOURS = 2;
     const REST_SPOTS = Object.freeze([
@@ -841,6 +843,26 @@
     })));
     const HONEY_PRODUCT = { id: 'miel', name: 'Miel de flores', sell: 24 };
     const CHICKEN_EGG_PRODUCT = { id: 'huevo', name: 'Huevo', sell: 12 };
+    const GOLDEN_FEATHER_PRODUCT = Object.freeze({ id: 'pluma_dorada', name: 'Pluma dorada', sell: 30 });
+    const GOLDEN_EGG_PRODUCT = Object.freeze({ id: 'huevo_dorado', name: 'Huevo dorado', sell: 42 });
+    const GOAT_CHEESE_PRODUCT = Object.freeze({ id: 'queso_cabra', name: 'Queso de cabra', sell: 34 });
+    const CREAMY_MILK_PRODUCT = Object.freeze({ id: 'leche_cremosa', name: 'Leche cremosa', sell: 38 });
+    const ANIMAL_AFFINITY_REWARDS = Object.freeze({
+        chicken: Object.freeze([
+            Object.freeze({ level: 3, item: GOLDEN_FEATHER_PRODUCT }),
+            Object.freeze({ level: 6, item: GOLDEN_EGG_PRODUCT })
+        ]),
+        goat: Object.freeze([
+            Object.freeze({ level: 3, item: GOAT_CHEESE_PRODUCT }),
+            Object.freeze({ level: 6, item: CREAMY_MILK_PRODUCT })
+        ])
+    });
+    const ANIMAL_AFFINITY_REWARD_PRODUCTS = Object.freeze([
+        GOLDEN_FEATHER_PRODUCT,
+        GOLDEN_EGG_PRODUCT,
+        GOAT_CHEESE_PRODUCT,
+        CREAMY_MILK_PRODUCT
+    ]);
     const MINERAL_VEIN_DEFINITIONS = [
         { id: 'veta_cobre_norte', mineralId: 'mineral_cobre', name: 'Veta de cobre', respawnDays: 2, x: 500, y: 105 },
         { id: 'veta_hierro_orilla', mineralId: 'mineral_hierro', name: 'Veta de hierro', respawnDays: 3, x: 665, y: 175 },
@@ -1999,7 +2021,8 @@
         const seen = new Set();
         return cropItems.concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
             cookedItems, preservedItems, decorationItems, dyeItems,
-            [GEODE_DEFINITION, SPRINKLER_DEFINITION, STONE_PATH_DEFINITION, HONEY_PRODUCT, CHICKEN_EGG_PRODUCT, GOAT_STABLE_MILK_PRODUCT])
+            [GEODE_DEFINITION, SPRINKLER_DEFINITION, STONE_PATH_DEFINITION, HONEY_PRODUCT, CHICKEN_EGG_PRODUCT,
+                GOAT_STABLE_MILK_PRODUCT], ANIMAL_AFFINITY_REWARD_PRODUCTS)
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id));
     }
 
@@ -2893,7 +2916,7 @@
         const cropProducts = getCropDefinitions(crops).map((crop) => crop.product);
         const products = cropProducts.concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
             COOKING_RECIPES.map((recipe) => recipe.product), getPreservedProductDefinitions(crops),
-            HONEY_PRODUCT, CHICKEN_EGG_PRODUCT, GOAT_STABLE_MILK_PRODUCT);
+            HONEY_PRODUCT, CHICKEN_EGG_PRODUCT, GOAT_STABLE_MILK_PRODUCT, ANIMAL_AFFINITY_REWARD_PRODUCTS);
         const seen = new Set();
         return products.filter((product) => {
             if (!product || !product.id || product.sellable === false || seen.has(product.id)) {
@@ -2993,7 +3016,8 @@
         addItems(cropDefinitions.map((crop) => crop.product), 'crops');
         addItems(FISH_DEFINITIONS, 'fish');
         addItems(MAIL_ITEMS.concat(WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            [GEODE_DEFINITION, HONEY_PRODUCT, GOAT_STABLE_MILK_PRODUCT, SPRINKLER_DEFINITION, FIREFLY_ITEM]), 'resources');
+            [GEODE_DEFINITION, HONEY_PRODUCT, GOAT_STABLE_MILK_PRODUCT, SPRINKLER_DEFINITION, FIREFLY_ITEM],
+            ANIMAL_AFFINITY_REWARD_PRODUCTS), 'resources');
         addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable !== false).map((recipe) => recipe.product), 'dishes');
         addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable === false).map((recipe) => recipe.product), 'resources');
         addItems(DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })), 'resources');
@@ -3794,6 +3818,7 @@
                 [FIREFLY_NET_ITEM.id]: 1,
                 [CHICKEN_EGG_PRODUCT.id]: 0,
                 [GOAT_STABLE_MILK_PRODUCT.id]: 0,
+                ...Object.fromEntries(ANIMAL_AFFINITY_REWARD_PRODUCTS.map((item) => [item.id, 0])),
                 ...Object.fromEntries(FISH_DEFINITIONS.map((fish) => [fish.id, 0])),
                 ...Object.fromEntries(MAIL_ITEMS.map((item) => [item.id, 0])),
                 ...Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 0])),
@@ -6217,11 +6242,73 @@
         };
     }
 
+    function createFarmAnimal(species, index) {
+        return {
+            id: `${species}-${index + 1}`,
+            affinity: 0,
+            lastPetDay: null,
+            lastFeedDay: null,
+            rewardsClaimed: []
+        };
+    }
+
+    function createFarmAnimalRoster(species, count) {
+        return Array.from({ length: count }, (_, index) => createFarmAnimal(species, index));
+    }
+
+    function normalizeFarmAnimalRoster(rawAnimals, species, count, day, legacyFedCount = 0) {
+        const animals = Array.isArray(rawAnimals) ? rawAnimals : [];
+        return Array.from({ length: count }, (_, index) => {
+            const rawAnimal = animals[index] && typeof animals[index] === 'object' && !Array.isArray(animals[index])
+                ? animals[index]
+                : {};
+            const affinity = Number.isFinite(rawAnimal.affinity)
+                ? Math.max(0, Math.min(ANIMAL_AFFINITY_MAX, Math.floor(rawAnimal.affinity)))
+                : 0;
+            const animal = createFarmAnimal(species, index);
+            animal.affinity = affinity;
+            animal.lastPetDay = Number.isInteger(rawAnimal.lastPetDay) && rawAnimal.lastPetDay > 0 &&
+                rawAnimal.lastPetDay <= day ? rawAnimal.lastPetDay : null;
+            animal.lastFeedDay = Number.isInteger(rawAnimal.lastFeedDay) && rawAnimal.lastFeedDay > 0 &&
+                rawAnimal.lastFeedDay <= day ? rawAnimal.lastFeedDay : null;
+            animal.rewardsClaimed = ANIMAL_AFFINITY_REWARD_THRESHOLDS.filter((level) => affinity >= level);
+            if (!Array.isArray(rawAnimals) && index < legacyFedCount) {
+                animal.lastFeedDay = day;
+            }
+            return animal;
+        });
+    }
+
+    function getFarmAnimalAffinityLevel(affinity) {
+        return Math.min(3, Math.floor(Math.max(0, affinity) / 3) + 1);
+    }
+
+    function increaseFarmAnimalAffinity(state, species, animal) {
+        const previousAffinity = animal.affinity;
+        animal.affinity = Math.min(ANIMAL_AFFINITY_MAX, animal.affinity + 1);
+        const reward = ANIMAL_AFFINITY_REWARDS[species]
+            .find((entry) => entry.level === animal.affinity && !animal.rewardsClaimed.includes(entry.level));
+        if (reward) {
+            const itemId = reward.item.id;
+            state.inventory[itemId] = (Number.isFinite(state.inventory[itemId])
+                ? Math.max(0, Math.floor(state.inventory[itemId]))
+                : 0) + 1;
+            animal.rewardsClaimed.push(reward.level);
+        }
+        return {
+            affinity: animal.affinity,
+            level: getFarmAnimalAffinityLevel(animal.affinity),
+            gained: animal.affinity - previousAffinity,
+            reward: reward ? { ...reward.item } : null
+        };
+    }
+
     function emptyChickenCoop() {
         return {
             built: false,
             capacity: CHICKEN_COOP_CAPACITY,
             chickens: 0,
+            animals: [],
             fedToday: 0,
             feedDay: null,
             eggsReady: 0,
@@ -6235,6 +6322,7 @@
             built: false,
             capacity: GOAT_STABLE_CAPACITY,
             goats: 0,
+            animals: [],
             fedToday: 0,
             feedDay: null,
             milkReady: 0,
@@ -6418,42 +6506,14 @@
             ...emptyChickenCoop(),
             built: true,
             chickens: CHICKEN_COOP_CAPACITY,
+            animals: createFarmAnimalRoster('chicken', CHICKEN_COOP_CAPACITY),
             feedDay: state.day
         };
         return { ok: true, code: 'built', cost: CHICKEN_COOP_COST, capacity: CHICKEN_COOP_CAPACITY };
     }
 
-    function feedChickenCoop(state, quantity = 1) {
-        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
-            !Number.isInteger(state.day) || state.day < 1) {
-            return { ok: false, code: 'invalid-state' };
-        }
-        if (state.location !== 'farm') {
-            return { ok: false, code: 'wrong-location' };
-        }
-        if (!isNearChickenCoop(state)) {
-            return { ok: false, code: 'too-far' };
-        }
-        const coop = state.chickenCoop;
-        if (!coop || !coop.built) {
-            return { ok: false, code: 'coop-not-built' };
-        }
-        if (!Number.isInteger(quantity) || quantity <= 0) {
-            return { ok: false, code: 'invalid-quantity' };
-        }
-        const fedToday = coop.feedDay === state.day ? coop.fedToday : 0;
-        const remainingChickens = Math.max(0, coop.chickens - fedToday);
-        if (quantity > remainingChickens) {
-            return { ok: false, code: 'all-fed' };
-        }
-        const availableFeed = Number.isFinite(state.inventory.maiz) ? Math.max(0, Math.floor(state.inventory.maiz)) : 0;
-        if (availableFeed < quantity) {
-            return { ok: false, code: 'not-enough-feed', available: availableFeed };
-        }
-        state.inventory.maiz = availableFeed - quantity;
-        coop.fedToday = fedToday + quantity;
-        coop.feedDay = state.day;
-        return { ok: true, code: 'fed', fed: quantity, fedToday: coop.fedToday, remaining: remainingChickens - quantity };
+    function feedChickenCoop(state, quantity = 1, animalId) {
+        return feedFarmAnimalGroup(state, 'chicken', quantity, animalId);
     }
 
     function collectChickenCoopEggs(state) {
@@ -6539,6 +6599,7 @@
             coop.incubationReadyDay = null;
             if (coop.chickens < CHICKEN_COOP_MAX_CHICKENS) {
                 coop.chickens += 1;
+                coop.animals.push(createFarmAnimal('chicken', coop.animals.length));
                 events.push({ type: 'chicken-coop-chick-hatched', quantity: 1 });
             }
         }
@@ -6563,6 +6624,7 @@
         coop.fedToday = rawCoop.feedDay === day && Number.isFinite(rawCoop.fedToday)
             ? Math.max(0, Math.min(coop.chickens, Math.floor(rawCoop.fedToday)))
             : 0;
+        coop.animals = normalizeFarmAnimalRoster(rawCoop.animals, 'chicken', coop.chickens, day, coop.fedToday);
         coop.incubationReadyDay = coop.chickens < CHICKEN_COOP_MAX_CHICKENS &&
             Number.isInteger(rawCoop.incubationReadyDay) && rawCoop.incubationReadyDay > day &&
             rawCoop.incubationReadyDay <= day + CHICKEN_EGG_INCUBATION_DAYS
@@ -6577,6 +6639,136 @@
             Number.isFinite(player.x) && Number.isFinite(player.y) &&
             Math.hypot(player.x + 16 - GOAT_STABLE_SITE.x, player.y + 24 - GOAT_STABLE_SITE.y) <
                 GOAT_STABLE_INTERACTION_RADIUS);
+    }
+
+    function getFarmAnimalGroupForCare(state, species) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory) || !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const group = species === 'chicken'
+            ? state.chickenCoop
+            : species === 'goat'
+                ? state.goatStable
+                : null;
+        if (!group) {
+            return { ok: false, code: 'invalid-animal-type' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!(species === 'chicken' ? isNearChickenCoop(state) : isNearGoatStable(state))) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (!group.built) {
+            return { ok: false, code: species === 'chicken' ? 'coop-not-built' : 'stable-not-built' };
+        }
+        return { ok: true, group };
+    }
+
+    function getFarmAnimalForCare(state, species, animalId) {
+        const groupResult = getFarmAnimalGroupForCare(state, species);
+        if (!groupResult.ok) {
+            return groupResult;
+        }
+        const { group } = groupResult;
+        const animal = Array.isArray(group.animals) ? group.animals.find((item) => item.id === animalId) : null;
+        if (!animal) {
+            return { ok: false, code: 'invalid-animal' };
+        }
+        return { ok: true, group, animal };
+    }
+
+    function petFarmAnimal(state, species, animalId) {
+        const target = getFarmAnimalForCare(state, species, animalId);
+        if (!target.ok) {
+            return target;
+        }
+        if (target.animal.lastPetDay === state.day) {
+            return { ok: false, code: 'already-petted', animal: target.animal };
+        }
+        target.animal.lastPetDay = state.day;
+        return {
+            ok: true,
+            code: 'petted',
+            species,
+            animal: target.animal,
+            ...increaseFarmAnimalAffinity(state, species, target.animal)
+        };
+    }
+
+    function feedFarmAnimalGroup(state, species, quantity, animalId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory) || !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const target = getFarmAnimalGroupForCare(state, species);
+        if (!target.ok) {
+            return target;
+        }
+        if (!Number.isInteger(quantity) || quantity <= 0 || (animalId !== undefined && quantity !== 1)) {
+            return { ok: false, code: 'invalid-quantity' };
+        }
+        const group = target.group;
+        const animalCount = species === 'chicken' ? group.chickens : group.goats;
+        const fedToday = group.feedDay === state.day
+            ? Math.max(0, Math.min(animalCount, Number.isFinite(group.fedToday) ? Math.floor(group.fedToday) : 0))
+            : 0;
+        let animalsToFeed;
+        if (animalId !== undefined) {
+            const animal = Array.isArray(group.animals)
+                ? group.animals.find((item) => item.id === animalId)
+                : null;
+            if (!animal) {
+                return { ok: false, code: 'invalid-animal' };
+            }
+            if (animal.lastFeedDay === state.day) {
+                return { ok: false, code: 'already-fed', animal };
+            }
+            if (fedToday >= animalCount) {
+                return { ok: false, code: 'all-fed' };
+            }
+            animalsToFeed = [animal];
+        } else {
+            if (quantity > animalCount - fedToday) {
+                return { ok: false, code: 'all-fed' };
+            }
+            animalsToFeed = Array.isArray(group.animals)
+                ? group.animals.filter((animal) => animal.lastFeedDay !== state.day).slice(0, quantity)
+                : [];
+            if (animalsToFeed.length < quantity) {
+                return { ok: false, code: 'all-fed' };
+            }
+        }
+
+        const feedItemId = species === 'chicken' ? 'maiz' : GOAT_STABLE_FEED_ITEM_ID;
+        const availableFeed = Number.isFinite(state.inventory[feedItemId])
+            ? Math.max(0, Math.floor(state.inventory[feedItemId]))
+            : 0;
+        if (availableFeed < quantity) {
+            return { ok: false, code: 'not-enough-feed', available: availableFeed };
+        }
+        state.inventory[feedItemId] = availableFeed - quantity;
+        group.fedToday = fedToday + quantity;
+        group.feedDay = state.day;
+        const animalResults = animalsToFeed.map((animal) => {
+            animal.lastFeedDay = state.day;
+            return { animal, ...increaseFarmAnimalAffinity(state, species, animal) };
+        });
+        return {
+            ok: true,
+            code: 'fed',
+            fed: quantity,
+            fedToday: group.fedToday,
+            remaining: animalCount - group.fedToday,
+            animal: animalResults[0].animal,
+            animals: animalResults.map((result) => result.animal),
+            affinity: animalResults[0].affinity,
+            level: animalResults[0].level,
+            gained: animalResults[0].gained,
+            reward: animalResults[0].reward,
+            rewards: animalResults.map((result) => result.reward).filter(Boolean)
+        };
     }
 
     function buildGoatStable(state) {
@@ -6612,6 +6804,7 @@
             ...emptyGoatStable(),
             built: true,
             goats: GOAT_STABLE_STARTING_GOATS,
+            animals: createFarmAnimalRoster('goat', GOAT_STABLE_STARTING_GOATS),
             feedDay: state.day
         };
         return {
@@ -6623,45 +6816,8 @@
         };
     }
 
-    function feedGoatStable(state, quantity = 1) {
-        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
-            Array.isArray(state.inventory) || !Number.isInteger(state.day) || state.day < 1) {
-            return { ok: false, code: 'invalid-state' };
-        }
-        if (state.location !== 'farm') {
-            return { ok: false, code: 'wrong-location' };
-        }
-        if (!isNearGoatStable(state)) {
-            return { ok: false, code: 'too-far' };
-        }
-        const stable = state.goatStable;
-        if (!stable || !stable.built) {
-            return { ok: false, code: 'stable-not-built' };
-        }
-        if (!Number.isInteger(quantity) || quantity <= 0) {
-            return { ok: false, code: 'invalid-quantity' };
-        }
-        const fedToday = stable.feedDay === state.day ? Math.max(0, Math.min(stable.goats, stable.fedToday)) : 0;
-        const remainingGoats = Math.max(0, stable.goats - fedToday);
-        if (quantity > remainingGoats) {
-            return { ok: false, code: 'all-fed' };
-        }
-        const availableFeed = Number.isFinite(state.inventory[GOAT_STABLE_FEED_ITEM_ID])
-            ? Math.max(0, Math.floor(state.inventory[GOAT_STABLE_FEED_ITEM_ID]))
-            : 0;
-        if (availableFeed < quantity) {
-            return { ok: false, code: 'not-enough-feed', available: availableFeed };
-        }
-        state.inventory[GOAT_STABLE_FEED_ITEM_ID] = availableFeed - quantity;
-        stable.fedToday = fedToday + quantity;
-        stable.feedDay = state.day;
-        return {
-            ok: true,
-            code: 'fed',
-            fed: quantity,
-            fedToday: stable.fedToday,
-            remaining: remainingGoats - quantity
-        };
+    function feedGoatStable(state, quantity = 1, animalId) {
+        return feedFarmAnimalGroup(state, 'goat', quantity, animalId);
     }
 
     function collectGoatMilk(state) {
@@ -6726,6 +6882,7 @@
         stable.fedToday = rawStable.feedDay === day && Number.isFinite(rawStable.fedToday)
             ? Math.max(0, Math.min(stable.goats, Math.floor(rawStable.fedToday)))
             : 0;
+        stable.animals = normalizeFarmAnimalRoster(rawStable.animals, 'goat', stable.goats, day, stable.fedToday);
         return stable;
     }
 
@@ -8494,6 +8651,9 @@
         inventoryIds.add(HONEY_PRODUCT.id);
         inventoryIds.add(CHICKEN_EGG_PRODUCT.id);
         inventoryIds.add(GOAT_STABLE_MILK_PRODUCT.id);
+        for (const item of ANIMAL_AFFINITY_REWARD_PRODUCTS) {
+            inventoryIds.add(item.id);
+        }
         inventoryIds.add(FRUIT_BASKET_RECIPE.product.id);
         inventoryIds.add(GEODE_DEFINITION.id);
         inventoryIds.add(FIREFLY_ITEM.id);
@@ -9529,6 +9689,9 @@
         BEEHIVE_SITES,
         MELIFEROUS_FLOWER_DEFINITIONS,
         CHICKEN_EGG_PRODUCT,
+        ANIMAL_AFFINITY_MAX,
+        ANIMAL_AFFINITY_REWARD_THRESHOLDS,
+        ANIMAL_AFFINITY_REWARD_PRODUCTS,
         CHICKEN_COOP_CAPACITY,
         CHICKEN_COOP_COST,
         CHICKEN_COOP_MAX_CHICKENS,
@@ -9693,6 +9856,7 @@
         buildFishPond,
         buildChickenCoop,
         buildGoatStable,
+        petFarmAnimal,
         catchFish,
         collectChickenCoopEggs,
         incubateChickenEgg,
@@ -14213,6 +14377,35 @@
         setPrompt();
     }
 
+    function appendFarmAnimalCareRows(container, species, animals, feedCount, handleAction) {
+        const animalLabel = species === 'chicken' ? 'Gallina' : 'Cabra';
+        const feedLabel = species === 'chicken' ? 'Dar 1 maíz' : 'Dar 1 zanahoria';
+        for (const [index, animal] of animals.entries()) {
+            const row = document.createElement('div');
+            row.className = 'farm-animal-care-row';
+            const details = document.createElement('p');
+            details.textContent = `${animalLabel} ${index + 1} · Confianza ${animal.affinity}/${ANIMAL_AFFINITY_MAX} · ` +
+                `Nivel ${getFarmAnimalAffinityLevel(animal.affinity)}/3`;
+            const actions = document.createElement('div');
+            actions.className = 'farm-animal-care-actions';
+            const petButton = document.createElement('button');
+            petButton.type = 'button';
+            petButton.textContent = 'Acariciar';
+            petButton.setAttribute('aria-label', `Acariciar a ${animalLabel.toLowerCase()} ${index + 1}`);
+            petButton.disabled = animal.lastPetDay === state.day || animal.affinity >= ANIMAL_AFFINITY_MAX;
+            petButton.addEventListener('click', () => handleAction('pet', animal.id));
+            const feedButton = document.createElement('button');
+            feedButton.type = 'button';
+            feedButton.textContent = feedLabel;
+            feedButton.setAttribute('aria-label', `${feedLabel} a ${animalLabel.toLowerCase()} ${index + 1}`);
+            feedButton.disabled = animal.lastFeedDay === state.day || feedCount < 1;
+            feedButton.addEventListener('click', () => handleAction('feed', animal.id));
+            actions.append(petButton, feedButton);
+            row.append(details, actions);
+            container.append(row);
+        }
+    }
+
     function renderChickenCoopPanel() {
         const coop = state.chickenCoop;
         const fedToday = coop.feedDay === state.day ? coop.fedToday : 0;
@@ -14226,12 +14419,7 @@
             `Maíz: ${maize} · Huevos en mochila: ${eggCount} · Huevos listos: ${coop.eggsReady}/${coop.capacity} · ` +
             `${incubationStatus}.`;
         ui.chickenCoopActions.replaceChildren();
-
-        const feedButton = document.createElement('button');
-        feedButton.type = 'button';
-        feedButton.textContent = 'Dar 1 maíz a una gallina';
-        feedButton.disabled = fedToday >= coop.chickens || maize < 1;
-        feedButton.addEventListener('click', () => handleChickenCoopAction('feed'));
+        appendFarmAnimalCareRows(ui.chickenCoopActions, 'chicken', coop.animals, maize, handleChickenCoopAction);
 
         const collectButton = document.createElement('button');
         collectButton.type = 'button';
@@ -14245,17 +14433,21 @@
         incubateButton.disabled = coop.chickens >= CHICKEN_COOP_MAX_CHICKENS ||
             coop.incubationReadyDay !== null || eggCount < 1 || maize < CHICKEN_EGG_INCUBATION_MAIZE;
         incubateButton.addEventListener('click', () => handleChickenCoopAction('incubate'));
-        ui.chickenCoopActions.append(feedButton, collectButton, incubateButton);
+        ui.chickenCoopActions.append(collectButton, incubateButton);
     }
 
-    function handleChickenCoopAction(action) {
-        const result = action === 'feed'
-            ? rules.feedChickenCoop(state, 1)
-            : action === 'collect'
-                ? rules.collectChickenCoopEggs(state)
-                : rules.incubateChickenEgg(state);
+    function handleChickenCoopAction(action, animalId) {
+        const result = action === 'pet'
+            ? rules.petFarmAnimal(state, 'chicken', animalId)
+            : action === 'feed'
+                ? rules.feedChickenCoop(state, 1, animalId)
+                : action === 'collect'
+                    ? rules.collectChickenCoopEggs(state)
+                    : rules.incubateChickenEgg(state);
         if (!result.ok) {
             const messages = {
+                'already-petted': 'Ya acariciaste a esa gallina hoy.',
+                'already-fed': 'Ya alimentaste a esa gallina hoy.',
                 'all-fed': 'Ya alimentaste a todas las gallinas por hoy.',
                 'not-enough-feed': 'Necesitas maíz en la mochila para alimentar a una gallina.',
                 'not-ready': 'Todavía no hay huevos listos para recoger.',
@@ -14268,12 +14460,22 @@
             renderChickenCoopPanel();
             return;
         }
-        ui.chickenCoopMessage.textContent = action === 'feed'
-            ? 'Alimentaste a una gallina. Pondrá un huevo mañana.'
-            : action === 'collect'
-                ? `Recogiste ${result.quantity} ${result.quantity === 1 ? 'huevo' : 'huevos'}.`
-                : `Incubaste un huevo con un maíz. Eclosionará el día ${result.readyDay}.`;
-        playAudio(action === 'collect' ? 'reward' : 'plant');
+        const chickenIndex = state.chickenCoop.animals.findIndex((animal) => animal.id === animalId);
+        const chickenName = `Gallina ${chickenIndex + 1}`;
+        const affinityMessage = result.gained > 0
+            ? ` La confianza subió a ${result.affinity}/${ANIMAL_AFFINITY_MAX} (nivel ${result.level}/3).`
+            : ` Su confianza ya está al máximo (${ANIMAL_AFFINITY_MAX}/${ANIMAL_AFFINITY_MAX}).`;
+        ui.chickenCoopMessage.textContent = action === 'pet'
+            ? `Acariciaste a ${chickenName}.${affinityMessage}`
+            : action === 'feed'
+                ? `Alimentaste a ${chickenName}. Pondrá un huevo mañana.${affinityMessage}`
+                : action === 'collect'
+                    ? `Recogiste ${result.quantity} ${result.quantity === 1 ? 'huevo' : 'huevos'}.`
+                    : `Incubaste un huevo con un maíz. Eclosionará el día ${result.readyDay}.`;
+        if (result.reward) {
+            ui.chickenCoopMessage.textContent += ` Objeto especial: ${result.reward.name}.`;
+        }
+        playAudio(action === 'collect' || result.reward ? 'reward' : 'plant');
         updateHud();
         saveGame();
         renderChickenCoopPanel();
@@ -14307,32 +14509,30 @@
         const fedToday = stable.feedDay === state.day ? stable.fedToday : 0;
         const carrots = state.inventory[GOAT_STABLE_FEED_ITEM_ID] || 0;
         const milkInBag = state.inventory[GOAT_STABLE_MILK_PRODUCT.id] || 0;
-        const remainingGoats = Math.max(0, stable.goats - fedToday);
         ui.goatStableSummary.textContent =
             `Cabras: ${stable.goats}/${GOAT_STABLE_CAPACITY} · Alimentadas hoy: ${fedToday}/${stable.goats} · ` +
             `Zanahorias: ${carrots} · Leche lista: ${stable.milkReady} · En mochila: ${milkInBag}.`;
         ui.goatStableActions.replaceChildren();
-
-        const feedButton = document.createElement('button');
-        feedButton.type = 'button';
-        feedButton.textContent = 'Alimentar una cabra · 1 zanahoria';
-        feedButton.disabled = remainingGoats < 1 || carrots < 1;
-        feedButton.addEventListener('click', () => handleGoatStableAction('feed'));
+        appendFarmAnimalCareRows(ui.goatStableActions, 'goat', stable.animals, carrots, handleGoatStableAction);
 
         const collectButton = document.createElement('button');
         collectButton.type = 'button';
         collectButton.textContent = `Recoger leche · ${stable.milkReady} lista`;
         collectButton.disabled = stable.milkReady < 1;
         collectButton.addEventListener('click', () => handleGoatStableAction('collect'));
-        ui.goatStableActions.append(feedButton, collectButton);
+        ui.goatStableActions.append(collectButton);
     }
 
-    function handleGoatStableAction(action) {
-        const result = action === 'feed'
-            ? rules.feedGoatStable(state, 1)
-            : rules.collectGoatMilk(state);
+    function handleGoatStableAction(action, animalId) {
+        const result = action === 'pet'
+            ? rules.petFarmAnimal(state, 'goat', animalId)
+            : action === 'feed'
+                ? rules.feedGoatStable(state, 1, animalId)
+                : rules.collectGoatMilk(state);
         if (!result.ok) {
             const messages = {
+                'already-petted': 'Ya acariciaste a esa cabra hoy.',
+                'already-fed': 'Ya alimentaste a esa cabra hoy.',
                 'all-fed': 'Ya alimentaste a todas las cabras por hoy.',
                 'not-enough-feed': 'Necesitas una zanahoria en la mochila para alimentar a una cabra.',
                 'not-ready': 'Todavía no hay leche lista para recoger.'
@@ -14341,10 +14541,20 @@
             renderGoatStablePanel();
             return;
         }
-        ui.goatStableMessage.textContent = action === 'feed'
-            ? 'Alimentaste a una cabra. Producirá leche mañana.'
-            : `Recogiste ${result.quantity} ${result.quantity === 1 ? 'jarra de leche' : 'jarras de leche'}.`;
-        playAudio(action === 'collect' ? 'reward' : 'plant');
+        const goatIndex = state.goatStable.animals.findIndex((animal) => animal.id === animalId);
+        const goatName = `Cabra ${goatIndex + 1}`;
+        const affinityMessage = result.gained > 0
+            ? ` La confianza subió a ${result.affinity}/${ANIMAL_AFFINITY_MAX} (nivel ${result.level}/3).`
+            : ` Su confianza ya está al máximo (${ANIMAL_AFFINITY_MAX}/${ANIMAL_AFFINITY_MAX}).`;
+        ui.goatStableMessage.textContent = action === 'pet'
+            ? `Acariciaste a ${goatName}.${affinityMessage}`
+            : action === 'feed'
+                ? `Alimentaste a ${goatName}. Producirá leche mañana.${affinityMessage}`
+                : `Recogiste ${result.quantity} ${result.quantity === 1 ? 'jarra de leche' : 'jarras de leche'}.`;
+        if (result.reward) {
+            ui.goatStableMessage.textContent += ` Objeto especial: ${result.reward.name}.`;
+        }
+        playAudio(action === 'collect' || result.reward ? 'reward' : 'plant');
         updateHud();
         saveGame();
         renderGoatStablePanel();
