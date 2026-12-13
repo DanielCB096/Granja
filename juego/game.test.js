@@ -3977,6 +3977,74 @@ test('los cultivos fuera de temporada pausan su crecimiento y lo reanudan al vol
     assert.equal(state.plots[0].growthHours, 4);
 });
 
+test('el planificador calcula el margen de la estación sin modificar la partida', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 7;
+    state.hour = 23;
+    const originalInventory = structuredClone(state.inventory);
+    const originalPlots = structuredClone(state.plots);
+    const plan = rules.getSowingPlan(state, catalog.crops);
+    const lettuce = plan.find((entry) => entry.cropId === 'lechuga');
+
+    assert.equal(plan.length, catalog.crops.length);
+    assert.deepEqual([
+        lettuce.currentSeasonId,
+        lettuce.growthHours,
+        lettuce.seasonDaysRemaining,
+        lettuce.seasonHoursRemaining,
+        lettuce.marginHours,
+        lettuce.canMatureThisSeason
+    ], ['primavera', cropsById.lechuga.growth.hours, 1, 1, 1 - cropsById.lechuga.growth.hours, false]);
+    assert.deepEqual(state.inventory, originalInventory);
+    assert.deepEqual(state.plots, originalPlots);
+});
+
+test('el planificador confirma que una siembra puede madurar al inicio de su temporada', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 1;
+    state.hour = 6;
+
+    const lettuce = rules.getSowingPlan(state, catalog.crops).find((entry) => entry.cropId === 'lechuga');
+
+    assert.equal(lettuce.currentSeasonId, 'primavera');
+    assert.equal(lettuce.growthDays, Math.ceil(lettuce.growthHours / 18));
+    assert.equal(lettuce.seasonHoursRemaining, 126);
+    assert.equal(lettuce.marginHours, 126 - lettuce.growthHours);
+    assert.equal(lettuce.canMatureThisSeason, true);
+});
+
+test('el planificador indica cuándo vuelve una semilla fuera de temporada', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 1;
+
+    const watermelon = rules.getSowingPlan(state, catalog.crops).find((entry) => entry.cropId === 'sandia');
+
+    assert.equal(watermelon.currentSeasonId, 'primavera');
+    assert.equal(watermelon.seasonHoursRemaining, null);
+    assert.equal(watermelon.marginHours, null);
+    assert.equal(watermelon.nextSeasonId, 'verano');
+    assert.equal(watermelon.daysUntilNextSeason, 7);
+    assert.equal(watermelon.canMatureThisSeason, false);
+});
+
+test('el planificador identifica las semillas de invernadero durante todo el año', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 8;
+
+    const lockedCrop = rules.getSowingPlan(state, catalog.crops)
+        .find((entry) => entry.cropId === 'fresa_invernal');
+    assert.equal(lockedCrop.greenhouseOnly, true);
+    assert.equal(lockedCrop.greenhouseBuilt, false);
+    assert.equal(lockedCrop.seasonHoursRemaining, null);
+    assert.equal(lockedCrop.canMatureThisSeason, false);
+
+    state.greenhouseBuilt = true;
+    const availableCrop = rules.getSowingPlan(state, catalog.crops)
+        .find((entry) => entry.cropId === 'fresa_invernal');
+    assert.equal(availableCrop.greenhouseBuilt, true);
+    assert.equal(availableCrop.canMatureThisSeason, true);
+});
+
 test('solo los productos de cultivo, pesca, recolección y cocina se pueden regalar', () => {
     const gifts = rules.getGiftItems(catalog.crops);
     const giftIds = gifts.map((item) => item.id);
