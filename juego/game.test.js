@@ -330,6 +330,22 @@ test('los volúmenes de música, efectos y ambiente se normalizan y persisten po
     assert.equal(rules.writeAudioSettings({ setItem() { throw new Error('almacenamiento no disponible'); } }, defaults), false);
 });
 
+test('el modo de alto contraste se normaliza y persiste fuera de las partidas', () => {
+    const values = new Map();
+    const storage = {
+        getItem: (key) => values.get(key) || null,
+        setItem: (key, value) => values.set(key, value)
+    };
+
+    assert.deepEqual(rules.normalizeHighContrastSettings(), { enabled: false });
+    assert.deepEqual(rules.normalizeHighContrastSettings({ enabled: true }), { enabled: true });
+    assert.deepEqual(rules.normalizeHighContrastSettings({ enabled: 'true' }), { enabled: false });
+    assert.equal(rules.writeHighContrastSettings(storage, { enabled: true }), true);
+    assert.deepEqual(rules.readHighContrastSettings(storage), { enabled: true });
+    assert.deepEqual(rules.readHighContrastSettings({ getItem: () => '{' }), { enabled: false });
+    assert.equal(rules.writeHighContrastSettings({ setItem() { throw new Error('almacenamiento no disponible'); } }, { enabled: true }), false);
+});
+
 test('el cofre valida cantidades, conserva calidades y permite transferencias de ida y vuelta', () => {
     const state = rules.createInitialState(catalog.crops);
     const crop = catalog.crops[0];

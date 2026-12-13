@@ -6,10 +6,12 @@
     const ACTIVE_SAVE_SLOT_KEY = 'poke-farm-2d-active-slot-v1';
     const CONTROL_SETTINGS_KEY = 'poke-farm-2d-controls-v1';
     const AUDIO_SETTINGS_KEY = 'poke-farm-2d-audio-v1';
+    const HIGH_CONTRAST_SETTINGS_KEY = 'poke-farm-2d-high-contrast-v1';
     const CONTROL_SPEED_MIN = 70;
     const CONTROL_SPEED_MAX = 180;
     const CONTROL_ACTIONS = ['up', 'down', 'left', 'right', 'interact'];
     const DEFAULT_AUDIO_SETTINGS = Object.freeze({ music: 100, effects: 100, ambience: 55, enabled: true });
+    const DEFAULT_HIGH_CONTRAST_SETTINGS = Object.freeze({ enabled: false });
     const DEFAULT_CONTROL_SETTINGS = Object.freeze({
         keys: Object.freeze({ up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', interact: 'KeyE' }),
         movementSpeed: 112
@@ -9364,6 +9366,28 @@
         }
     }
 
+    function normalizeHighContrastSettings(raw) {
+        return { enabled: Boolean(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.enabled === true) };
+    }
+
+    function readHighContrastSettings(storage) {
+        try {
+            const saved = storage.getItem(HIGH_CONTRAST_SETTINGS_KEY);
+            return normalizeHighContrastSettings(saved ? JSON.parse(saved) : null);
+        } catch (error) {
+            return normalizeHighContrastSettings();
+        }
+    }
+
+    function writeHighContrastSettings(storage, rawSettings) {
+        try {
+            storage.setItem(HIGH_CONTRAST_SETTINGS_KEY, JSON.stringify(normalizeHighContrastSettings(rawSettings)));
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
     function getMuseumProducts(crops) {
         const cropProducts = (Array.isArray(crops) ? crops : [])
             .filter((crop) => crop && crop.product && crop.product.id)
@@ -9660,6 +9684,7 @@
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
         DEFAULT_CONTROL_SETTINGS,
+        DEFAULT_HIGH_CONTRAST_SETTINGS,
         CONTROL_SPEED_MAX,
         CONTROL_SPEED_MIN,
         DIALOGUE_HISTORY_LIMIT,
@@ -9863,8 +9888,11 @@
         getControlActionForCode,
         readAudioSettings,
         readControlSettings,
+        readHighContrastSettings,
         writeAudioSettings,
+        writeHighContrastSettings,
         rebindControlKey,
+        normalizeHighContrastSettings,
         writeControlSettings,
         migrateLegacySave,
         removeMapMarker,
@@ -9950,6 +9978,7 @@
         controlsOpenButton: document.getElementById('controls-open'),
         controlsPanel: document.getElementById('controls-panel'),
         controlsCloseButton: document.getElementById('controls-close'),
+        highContrastToggle: document.getElementById('high-contrast-toggle'),
         controlBindingButtons: [...document.querySelectorAll('[data-control-action]')],
         controlSpeed: document.getElementById('control-speed'),
         controlSpeedValue: document.getElementById('control-speed-value'),
@@ -10322,6 +10351,38 @@
         renderAudioSettings();
     }
 
+    function applyHighContrastSetting() {
+        document.body.classList.toggle('alto-contraste', highContrastSettings.enabled);
+    }
+
+    function loadHighContrastSettings() {
+        try {
+            highContrastSettings = rules.readHighContrastSettings(global.localStorage);
+        } catch (error) {
+            highContrastSettings = rules.normalizeHighContrastSettings();
+        }
+        ui.highContrastToggle.checked = highContrastSettings.enabled;
+        applyHighContrastSetting();
+    }
+
+    function persistHighContrastSettings() {
+        let saved = false;
+        try {
+            saved = rules.writeHighContrastSettings(global.localStorage, highContrastSettings);
+        } catch (error) {
+            saved = false;
+        }
+        ui.controlsMessage.textContent = saved
+            ? 'Preferencia de alto contraste guardada en este navegador.'
+            : 'No se pudo guardar la preferencia en este navegador.';
+    }
+
+    function changeHighContrastSetting() {
+        highContrastSettings = rules.normalizeHighContrastSettings({ enabled: ui.highContrastToggle.checked });
+        applyHighContrastSetting();
+        persistHighContrastSettings();
+    }
+
     function changeAudioVolume(channel, input, output, setVolume) {
         audioSettings = rules.normalizeAudioSettings({ ...audioSettings, [channel]: Number(input.value) });
         if (audio) {
@@ -10429,6 +10490,7 @@
     };
     let controlSettings = rules.normalizeControlSettings();
     let audioSettings = rules.normalizeAudioSettings();
+    let highContrastSettings = rules.normalizeHighContrastSettings();
     let controlCaptureAction = null;
     let data;
     let cropsById;
@@ -11439,6 +11501,7 @@
         }
         ui.controlSpeed.value = String(controlSettings.movementSpeed);
         ui.controlSpeedValue.textContent = `${controlSettings.movementSpeed} px/s`;
+        ui.highContrastToggle.checked = highContrastSettings.enabled;
         renderAudioSettings();
         for (const keyHint of document.querySelectorAll('kbd')) {
             if (keyHint.textContent.trim() === 'E') {
@@ -19985,6 +20048,7 @@
         }
         ui.controlsOpenButton.addEventListener('click', openControlsPanel);
         ui.controlsCloseButton.addEventListener('click', closeControlsPanel);
+        ui.highContrastToggle.addEventListener('change', changeHighContrastSetting);
         for (const button of ui.controlBindingButtons) {
             button.addEventListener('click', () => {
                 controlCaptureAction = button.dataset.controlAction;
@@ -20391,6 +20455,7 @@
     }
 
     async function boot() {
+        loadHighContrastSettings();
         try {
             const [catalog, dialogues, evolutions] = await Promise.all([
                 loadJson('../catalogo.json'),
