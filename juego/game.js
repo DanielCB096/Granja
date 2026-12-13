@@ -1970,6 +1970,84 @@
         return { ok: true, code: 'crafted', item: { ...FRUIT_BASKET_RECIPE.product }, count: state.inventory[basketId] };
     }
 
+    function getSellableProducts(crops) {
+        const cropProducts = getCropDefinitions(crops).map((crop) => crop.product);
+        const products = cropProducts.concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
+            COOKING_RECIPES.map((recipe) => recipe.product), getPreservedProductDefinitions(crops),
+            HONEY_PRODUCT, CHICKEN_EGG_PRODUCT);
+        const seen = new Set();
+        return products.filter((product) => {
+            if (!product || !product.id || product.sellable === false || seen.has(product.id)) {
+                return false;
+            }
+            seen.add(product.id);
+            return true;
+        });
+    }
+
+    function isSellableProduct(productId, crops) {
+        return getSellableProducts(crops).some((product) => product.id === productId);
+    }
+
+    function isProductProtected(state, productId, qualityId = null) {
+        const protectedProducts = state && state.protectedProducts;
+        if (!protectedProducts || typeof protectedProducts !== 'object' || Array.isArray(protectedProducts) ||
+            !Object.hasOwn(protectedProducts, productId)) {
+            return false;
+        }
+        const protection = protectedProducts[productId];
+        return protection === true || Boolean(qualityId && protection && typeof protection === 'object' &&
+            !Array.isArray(protection) && protection[qualityId] === true);
+    }
+
+    function setProductProtection(state, productId, shouldProtect, crops, qualityId = null) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state', protected: false };
+        }
+        if (!isSellableProduct(productId, crops)) {
+            return { ok: false, code: 'invalid-product', protected: false };
+        }
+
+        const crop = getCropDefinitions(crops).find((item) => item.product.id === productId);
+        const isCropQuality = qualityId !== null && qualityId !== undefined;
+        if (isCropQuality && (!crop || !HARVEST_QUALITIES.some((quality) => quality.id === qualityId))) {
+            return { ok: false, code: 'invalid-quality', protected: false };
+        }
+
+        if (!state.protectedProducts || typeof state.protectedProducts !== 'object' || Array.isArray(state.protectedProducts)) {
+            state.protectedProducts = {};
+        }
+        if (!crop || !isCropQuality) {
+            if (shouldProtect === true) {
+                state.protectedProducts[productId] = true;
+            } else {
+                delete state.protectedProducts[productId];
+            }
+        } else {
+            const existing = state.protectedProducts[productId];
+            const protectedQualities = existing === true
+                ? Object.fromEntries(HARVEST_QUALITIES.map((quality) => [quality.id, true]))
+                : existing && typeof existing === 'object' && !Array.isArray(existing)
+                    ? { ...existing }
+                    : {};
+            if (shouldProtect === true) {
+                protectedQualities[qualityId] = true;
+            } else {
+                delete protectedQualities[qualityId];
+            }
+            if (Object.keys(protectedQualities).length > 0) {
+                state.protectedProducts[productId] = protectedQualities;
+            } else {
+                delete state.protectedProducts[productId];
+            }
+        }
+        return {
+            ok: true,
+            code: shouldProtect === true ? 'protected' : 'unprotected',
+            protected: isProductProtected(state, productId, qualityId)
+        };
+    }
+
     function getInventoryItemsByCategory(state, crops, category = 'all') {
         if (!state || !state.inventory || typeof state.inventory !== 'object' || Array.isArray(state.inventory) ||
             !INVENTORY_CATEGORIES.some((item) => item.id === category)) {
@@ -2528,6 +2606,7 @@
                 crop.product.id,
                 emptyCropQualityCounts()
             ])),
+            protectedProducts: {},
             storageChest: {},
             storageChestCropQualityInventory: Object.fromEntries(cropDefinitions.map((crop) => [
                 crop.product.id,
@@ -5177,32 +5256,40 @@
         let quantity = 0;
         let visitorBonus = 0;
         const cropProductIds = new Set(crops.map((crop) => crop.product.id));
-        const products = crops.map((crop) => crop.product)
-            .concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-                COOKING_RECIPES.map((recipe) => recipe.product), getPreservedProductDefinitions(crops),
-                HONEY_PRODUCT, CHICKEN_EGG_PRODUCT);
+        const products = getSellableProducts(crops);
         for (const product of products) {
-            if (product.sellable === false) {
-                continue;
-            }
             const count = state.inventory[product.id] || 0;
             if (count > 0) {
-                quantity += count;
                 if (cropProductIds.has(product.id)) {
                     const qualityCounts = ensureCropQualityInventory(state, product.id);
                     const marketPricePercent = getMarketPricePercent(state, product.id);
-                    recordCropMarketSale(state, product.id, count);
+                    let soldCount = 0;
+                    let protectedCount = 0;
                     for (const quality of HARVEST_QUALITIES) {
+                        if (isProductProtected(state, product.id, quality.id)) {
+                            protectedCount += qualityCounts[quality.id];
+                            continue;
+                        }
                         const regularPrice = getHarvestQualityPrice(product, quality.id, marketPricePercent);
                         const visitorPrice = getVisitorSalePrice(state, product, quality.id);
+                        soldCount += qualityCounts[quality.id];
                         total += qualityCounts[quality.id] * visitorPrice;
                         visitorBonus += qualityCounts[quality.id] * (visitorPrice - regularPrice);
                         qualityCounts[quality.id] = 0;
                     }
+                    if (soldCount > 0) {
+                        quantity += soldCount;
+                        recordCropMarketSale(state, product.id, soldCount);
+                        state.inventory[product.id] = protectedCount;
+                    }
                 } else {
+                    if (isProductProtected(state, product.id)) {
+                        continue;
+                    }
+                    quantity += count;
                     total += count * product.sell;
+                    state.inventory[product.id] = 0;
                 }
-                state.inventory[product.id] = 0;
             }
         }
         state.coins += total;
@@ -5741,6 +5828,27 @@
         for (const itemId of inventoryIds) {
             const count = raw.inventory && raw.inventory[itemId];
             state.inventory[itemId] = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+        }
+        const rawProtectedProducts = raw.protectedProducts && typeof raw.protectedProducts === 'object' &&
+            !Array.isArray(raw.protectedProducts) ? raw.protectedProducts : {};
+        const cropProductIdsForProtection = new Set(crops.map((crop) => crop.product.id));
+        state.protectedProducts = {};
+        for (const product of getSellableProducts(crops)) {
+            const protection = rawProtectedProducts[product.id];
+            if (cropProductIdsForProtection.has(product.id)) {
+                if (protection === true) {
+                    state.protectedProducts[product.id] = true;
+                } else if (protection && typeof protection === 'object' && !Array.isArray(protection)) {
+                    const qualities = Object.fromEntries(HARVEST_QUALITIES
+                        .filter((quality) => protection[quality.id] === true)
+                        .map((quality) => [quality.id, true]));
+                    if (Object.keys(qualities).length > 0) {
+                        state.protectedProducts[product.id] = qualities;
+                    }
+                }
+            } else if (protection === true) {
+                state.protectedProducts[product.id] = true;
+            }
         }
         const cropsById = Object.fromEntries(crops.map((crop) => [crop.id, crop]));
         state.preservingBatches = normalizePreservingBatches(raw.preservingBatches, state, cropsById);
@@ -6656,9 +6764,12 @@
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
         getGiftItems,
+        getSellableProducts,
         getInventoryItemsByCategory,
         sortInventoryItems,
         getNearbyActionHint,
+        isProductProtected,
+        isSellableProduct,
         getNpcBirthdayDay,
         getSharedMealPosition,
         getNpcLayout,
@@ -6752,6 +6863,7 @@
         selectSeed,
         stockFishInPond,
         updateSaveSlot,
+        setProductProtection,
         sellProduce,
         submitSeasonalFairEntry,
         sleep,
@@ -8167,9 +8279,32 @@
                     const row = document.createElement('li');
                     const name = document.createElement('span');
                     const count = document.createElement('strong');
+                    const qualityId = quality ? quality.id : null;
+                    const protectedProduct = rules.isProductProtected(state, item.id, qualityId);
                     name.textContent = quality ? `${item.name} · ${quality.name.toLowerCase()}` : item.name;
                     count.textContent = String(quality ? qualityCounts[quality.id] : item.count);
                     row.append(name, count);
+                    if (rules.isSellableProduct(item.id, data.crops)) {
+                        const protectionButton = document.createElement('button');
+                        const itemLabel = quality
+                            ? `${item.name.toLowerCase()} de calidad ${quality.name.toLowerCase()}`
+                            : item.name.toLowerCase();
+                        protectionButton.type = 'button';
+                        protectionButton.className = 'quiet-button product-protection-button';
+                        protectionButton.textContent = protectedProduct ? 'Protegido' : 'Proteger';
+                        protectionButton.setAttribute('aria-pressed', String(protectedProduct));
+                        protectionButton.setAttribute('aria-label', protectedProduct
+                            ? `Quitar protección de venta: ${itemLabel}`
+                            : `Proteger de la venta: ${itemLabel}`);
+                        protectionButton.addEventListener('click', () => {
+                            const result = rules.setProductProtection(state, item.id, !protectedProduct, data.crops, qualityId);
+                            if (result.ok) {
+                                saveGame();
+                                updateHud();
+                            }
+                        });
+                        row.append(protectionButton);
+                    }
                     ui.productList.append(row);
                 }
             }

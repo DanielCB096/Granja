@@ -559,6 +559,67 @@ test('las calidades persisten, dan precios distintos y los guardados antiguos qu
     assert.deepEqual(oldSave.cropQualityInventory[crop.product.id], { normal: 3, buena: 0, excepcional: 0 });
 });
 
+test('proteger productos y calidades evita su venta y conserva la protección al cargar', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const lettuce = cropsById.lechuga.product;
+    const carrot = cropsById.zanahoria.product;
+    const fish = rules.FISH_DEFINITIONS.find((item) => item.id === 'pescado_carpa');
+    state.inventory[lettuce.id] = 3;
+    state.cropQualityInventory[lettuce.id] = { normal: 1, buena: 1, excepcional: 1 };
+    state.inventory[carrot.id] = 2;
+    state.inventory[fish.id] = 2;
+
+    const protection = rules.setProductProtection(state, lettuce.id, true, catalog.crops, 'excepcional');
+    assert.equal(protection.ok, true);
+    assert.equal(rules.setProductProtection(state, fish.id, true, catalog.crops).ok, true);
+    assert.equal(rules.isProductProtected(state, lettuce.id, 'excepcional'), true);
+    assert.equal(rules.isProductProtected(state, lettuce.id, 'normal'), false);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.protectedProducts[lettuce.id], { excepcional: true });
+    assert.equal(restored.protectedProducts[fish.id], true);
+    const sale = rules.sellProduce(restored, catalog.crops);
+    assert.equal(sale.quantity, 4);
+    assert.equal(sale.total, rules.getHarvestQualityPrice(lettuce, 'normal') +
+        rules.getHarvestQualityPrice(lettuce, 'buena') + 2 * carrot.sell);
+    assert.equal(restored.inventory[lettuce.id], 1);
+    assert.equal(restored.inventory[fish.id], 2);
+    assert.deepEqual(restored.cropQualityInventory[lettuce.id], { normal: 0, buena: 0, excepcional: 1 });
+
+    assert.equal(rules.setProductProtection(restored, lettuce.id, false, catalog.crops, 'excepcional').ok, true);
+    const finalSale = rules.sellProduce(restored, catalog.crops);
+    assert.equal(finalSale.quantity, 1);
+    assert.equal(finalSale.total, rules.getHarvestQualityPrice(lettuce, 'excepcional'));
+    assert.equal(restored.inventory[lettuce.id], 0);
+    assert.equal(rules.setProductProtection(restored, fish.id, false, catalog.crops).ok, true);
+    const fishSale = rules.sellProduce(restored, catalog.crops);
+    assert.equal(fishSale.quantity, 2);
+    assert.equal(fishSale.total, 2 * fish.sell);
+});
+
+test('la protección solo admite productos vendibles y normaliza guardados viejos o corruptos', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const lettuce = cropsById.lechuga.product;
+
+    assert.equal(rules.setProductProtection(state, 'semilla_lechuga', true, catalog.crops).code, 'invalid-product');
+    assert.equal(rules.setProductProtection(state, lettuce.id, true, catalog.crops, 'rara').code, 'invalid-quality');
+    assert.deepEqual(state.protectedProducts, {});
+
+    const oldSave = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(oldSave.protectedProducts, {});
+    const corrupted = rules.normalizeState({
+        ...state,
+        protectedProducts: {
+            [lettuce.id]: { normal: true, excepcional: 1, inexistente: true },
+            semilla_lechuga: true,
+            pescado_carpa: false
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.protectedProducts[lettuce.id], { normal: true });
+    assert.equal(Object.hasOwn(corrupted.protectedProducts, 'semilla_lechuga'), false);
+    assert.equal(Object.hasOwn(corrupted.protectedProducts, 'pescado_carpa'), false);
+});
+
 test('entregar un encargo consume existencias sin dejar calidades desincronizadas', () => {
     const state = rules.createInitialState(catalog.crops);
     const order = state.dailyOrders.orders[0];
