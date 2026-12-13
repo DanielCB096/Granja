@@ -9027,6 +9027,23 @@ test('el vivero rechaza variedades desconocidas o materiales insuficientes sin c
     assert.equal(state.inventory.semilla_manzano, 1);
 });
 
+test('las elipses de sombra generan filas simétricas y deterministas', () => {
+    const rows = rules.getShadowEllipseRows(4, 2);
+
+    assert.deepEqual(rows, [
+        { y: -2, halfWidth: 0 },
+        { y: -1, halfWidth: 3 },
+        { y: 0, halfWidth: 4 },
+        { y: 1, halfWidth: 3 },
+        { y: 2, halfWidth: 0 }
+    ]);
+    assert.deepEqual(rules.getShadowEllipseRows(4, 2), rows);
+});
+
+test('las sombras de edificios mantienen un desplazamiento fijo de seis por cuatro', () => {
+    assert.deepEqual(rules.BUILDING_SHADOW_OFFSET, { x: 6, y: 4 });
+});
+
 test('la paleta del mundo contiene 32 colores únicos y cubre las estaciones', () => {
     const palette = rules.CANVAS_PALETTE;
     const colors = Object.values(palette);
