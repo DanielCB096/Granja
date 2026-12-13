@@ -7086,6 +7086,120 @@ test('los pedidos de semillas antiguos se normalizan y los corruptos se descarta
     assert.deepEqual(restored.seedOrders, [validOrder]);
 });
 
+test('el buzón valida destinatario y límite diario antes de cobrar una carta', () => {
+    const state = newState();
+    state.coins = 30;
+    state.player = {
+        x: rules.FARM_MAILBOX_POSITION.centerX - 16,
+        y: rules.FARM_MAILBOX_POSITION.centerY - 24
+    };
+
+    assert.equal(rules.sendCorrespondence(state, 'vecino-inexistente').code, 'invalid-recipient');
+    assert.equal(state.coins, 30);
+    const sent = rules.sendCorrespondence(state, 'granjero');
+    assert.equal(sent.ok, true);
+    assert.equal(sent.cost, rules.CORRESPONDENCE_COST);
+    assert.equal(state.coins, 30 - rules.CORRESPONDENCE_COST);
+    assert.deepEqual(state.correspondence.pending, [{ recipientId: 'granjero', sentDay: 1, deliveryDay: 3 }]);
+
+    assert.equal(rules.sendCorrespondence(state, 'guardia').code, 'daily-limit');
+    assert.equal(state.coins, 30 - rules.CORRESPONDENCE_COST);
+    state.day = 2;
+    assert.equal(rules.sendCorrespondence(state, 'granjero').code, 'already-sent');
+    assert.equal(rules.sendCorrespondence(state, 'guardia').ok, true);
+    assert.equal(state.coins, 30 - rules.CORRESPONDENCE_COST * 2);
+
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.sendCorrespondence(state, 'alcalde').code, 'too-far');
+    assert.equal(state.coins, 30 - rules.CORRESPONDENCE_COST * 2);
+
+    state.player = {
+        x: rules.FARM_MAILBOX_POSITION.centerX - 16,
+        y: rules.FARM_MAILBOX_POSITION.centerY - 24
+    };
+    state.day = 3;
+    state.coins = rules.CORRESPONDENCE_COST - 1;
+    assert.equal(rules.sendCorrespondence(state, 'alcalde').code, 'not-enough-coins');
+    assert.equal(state.coins, rules.CORRESPONDENCE_COST - 1);
+    state.location = 'village';
+    assert.equal(rules.sendCorrespondence(state, 'alcalde').code, 'wrong-location');
+    assert.equal(state.coins, rules.CORRESPONDENCE_COST - 1);
+});
+
+test('la respuesta del vecino llega tras dos días, persiste y entrega amistad una sola vez', () => {
+    const state = newState();
+    state.coins = 30;
+    state.player = {
+        x: rules.FARM_MAILBOX_POSITION.centerX - 16,
+        y: rules.FARM_MAILBOX_POSITION.centerY - 24
+    };
+    const sent = rules.sendCorrespondence(state, 'granjero');
+    assert.equal(sent.ok, true);
+    assert.equal(sent.letter.deliveryDay, 1 + rules.CORRESPONDENCE_DELIVERY_DAYS);
+
+    rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.day, 2);
+    assert.equal(state.correspondence.pending.length, 1);
+    assert.deepEqual(state.correspondence.received, []);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.correspondence, state.correspondence);
+    const events = rules.advanceHours(restored, 24 - restored.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(restored.day, 3);
+    assert.deepEqual(restored.correspondence.pending, []);
+    assert.equal(restored.correspondence.received.length, 1);
+    assert.ok(restored.correspondence.received[0].text.length > 0);
+    assert.equal(restored.friendship.granjero, 1);
+    assert.equal(events.filter((event) => event.type === 'correspondence-delivered').length, 1);
+
+    const received = rules.normalizeState(JSON.parse(JSON.stringify(restored)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(received.correspondence, restored.correspondence);
+    rules.advanceHours(received, 24 - received.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(received.correspondence.received.length, 1);
+    assert.equal(received.friendship.granjero, 1);
+});
+
+test('la correspondencia normaliza guardados antiguos y descarta cartas inválidas o duplicadas', () => {
+    const legacy = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.correspondence, { lastSentDay: 0, pending: [], received: [] });
+
+    const restored = rules.normalizeState({
+        version: 1,
+        day: 3,
+        correspondence: {
+            lastSentDay: 3,
+            pending: [
+                { recipientId: 'granjero', sentDay: 2, deliveryDay: 4 },
+                { recipientId: 'vecino-inexistente', sentDay: 2, deliveryDay: 4 },
+                { recipientId: 'alcalde', sentDay: 2, deliveryDay: 5 },
+                { recipientId: 'guardia', sentDay: 2, deliveryDay: 4 }
+            ],
+            received: [
+                { recipientId: 'guardia', sentDay: 1, deliveryDay: 3 },
+                { recipientId: 'pescador', sentDay: 1, deliveryDay: 3 },
+                { recipientId: 'pescador', sentDay: 1, deliveryDay: 2 }
+            ]
+        }
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.correspondence.pending, [
+        { recipientId: 'granjero', sentDay: 2, deliveryDay: 4 }
+    ]);
+    assert.deepEqual(restored.correspondence.received.map((letter) => letter.recipientId), ['guardia', 'pescador']);
+    assert.equal(restored.correspondence.received[0].text.length > 0, true);
+
+    const repairedLimit = rules.normalizeState({
+        version: 1,
+        day: 2,
+        correspondence: {
+            lastSentDay: 0,
+            pending: [{ recipientId: 'alcalde', sentDay: 2, deliveryDay: 4 }],
+            received: []
+        }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(repairedLimit.correspondence.lastSentDay, 2);
+});
+
 test('las luciérnagas solo aparecen en noches despejadas del prado y se capturan una vez por punto', () => {
     const state = newState();
     const [firefly] = rules.FIREFLY_LOCATIONS;

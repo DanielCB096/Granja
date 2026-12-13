@@ -146,6 +146,8 @@
     const FARM_MAILBOX_BLOCKER = { x: 214, y: 154, w: 24, h: 28 };
     const SEED_ORDER_PACKAGE_SIZE = 5;
     const SEED_ORDER_DELIVERY_DAYS = 2;
+    const CORRESPONDENCE_COST = 8;
+    const CORRESPONDENCE_DELIVERY_DAYS = 2;
     const FISH_POND_SITE = { x: 610, y: 266 };
     const FISH_POND_INTERACTION_RADIUS = 58;
     const FISH_POND_COST = 80;
@@ -1245,6 +1247,23 @@
         { id: 'guardia', location: 'village', x: 78, y: 365 },
         { id: 'posadera', location: 'village', x: 277, y: 365 }
     ];
+    const CORRESPONDENCE_RECIPIENTS = Object.freeze([
+        { id: 'guia_bosque', title: 'Ecos del manantial', text: 'Hoy vi huellas antiguas junto al manantial. El sendero de piedra parece continuar hacia el sur del Prado.' },
+        { id: 'granjero', title: 'El molino del valle', text: 'La acequia que alimentaba el molino nace más arriba del río. En días de lluvia aún se oye correr bajo las piedras.' },
+        { id: 'tendero', title: 'Cuentas de la tienda', text: 'Un viajero preguntó por semillas que solo crecen con frío. Dijo que alguien las cultiva tras los cristales del invernadero.' },
+        { id: 'granjera', title: 'Plantas del remanso', text: 'Las flores silvestres del remanso atraen abejas incluso cuando el huerto parece dormido. Mira entre las piedras de la orilla.' },
+        { id: 'alcalde', title: 'Papeles del ayuntamiento', text: 'Encontré una nota vieja sobre un puente al otro lado del Prado. El pueblo lo daba por perdido, pero quizá baste con reunir materiales.' },
+        { id: 'herrera', title: 'Un ruido bajo la mina', text: 'Al golpear el hierro escuché un eco hueco hacia el norte. Las vetas más oscuras suelen esconder algo más que mineral.' },
+        { id: 'anciana', title: 'Recuerdo de la ribera', text: 'De niña cruzaba un puente de madera junto al río. Cerca había una piedra lisa donde la gente dejaba deseos.' },
+        { id: 'nina', title: 'Plumas de colores', text: 'Vi un pájaro azul cerca del comedero al amanecer. Se fue hacia el bosque cuando empezó a llover.' },
+        { id: 'nino', title: 'La carrera secreta', text: 'Los caracoles dejan un rastro brillante después de la lluvia. El más rápido siempre rodea las calabazas.' },
+        { id: 'medica', title: 'Hierbas del valle', text: 'La hierba aromática crece mejor a la sombra del bosque. Su aroma también ayuda a reconocer el camino de vuelta al manantial.' },
+        { id: 'pescador', title: 'Bajo la superficie', text: 'Al atardecer los peces pequeños se acercan a la orilla. Una corriente fría llega desde el remanso cuando el arcoíris se apaga.' },
+        { id: 'panadero', title: 'Harina para la feria', text: 'La plaza se llena de aromas cuando llega la feria. Los vecinos suelen guardar sus mejores ingredientes para compartirlos allí.' },
+        { id: 'maestro', title: 'Una página perdida', text: 'En mis apuntes aparece una constelación que solo se ve después de anochecer. Su dibujo señala hacia el mirador del valle.' },
+        { id: 'guardia', title: 'Ronda del puente', text: 'Esta noche oí pasos junto al puente viejo del Prado. No eran de una persona: parecían venir de algo que vive bajo el agua.' },
+        { id: 'posadera', title: 'Noticias de viajeros', text: 'Un visitante dejó dicho que el bosque guarda un sendero discreto. Si escuchas el manantial, sabrás en qué dirección buscar.' }
+    ].map((recipient) => Object.freeze(recipient)));
     const NPC_BIRTHDAYS = Object.freeze({
         granjero: 1,
         granjera: 3,
@@ -3864,6 +3883,7 @@
             museumDonations: [],
             dailyOrders: createDailyOrders(1, cropDefinitions),
             seedOrders: [],
+            correspondence: { lastSentDay: 0, pending: [], received: [] },
             mapMarkers: [],
             snailRace: createEmptySnailRace(),
             dailyRumors: createDailyRumors(1, cropDefinitions),
@@ -5004,6 +5024,152 @@
             });
         }
         state.seedOrders = pending;
+        return events;
+    }
+
+    function emptyCorrespondence() {
+        return { lastSentDay: 0, pending: [], received: [] };
+    }
+
+    function sendCorrespondence(state, recipientId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const recipient = CORRESPONDENCE_RECIPIENTS.find((item) => item.id === recipientId);
+        if (!recipient) {
+            return { ok: false, code: 'invalid-recipient' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearSeedMailbox(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const correspondence = state.correspondence && typeof state.correspondence === 'object' &&
+            !Array.isArray(state.correspondence) ? state.correspondence : emptyCorrespondence();
+        if (correspondence.lastSentDay === state.day) {
+            return { ok: false, code: 'daily-limit' };
+        }
+        const pending = Array.isArray(correspondence.pending) ? correspondence.pending : [];
+        const received = Array.isArray(correspondence.received) ? correspondence.received : [];
+        if (pending.some((letter) => letter && letter.recipientId === recipient.id) ||
+            received.some((letter) => letter && letter.recipientId === recipient.id)) {
+            return { ok: false, code: 'already-sent' };
+        }
+        if (!Number.isFinite(state.coins) || state.coins < CORRESPONDENCE_COST) {
+            return { ok: false, code: 'not-enough-coins', cost: CORRESPONDENCE_COST };
+        }
+
+        const letter = {
+            recipientId: recipient.id,
+            sentDay: state.day,
+            deliveryDay: state.day + CORRESPONDENCE_DELIVERY_DAYS
+        };
+        recordCoinChange(state, -CORRESPONDENCE_COST, `Carta del valle: ${recipient.id}`);
+        correspondence.lastSentDay = state.day;
+        correspondence.pending = pending;
+        correspondence.received = received;
+        correspondence.pending.push(letter);
+        state.correspondence = correspondence;
+        return { ok: true, code: 'sent', cost: CORRESPONDENCE_COST, letter };
+    }
+
+    function normalizeCorrespondence(rawCorrespondence, day) {
+        const correspondence = emptyCorrespondence();
+        if (!rawCorrespondence || typeof rawCorrespondence !== 'object' || Array.isArray(rawCorrespondence)) {
+            return correspondence;
+        }
+        const recipientsById = new Map(CORRESPONDENCE_RECIPIENTS.map((recipient) => [recipient.id, recipient]));
+        const seenRecipients = new Set();
+        const isValidDate = (date) => Number.isInteger(date) && date > 0 && date <= day;
+        for (const letter of Array.isArray(rawCorrespondence.received) ? rawCorrespondence.received : []) {
+            const recipient = letter && recipientsById.get(letter.recipientId);
+            if (!recipient || seenRecipients.has(recipient.id) || !isValidDate(letter.sentDay) ||
+                !Number.isInteger(letter.deliveryDay) || letter.deliveryDay !== letter.sentDay + CORRESPONDENCE_DELIVERY_DAYS ||
+                letter.deliveryDay > day) {
+                continue;
+            }
+            seenRecipients.add(recipient.id);
+            correspondence.received.push({
+                recipientId: recipient.id,
+                sentDay: letter.sentDay,
+                deliveryDay: letter.deliveryDay,
+                title: recipient.title,
+                text: recipient.text,
+                friendshipReward: Number.isInteger(letter.friendshipReward)
+                    ? Math.max(0, Math.min(1, letter.friendshipReward))
+                    : 1
+            });
+        }
+        for (const letter of Array.isArray(rawCorrespondence.pending) ? rawCorrespondence.pending : []) {
+            const recipient = letter && recipientsById.get(letter.recipientId);
+            if (!recipient || seenRecipients.has(recipient.id) || !isValidDate(letter.sentDay) ||
+                !Number.isInteger(letter.deliveryDay) || letter.deliveryDay !== letter.sentDay + CORRESPONDENCE_DELIVERY_DAYS ||
+                letter.deliveryDay <= day) {
+                continue;
+            }
+            seenRecipients.add(recipient.id);
+            correspondence.pending.push({
+                recipientId: recipient.id,
+                sentDay: letter.sentDay,
+                deliveryDay: letter.deliveryDay
+            });
+        }
+        const latestSentDay = [...correspondence.pending, ...correspondence.received]
+            .reduce((latest, letter) => Math.max(latest, letter.sentDay), 0);
+        const savedLastSentDay = Number.isInteger(rawCorrespondence.lastSentDay) &&
+            rawCorrespondence.lastSentDay >= 0 && rawCorrespondence.lastSentDay <= day
+            ? rawCorrespondence.lastSentDay
+            : 0;
+        correspondence.lastSentDay = Math.max(savedLastSentDay, latestSentDay);
+        return correspondence;
+    }
+
+    function deliverCorrespondence(state, day) {
+        if (!state || typeof state !== 'object' || !state.correspondence ||
+            !Array.isArray(state.correspondence.pending) || !Array.isArray(state.correspondence.received) ||
+            !Number.isInteger(day)) {
+            return [];
+        }
+        if (!state.friendship || typeof state.friendship !== 'object' || Array.isArray(state.friendship)) {
+            state.friendship = {};
+        }
+        const pending = [];
+        const events = [];
+        for (const letter of state.correspondence.pending) {
+            const recipient = CORRESPONDENCE_RECIPIENTS.find((item) => item.id === (letter && letter.recipientId));
+            if (!recipient || !Number.isInteger(letter.deliveryDay)) {
+                continue;
+            }
+            if (letter.deliveryDay > day) {
+                pending.push(letter);
+                continue;
+            }
+            if (state.correspondence.received.some((received) => received && received.recipientId === recipient.id)) {
+                continue;
+            }
+            const currentFriendship = Number.isFinite(state.friendship[recipient.id])
+                ? Math.max(0, Math.min(MAX_FRIENDSHIP, Math.floor(state.friendship[recipient.id])))
+                : 0;
+            const friendshipReward = currentFriendship < MAX_FRIENDSHIP ? 1 : 0;
+            state.friendship[recipient.id] = currentFriendship + friendshipReward;
+            state.correspondence.received.push({
+                recipientId: recipient.id,
+                sentDay: letter.sentDay,
+                deliveryDay: letter.deliveryDay,
+                title: recipient.title,
+                text: recipient.text,
+                friendshipReward
+            });
+            events.push({
+                type: 'correspondence-delivered',
+                recipientId: recipient.id,
+                title: recipient.title,
+                friendshipReward
+            });
+        }
+        state.correspondence.pending = pending;
         return events;
     }
 
@@ -7994,6 +8160,7 @@
                     events.push({ type: 'mountain-expedition-event', routeId: expeditionDay.route.id, eventId: expeditionDay.event.id });
                 }
                 events.push(...deliverSeedOrders(state, state.day, cropsById));
+                events.push(...deliverCorrespondence(state, state.day));
                 const rainwaterCollection = collectRainwater(state);
                 if (rainwaterCollection.amount > 0) {
                     events.push({
@@ -9068,6 +9235,7 @@
             wateringCan: Boolean(raw.upgrades && raw.upgrades.wateringCan === true)
         };
         state.seedOrders = normalizeSeedOrders(raw.seedOrders, state.day, crops);
+        state.correspondence = normalizeCorrespondence(raw.correspondence, state.day);
         state.dailyOrders = normalizeDailyOrders(raw.dailyOrders, state.day, crops);
         state.dailyRumors = normalizeDailyRumors(raw.dailyRumors, state.day, crops);
 
@@ -9656,6 +9824,9 @@
         SEASONS,
         SEED_ORDER_PACKAGE_SIZE,
         SEED_ORDER_DELIVERY_DAYS,
+        CORRESPONDENCE_COST,
+        CORRESPONDENCE_DELIVERY_DAYS,
+        CORRESPONDENCE_RECIPIENTS,
         WORLD,
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
@@ -9669,6 +9840,7 @@
         applyCompost,
         advanceHours,
         deliverSeedOrders,
+        sendCorrespondence,
         CROW_ATTACK_CHANCE,
         buildRainwaterTank,
         buildWeatherStation,
@@ -10237,6 +10409,11 @@
         seedOrderPending: document.getElementById('seed-order-pending'),
         seedOrderMessage: document.getElementById('seed-order-message'),
         seedOrderCloseButton: document.getElementById('seed-order-close'),
+        correspondenceRecipient: document.getElementById('correspondence-recipient'),
+        correspondenceSendButton: document.getElementById('correspondence-send'),
+        correspondenceMessage: document.getElementById('correspondence-message'),
+        correspondencePending: document.getElementById('correspondence-pending'),
+        correspondenceReceived: document.getElementById('correspondence-received'),
         forgePanel: document.getElementById('forge-panel'),
         forgeList: document.getElementById('forge-list'),
         forgeMessage: document.getElementById('forge-message'),
@@ -11983,7 +12160,7 @@
             return;
         }
         if (seedOrderOpen) {
-            ui.prompt.textContent = 'Buzón abierto · elige un paquete o pulsa Escape para cerrar.';
+            ui.prompt.textContent = 'Buzón abierto · envía cartas o consulta paquetes y respuestas; Escape cierra.';
             return;
         }
         if (seedMenuOpen) {
@@ -12146,7 +12323,7 @@
         } else if (target.type === 'storage-chest') {
             ui.prompt.textContent = 'E · Abrir el cofre de la granja';
         } else if (target.type === 'seed-mailbox') {
-            ui.prompt.textContent = `E · Pedir semillas por correo · paquete de ${SEED_ORDER_PACKAGE_SIZE}`;
+            ui.prompt.textContent = 'E · Abrir el buzón de correspondencia';
         } else if (target.type === 'beehive') {
             const beehive = rules.getBeehiveProgress(state).find((item) => item.id === target.id);
             const gardenHint = beehive && beehive.flowerBonus > 0
@@ -12828,6 +13005,7 @@
 
     function renderSeedOrderPanel() {
         ui.seedOrderSummary.textContent = `Día ${state.day} · ${state.coins} monedas disponibles.`;
+        renderCorrespondencePanel();
         ui.seedOrderList.replaceChildren();
         for (const crop of data.crops) {
             if (crop.greenhouseOnly && !state.greenhouseBuilt) {
@@ -12892,6 +13070,78 @@
         }
     }
 
+    function renderCorrespondencePanel() {
+        const correspondence = state.correspondence || { lastSentDay: 0, pending: [], received: [] };
+        const pending = Array.isArray(correspondence.pending) ? correspondence.pending : [];
+        const received = Array.isArray(correspondence.received) ? correspondence.received : [];
+        const sentRecipients = new Set(pending.concat(received).map((letter) => letter.recipientId));
+        ui.correspondenceRecipient.replaceChildren();
+        for (const recipient of CORRESPONDENCE_RECIPIENTS) {
+            const npc = findNpcData(recipient.id);
+            const option = document.createElement('option');
+            option.value = recipient.id;
+            option.textContent = npc && npc.name && npc.name.es ? npc.name.es : recipient.id;
+            option.disabled = sentRecipients.has(recipient.id);
+            ui.correspondenceRecipient.append(option);
+        }
+        ui.correspondenceSendButton.disabled = correspondence.lastSentDay === state.day ||
+            state.coins < CORRESPONDENCE_COST || sentRecipients.size >= CORRESPONDENCE_RECIPIENTS.length;
+        ui.correspondenceSendButton.textContent = `Enviar carta · ${CORRESPONDENCE_COST} monedas`;
+
+        ui.correspondencePending.replaceChildren();
+        if (pending.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'merchant-summary';
+            empty.textContent = 'No hay respuestas pendientes.';
+            ui.correspondencePending.append(empty);
+        } else {
+            for (const letter of pending) {
+                const recipient = CORRESPONDENCE_RECIPIENTS.find((item) => item.id === letter.recipientId);
+                if (!recipient) {
+                    continue;
+                }
+                const npc = findNpcData(recipient.id);
+                const row = document.createElement('div');
+                row.className = 'shop-item';
+                const details = document.createElement('span');
+                details.textContent = npc && npc.name && npc.name.es ? npc.name.es : recipient.id;
+                const delivery = document.createElement('small');
+                delivery.textContent = `Respuesta el día ${letter.deliveryDay}`;
+                details.append(delivery);
+                row.append(details);
+                ui.correspondencePending.append(row);
+            }
+        }
+
+        ui.correspondenceReceived.replaceChildren();
+        if (received.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'merchant-summary';
+            empty.textContent = 'Todavía no has recibido respuestas.';
+            ui.correspondenceReceived.append(empty);
+        } else {
+            for (const letter of received) {
+                const recipient = CORRESPONDENCE_RECIPIENTS.find((item) => item.id === letter.recipientId);
+                if (!recipient) {
+                    continue;
+                }
+                const npc = findNpcData(recipient.id);
+                const card = document.createElement('article');
+                card.className = 'postcard-card';
+                const title = document.createElement('h4');
+                title.textContent = `${letter.title} · ${npc && npc.name && npc.name.es ? npc.name.es : recipient.id}`;
+                const text = document.createElement('p');
+                text.textContent = letter.text;
+                const reward = document.createElement('p');
+                reward.textContent = letter.friendshipReward > 0
+                    ? `Día ${letter.deliveryDay} · +${letter.friendshipReward} de amistad`
+                    : `Día ${letter.deliveryDay} · vuestra amistad ya está al máximo`;
+                card.append(title, text, reward);
+                ui.correspondenceReceived.append(card);
+            }
+        }
+    }
+
     function openSeedOrderPanel() {
         if (!rules.isNearSeedMailbox(state) || seedOrderOpen || !ui.savePanel.hidden) {
             return;
@@ -12899,6 +13149,7 @@
         seedOrderOpen = true;
         keys.clear();
         ui.seedOrderMessage.textContent = '';
+        ui.correspondenceMessage.textContent = '';
         renderSeedOrderPanel();
         ui.seedOrderPanel.hidden = false;
         ui.seedOrderCloseButton.focus();
@@ -16732,6 +16983,15 @@
                 if (seedOrderOpen) {
                     renderSeedOrderPanel();
                 }
+            } else if (event.type === 'correspondence-delivered') {
+                const recipient = CORRESPONDENCE_RECIPIENTS.find((item) => item.id === event.recipientId);
+                const npc = recipient && findNpcData(recipient.id);
+                const name = npc && npc.name && npc.name.es ? npc.name.es : 'tu vecino';
+                playAudio('reward');
+                showToast(`Llegó una carta de ${name}. Revisa el buzón para leer su respuesta.`);
+                if (seedOrderOpen) {
+                    renderSeedOrderPanel();
+                }
             } else if (event.type === 'crow-stole-crop') {
                 const crop = cropById(event.cropId);
                 showToast(`¡Los cuervos se llevaron ${crop ? crop.name.toLowerCase() : 'un cultivo'}!`);
@@ -17687,7 +17947,7 @@
         ctx.fillRect(x + 4, y + 8, 16, 3);
         ctx.fillStyle = '#e6d7b5';
         ctx.fillRect(x + 4, y + 13, 16, 3);
-        if (state.seedOrders.length > 0) {
+        if (state.seedOrders.length > 0 || state.correspondence.received.length > 0) {
             ctx.fillStyle = '#c95b45';
             ctx.fillRect(x + 21, y + 2, 3, 10);
             ctx.fillRect(x + 22, y + 2, 7, 4);
@@ -20250,6 +20510,30 @@
         });
         ui.travelingMerchantCloseButton.addEventListener('click', closeShop);
         ui.seedOrderCloseButton.addEventListener('click', closeSeedOrderPanel);
+        ui.correspondenceSendButton.addEventListener('click', () => {
+            const result = rules.sendCorrespondence(state, ui.correspondenceRecipient.value);
+            if (!result.ok) {
+                const messages = {
+                    'daily-limit': 'Ya enviaste una carta hoy. Vuelve mañana.',
+                    'already-sent': 'Ya escribiste a ese vecino.',
+                    'not-enough-coins': `Necesitas ${CORRESPONDENCE_COST} monedas para enviar una carta.`,
+                    'too-far': 'Acércate al buzón de la granja para enviar la carta.',
+                    'wrong-location': 'Las cartas se envían desde el buzón de la granja.',
+                    'invalid-recipient': 'Elige un vecino válido.'
+                };
+                ui.correspondenceMessage.textContent = messages[result.code] || 'No se pudo enviar la carta.';
+                renderSeedOrderPanel();
+                return;
+            }
+            const recipient = CORRESPONDENCE_RECIPIENTS.find((item) => item.id === result.letter.recipientId);
+            const npc = recipient && findNpcData(recipient.id);
+            const name = npc && npc.name && npc.name.es ? npc.name.es : 'tu vecino';
+            ui.correspondenceMessage.textContent = `Carta enviada a ${name}. La respuesta llegará el día ${result.letter.deliveryDay}.`;
+            playAudio('buy');
+            updateHud();
+            saveGame();
+            renderSeedOrderPanel();
+        });
         ui.ordersCloseButton.addEventListener('click', closeOrders);
         ui.rumorCloseButton.addEventListener('click', closeRumorBoard);
         ui.almanacOpenButton.addEventListener('click', openAlmanac);
