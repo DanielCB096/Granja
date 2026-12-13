@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-12): 156/156.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **84 propuestas cerradas, 18 en curso y 0 disponibles.** Suite final: 256/256; el juego arranca sin errores de consola ni 404 de assets.
+- **90 propuestas cerradas, 12 en curso y 0 disponibles.** Suite final: 269/269; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -920,12 +920,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-084](docs/agentes/PF-084-diario-exploracion.md)
 
 ### PF-085 — Colmenar de la granja
-- **Estado:** En curso
-- **Responsable:** agente-57
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-15
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir colmenas junto a cultivos florales, esperar varios días y recoger miel para cocinar o vender.
 - **Listo cuando:** la construcción valida y consume materiales, cada colmena produce como máximo una vez por ciclo, los cultivos florales cercanos mejoran la producción y el progreso se conserva al guardar y cargar.
+- **Informe:** [PF-085](docs/agentes/PF-085-colmenar-granja.md)
 
 ### PF-086 — Observatorio de luciérnagas
 - **Estado:** En curso
@@ -936,12 +937,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** las apariciones respetan sus condiciones, cada variedad se registra una sola vez, el cuaderno refleja los descubrimientos y estos se conservan al guardar y cargar.
 
 ### PF-087 — Recetas favoritas del fogón
-- **Estado:** En curso
-- **Responsable:** agente-59
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-25
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** marcar y desmarcar recetas conocidas como favoritas para encontrarlas rápidamente al usar el fogón.
 - **Listo cuando:** se puede activar y quitar el favorito de una receta conocida, filtrar la lista para mostrar solo favoritas y conservar la selección al guardar y cargar.
+- **Informe:** [PF-087](docs/agentes/PF-087-recetas-favoritas-fogon.md)
 
 ### PF-088 — Refugio de criaturas del valle
 - **Estado:** En curso
@@ -1008,12 +1010,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** las cajas consumen materiales, solo se colocan en espacios válidos, generan visitas bajo condiciones reproducibles y su progreso se conserva al guardar y cargar.
 
 ### PF-096 — Álbum de paseos del valle
-- **Estado:** En curso
-- **Responsable:** agente-68
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-44
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** registrar en un álbum las zonas y lugares destacados que visita, y consultar un recuerdo breve con el día en que los descubrió.
 - **Listo cuando:** cada lugar se registra una sola vez, el álbum distingue los lugares conocidos de los pendientes y los recuerdos persisten al guardar y cargar partidas independientes.
+- **Informe:** [PF-096](docs/agentes/PF-096-album-paseos-valle.md)
 
 ### PF-097 — Comedero para aves silvestres
 - **Estado:** En curso
@@ -1024,28 +1027,31 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el comedero solo se coloca en espacios válidos, rellenarlo consume semillas una sola vez, las visitas varían con la hora o el clima, las nuevas observaciones aparecen en la guía de aves y el progreso se conserva al guardar y cargar.
 
 ### PF-098 — Calendario de cultivos y cosechas
-- **Estado:** En curso
-- **Responsable:** agente-70
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-49
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un calendario semanal que indique qué cultivos tiene plantados, cuánto les falta para madurar y qué productos están listos para cosechar.
 - **Listo cuando:** el calendario coincide con el estado de las parcelas, se actualiza al sembrar, cosechar o cambiar de día y consultarlo no altera el crecimiento ni el inventario.
+- **Informe:** [PF-098](docs/agentes/PF-098-calendario-cultivos-cosechas.md)
 
 ### PF-099 — Intercambio de semillas del valle
-- **Estado:** En curso
-- **Responsable:** agente-71
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-51
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** cambiar una cosecha sobrante por una semilla elegida por un vecino, con ofertas que reflejen los cultivos de cada familia.
 - **Listo cuando:** cada vecino ofrece un intercambio identificable, solo se completa si hay existencias y espacio de inventario, las cantidades se descuentan y entregan correctamente, y el historial de intercambios se conserva al guardar y cargar.
+- **Informe:** [PF-099](docs/agentes/PF-099-intercambio-semillas-del-valle.md)
 
 ### PF-100 — Herbario de plantas silvestres
-- **Estado:** En curso
-- **Responsable:** agente-72
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-52
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar desde la mochila las plantas silvestres que ha recogido, sus zonas de aparición y los días que tardan en volver a crecer.
 - **Listo cuando:** las plantas no recogidas aparecen como desconocidas; al recoger bayas, hierbas, setas o flores se revelan su nombre, zona y tiempo de regeneración, y el descubrimiento se conserva al guardar y cargar.
+- **Informe:** [PF-100](docs/agentes/PF-100-herbario-plantas-silvestres.md)
 
 ### PF-101 — Planificador de siembras
 - **Estado:** En curso
