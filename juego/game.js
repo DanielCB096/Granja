@@ -12156,6 +12156,33 @@
         });
     }
 
+    async function optionalSpriteSheet(name) {
+        const base = `fx/${name}/${name}`;
+        try {
+            const [atlas, image] = await Promise.all([
+                loadJson(`${base}.json`),
+                loadImage(`${base}.png`)
+            ]);
+            const pixelfx = atlas.meta && atlas.meta.pixelfx;
+            if (!pixelfx || !Array.isArray(atlas.frames) || !atlas.frames.length ||
+                !Number.isFinite(pixelfx.fps) || pixelfx.fps <= 0 || !Array.isArray(pixelfx.frameSize) ||
+                !Array.isArray(pixelfx.pivot)) {
+                throw new Error(`Metadatos de sprite sheet inválidos: ${base}.json`);
+            }
+            return {
+                image,
+                frames: atlas.frames.map((entry) => entry.frame),
+                frameSize: pixelfx.frameSize,
+                fps: pixelfx.fps,
+                loop: Boolean(pixelfx.loop),
+                pivot: pixelfx.pivot
+            };
+        } catch (error) {
+            console.warn(error.message);
+            return null;
+        }
+    }
+
     async function loadAssets() {
         const cropEntries = await Promise.all(data.crops.map(async (crop) => [
             crop.id,
@@ -12181,12 +12208,19 @@
                 : `../criaturas_originales/evoluciones/${species}_idle.bmp`;
             return [species, await optionalBitmap(path)];
         }));
+        const ambientFxEntries = await Promise.all(
+            ['falling-leaves', 'cherry-blossoms', 'ripples', 'butterfly'].map(async (name) => [
+                name,
+                await optionalSpriteSheet(name)
+            ])
+        );
 
         return {
             crops: Object.fromEntries(cropEntries),
             npcs: Object.fromEntries(npcEntries),
             props: Object.fromEntries(propEntries),
             creatures: Object.fromEntries(creatureEntries),
+            ambientFx: Object.fromEntries(ambientFxEntries),
             player: await optionalBitmap('../personajes/walk/nino.bmp')
         };
     }
@@ -20437,6 +20471,15 @@
         ctx.ellipse(x, y, 32, 17, 0, 0, Math.PI * 2);
         ctx.fill();
         if (pond.built) {
+            const ripples = assets.ambientFx && assets.ambientFx.ripples;
+            if (ripples && state.weather !== 'rainy') {
+                ctx.save();
+                ctx.beginPath();
+                ctx.ellipse(x, y, 32, 17, 0, 0, Math.PI * 2);
+                ctx.clip();
+                drawSpriteSheet(ripples, x, y, 0.5, 0.62);
+                ctx.restore();
+            }
             ctx.fillStyle = '#8fc0b0';
             ctx.fillRect(x - 19, y - 5, 12, 2);
             ctx.fillRect(x + 7, y + 5, 14, 2);
@@ -20773,6 +20816,55 @@
         }
         ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
         return true;
+    }
+
+    function drawSpriteSheet(sheet, x, y, scale = 1, opacity = 1) {
+        if (!sheet || !sheet.frames.length || !Number.isFinite(sheet.fps) || sheet.fps <= 0) {
+            return false;
+        }
+        const frameCount = sheet.frames.length;
+        const elapsedFrame = Math.floor(animationTime * sheet.fps);
+        const frameIndex = sheet.loop ? elapsedFrame % frameCount : Math.min(frameCount - 1, elapsedFrame);
+        const frame = sheet.frames[frameIndex];
+        if (!frame) {
+            return false;
+        }
+        ctx.save();
+        ctx.globalAlpha *= opacity;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+            sheet.image,
+            frame.x,
+            frame.y,
+            frame.w,
+            frame.h,
+            x - sheet.pivot[0] * scale,
+            y - sheet.pivot[1] * scale,
+            frame.w * scale,
+            frame.h * scale
+        );
+        ctx.restore();
+        return true;
+    }
+
+    function drawSeasonalPixelfx() {
+        if (state.weather === 'rainy' || state.hour < 6 || state.hour >= 20) {
+            return;
+        }
+        const season = getSeasonForDay(state.day);
+        const effectName = season && season.id === 'primavera'
+            ? 'cherry-blossoms'
+            : season && season.id === 'otono' ? 'falling-leaves' : null;
+        const sheet = effectName && assets.ambientFx && assets.ambientFx[effectName];
+        if (!sheet) {
+            return;
+        }
+        const scale = Math.min(WORLD.width / sheet.frameSize[0], WORLD.height / sheet.frameSize[1]);
+        const left = (WORLD.width - sheet.frameSize[0] * scale) / 2;
+        const top = (WORLD.height - sheet.frameSize[1] * scale) / 2;
+        const pivotX = left + sheet.pivot[0] * scale;
+        const pivotY = top + sheet.pivot[1] * scale;
+        drawSpriteSheet(sheet, pivotX, pivotY, scale, 0.28);
     }
 
     function getTintedDecorationImage(image, decoration) {
@@ -21731,17 +21823,20 @@
         const discovered = new Set(state.discoveredButterflies);
         const target = findInteractionTarget();
         for (const [index, butterfly] of rules.getVisibleButterflies(state).entries()) {
-            const flap = 0.65 + (Math.sin(animationTime * 8 + index) + 1) * 0.2;
-            ctx.save();
-            ctx.translate(butterfly.x, butterfly.y);
-            ctx.fillStyle = butterfly.color;
-            ctx.beginPath();
-            ctx.ellipse(-4, -2, 5, 4 * flap, -0.5, 0, Math.PI * 2);
-            ctx.ellipse(4, -2, 5, 4 * flap, 0.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#584b43';
-            ctx.fillRect(-1, -3, 2, 7);
-            ctx.restore();
+            if (!drawSpriteSheet(assets.ambientFx && assets.ambientFx.butterfly,
+                butterfly.x, butterfly.y, 0.4, 0.9)) {
+                const flap = 0.65 + (Math.sin(animationTime * 8 + index) + 1) * 0.2;
+                ctx.save();
+                ctx.translate(butterfly.x, butterfly.y);
+                ctx.fillStyle = butterfly.color;
+                ctx.beginPath();
+                ctx.ellipse(-4, -2, 5, 4 * flap, -0.5, 0, Math.PI * 2);
+                ctx.ellipse(4, -2, 5, 4 * flap, 0.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#584b43';
+                ctx.fillRect(-1, -3, 2, 7);
+                ctx.restore();
+            }
             ctx.fillStyle = '#f8f2d8';
             ctx.font = 'bold 8px sans-serif';
             ctx.textAlign = 'center';
@@ -21923,6 +22018,7 @@
             drawMineralVeins();
             drawDecorationPreview();
             drawMapExits();
+            drawSeasonalPixelfx();
         }
         drawTimeOverlay();
         drawWeatherOverlay();

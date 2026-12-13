@@ -29,6 +29,49 @@ const dimensionesPng = (relativa) => {
     return { width: imagen.readUInt32BE(16), height: imagen.readUInt32BE(20) };
 };
 
+const efectosPixelfx = [
+    ['falling-leaves', 'weather/falling-leaves', 320, 180],
+    ['cherry-blossoms', 'weather/cherry-blossoms', 320, 180],
+    ['ripples', 'water/ripples', 136, 52],
+    ['butterfly', 'critters/butterfly', 128, 88]
+];
+
+test('cada efecto ambiental de pixelfx tiene sheet y metadatos reproducibles', () => {
+    for (const [nombre, id, anchoCuadro, altoCuadro] of efectosPixelfx) {
+        const base = path.join('juego', 'fx', nombre, nombre);
+        const imagen = `${base}.png`;
+        const json = `${base}.json`;
+        assert.ok(existe(imagen), `falta el sheet ${imagen}`);
+        assert.ok(existe(json), `faltan los metadatos ${json}`);
+
+        const atlas = JSON.parse(fs.readFileSync(path.join(root, json), 'utf8'));
+        const pixelfx = atlas.meta && atlas.meta.pixelfx;
+        assert.ok(pixelfx, `faltan los metadatos pixelfx de ${nombre}`);
+        assert.equal(pixelfx.id, id, nombre);
+        assert.ok(Number.isFinite(pixelfx.fps) && pixelfx.fps > 0, `fps inválidos en ${nombre}`);
+        assert.equal(pixelfx.loop, true, `${nombre} debe ser un bucle`);
+        assert.deepEqual(pixelfx.frameSize, [anchoCuadro, altoCuadro], nombre);
+        assert.equal(pixelfx.frames, atlas.frames.length, `cantidad de cuadros de ${nombre}`);
+        assert.equal(pixelfx.pivot.length, 2, `pivote de ${nombre}`);
+        assert.deepEqual(dimensionesPng(imagen), {
+            width: atlas.meta.size.w,
+            height: atlas.meta.size.h
+        }, `dimensiones del sheet ${nombre}`);
+
+        for (const cuadro of atlas.frames) {
+            assert.deepEqual(
+                [cuadro.frame.w, cuadro.frame.h],
+                pixelfx.frameSize,
+                `tamaño de cuadro ${cuadro.filename}`
+            );
+            assert.ok(cuadro.frame.x >= 0 && cuadro.frame.y >= 0 &&
+                cuadro.frame.x + cuadro.frame.w <= atlas.meta.size.w &&
+                cuadro.frame.y + cuadro.frame.h <= atlas.meta.size.h,
+            `cuadro fuera del sheet ${cuadro.filename}`);
+        }
+    }
+});
+
 test('cada vecino del mapa tiene sprite estático y de caminar', () => {
     const faltan = [];
     for (const npc of rules.NPC_LAYOUT) {
