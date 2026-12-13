@@ -874,6 +874,7 @@ test('la expansión y sus cultivos se conservan al cargar, y las parcelas cerrad
     state.farmExpansionLevel = 1;
     state.plots[20] = {
         cropId: 'lechuga',
+        name: '',
         weed: false,
         growthHours: 3,
         wateredDay: state.day,
@@ -890,6 +891,7 @@ test('la expansión y sus cultivos se conservan al cargar, y las parcelas cerrad
     assert.deepEqual(restored.plots[20], state.plots[20]);
     assert.deepEqual(restored.plots[24], {
         cropId: null,
+        name: '',
         weed: false,
         growthHours: 0,
         wateredDay: -1,
@@ -4535,4 +4537,36 @@ test('los huevos se pueden cocinar y vender', () => {
     assert.equal(sale.total, 2 * rules.CHICKEN_EGG_PRODUCT.sell + cooked.recipe.product.sell);
     assert.equal(state.inventory.huevo, 0);
     assert.equal(state.inventory.tortilla_gallinera, 0);
+});
+
+test('las parcelas aceptan nombres breves y rechazan texto no válido', () => {
+    const state = newState();
+
+    const renamed = rules.setPlotName(state, 0, '  Sol de otoño  ');
+    assert.equal(renamed.ok, true);
+    assert.equal(renamed.name, 'Sol de otoño');
+    assert.equal(state.plots[0].name, 'Sol de otoño');
+    assert.equal(rules.setPlotName(state, 0, '   ').code, 'invalid-name');
+    assert.equal(rules.setPlotName(state, 0, 'nombre demasiado largo').code, 'invalid-name');
+    assert.equal(rules.setPlotName(state, 0, '<bancal>').code, 'invalid-name');
+    assert.equal(rules.setPlotName(state, -1, 'Huerto').code, 'invalid-target');
+    assert.equal(rules.setPlotName(state, state.plots.length, 'Huerto').code, 'invalid-target');
+    const greenhousePlotIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) => position.location === 'greenhouse');
+    assert.equal(rules.setPlotName(state, greenhousePlotIndex, 'Huerto').code, 'locked');
+    assert.equal(state.plots[0].name, 'Sol de otoño');
+});
+
+test('los nombres de parcela sobreviven a la cosecha y al guardado y se sanea texto corrupto', () => {
+    const state = newState();
+    assert.equal(rules.setPlotName(state, 0, 'Bancal norte').ok, true);
+    plantAndHarvest(state, 0, 'lechuga');
+    assert.equal(state.plots[0].name, 'Bancal norte');
+
+    state.plots[1].name = '<etiqueta>';
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.plots[0].name, 'Bancal norte');
+    assert.equal(restored.plots[1].name, '');
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.plots[0].name, '');
 });

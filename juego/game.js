@@ -13,7 +13,7 @@
         movementSpeed: 112
     });
     const RESERVED_CONTROL_CODES = new Set([
-        'Escape', 'KeyG', 'KeyK', 'KeyM', 'KeyO', 'KeyP', 'KeyQ', 'Digit1', 'Digit2', 'Digit3', 'Digit4'
+        'Escape', 'KeyG', 'KeyK', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'Digit1', 'Digit2', 'Digit3', 'Digit4'
     ]);
     const ARROW_CONTROL_ACTIONS = Object.freeze({
         ArrowUp: 'up',
@@ -23,6 +23,7 @@
     });
     const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'];
     const WORLD = { width: 768, height: 448, tile: 32 };
+    const MAX_PLOT_NAME_LENGTH = 12;
     const MAX_MAP_MARKERS = 3;
     const MAX_MAP_MARKER_NAME_LENGTH = 40;
     const LOCATION_NAMES = {
@@ -1207,9 +1208,18 @@
         return nearestNpc;
     }
 
-    function emptyPlot(rotationHistory = [], rotationYieldRemainder = 0) {
+    function normalizePlotName(name) {
+        const normalized = typeof name === 'string' ? name.trim() : '';
+        return normalized.length > 0 && normalized.length <= MAX_PLOT_NAME_LENGTH &&
+            /^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[ '-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*$/u.test(normalized)
+            ? normalized
+            : '';
+    }
+
+    function emptyPlot(rotationHistory = [], rotationYieldRemainder = 0, name = '') {
         return {
             cropId: null,
+            name: normalizePlotName(name),
             weed: false,
             growthHours: 0,
             wateredDay: -1,
@@ -2197,6 +2207,28 @@
             (Number.isInteger(state && state.farmExpansionLevel) && state.farmExpansionLevel >= position.expansionLevel)));
     }
 
+    function setPlotName(state, plotIndex, name) {
+        if (!state || typeof state !== 'object' || !Array.isArray(state.plots)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!Number.isInteger(plotIndex) || plotIndex < 0 || plotIndex >= ALL_PLOT_POSITIONS.length) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if (!isFarmPlotUnlocked(state, plotIndex)) {
+            return { ok: false, code: 'locked' };
+        }
+        const normalizedName = normalizePlotName(name);
+        if (!normalizedName) {
+            return { ok: false, code: 'invalid-name' };
+        }
+        const plot = state.plots[plotIndex];
+        if (!plot || typeof plot !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        plot.name = normalizedName;
+        return { ok: true, code: 'renamed', name: normalizedName };
+    }
+
     function getPollinatedPlotIndices(state) {
         const beehiveSites = new Map(BEEHIVE_SITES.map((site) => [site.id, site]));
         const beehiveCenters = (Array.isArray(state && state.beehives) ? state.beehives : [])
@@ -2967,7 +2999,7 @@
             plot.wateringStreak = 0;
             plot.lastWateredDay = -1;
         } else if (crop.growth.regrow_hours === null || crop.growth.regrow_hours === undefined) {
-            state.plots[plotIndex] = emptyPlot(rotationHistory, rotationYieldRemainder);
+            state.plots[plotIndex] = emptyPlot(rotationHistory, rotationYieldRemainder, plot.name);
         } else {
             plot.growthHours = Math.max(0, crop.growth.hours - crop.growth.regrow_hours);
             plot.wateredDay = -1;
@@ -3802,7 +3834,7 @@
         const plotIndex = vulnerablePlotIndices[Math.max(0, Math.min(vulnerablePlotIndices.length - 1, randomIndex))];
         const plot = state.plots[plotIndex];
         const cropId = plot.cropId;
-        state.plots[plotIndex] = emptyPlot(plot.rotationHistory, plot.rotationYieldRemainder);
+        state.plots[plotIndex] = emptyPlot(plot.rotationHistory, plot.rotationYieldRemainder, plot.name);
         return {
             ok: true,
             code: 'stolen',
@@ -5300,16 +5332,17 @@
                 }
                 const rotationHistory = normalizeRotationHistory(source.rotationHistory, cropIds);
                 const rotationYieldRemainder = normalizeRotationYieldRemainder(source.rotationYieldRemainder);
+                const name = normalizePlotName(source.name);
                 if (!crop) {
                     return {
-                        ...emptyPlot(rotationHistory, rotationYieldRemainder),
+                        ...emptyPlot(rotationHistory, rotationYieldRemainder, name),
                         weed: source.weed === true && ['farm', 'meadow'].includes(position.location) &&
                             isFarmPlotUnlocked(state, index)
                     };
                 }
                 if (!isFarmPlotUnlocked(state, index) ||
                     (crop.greenhouseOnly && (position.location !== 'greenhouse' || !state.greenhouseBuilt))) {
-                    return emptyPlot();
+                    return emptyPlot([], 0, name);
                 }
                 const hasAdjacentWeedPlot = getAdjacentPlotIndices(index).some((neighborIndex) => {
                     const neighborPosition = ALL_PLOT_POSITIONS[neighborIndex];
@@ -5322,6 +5355,7 @@
                 const weedDelayDays = hasAdjacentWeedPlot ? 1 : 0;
                 return {
                     cropId: source.cropId,
+                    name,
                     growthHours: Number.isFinite(source.growthHours)
                         ? Math.max(0, Math.min(crop.growth.hours + weedDelayHours, source.growthHours))
                         : 0,
@@ -5914,6 +5948,7 @@
 
     const rules = {
         ALL_PLOT_POSITIONS,
+        MAX_PLOT_NAME_LENGTH,
         ACHIEVEMENT_DEFINITIONS,
         BIRD_SPECIES,
         BEEHIVE_CYCLE_DAYS,
@@ -6111,6 +6146,7 @@
         getGrowthStage,
         isPlayerBlockedBy,
         isFarmPlotUnlocked,
+        setPlotName,
         isCropInSeason,
         isDecorationPositionAvailable,
         isHouseFurniturePositionAvailable,
@@ -7746,6 +7782,9 @@
             }
         } else if (target.type === 'bed') {
             ui.prompt.textContent = state.hour >= 20 ? 'E · Dormir y comenzar un nuevo día' : 'La casa · vuelve cuando anochezca para dormir.';
+        }
+        if (target.type === 'plot' && rules.isFarmPlotUnlocked(state, target.index)) {
+            ui.prompt.textContent += ' · N · Nombrar';
         }
     }
 
@@ -12432,6 +12471,19 @@
                 }
             }
 
+            if (plot.name) {
+                ctx.save();
+                ctx.font = 'bold 8px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const labelWidth = Math.min(40, ctx.measureText(plot.name).width + 4);
+                ctx.fillStyle = 'rgba(53, 42, 33, 0.9)';
+                ctx.fillRect(position.x + 17 - labelWidth / 2, position.y - 13, labelWidth, 10);
+                ctx.fillStyle = '#f8f2d8';
+                ctx.fillText(plot.name, position.x + 17, position.y - 8, 36);
+                ctx.restore();
+            }
+
             if (sprinklerPreviewPlotIndices && sprinklerPreviewPlotIndices.has(index)) {
                 ctx.fillStyle = 'rgba(118, 205, 211, 0.28)';
                 ctx.fillRect(position.x + 1, position.y + 1, 32, 32);
@@ -12954,6 +13006,28 @@
         return ['up', 'down', 'left', 'right'].includes(action) ? action : undefined;
     }
 
+    function renameNearbyPlot() {
+        const target = findNearbyPlotTarget();
+        if (!target) {
+            showToast('Acércate a un bancal para ponerle nombre.');
+            return;
+        }
+        const plot = state.plots[target.index];
+        const name = global.prompt(`Nombre del bancal (máximo ${rules.MAX_PLOT_NAME_LENGTH} caracteres):`, plot.name || '');
+        if (name === null) {
+            return;
+        }
+        const result = rules.setPlotName(state, target.index, name);
+        if (!result.ok) {
+            playAudio('error');
+            showToast('Usa de 1 a 12 letras o números; puedes separar palabras con espacios, guiones o apóstrofos.');
+            return;
+        }
+        saveGame();
+        setPrompt();
+        showToast(`El bancal ahora se llama «${result.name}».`);
+    }
+
     function onKeyDown(event) {
         if (dialogueHistoryOpen) {
             if (event.code === 'Escape') {
@@ -12978,7 +13052,7 @@
             return;
         }
         if (targetTag === 'BUTTON' && event.code !== 'Escape' && event.code !== 'KeyK' && event.code !== 'KeyM' &&
-            event.code !== 'KeyQ' && event.code !== 'KeyP' && event.code !== 'KeyO' && event.code !== 'KeyG' &&
+            event.code !== 'KeyN' && event.code !== 'KeyQ' && event.code !== 'KeyP' && event.code !== 'KeyO' && event.code !== 'KeyG' &&
             !/^Digit[1-4]$/.test(event.code) && !controlAction) {
             return;
         }
@@ -13022,6 +13096,9 @@
         if (controlAction === 'interact') {
             event.preventDefault();
             performAction();
+        } else if (event.code === 'KeyN') {
+            event.preventDefault();
+            renameNearbyPlot();
         } else if (event.code === 'Escape') {
             if (controlsPanelOpen) {
                 closeControlsPanel();
