@@ -401,6 +401,50 @@ test('alternar familias de cultivos añade un bonus acumulativo de rendimiento',
     assert.deepEqual(state.plots[0].rotationHistory, ['sandia', 'lechuga', 'sandia']);
 });
 
+test('el cuaderno de rotación refleja las siembras recientes y estima la parcela cansada', () => {
+    const state = rules.createInitialState(catalog.crops);
+    plantAndHarvest(state, 0, 'lechuga');
+    plantAndHarvest(state, 0, 'lechuga');
+    state.inventory.semilla_lechuga += 1;
+    assert.equal(rules.plantSeed(state, 0, 'lechuga', cropsById).ok, true);
+    const beforeReading = JSON.stringify(state);
+
+    const journal = rules.getCropRotationJournal(state, cropsById);
+    const entry = journal.entries.find((item) => item.plotIndex === 0);
+
+    assert.deepEqual(entry.recentCrops.map((crop) => crop.id), ['lechuga', 'lechuga', 'lechuga']);
+    assert.equal(entry.effect, 'tired');
+    assert.equal(entry.yieldMultiplier, 0.75);
+    assert.equal(entry.expectedYield, 1);
+    assert.equal(JSON.stringify(state), beforeReading);
+    state.plots[0].growthHours = cropsById.lechuga.growth.hours;
+    assert.equal(rules.harvestPlot(state, 0, cropsById).quantity, entry.expectedYield);
+});
+
+test('el cuaderno explica la alternancia y conserva la estimación al restaurar la partida', () => {
+    const state = rules.createInitialState(catalog.crops);
+    state.day = 1;
+    plantAndHarvest(state, 0, 'lechuga');
+    state.day = 8;
+    plantAndHarvest(state, 0, 'sandia');
+    state.day = 1;
+    state.inventory.semilla_lechuga += 1;
+    assert.equal(rules.plantSeed(state, 0, 'lechuga', cropsById).ok, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    restored.farmSpecializationId = 'horticultura';
+    const entry = rules.getCropRotationJournal(restored, cropsById).entries.find((item) => item.plotIndex === 0);
+
+    assert.deepEqual(entry.recentCrops.map((crop) => crop.id), ['lechuga', 'sandia', 'lechuga']);
+    assert.equal(entry.effect, 'alternating');
+    assert.equal(entry.yieldMultiplier, 1.1);
+    restored.plots[0].growthHours = cropsById.lechuga.growth.hours;
+    const harvest = rules.harvestPlot(restored, 0, cropsById);
+    assert.equal(entry.expectedYield, 3);
+    assert.equal(entry.expectedYield, harvest.quantity);
+    assert.equal(restored.plots[0].rotationYieldRemainder, 0.5);
+});
+
 test('la calidad de la cosecha mejora con riego continuo, hierba cercana y lluvia', () => {
     const harvest = (plotIndex, wateringStreak, weather) => {
         const state = rules.createInitialState(catalog.crops);

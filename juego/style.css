@@ -168,6 +168,15 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .exploration-journal-entry.visited { border-color: #b7cba8; background: #edf5e6; }
 .exploration-journal-entry h3 { margin: 0 0 3px; color: #315640; font-size: 0.88rem; }
 .exploration-journal-entry p { margin: 0; color: #657766; font-size: 0.82rem; line-height: 1.4; }
+.crop-rotation-journal-panel { width: min(680px, calc(100vw - 32px)); max-height: min(88vh, 760px); }
+.crop-rotation-journal-summary { margin: 0 0 8px; color: #657766; font-size: 0.82rem; line-height: 1.45; }
+.crop-rotation-journal-list { display: grid; gap: 8px; max-height: min(62vh, 520px); overflow-y: auto; margin: 0; padding: 2px; list-style: none; }
+.crop-rotation-entry { display: grid; gap: 3px; border: 1px solid #e2e8db; border-radius: 9px; padding: 9px 11px; background: #f5f8ee; }
+.crop-rotation-entry.tired { border-color: #dfc5a5; background: #fbf2e7; }
+.crop-rotation-entry.alternating { border-color: #b7cba8; background: #edf5e6; }
+.crop-rotation-entry h3 { margin: 0 0 2px; color: #315640; font-size: 0.9rem; }
+.crop-rotation-entry p { margin: 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
+.crop-rotation-entry p:last-child { color: #315640; font-weight: 700; }
 .dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .bird-guide-panel[hidden], .fish-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .chicken-coop-panel[hidden], .snail-race-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
