@@ -389,6 +389,13 @@
         { id: 'barril', inventoryId: 'decoracion_barril', name: 'Barril decorativo', cost: 14, tintable: true },
         { id: 'farol', inventoryId: 'decoracion_farol', name: 'Farol de luciérnagas', cost: 20, tintable: false },
         {
+            id: 'caja_nido',
+            inventoryId: 'decoracion_caja_nido',
+            name: 'Caja-nido para aves',
+            materials: { hierba_aromatica: 1, barro: 1, flor_silvestre: 1 },
+            tintable: false
+        },
+        {
             id: 'espantapajaros',
             inventoryId: 'decoracion_espantapajaros',
             name: 'Espantapájaros',
@@ -506,7 +513,15 @@
     const BIRD_SPECIES = [
         { id: 'gorrion', name: 'Gorrión', habitat: 'Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', x: 620, y: 286, color: '#b88e56' },
         { id: 'martin_pescador', name: 'Martín pescador', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 6, untilHour: 12, weather: 'rainy', x: 630, y: 358, color: '#4d91a4' },
-        { id: 'buho', name: 'Búho del bosque', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 18, untilHour: 24, weather: null, x: 630, y: 304, color: '#8b7158' }
+        { id: 'buho', name: 'Búho del bosque', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 18, untilHour: 24, weather: null, x: 630, y: 304, color: '#8b7158' },
+        { id: 'carbonero', name: 'Carbonero común', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', season: 'primavera', nestOnly: true, color: '#d8bc48' },
+        { id: 'lavandera', name: 'Lavandera', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'rainy', season: 'primavera', nestOnly: true, color: '#aeb8bf' },
+        { id: 'golondrina', name: 'Golondrina', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', season: 'verano', nestOnly: true, color: '#446d86' },
+        { id: 'vencejo', name: 'Vencejo', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'rainy', season: 'verano', nestOnly: true, color: '#574d49' },
+        { id: 'petirrojo', name: 'Petirrojo', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', season: 'otono', nestOnly: true, color: '#bd7045' },
+        { id: 'mirlo', name: 'Mirlo', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'rainy', season: 'otono', nestOnly: true, color: '#454445' },
+        { id: 'herrerillo', name: 'Herrerillo', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', season: 'invierno', nestOnly: true, color: '#548ba0' },
+        { id: 'trepador', name: 'Trepador azul', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'rainy', season: 'invierno', nestOnly: true, color: '#547b91' }
     ];
     const OBSERVATORY_FIREFLIES = [
         { id: 'luciernaga_dorada', name: 'Luciérnaga dorada', habitat: 'Prado del Río', location: 'meadow', fromHour: 20, untilHour: 23, weather: 'sunny', condition: 'Noches despejadas · 20:00–23:00', x: 688, y: 149, color: 'rgba(255, 220, 92, ' },
@@ -1880,12 +1895,29 @@
         }
     }
 
-    function getVisibleBirds(location, hour, weather) {
+    function getVisibleBirds(location, hour, weather, day = 1, decorations = []) {
         if (!Object.hasOwn(LOCATION_NAMES, location) || !Number.isFinite(hour) || hour < 0 || hour >= 24) {
             return [];
         }
-        return BIRD_SPECIES.filter((bird) => bird.location === location && hour >= bird.fromHour &&
-            hour < bird.untilHour && (!bird.weather || bird.weather === weather));
+        const visibleBirds = BIRD_SPECIES.filter((bird) => !bird.nestOnly && bird.location === location &&
+            hour >= bird.fromHour && hour < bird.untilHour && (!bird.weather || bird.weather === weather));
+        const season = getSeasonForDay(day);
+        if (location !== 'farm' || !season || !Array.isArray(decorations)) {
+            return visibleBirds;
+        }
+
+        const visitors = BIRD_SPECIES.filter((bird) => bird.nestOnly && bird.season === season.id &&
+            bird.weather === weather && hour >= bird.fromHour && hour < bird.untilHour);
+        const nestBoxes = decorations.filter((item) => item && item.id === 'caja_nido' &&
+            Number.isFinite(item.x) && Number.isFinite(item.y));
+        return visibleBirds.concat(nestBoxes.flatMap((nest, index) => {
+            if (visitors.length === 0) {
+                return [];
+            }
+            const dayIndex = Number.isInteger(day) && day > 0 ? day : 1;
+            const bird = visitors[(dayIndex + index - 1) % visitors.length];
+            return [{ ...bird, x: nest.x + 4, y: nest.y - 8, nestIndex: index }];
+        }));
     }
 
     function getFishGuide(state) {
@@ -1913,7 +1945,8 @@
         if (!bird) {
             return { ok: false, code: 'invalid-bird' };
         }
-        if (!getVisibleBirds(state.location, state.hour, state.weather).some((item) => item.id === birdId)) {
+        if (!getVisibleBirds(state.location, state.hour, state.weather, state.day, state.decorations)
+            .some((item) => item.id === birdId)) {
             return { ok: false, code: 'not-available' };
         }
         if (!Array.isArray(state.discoveredBirds)) {
@@ -3754,12 +3787,15 @@
         return { ok: true, code: 'crafted', item: STONE_PATH_DEFINITION, quantity: 1 };
     }
 
-    function craftScarecrow(state) {
+    function craftDecoration(state, decorationId) {
         if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
             return { ok: false, code: 'invalid-state' };
         }
-        const scarecrow = DECORATION_DEFINITIONS.find((item) => item.id === 'espantapajaros');
-        const missingMaterials = Object.entries(scarecrow.materials)
+        const decoration = DECORATION_DEFINITIONS.find((item) => item.id === decorationId);
+        if (!decoration || !decoration.materials) {
+            return { ok: false, code: 'invalid-decoration' };
+        }
+        const missingMaterials = Object.entries(decoration.materials)
             .map(([itemId, quantity]) => ({
                 itemId,
                 quantity,
@@ -3770,11 +3806,15 @@
             return { ok: false, code: 'not-enough-materials', missingMaterials };
         }
 
-        for (const [itemId, quantity] of Object.entries(scarecrow.materials)) {
+        for (const [itemId, quantity] of Object.entries(decoration.materials)) {
             state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
         }
-        state.inventory[scarecrow.inventoryId] = (state.inventory[scarecrow.inventoryId] || 0) + 1;
-        return { ok: true, code: 'crafted', item: scarecrow, quantity: 1 };
+        state.inventory[decoration.inventoryId] = (state.inventory[decoration.inventoryId] || 0) + 1;
+        return { ok: true, code: 'crafted', item: decoration, decoration, quantity: 1 };
+    }
+
+    function craftScarecrow(state) {
+        return craftDecoration(state, 'espantapajaros');
     }
 
     function placeSprinkler(state, plotIndex) {
@@ -7802,6 +7842,7 @@
         deliverSeedOrders,
         CROW_ATTACK_CHANCE,
         buildRainwaterTank,
+        craftDecoration,
         craftScarecrow,
         craftSprinkler,
         craftStonePathTile,
@@ -10200,7 +10241,13 @@
         if (nearbyFirefly) {
             return { type: 'firefly', id: nearbyFirefly.id };
         }
-        const nearbyBird = rules.getVisibleBirds(state.location, state.hour, state.weather).find((bird) =>
+        const nearbyBird = rules.getVisibleBirds(
+            state.location,
+            state.hour,
+            state.weather,
+            state.day,
+            state.decorations
+        ).find((bird) =>
             distanceTo(bird.x + 12, bird.y + 9) < 48
         );
         if (nearbyBird) {
@@ -12941,7 +12988,7 @@
                 : state.coins < decoration.cost;
             button.addEventListener('click', () => {
                 const result = materials.length > 0
-                    ? rules.craftScarecrow(state)
+                    ? rules.craftDecoration(state, decoration.id)
                     : rules.buyDecoration(state, decoration.id);
                 if (result.ok) {
                     playAudio('buy');
@@ -15241,6 +15288,22 @@
         ctx.fillRect(x + 15, y + 29, 2, 3);
     }
 
+    function drawNestBox(nest) {
+        const x = nest.x;
+        const y = nest.y;
+        ctx.fillStyle = '#6f4a2d';
+        ctx.fillRect(x + 5, y + 11, 22, 16);
+        ctx.fillStyle = '#9b6b3e';
+        ctx.fillRect(x + 3, y + 8, 26, 5);
+        ctx.fillRect(x + 7, y + 5, 18, 4);
+        ctx.fillStyle = '#51351f';
+        ctx.fillRect(x + 13, y + 15, 7, 7);
+        ctx.fillStyle = '#c28a4f';
+        ctx.fillRect(x + 7, y + 24, 18, 2);
+        ctx.fillStyle = '#e0b36e';
+        ctx.fillRect(x + 9, y + 12, 2, 10);
+    }
+
     function drawGlow(x, y, radius, color, strength) {
         const gradient = ctx.createRadialGradient(x, y, 1, x, y, radius);
         gradient.addColorStop(0, `${color}${strength})`);
@@ -15262,6 +15325,10 @@
             : LOCATION_DECORATIONS[state.location] || [];
         const target = findInteractionTarget();
         for (const prop of decorations) {
+            if (prop.id === 'caja_nido') {
+                drawNestBox(prop);
+                continue;
+            }
             if (prop.id === 'farol') {
                 drawFireflyLantern(prop);
                 if (target && target.type === 'firefly-lantern' && target.index === state.decorations.indexOf(prop)) {
@@ -15499,7 +15566,9 @@
         } else {
             const image = assets.props[decoration.id];
             ctx.globalAlpha = 0.55;
-            if (decoration.id === 'farol') {
+            if (decoration.id === 'caja_nido') {
+                drawNestBox(position);
+            } else if (decoration.id === 'farol') {
                 drawFireflyLantern({ id: 'farol', x: position.x, y: position.y, fireflies: 0 });
             } else if (image) {
                 ctx.drawImage(image, position.x, position.y, WORLD.tile, WORLD.tile);
@@ -16018,7 +16087,13 @@
 
     function drawBirds() {
         const discovered = new Set(state.discoveredBirds);
-        for (const bird of rules.getVisibleBirds(state.location, state.hour, state.weather)) {
+        for (const bird of rules.getVisibleBirds(
+            state.location,
+            state.hour,
+            state.weather,
+            state.day,
+            state.decorations
+        )) {
             const { x, y } = bird;
             ctx.fillStyle = bird.color;
             ctx.beginPath();
