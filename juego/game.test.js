@@ -2901,6 +2901,79 @@ test('el trueque solo abre en Villa Semilla durante la tarde', () => {
     assert.equal(state.inventory[offer.requestedItemId], 1);
 });
 
+test('el trueque ofrece cosechas y semillas de la familia de cada vecino', () => {
+    const offers = Array.from({ length: 6 }, (_, index) => rules.getDailyBarterOffer(index + 1));
+
+    assert.equal(new Set(offers.map((offer) => offer.sellerId)).size, 6);
+    for (const offer of offers) {
+        const requestedCrop = catalog.crops.find((crop) => crop.product.id === offer.requestedItemId);
+        const rewardCrop = catalog.crops.find((crop) => crop.seed.id === offer.rewardItemId);
+
+        assert.ok(requestedCrop);
+        assert.ok(rewardCrop);
+        assert.equal(offer.family, requestedCrop.category);
+        assert.equal(rewardCrop.category, requestedCrop.category);
+        assert.equal(offer.requestedQuantity, 1);
+        assert.equal(offer.rewardQuantity, 1);
+    }
+});
+
+test('el trueque exige existencias y espacio, y registra las cantidades intercambiadas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const offer = rules.getDailyBarterOffer(state.day);
+    state.location = 'village';
+    state.hour = 12;
+    assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'not-enough-items');
+
+    state.inventory[offer.requestedItemId] = 2;
+    const fillerIds = Object.keys(state.inventory).filter((itemId) =>
+        itemId !== offer.requestedItemId && itemId !== offer.rewardItemId
+    );
+    for (const itemId of fillerIds) {
+        if (Object.values(state.inventory).filter((count) => count > 0).length >= rules.MAX_INVENTORY_SLOTS) {
+            break;
+        }
+        state.inventory[itemId] = 1;
+    }
+
+    assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'inventory-full');
+    assert.equal(state.inventory[offer.requestedItemId], 2);
+    assert.equal(state.inventory[offer.rewardItemId] || 0, 0);
+
+    const freedSlot = fillerIds.find((itemId) => state.inventory[itemId] > 0);
+    assert.ok(freedSlot);
+    state.inventory[freedSlot] = 0;
+    assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).ok, true);
+    assert.equal(state.inventory[offer.requestedItemId], 1);
+    assert.equal(state.inventory[offer.rewardItemId], 1);
+    assert.deepEqual(state.barterHistory, [{
+        day: state.day,
+        sellerId: offer.sellerId,
+        requestedItemId: offer.requestedItemId,
+        requestedQuantity: offer.requestedQuantity,
+        rewardItemId: offer.rewardItemId,
+        rewardQuantity: offer.rewardQuantity
+    }]);
+});
+
+test('el historial de trueques se conserva y sanea al cargar partidas antiguas o inválidas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const offer = rules.getDailyBarterOffer(state.day);
+    state.location = 'village';
+    state.hour = 12;
+    state.inventory[offer.requestedItemId] = 1;
+    assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).ok, true);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.barterHistory, state.barterHistory);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).barterHistory, []);
+    const invalid = rules.normalizeState({
+        ...state,
+        barterHistory: [{ ...state.barterHistory[0], sellerId: 'desconocido' }, state.barterHistory[0]]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(invalid.barterHistory, state.barterHistory);
+});
+
 test('el compost se prepara con cosechas, se guarda y no se vende', () => {
     const state = newState();
     const recipe = rules.COOKING_RECIPES.find((item) => item.id === 'compost_basico');
