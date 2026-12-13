@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 415/415.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **139 propuestas cerradas, 11 en curso y 0 disponibles.** Suite final: 415/415; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 417/417.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **140 propuestas cerradas, 10 en curso y 1 disponible.** Suite final: 417/417; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1406,12 +1406,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-138](docs/agentes/PF-138-desafio-pesca-tirones.md)
 
 ### PF-139 — Paleta unificada de 32 colores
-- **Estado:** En curso
-- **Responsable:** agente-111
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Mugiwara
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** definir una paleta cerrada de 32 colores con nombre en `juego/game.js` (pasto, tierra, madera, teja, pared, piedra, agua, acentos de UI) y mapear a ella los colores hex del dibujo en canvas de granja, pueblo, prado y bosque. No se tocan sprites PNG/BMP.
 - **Listo cuando:** quedan como máximo 40 literales hex en el código de dibujo; las cuatro zonas usan los mismos tonos base; la suite sigue en verde y la consola arranca sin errores. Captura antes/después de granja y pueblo en el informe.
+- **Informe:** [PF-139](docs/agentes/PF-139-paleta-unificada-32-colores.md)
 
 ### PF-140 — Casas y edificios rediseñados
 - **Estado:** En curso
@@ -1501,6 +1502,14 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** si al cargar hay un pedido de semillas con deliveryDay igual o anterior al día actual, entregarlo (semillas y aviso) en vez de descartarlo; no duplicar la entrega si ya se había completado.
 - **Listo cuando:** un pedido vencido se entrega una sola vez al cargar, con sus semillas y aviso; recargar no lo duplica; los guardados sin pedidos siguen intactos; la suite sigue en verde.
+
+### PF-151 — Migración total de literales hex a la paleta
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** Muse
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** completar la migración de los literales hex que quedan en el dibujo de `juego/game.js` a `CANVAS_PALETTE`, incluidos efectos, partículas, HUD y detalles que aún usan tonos sueltos.
+- **Listo cuando:** quedan como máximo 40 literales hex en el código de dibujo; no cambian posiciones ni comportamiento; las capturas de granja, pueblo, prado y bosque mantienen la identidad; la suite sigue en verde.
 
 ## Plantilla para nuevas propuestas
 
