@@ -382,12 +382,21 @@
         { sales: 15, bonusPercent: 10 },
         { sales: 30, bonusPercent: 15 }
     ];
+    const BIRD_FEEDER_DEFINITION = {
+        id: 'comedero_aves',
+        inventoryId: 'decoracion_comedero_aves',
+        name: 'Comedero para aves silvestres',
+        cost: 18,
+        tintable: false
+    };
+    const BIRD_FEEDER_INTERACTION_RANGE = 52;
     const DECORATION_DEFINITIONS = [
         { id: 'arbusto', inventoryId: 'decoracion_arbusto', name: 'Arbusto ornamental', cost: 12, tintable: true },
         { id: 'roca', inventoryId: 'decoracion_roca', name: 'Roca decorativa', cost: 10, tintable: true },
         { id: 'caja', inventoryId: 'decoracion_caja', name: 'Caja de madera', cost: 8, tintable: true },
         { id: 'barril', inventoryId: 'decoracion_barril', name: 'Barril decorativo', cost: 14, tintable: true },
         { id: 'farol', inventoryId: 'decoracion_farol', name: 'Farol de luciérnagas', cost: 20, tintable: false },
+        BIRD_FEEDER_DEFINITION,
         {
             id: 'caja_nido',
             inventoryId: 'decoracion_caja_nido',
@@ -512,6 +521,8 @@
     const FIREFLY_LANTERN_CAPACITY = 3;
     const BIRD_SPECIES = [
         { id: 'gorrion', name: 'Gorrión', habitat: 'Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', x: 620, y: 286, color: '#b88e56' },
+        { id: 'jilguero', name: 'Jilguero', habitat: 'Comedero del jardín', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', feederOnly: true, x: 0, y: 0, color: '#d5b746' },
+        { id: 'carbonero', name: 'Carbonero común', habitat: 'Comedero del jardín', location: 'farm', fromHour: 12, untilHour: 18, weather: 'rainy', feederOnly: true, x: 0, y: 0, color: '#62775f' },
         { id: 'martin_pescador', name: 'Martín pescador', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 6, untilHour: 12, weather: 'rainy', x: 630, y: 358, color: '#4d91a4' },
         { id: 'buho', name: 'Búho del bosque', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 18, untilHour: 24, weather: null, x: 630, y: 304, color: '#8b7158' },
         { id: 'carbonero', name: 'Carbonero común', habitat: 'Caja-nido de Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', season: 'primavera', nestOnly: true, color: '#d8bc48' },
@@ -1895,29 +1906,48 @@
         }
     }
 
-    function getVisibleBirds(location, hour, weather, day = 1, decorations = []) {
+    function getVisibleBirds(location, hour, weather, dayOrState = 1, decorations = []) {
         if (!Object.hasOwn(LOCATION_NAMES, location) || !Number.isFinite(hour) || hour < 0 || hour >= 24) {
             return [];
         }
-        const visibleBirds = BIRD_SPECIES.filter((bird) => !bird.nestOnly && bird.location === location &&
-            hour >= bird.fromHour && hour < bird.untilHour && (!bird.weather || bird.weather === weather));
+        const state = dayOrState && typeof dayOrState === 'object' ? dayOrState : null;
+        const day = state
+            ? (Number.isInteger(state.day) && state.day > 0 ? state.day : 1)
+            : (Number.isInteger(dayOrState) && dayOrState > 0 ? dayOrState : 1);
+        const decos = state
+            ? (Array.isArray(state.decorations) ? state.decorations : [])
+            : (Array.isArray(decorations) ? decorations : []);
+        const inTime = (bird) => hour >= bird.fromHour && hour < bird.untilHour &&
+            (!bird.weather || bird.weather === weather);
+        const birds = BIRD_SPECIES.filter((bird) => !bird.nestOnly && !bird.feederOnly &&
+            bird.location === location && inTime(bird));
+        const feeder = location === 'farm'
+            ? decos.find((item) => item && item.id === BIRD_FEEDER_DEFINITION.id && item.feedDay === day)
+            : null;
+        const feederBirds = feeder
+            ? BIRD_SPECIES.filter((bird) => bird.feederOnly && bird.location === location && inTime(bird))
+                .map((bird) => ({
+                    ...bird,
+                    x: Math.max(0, Math.min(WORLD.width - 28, feeder.x + 4)),
+                    y: Math.max(0, Math.min(WORLD.height - 16, feeder.y - 16))
+                }))
+            : [];
         const season = getSeasonForDay(day);
-        if (location !== 'farm' || !season || !Array.isArray(decorations)) {
-            return visibleBirds;
+        if (location !== 'farm' || !season) {
+            return birds.concat(feederBirds);
         }
-
         const visitors = BIRD_SPECIES.filter((bird) => bird.nestOnly && bird.season === season.id &&
-            bird.weather === weather && hour >= bird.fromHour && hour < bird.untilHour);
-        const nestBoxes = decorations.filter((item) => item && item.id === 'caja_nido' &&
+            bird.weather === weather && inTime(bird));
+        const nestBoxes = decos.filter((item) => item && item.id === 'caja_nido' &&
             Number.isFinite(item.x) && Number.isFinite(item.y));
-        return visibleBirds.concat(nestBoxes.flatMap((nest, index) => {
+        const nestBirds = nestBoxes.flatMap((nest, index) => {
             if (visitors.length === 0) {
                 return [];
             }
-            const dayIndex = Number.isInteger(day) && day > 0 ? day : 1;
-            const bird = visitors[(dayIndex + index - 1) % visitors.length];
+            const bird = visitors[(day + index - 1) % visitors.length];
             return [{ ...bird, x: nest.x + 4, y: nest.y - 8, nestIndex: index }];
-        }));
+        });
+        return birds.concat(feederBirds, nestBirds);
     }
 
     function getFishGuide(state) {
@@ -1945,8 +1975,7 @@
         if (!bird) {
             return { ok: false, code: 'invalid-bird' };
         }
-        if (!getVisibleBirds(state.location, state.hour, state.weather, state.day, state.decorations)
-            .some((item) => item.id === birdId)) {
+        if (!getVisibleBirds(state.location, state.hour, state.weather, state).some((item) => item.id === birdId)) {
             return { ok: false, code: 'not-available' };
         }
         if (!Array.isArray(state.discoveredBirds)) {
@@ -1994,6 +2023,36 @@
             ? state.discoveredObservatoryFireflies
             : []);
         return OBSERVATORY_FIREFLIES.map((firefly) => ({ ...firefly, discovered: discovered.has(firefly.id) }));
+    }
+
+    function refillBirdFeeder(state, feederIndex, crops) {
+        if (!state || typeof state !== 'object' || !state.inventory || !Array.isArray(state.decorations) ||
+            !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const feeder = Number.isInteger(feederIndex) ? state.decorations[feederIndex] : null;
+        if (!feeder || feeder.id !== BIRD_FEEDER_DEFINITION.id) {
+            return { ok: false, code: 'invalid-feeder' };
+        }
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - (feeder.x + 16), player.y + 24 - (feeder.y + 16)) >= BIRD_FEEDER_INTERACTION_RANGE) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (feeder.feedDay === state.day) {
+            return { ok: false, code: 'already-filled', feeder };
+        }
+        const crop = getCropDefinitions(crops).find((item) => item.id === state.selectedSeed);
+        if (!crop || !crop.seed || (state.inventory[crop.seed.id] || 0) < 1) {
+            return { ok: false, code: 'no-seeds', crop };
+        }
+
+        state.inventory[crop.seed.id] -= 1;
+        feeder.feedDay = state.day;
+        return { ok: true, code: 'filled', feeder, seed: crop.seed };
     }
 
     function getVisibleFireflies(state) {
@@ -4593,6 +4652,11 @@
         if (decoration.materials) {
             return { ok: false, code: 'craft-required', decoration };
         }
+        if (decoration.id === BIRD_FEEDER_DEFINITION.id &&
+            ((state.inventory[decoration.inventoryId] || 0) > 0 ||
+                (state.decorations || []).some((item) => item.id === decoration.id))) {
+            return { ok: false, code: 'already-owned', decoration };
+        }
         if (state.coins < decoration.cost) {
             return { ok: false, code: 'not-enough-coins', cost: decoration.cost, decoration };
         }
@@ -4885,6 +4949,10 @@
         if ((state.inventory[decoration.inventoryId] || 0) < 1) {
             return { ok: false, code: 'no-decoration' };
         }
+        if (decoration.id === BIRD_FEEDER_DEFINITION.id &&
+            (state.decorations || []).some((item) => item.id === decoration.id)) {
+            return { ok: false, code: 'already-placed' };
+        }
 
         const positionError = decorationPositionError(state, position);
         if (positionError) {
@@ -4895,6 +4963,7 @@
             id: decoration.id,
             x: position.x,
             y: position.y,
+            ...(decoration.id === BIRD_FEEDER_DEFINITION.id ? { feedDay: null } : {}),
             ...(decoration.id === 'farol' ? { fireflies: 0 } : {})
         };
         state.inventory[decoration.inventoryId] -= 1;
@@ -7194,6 +7263,15 @@
                     continue;
                 }
                 const normalizedDecoration = { id: decoration.id, x: decoration.x, y: decoration.y };
+                if (decoration.id === BIRD_FEEDER_DEFINITION.id) {
+                    if (state.decorations.some((item) => item.id === decoration.id)) {
+                        continue;
+                    }
+                    normalizedDecoration.feedDay = Number.isInteger(decoration.feedDay) && decoration.feedDay > 0 &&
+                        decoration.feedDay <= state.day
+                        ? decoration.feedDay
+                        : null;
+                }
                 if (decoration.id === 'farol') {
                     normalizedDecoration.fireflies = Number.isFinite(decoration.fireflies)
                         ? Math.max(0, Math.min(FIREFLY_LANTERN_CAPACITY, Math.floor(decoration.fireflies)))
@@ -7718,6 +7796,7 @@
         ACHIEVEMENT_DEFINITIONS,
         DEFAULT_FARM_NAME,
         MAX_FARM_NAME_LENGTH,
+        BIRD_FEEDER_DEFINITION,
         BIRD_SPECIES,
         FIREFLY_ITEM,
         FIREFLY_NET_ITEM,
@@ -7990,6 +8069,7 @@
         observeConstellation,
         observeBird,
         observeFirefly,
+        refillBirdFeeder,
         placeHarvestShowcase,
         placeSharedMeal,
         advanceSharedMeal,
@@ -9985,6 +10065,12 @@
         } else if (target.type === 'river-debris') {
             const debris = RIVER_DEBRIS.find((item) => item.id === target.id);
             ui.prompt.textContent = `E · Recoger ${debris.name}`;
+        } else if (target.type === 'bird-feeder') {
+            const feeder = state.decorations[target.index];
+            const selectedCrop = cropById(state.selectedSeed);
+            ui.prompt.textContent = feeder.feedDay === state.day
+                ? 'Comedero con semillas · espera visitas según la hora y el clima'
+                : `E · Rellenar comedero · ${selectedCrop.seed.name.toLowerCase()} (${state.inventory[selectedCrop.seed.id] || 0})`;
         } else if (target.type === 'bird') {
             const bird = BIRD_SPECIES.find((item) => item.id === target.id);
             ui.prompt.textContent = state.discoveredBirds.includes(target.id)
@@ -10241,17 +10327,20 @@
         if (nearbyFirefly) {
             return { type: 'firefly', id: nearbyFirefly.id };
         }
-        const nearbyBird = rules.getVisibleBirds(
-            state.location,
-            state.hour,
-            state.weather,
-            state.day,
-            state.decorations
-        ).find((bird) =>
+        const nearbyBird = rules.getVisibleBirds(state.location, state.hour, state.weather, state).find((bird) =>
             distanceTo(bird.x + 12, bird.y + 9) < 48
         );
         if (nearbyBird) {
             return { type: 'bird', id: nearbyBird.id };
+        }
+        if (state.location === 'farm') {
+            const feederIndex = state.decorations.findIndex((decoration) =>
+                decoration.id === BIRD_FEEDER_DEFINITION.id &&
+                distanceTo(decoration.x + 16, decoration.y + 16) < BIRD_FEEDER_INTERACTION_RANGE
+            );
+            if (feederIndex >= 0) {
+                return { type: 'bird-feeder', index: feederIndex };
+            }
         }
         if (nearestNpc) {
             return { type: 'npc', id: nearestNpc.id };
@@ -11144,7 +11233,9 @@
             const hint = document.createElement('p');
             hint.textContent = isDiscovered
                 ? `Avistamiento registrado en ${bird.habitat}.`
-                : 'Explora distintas zonas a diferentes horas y con otros climas.';
+                : bird.feederOnly
+                    ? 'Rellena el comedero y vuelve en su horario y con el clima adecuado.'
+                    : 'Explora distintas zonas a diferentes horas y con otros climas.';
             card.append(title, habitat, hint);
             ui.birdGuideList.append(card);
         }
@@ -12983,9 +13074,12 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.textContent = materials.length > 0 ? 'Fabricar' : `Comprar · ${decoration.cost}`;
+            const feederAlreadyOwned = decoration.id === BIRD_FEEDER_DEFINITION.id &&
+                ((state.inventory[decoration.inventoryId] || 0) > 0 ||
+                    state.decorations.some((item) => item.id === decoration.id));
             button.disabled = materials.length > 0
                 ? materials.some(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity)
-                : state.coins < decoration.cost;
+                : state.coins < decoration.cost || feederAlreadyOwned;
             button.addEventListener('click', () => {
                 const result = materials.length > 0
                     ? rules.craftDecoration(state, decoration.id)
@@ -13596,6 +13690,22 @@
                     : `Recogiste un residuo: ${result.debris.name}.`);
                 updateHud();
                 saveGame();
+            }
+            return;
+        }
+        if (target.type === 'bird-feeder') {
+            const result = rules.refillBirdFeeder(state, target.index, data.crops);
+            if (result.ok) {
+                playAudio('plant');
+                showToast(`Rellenaste el comedero con una semilla de ${result.seed.name.toLowerCase()}.`);
+                updateHud();
+                saveGame();
+            } else if (result.code === 'already-filled') {
+                showToast('El comedero ya tiene semillas para hoy.');
+            } else if (result.code === 'no-seeds') {
+                showToast(`No tienes semillas de ${result.crop ? result.crop.name.toLowerCase() : 'la variedad seleccionada'}.`);
+            } else if (result.code === 'too-far') {
+                showToast('Acércate al comedero para rellenarlo.');
             }
             return;
         }
@@ -15312,6 +15422,20 @@
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
 
+    function drawBirdFeeder(feeder) {
+        const { x, y } = feeder;
+        ctx.fillStyle = '#704b31';
+        ctx.fillRect(x + 5, y + 7, 22, 4);
+        ctx.fillRect(x + 9, y + 11, 3, 16);
+        ctx.fillRect(x + 20, y + 11, 3, 16);
+        ctx.fillStyle = '#bb8c52';
+        ctx.fillRect(x + 8, y + 13, 16, 8);
+        ctx.fillStyle = feeder.feedDay === state.day ? '#e5c15d' : '#896b4c';
+        ctx.fillRect(x + 11, y + 16, 10, 3);
+        ctx.fillStyle = '#573e2d';
+        ctx.fillRect(x + 5, y + 27, 22, 3);
+    }
+
     function drawDecorations() {
         const beehiveProgress = state.location === 'farm' ? rules.getBeehiveProgress(state) : [];
         const beehiveDecorations = state.location === 'farm'
@@ -15327,6 +15451,15 @@
         for (const prop of decorations) {
             if (prop.id === 'caja_nido') {
                 drawNestBox(prop);
+                continue;
+            }
+            if (prop.id === BIRD_FEEDER_DEFINITION.id) {
+                drawBirdFeeder(prop);
+                if (target && target.type === 'bird-feeder' && target.index === state.decorations.indexOf(prop)) {
+                    ctx.strokeStyle = '#ffed91';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(prop.x + 1, prop.y + 1, 30, 30);
+                }
                 continue;
             }
             if (prop.id === 'farol') {
@@ -15568,6 +15701,8 @@
             ctx.globalAlpha = 0.55;
             if (decoration.id === 'caja_nido') {
                 drawNestBox(position);
+            } else if (decoration.id === BIRD_FEEDER_DEFINITION.id) {
+                drawBirdFeeder({ id: decoration.id, x: position.x, y: position.y, feedDay: null });
             } else if (decoration.id === 'farol') {
                 drawFireflyLantern({ id: 'farol', x: position.x, y: position.y, fireflies: 0 });
             } else if (image) {
@@ -16087,13 +16222,7 @@
 
     function drawBirds() {
         const discovered = new Set(state.discoveredBirds);
-        for (const bird of rules.getVisibleBirds(
-            state.location,
-            state.hour,
-            state.weather,
-            state.day,
-            state.decorations
-        )) {
+        for (const bird of rules.getVisibleBirds(state.location, state.hour, state.weather, state)) {
             const { x, y } = bird;
             ctx.fillStyle = bird.color;
             ctx.beginPath();
