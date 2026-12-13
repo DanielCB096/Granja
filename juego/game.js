@@ -129,6 +129,7 @@
         Object.freeze({ x: 580, y: 286, w: 122, h: 46 }),
         Object.freeze({ x: 580, y: 358, w: 122, h: 1 })
     ]);
+    const WEATHER_STATION_POSITION = { x: 442, y: 276 };
     const GREENHOUSE_BUILD_SITE = { x: 480, y: 165 };
     const GREENHOUSE_DOOR = { x: 590, y: 160 };
     const GREENHOUSE_EXIT = { x: 384, y: 420 };
@@ -435,6 +436,7 @@
     const RAINWATER_TANK_COST = 50;
     const RAINWATER_TANK_CAPACITY = 6;
     const RAINWATER_PER_RAINY_DAY = 3;
+    const WEATHER_STATION_MATERIALS = Object.freeze({ mineral_cobre: 1, mineral_hierro: 1 });
     const FARM_MONUMENT_STAGES = [
         { stage: 1, cost: 50, materials: { hierba_aromatica: 2 }, bonusPercent: 5 },
         { stage: 2, cost: 100, materials: { seta_del_prado: 3, mineral_cobre: 1 }, bonusPercent: 10 },
@@ -698,6 +700,7 @@
     const MARKET_RECOVERY_PERCENT = 5;
     const MARKET_HISTORY_DAYS = 3;
     const WEATHER_JOURNAL_FORECAST_DAYS = 6;
+    const WEATHER_STATION_FORECAST_DAYS = 3;
     const DIALOGUE_HISTORY_LIMIT = 10;
     const PRESERVING_CAPACITY = 4;
     const PRESERVING_DURATION_DAYS = 2;
@@ -2294,6 +2297,56 @@
         return day % 3 === 0 ? 'rainy' : 'sunny';
     }
 
+    function getWeatherStationProgress(state) {
+        const built = Boolean(state && state.weatherStationBuilt === true);
+        const inventory = state && state.inventory && typeof state.inventory === 'object'
+            ? state.inventory
+            : {};
+        const materials = Object.entries(WEATHER_STATION_MATERIALS).map(([itemId, quantity]) => ({
+            itemId,
+            quantity,
+            available: Number.isFinite(inventory[itemId]) ? Math.max(0, Math.floor(inventory[itemId])) : 0
+        }));
+        const missingMaterials = materials.filter((material) => material.available < material.quantity);
+        const currentDay = Number.isInteger(state && state.day) && state.day > 0 ? state.day : 1;
+
+        return {
+            built,
+            materials,
+            missingMaterials,
+            canBuild: Boolean(state && state.location === 'farm' && !built && missingMaterials.length === 0),
+            forecast: built
+                ? Array.from({ length: WEATHER_STATION_FORECAST_DAYS }, (_, index) => {
+                    const day = currentDay + index + 1;
+                    return { day, weather: weatherForDay(day) };
+                })
+                : []
+        };
+    }
+
+    function buildWeatherStation(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (state.weatherStationBuilt === true) {
+            return { ok: false, code: 'already-built' };
+        }
+
+        const missingMaterials = getWeatherStationProgress(state).missingMaterials;
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(WEATHER_STATION_MATERIALS)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        state.weatherStationBuilt = true;
+        return { ok: true, code: 'built' };
+    }
+
     function normalizeWeatherJournal(rawJournal, currentDay) {
         const entriesByDay = new Map();
         if (Array.isArray(rawJournal)) {
@@ -3348,6 +3401,7 @@
             hour: 7,
             weather: weatherForDay(1),
             weatherJournal: [],
+            weatherStationBuilt: false,
             dialogueHistory: [],
             dailyHarvestYield: 0,
             rainbowDay: null,
@@ -7554,6 +7608,7 @@
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
         state.weather = weatherForDay(state.day);
         state.weatherJournal = normalizeWeatherJournal(raw.weatherJournal, state.day);
+        state.weatherStationBuilt = raw.weatherStationBuilt === true;
         state.dialogueHistory = normalizeDialogueHistory(raw.dialogueHistory);
         state.dailyHarvestYield = Number.isFinite(raw.dailyHarvestYield)
             ? Math.max(0, Math.floor(raw.dailyHarvestYield))
@@ -8638,6 +8693,7 @@
         deliverSeedOrders,
         CROW_ATTACK_CHANCE,
         buildRainwaterTank,
+        buildWeatherStation,
         craftDecoration,
         craftScarecrow,
         craftSprinkler,
@@ -8752,6 +8808,7 @@
         getMiningToolLimit,
         getHoeInteractionRange,
         getSeasonalFairProgress,
+        getWeatherStationProgress,
         getWeatherJournal,
         getCropRotationJournal,
         getExplorationJournal,
@@ -8911,6 +8968,8 @@
         weatherJournalOpenButton: document.getElementById('weather-journal-open'),
         weatherJournalPanel: document.getElementById('weather-journal-panel'),
         weatherJournalSummary: document.getElementById('weather-journal-summary'),
+        weatherStationSummary: document.getElementById('weather-station-summary'),
+        weatherStationForecast: document.getElementById('weather-station-forecast'),
         weatherJournalList: document.getElementById('weather-journal-list'),
         weatherJournalCloseButton: document.getElementById('weather-journal-close'),
         cropRotationJournalOpenButton: document.getElementById('crop-rotation-journal-open'),
@@ -9858,11 +9917,21 @@
 
     function renderWeatherJournal() {
         const journal = rules.getWeatherJournal(state);
+        const station = rules.getWeatherStationProgress(state);
         const weatherName = (weather) => weather === 'rainy' ? 'Lluvia' : 'Soleado';
         const currentYieldLabel = journal.currentYield === 1 ? 'unidad cosechada' : 'unidades cosechadas';
         ui.weatherJournalSummary.textContent = journal.forecast
-            ? `Cosecha de hoy: ${journal.currentYield} ${currentYieldLabel}. Pronóstico para el día ${journal.forecast.day}: ${weatherName(journal.forecast.weather)}.`
-            : `Cosecha de hoy: ${journal.currentYield} ${currentYieldLabel}. El pronóstico estará disponible tras registrar seis días completos (${journal.entries.length}/6).`;
+            ? `Cosecha de hoy: ${journal.currentYield} ${currentYieldLabel}. Pronóstico del cuaderno para el día ${journal.forecast.day}: ${weatherName(journal.forecast.weather)}.`
+            : `Cosecha de hoy: ${journal.currentYield} ${currentYieldLabel}. El pronóstico del cuaderno estará disponible tras registrar seis días completos (${journal.entries.length}/6).`;
+        ui.weatherStationSummary.textContent = station.built
+            ? 'Pronóstico confirmado por la estación para los próximos tres días:'
+            : 'Estación sin construir. Acércate a la obra de la granja y pulsa E; requiere 1 mineral de cobre y 1 mineral de hierro.';
+        ui.weatherStationForecast.replaceChildren();
+        for (const forecast of station.forecast) {
+            const item = document.createElement('li');
+            item.textContent = `Día ${forecast.day}: ${weatherName(forecast.weather)}`;
+            ui.weatherStationForecast.append(item);
+        }
         ui.weatherJournalList.replaceChildren();
         if (journal.entries.length === 0) {
             const emptyMessage = document.createElement('li');
@@ -10810,6 +10879,11 @@
             ui.prompt.textContent = progress.built
                 ? 'Invernadero comunitario terminado · E · consultar'
                 : `E · Proyecto de invernadero · ${progress.contributions}/${progress.total} vecinos`;
+        } else if (target.type === 'weather-station') {
+            const progress = rules.getWeatherStationProgress(state);
+            ui.prompt.textContent = progress.built
+                ? 'E · Consultar el pronóstico meteorológico'
+                : 'E · Construir observatorio · 1 cobre + 1 hierro';
         } else if (target.type === 'rainwater-tank') {
             const progress = rules.getRainwaterTankProgress(state);
             ui.prompt.textContent = progress.built
@@ -11142,6 +11216,10 @@
         if (state.location === 'farm' &&
             distanceTo(RAINWATER_TANK_POSITION.x + 16, RAINWATER_TANK_POSITION.y + 24) < 46) {
             return { type: 'rainwater-tank' };
+        }
+        if (state.location === 'farm' &&
+            distanceTo(WEATHER_STATION_POSITION.x + 16, WEATHER_STATION_POSITION.y + 24) < 46) {
+            return { type: 'weather-station' };
         }
         if (state.location === 'farm' &&
             distanceTo(FARM_SEED_PRESS_SITE.centerX, FARM_SEED_PRESS_SITE.centerY) < FARM_SEED_PRESS_SITE.interactionRadius) {
@@ -14583,6 +14661,26 @@
             openSeedOrderPanel();
             return;
         }
+        if (target.type === 'weather-station') {
+            const progress = rules.getWeatherStationProgress(state);
+            if (!progress.built) {
+                const result = rules.buildWeatherStation(state);
+                if (!result.ok) {
+                    playAudio('error');
+                    showToast(result.code === 'not-enough-materials'
+                        ? 'Necesitas 1 mineral de cobre y 1 mineral de hierro para construir el observatorio.'
+                        : 'No se pudo construir el observatorio meteorológico.');
+                    return;
+                }
+                playAudio('reward');
+                showToast('Construiste el observatorio meteorológico.');
+                updateHud();
+                setPrompt();
+                saveGame();
+            }
+            openWeatherJournal();
+            return;
+        }
         if (target.type === 'rainwater-tank') {
             const progress = rules.getRainwaterTankProgress(state);
             if (progress.built) {
@@ -16057,6 +16155,48 @@
         }
     }
 
+    function drawWeatherStation() {
+        const { x, y } = WEATHER_STATION_POSITION;
+        ctx.fillStyle = '#63794d';
+        ctx.fillRect(x - 2, y + 27, 36, 5);
+        if (state.weatherStationBuilt) {
+            ctx.fillStyle = '#6f5438';
+            ctx.fillRect(x + 14, y + 13, 4, 15);
+            ctx.fillStyle = '#765a3b';
+            ctx.fillRect(x + 5, y + 5, 23, 16);
+            ctx.fillStyle = '#c9d6c3';
+            ctx.fillRect(x + 7, y + 7, 19, 12);
+            ctx.fillStyle = '#e8b94f';
+            ctx.fillRect(x + 11, y + 10, 5, 5);
+            ctx.fillStyle = '#6a97a0';
+            ctx.fillRect(x + 18, y + 9, 2, 8);
+            ctx.fillStyle = '#a34d3e';
+            ctx.fillRect(x + 18, y + 9, 2, 4);
+            ctx.fillStyle = '#8b6844';
+            ctx.fillRect(x + 3, y + 3, 27, 3);
+            ctx.fillRect(x + 13, y, 7, 4);
+        } else {
+            ctx.fillStyle = '#8e6e47';
+            ctx.fillRect(x + 4, y + 18, 24, 4);
+            ctx.fillRect(x + 7, y + 11, 4, 9);
+            ctx.fillRect(x + 21, y + 11, 4, 9);
+            ctx.fillStyle = '#f2e7c7';
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('OBRA', x + 16, y + 9);
+        }
+        ctx.fillStyle = '#f6e8c1';
+        ctx.font = 'bold 6px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('OBSERVATORIO', x + 16, y - 3);
+        const target = findInteractionTarget();
+        if (target && target.type === 'weather-station') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 1, y - 4, 34, 37);
+        }
+    }
+
     function drawVillageMealTable() {
         const { x, y, width, height } = VILLAGE_MEAL_TABLE;
         ctx.fillStyle = '#63794d';
@@ -16545,6 +16685,7 @@
             drawFarmStorageChest();
             drawFarmMailbox();
             drawRainwaterTank();
+            drawWeatherStation();
             drawFarmFishPond();
             drawFarmSeedPress();
             drawFarmChickenCoop();
