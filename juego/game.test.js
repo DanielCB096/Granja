@@ -846,6 +846,74 @@ test('las nuevas zonas se conectan y guardan su ubicación y parcelas', () => {
     assert.equal(restored.plots[fieldPlot].cropId, 'lechuga');
 });
 
+test('las pasarelas del arroyo abren cruces independientes al construirlas', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.inventory.barro = 4;
+    state.inventory.mineral_cobre = 2;
+    assert.equal(rules.STREAM_BRIDGES.length, 2);
+
+    const [northBridge, southBridge] = rules.STREAM_BRIDGES;
+    const blockedBeforeBuilding = rules.getStreamBridgeBlockers(state);
+    assert.equal(blockedBeforeBuilding.some((blocker) => blocker.y === northBridge.y), true);
+    assert.equal(blockedBeforeBuilding.some((blocker) => blocker.y === southBridge.y), true);
+
+    state.player = { x: northBridge.approachX - 16, y: northBridge.approachY - 24 };
+    assert.equal(rules.buildStreamBridge(state, northBridge.id).ok, true);
+    assert.equal(state.inventory.barro, 2);
+    assert.equal(state.inventory.mineral_cobre, 1);
+    const blockedAfterBuilding = rules.getStreamBridgeBlockers(state);
+    assert.equal(blockedAfterBuilding.some((blocker) => blocker.y === northBridge.y), false);
+    assert.equal(blockedAfterBuilding.some((blocker) => blocker.y === southBridge.y), true);
+
+    state.player = { x: southBridge.approachX - 16, y: southBridge.approachY - 24 };
+    assert.equal(rules.buildStreamBridge(state, southBridge.id).ok, true);
+    assert.deepEqual(state.streamBridges, [northBridge.id, southBridge.id]);
+    assert.equal(rules.getStreamBridgeBlockers(state).some((blocker) => blocker.y === southBridge.y), false);
+    assert.equal(state.inventory.barro, 0);
+    assert.equal(state.inventory.mineral_cobre, 0);
+});
+
+test('construir pasarelas rechaza materiales insuficientes, distancia, zona y duplicados', () => {
+    const state = newState();
+    const [bridge] = rules.STREAM_BRIDGES;
+    state.location = 'meadow';
+    state.inventory.barro = 1;
+    state.inventory.mineral_cobre = 1;
+    state.player = { x: bridge.approachX - 16, y: bridge.approachY - 24 };
+    assert.equal(rules.buildStreamBridge(state, bridge.id).code, 'not-enough-materials');
+    assert.equal(state.inventory.barro, 1);
+    assert.deepEqual(state.streamBridges, []);
+
+    state.inventory.barro = 2;
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.buildStreamBridge(state, bridge.id).code, 'too-far');
+    assert.equal(state.inventory.barro, 2);
+
+    state.location = 'farm';
+    state.player = { x: bridge.approachX - 16, y: bridge.approachY - 24 };
+    assert.equal(rules.buildStreamBridge(state, bridge.id).code, 'wrong-location');
+    assert.equal(state.inventory.barro, 2);
+
+    state.location = 'meadow';
+    assert.equal(rules.buildStreamBridge(state, bridge.id).ok, true);
+    const inventoryAfterBuilding = { ...state.inventory };
+    assert.equal(rules.buildStreamBridge(state, bridge.id).code, 'already-built');
+    assert.deepEqual(state.inventory, inventoryAfterBuilding);
+});
+
+test('las pasarelas construidas y solo sus identificadores válidos sobreviven al guardado', () => {
+    const state = newState();
+    const [bridge] = rules.STREAM_BRIDGES;
+    state.streamBridges = [bridge.id, bridge.id, 'pasarela-inexistente'];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.streamBridges, [bridge.id]);
+    assert.equal(rules.getStreamBridgeBlockers(restored).some((blocker) => blocker.y === bridge.y), false);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).streamBridges, []);
+});
+
 test('el Bosque de los Susurros conecta con el prado y conserva su ubicación', () => {
     const state = newState();
     assert.deepEqual(rules.MAP_EXITS.meadow.find((exit) => exit.destination === 'forest'), {

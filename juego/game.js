@@ -96,6 +96,37 @@
     const SNAIL_RACE_MAX_TRAINING = 3;
     const SNAIL_RACE_TRAINING_BONUS = 0.15;
     const RAINWATER_TANK_POSITION = { x: 392, y: 278 };
+    const STREAM_BRIDGES = Object.freeze([
+        Object.freeze({
+            id: 'pasarela_norte',
+            name: 'Pasarela del remanso',
+            x: 580,
+            y: 260,
+            width: 122,
+            height: 26,
+            approachX: 560,
+            approachY: 273,
+            interactionRadius: 30,
+            materials: Object.freeze({ barro: 2, mineral_cobre: 1 })
+        }),
+        Object.freeze({
+            id: 'pasarela_sur',
+            name: 'Pasarela de la curva',
+            x: 580,
+            y: 332,
+            width: 122,
+            height: 26,
+            approachX: 560,
+            approachY: 345,
+            interactionRadius: 32,
+            materials: Object.freeze({ barro: 2, mineral_cobre: 1 })
+        })
+    ]);
+    const STREAM_BANK_BLOCKERS = Object.freeze([
+        Object.freeze({ x: 580, y: 250, w: 122, h: 10 }),
+        Object.freeze({ x: 580, y: 286, w: 122, h: 46 }),
+        Object.freeze({ x: 580, y: 358, w: 122, h: 1 })
+    ]);
     const GREENHOUSE_BUILD_SITE = { x: 480, y: 165 };
     const GREENHOUSE_DOOR = { x: 590, y: 160 };
     const GREENHOUSE_EXIT = { x: 384, y: 420 };
@@ -3362,6 +3393,7 @@
             toolUpgrades: { pickaxe: 0, hoe: 0, wateringCan: 0 },
             toolDurability: { pickaxe: 0, hoe: 0, wateringCan: 0 },
             riverDebrisCollected: [],
+            streamBridges: [],
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
             watchedTheaterShows: [],
@@ -4034,6 +4066,56 @@
         state.rainwaterTank = { built: true, water: 0, lastCollectedDay: null };
         const collection = collectRainwater(state);
         return { ok: true, code: 'built', cost: RAINWATER_TANK_COST, ...collection };
+    }
+
+    function getStreamBridgeBlockers(state) {
+        if (!state || state.location !== 'meadow') {
+            return [];
+        }
+        const builtBridges = new Set(Array.isArray(state.streamBridges) ? state.streamBridges : []);
+        return STREAM_BANK_BLOCKERS.concat(STREAM_BRIDGES
+            .filter((bridge) => !builtBridges.has(bridge.id))
+            .map((bridge) => ({ x: bridge.x, y: bridge.y, w: bridge.width, h: bridge.height })));
+    }
+
+    function buildStreamBridge(state, bridgeId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            !state.player || !Number.isFinite(state.player.x) || !Number.isFinite(state.player.y)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const bridge = STREAM_BRIDGES.find((item) => item.id === bridgeId);
+        if (!bridge) {
+            return { ok: false, code: 'invalid-bridge' };
+        }
+        if (state.location !== 'meadow') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Array.isArray(state.streamBridges)) {
+            state.streamBridges = [];
+        }
+        if (state.streamBridges.includes(bridge.id)) {
+            return { ok: false, code: 'already-built', bridge };
+        }
+        if (Math.hypot(state.player.x + 16 - bridge.approachX, state.player.y + 24 - bridge.approachY) >=
+            bridge.interactionRadius) {
+            return { ok: false, code: 'too-far', bridge };
+        }
+        const missingMaterials = Object.entries(bridge.materials)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(state.inventory[itemId]) ? Math.max(0, Math.floor(state.inventory[itemId])) : 0
+            }))
+            .filter((material) => material.available < material.quantity);
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', bridge, missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(bridge.materials)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        state.streamBridges.push(bridge.id);
+        return { ok: true, code: 'built', bridge };
     }
 
     function craftSprinkler(state) {
@@ -7567,6 +7649,10 @@
         state.riverDebrisCollected = Array.isArray(raw.riverDebrisCollected)
             ? [...new Set(raw.riverDebrisCollected.filter((debrisId) => riverDebrisIds.has(debrisId)))]
             : [];
+        const streamBridgeIds = new Set(STREAM_BRIDGES.map((bridge) => bridge.id));
+        state.streamBridges = Array.isArray(raw.streamBridges)
+            ? [...new Set(raw.streamBridges.filter((bridgeId) => streamBridgeIds.has(bridgeId)))]
+            : [];
         state.riverRestorationRewarded = RIVER_DEBRIS.every((debris) => state.riverDebrisCollected.includes(debris.id));
 
         if (Array.isArray(raw.plots)) {
@@ -8433,6 +8519,7 @@
         PLOT_POSITIONS,
         RIVER_DEBRIS,
         RIVER_RESTORATION_REWARD,
+        STREAM_BRIDGES,
         HONEY_PRODUCT,
         SPRINKLER_DEFINITION,
         HARVEST_QUALITIES,
@@ -8498,6 +8585,8 @@
         createInitialState,
         recordCoinChange,
         getFarmLedger,
+        buildStreamBridge,
+        getStreamBridgeBlockers,
         buildCreatureRefuge,
         upgradeCreatureRefuge,
         setCreatureRefugeZone,
@@ -9128,7 +9217,6 @@
         ],
         meadow: [
             { x: 37, y: 75, w: 116, h: 64 },
-            { x: 580, y: 250, w: 122, h: 91 },
             { x: 41, y: 165, w: 24, h: 25 },
             { x: 691, y: 53, w: 24, h: 25 },
             ...MINERAL_VEIN_DEFINITIONS.map((vein) => ({ x: vein.x - 10, y: vein.y - 8, w: 20, h: 16 })),
@@ -10727,6 +10815,20 @@
         } else if (target.type === 'river-debris') {
             const debris = RIVER_DEBRIS.find((item) => item.id === target.id);
             ui.prompt.textContent = `E · Recoger ${debris.name}`;
+        } else if (target.type === 'stream-bridge') {
+            const bridge = STREAM_BRIDGES.find((item) => item.id === target.id);
+            if (state.streamBridges.includes(bridge.id)) {
+                ui.prompt.textContent = `${bridge.name} · cruzar el arroyo`;
+            } else {
+                const materials = Object.entries(bridge.materials)
+                    .map(([itemId, quantity]) => {
+                        const material = WILD_RESOURCE_DEFINITIONS.concat(MINERAL_DEFINITIONS)
+                            .find((item) => item.id === itemId);
+                        return `${quantity} ${material ? material.name.toLowerCase() : itemId}`;
+                    })
+                    .join(' + ');
+                ui.prompt.textContent = `E · Construir ${bridge.name.toLowerCase()} · ${materials}`;
+            }
         } else if (target.type === 'bird-feeder') {
             const feeder = state.decorations[target.index];
             const selectedCrop = cropById(state.selectedSeed);
@@ -11059,6 +11161,14 @@
         );
         if (state.location === 'meadow' && nearbyRiverDebris) {
             return { type: 'river-debris', id: nearbyRiverDebris.id };
+        }
+        if (state.location === 'meadow') {
+            const nearbyBridge = STREAM_BRIDGES.find((bridge) =>
+                distanceTo(bridge.approachX, bridge.approachY) < bridge.interactionRadius
+            );
+            if (nearbyBridge) {
+                return { type: 'stream-bridge', id: nearbyBridge.id };
+            }
         }
         if (state.location === 'meadow' && distanceTo(FISHING_SPOT.x, FISHING_SPOT.y) < 52) {
             return { type: 'fishing-spot' };
@@ -14551,6 +14661,28 @@
             openOrders();
             return;
         }
+        if (target.type === 'stream-bridge') {
+            if (state.streamBridges.includes(target.id)) {
+                showToast('La pasarela está lista para cruzar el arroyo.');
+                return;
+            }
+            const result = rules.buildStreamBridge(state, target.id);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'not-enough-materials'
+                    ? 'Te faltan materiales para construir la pasarela.'
+                    : result.code === 'too-far'
+                        ? 'Acércate a la orilla para construir la pasarela.'
+                        : 'No se pudo construir la pasarela.');
+                return;
+            }
+            playAudio('plant');
+            showToast(`Construiste ${result.bridge.name.toLowerCase()}. Ya puedes cruzar el arroyo.`);
+            updateHud();
+            setPrompt();
+            saveGame();
+            return;
+        }
         if (target.type === 'cooking-station') {
             openCooking();
             return;
@@ -14935,7 +15067,8 @@
             : state.location === 'grandma-house'
                 ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
                 : (LOCATION_BLOCKERS[state.location] || BLOCKERS)
-                    .concat(fairBlockers, theaterBlockers, merchantBlockers, npcBlockers, decorationBlockers, chickenCoopBlockers);
+                    .concat(fairBlockers, theaterBlockers, merchantBlockers, npcBlockers, decorationBlockers, chickenCoopBlockers,
+                        getStreamBridgeBlockers(state));
         return isPlayerBlockedBy(x, y, sceneBlockers);
     }
 
@@ -15207,6 +15340,7 @@
             drawPathDetails(350, 0, 36, 178, false);
             drawPathDetails(350, 152, 418, 30, true);
             drawRiverbankDetails();
+            drawStreamBridges();
             ctx.fillStyle = '#d7bd80';
             ctx.fillRect(350, 384, WORLD.width - 350, 40);
             drawPathDetails(350, 384, WORLD.width - 350, 40, true);
@@ -15287,6 +15421,35 @@
                 ctx.fillStyle = '#d9a276';
                 ctx.fillRect(debris.x - 2, debris.y - 2, 4, 2);
                 ctx.fillRect(debris.x - 3, debris.y + 3, 6, 1);
+            }
+        }
+    }
+
+    function drawStreamBridges() {
+        if (state.location !== 'meadow') {
+            return;
+        }
+        for (const bridge of STREAM_BRIDGES) {
+            const built = state.streamBridges.includes(bridge.id);
+            if (built) {
+                ctx.fillStyle = '#79543b';
+                ctx.fillRect(bridge.x, bridge.y, bridge.width, bridge.height);
+                ctx.fillStyle = '#b48355';
+                for (let x = bridge.x + 5; x < bridge.x + bridge.width - 3; x += 12) {
+                    ctx.fillRect(x, bridge.y + 4, 8, bridge.height - 8);
+                }
+                ctx.fillStyle = '#60422f';
+                ctx.fillRect(bridge.x, bridge.y, bridge.width, 3);
+                ctx.fillRect(bridge.x, bridge.y + bridge.height - 3, bridge.width, 3);
+            } else {
+                ctx.fillStyle = '#79543b';
+                ctx.fillRect(bridge.x, bridge.y + 3, 25, bridge.height - 6);
+                ctx.fillRect(bridge.x + bridge.width - 25, bridge.y + 3, 25, bridge.height - 6);
+                ctx.fillStyle = '#b48355';
+                ctx.fillRect(bridge.x + 3, bridge.y + 7, 18, 3);
+                ctx.fillRect(bridge.x + bridge.width - 21, bridge.y + 7, 18, 3);
+                ctx.fillRect(bridge.x + 3, bridge.y + bridge.height - 10, 18, 3);
+                ctx.fillRect(bridge.x + bridge.width - 21, bridge.y + bridge.height - 10, 18, 3);
             }
         }
     }
