@@ -2446,14 +2446,45 @@ test('la medianoche inicia otro día y retira el riego anterior', () => {
     assert.deepEqual(events[0], { type: 'new-day', day: 2 });
 });
 
-test('el farol nocturno se enciende desde las 20:00 hasta antes de las 06:00', () => {
-    assert.equal(rules.isNighttime(19.99), false);
-    assert.equal(rules.isNighttime(20), true);
+test('las luces nocturnas se encienden desde las 19:00 hasta antes de las 06:00', () => {
+    assert.equal(rules.isNighttime(18.99), false);
+    assert.equal(rules.isNighttime(19), true);
+    assert.equal(rules.isNighttime(19.99), true);
     assert.equal(rules.isNighttime(23.99), true);
     assert.equal(rules.isNighttime(0), true);
     assert.equal(rules.isNighttime(5.99), true);
     assert.equal(rules.isNighttime(6), false);
     assert.equal(rules.isNighttime(Number.NaN), false);
+});
+
+test('los detalles animados avanzan en pasos deterministas de 600 ms', () => {
+    assert.equal(rules.getAmbientAnimationFrame(0), 0);
+    assert.equal(rules.getAmbientAnimationFrame(0.599), 0);
+    assert.equal(rules.getAmbientAnimationFrame(0.6), 1);
+    assert.equal(rules.getAmbientAnimationFrame(1.2), 2);
+    assert.equal(rules.getAmbientAnimationFrame(Number.NaN), 0);
+});
+
+test('las ondas del agua cambian de posición cada 600 ms', () => {
+    const inicio = rules.getAnimatedWaterHighlights('village', 0);
+    const antesDelCambio = rules.getAnimatedWaterHighlights('village', 0.599);
+    const siguienteCuadro = rules.getAnimatedWaterHighlights('village', 0.6);
+
+    assert.deepEqual(inicio, [[364, 195, 8, 2]]);
+    assert.deepEqual(antesDelCambio, inicio);
+    assert.deepEqual(siguienteCuadro, [[369, 202, 8, 2]]);
+    assert.notDeepEqual(siguienteCuadro, inicio);
+    assert.deepEqual(rules.getAnimatedWaterHighlights('farm', 0.6), []);
+});
+
+test('las partículas cambian por estación y mantienen posiciones deterministas', () => {
+    const springParticles = rules.getSeasonalParticles('primavera', 1.2);
+    const autumnParticles = rules.getSeasonalParticles('otono', 1.2);
+
+    assert.deepEqual(rules.getSeasonalParticles('primavera', 1.2), springParticles);
+    assert.notDeepEqual(springParticles, autumnParticles);
+    assert.ok(springParticles.length > 0);
+    assert.deepEqual(rules.getSeasonalParticles('desconocida', 1.2), []);
 });
 
 test('la lluvia aparece cada tercer día y riega los cultivos que aún crecen', () => {
