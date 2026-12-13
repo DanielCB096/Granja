@@ -316,6 +316,7 @@
         { id: 'roca', inventoryId: 'decoracion_roca', name: 'Roca decorativa', cost: 10, tintable: true },
         { id: 'caja', inventoryId: 'decoracion_caja', name: 'Caja de madera', cost: 8, tintable: true },
         { id: 'barril', inventoryId: 'decoracion_barril', name: 'Barril decorativo', cost: 14, tintable: true },
+        { id: 'farol', inventoryId: 'decoracion_farol', name: 'Farol de luciérnagas', cost: 20, tintable: false },
         {
             id: 'espantapajaros',
             inventoryId: 'decoracion_espantapajaros',
@@ -411,6 +412,18 @@
     const RAINBOW_FISH_CHANCE = 0.12;
     const RAINBOW_START_HOUR = 6;
     const RAINBOW_END_HOUR = 10;
+    const FIREFLY_START_HOUR = 20;
+    const FIREFLY_END_HOUR = 23;
+    const FIREFLY_CAPTURE_RANGE = 48;
+    const FIREFLY_ITEM = { id: 'luciernaga', name: 'Luciérnaga', sellable: false };
+    const FIREFLY_NET_ITEM = { id: 'red_captura', name: 'Red de captura reutilizable', sellable: false };
+    const FIREFLY_LOCATIONS = Object.freeze([
+        { id: 'luciernaga-prado-1', x: 220, y: 145 },
+        { id: 'luciernaga-prado-2', x: 338, y: 184 },
+        { id: 'luciernaga-prado-3', x: 454, y: 132 },
+        { id: 'luciernaga-prado-4', x: 527, y: 216 }
+    ]);
+    const FIREFLY_LANTERN_CAPACITY = 3;
     const BIRD_SPECIES = [
         { id: 'gorrion', name: 'Gorrión', habitat: 'Granja Brisa', location: 'farm', fromHour: 6, untilHour: 12, weather: 'sunny', x: 620, y: 286, color: '#b88e56' },
         { id: 'martin_pescador', name: 'Martín pescador', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 6, untilHour: 12, weather: 'rainy', x: 630, y: 358, color: '#4d91a4' },
@@ -1623,6 +1636,54 @@
         return { ok: true, code: 'observed', bird };
     }
 
+    function getVisibleFireflies(state) {
+        if (!state || state.location !== 'meadow' || state.weather !== 'sunny' ||
+            !Number.isFinite(state.hour) || state.hour < FIREFLY_START_HOUR || state.hour >= FIREFLY_END_HOUR) {
+            return [];
+        }
+        const capturedIds = state.capturedFireflies && state.capturedFireflies.day === state.day &&
+            Array.isArray(state.capturedFireflies.ids)
+            ? new Set(state.capturedFireflies.ids)
+            : new Set();
+        return FIREFLY_LOCATIONS.filter((firefly) => !capturedIds.has(firefly.id));
+    }
+
+    function captureFirefly(state, fireflyId) {
+        const firefly = FIREFLY_LOCATIONS.find((item) => item.id === fireflyId);
+        if (!firefly) {
+            return { ok: false, code: 'invalid-firefly' };
+        }
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'meadow') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (state.weather !== 'sunny' || !Number.isFinite(state.hour) ||
+            state.hour < FIREFLY_START_HOUR || state.hour >= FIREFLY_END_HOUR) {
+            return { ok: false, code: 'not-visible' };
+        }
+        if (!state.capturedFireflies || state.capturedFireflies.day !== state.day ||
+            !Array.isArray(state.capturedFireflies.ids)) {
+            state.capturedFireflies = { day: state.day, ids: [] };
+        }
+        if (state.capturedFireflies.ids.includes(fireflyId)) {
+            return { ok: false, code: 'already-captured' };
+        }
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - firefly.x, player.y + 24 - firefly.y) >= FIREFLY_CAPTURE_RANGE) {
+            return { ok: false, code: 'too-far' };
+        }
+        if ((state.inventory[FIREFLY_NET_ITEM.id] || 0) < 1) {
+            return { ok: false, code: 'no-net' };
+        }
+
+        state.capturedFireflies.ids.push(fireflyId);
+        state.inventory[FIREFLY_ITEM.id] = (state.inventory[FIREFLY_ITEM.id] || 0) + 1;
+        return { ok: true, code: 'captured', firefly, quantity: 1 };
+    }
+
     function weatherForDay(day) {
         return day % 3 === 0 ? 'rainy' : 'sunny';
     }
@@ -1873,7 +1934,8 @@
         addItems(cropDefinitions.map((crop) => crop.seed), 'seeds');
         addItems(cropDefinitions.map((crop) => crop.product), 'crops');
         addItems(FISH_DEFINITIONS, 'fish');
-        addItems(MAIL_ITEMS.concat(WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS, [HONEY_PRODUCT, SPRINKLER_DEFINITION]), 'resources');
+        addItems(MAIL_ITEMS.concat(WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
+            [HONEY_PRODUCT, SPRINKLER_DEFINITION, FIREFLY_ITEM]), 'resources');
         addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable !== false).map((recipe) => recipe.product), 'dishes');
         addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable === false).map((recipe) => recipe.product), 'resources');
         addItems(DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })), 'resources');
@@ -2107,6 +2169,8 @@
             marketSalesHistory: [],
             inventory: {
                 semilla_lechuga: 0,
+                [FIREFLY_ITEM.id]: 0,
+                [FIREFLY_NET_ITEM.id]: 1,
                 [CHICKEN_EGG_PRODUCT.id]: 0,
                 ...Object.fromEntries(FISH_DEFINITIONS.map((fish) => [fish.id, 0])),
                 ...Object.fromEntries(MAIL_ITEMS.map((item) => [item.id, 0])),
@@ -2139,6 +2203,7 @@
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
             discoveredBirds: [],
+            capturedFireflies: { day: 1, ids: [] },
             flags: {},
             quests: {},
             achievementStats: { harvests: 0, ordersCompleted: 0 },
@@ -3739,10 +3804,47 @@
             return { ok: false, code: positionError };
         }
 
-        const placed = { id: decoration.id, x: position.x, y: position.y };
+        const placed = {
+            id: decoration.id,
+            x: position.x,
+            y: position.y,
+            ...(decoration.id === 'farol' ? { fireflies: 0 } : {})
+        };
         state.inventory[decoration.inventoryId] -= 1;
         state.decorations.push(placed);
         return { ok: true, code: 'placed', decoration, position: placed };
+    }
+
+    function placeFireflyInLantern(state, decorationIndex) {
+        if (!state || typeof state !== 'object' || !state.inventory || !Array.isArray(state.decorations)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Number.isInteger(decorationIndex) || !state.decorations[decorationIndex] ||
+            state.decorations[decorationIndex].id !== 'farol') {
+            return { ok: false, code: 'invalid-lantern' };
+        }
+        const lantern = state.decorations[decorationIndex];
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - (lantern.x + 16), player.y + 24 - (lantern.y + 16)) >= 48) {
+            return { ok: false, code: 'too-far' };
+        }
+        const fireflyCount = Number.isFinite(lantern.fireflies)
+            ? Math.max(0, Math.min(FIREFLY_LANTERN_CAPACITY, Math.floor(lantern.fireflies)))
+            : 0;
+        if (fireflyCount >= FIREFLY_LANTERN_CAPACITY) {
+            return { ok: false, code: 'lantern-full' };
+        }
+        if ((state.inventory[FIREFLY_ITEM.id] || 0) < 1) {
+            return { ok: false, code: 'no-fireflies' };
+        }
+
+        state.inventory[FIREFLY_ITEM.id] -= 1;
+        lantern.fireflies = fireflyCount + 1;
+        return { ok: true, code: 'placed', lantern, quantity: lantern.fireflies };
     }
 
     function getScarecrowProtectedPlotIndices(state) {
@@ -4935,6 +5037,7 @@
                 state.dailyHarvestYield = 0;
                 state.day += 1;
                 state.hour = 6;
+                state.capturedFireflies = { day: state.day, ids: [] };
                 state.dayActivity = emptyDayActivity();
                 state.travelingMerchantPurchases = [];
                 state.weather = weatherForDay(state.day);
@@ -5127,6 +5230,8 @@
         inventoryIds.add(STONE_PATH_DEFINITION.inventoryId);
         inventoryIds.add(HONEY_PRODUCT.id);
         inventoryIds.add(CHICKEN_EGG_PRODUCT.id);
+        inventoryIds.add(FIREFLY_ITEM.id);
+        inventoryIds.add(FIREFLY_NET_ITEM.id);
         for (const mineral of MINERAL_DEFINITIONS) {
             inventoryIds.add(mineral.id);
         }
@@ -5158,6 +5263,15 @@
         }
 
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
+        const fireflyIds = new Set(FIREFLY_LOCATIONS.map((item) => item.id));
+        const rawCapturedFireflies = raw.capturedFireflies && typeof raw.capturedFireflies === 'object' &&
+            !Array.isArray(raw.capturedFireflies) ? raw.capturedFireflies : {};
+        state.capturedFireflies = {
+            day: state.day,
+            ids: rawCapturedFireflies.day === state.day && Array.isArray(rawCapturedFireflies.ids)
+                ? [...new Set(rawCapturedFireflies.ids.filter((id) => fireflyIds.has(id)))]
+                : []
+        };
         state.fishPond = normalizeFishPond(raw.fishPond, state.day);
         state.chickenCoop = normalizeChickenCoop(raw.chickenCoop, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
@@ -5242,7 +5356,11 @@
         state.inventory = {};
         for (const itemId of inventoryIds) {
             const count = raw.inventory && raw.inventory[itemId];
-            state.inventory[itemId] = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+            const missingLegacyNet = itemId === FIREFLY_NET_ITEM.id &&
+                (!raw.inventory || !Object.hasOwn(raw.inventory, itemId));
+            state.inventory[itemId] = missingLegacyNet
+                ? 1
+                : Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
         }
         const cropsById = Object.fromEntries(crops.map((crop) => [crop.id, crop]));
         state.preservingBatches = normalizePreservingBatches(raw.preservingBatches, state, cropsById);
@@ -5485,6 +5603,11 @@
                     continue;
                 }
                 const normalizedDecoration = { id: decoration.id, x: decoration.x, y: decoration.y };
+                if (decoration.id === 'farol') {
+                    normalizedDecoration.fireflies = Number.isFinite(decoration.fireflies)
+                        ? Math.max(0, Math.min(FIREFLY_LANTERN_CAPACITY, Math.floor(decoration.fireflies)))
+                        : 0;
+                }
                 const dye = DYE_RECIPE_DEFINITIONS.find((item) => item.id === decoration.tintId);
                 const definition = DECORATION_DEFINITIONS.find((item) => item.id === decoration.id);
                 if (dye && definition && definition.tintable) {
@@ -5916,6 +6039,12 @@
         ALL_PLOT_POSITIONS,
         ACHIEVEMENT_DEFINITIONS,
         BIRD_SPECIES,
+        FIREFLY_ITEM,
+        FIREFLY_NET_ITEM,
+        FIREFLY_LOCATIONS,
+        FIREFLY_LANTERN_CAPACITY,
+        FIREFLY_START_HOUR,
+        FIREFLY_END_HOUR,
         BEEHIVE_CYCLE_DAYS,
         BEEHIVE_DEFINITION,
         BEEHIVE_SITES,
@@ -6017,6 +6146,7 @@
         craftStonePathTile,
         craftNaturalDye,
         buyDecoration,
+        captureFirefly,
         buyHouseFurniture,
         buildBeehive,
         buyFarmExpansion,
@@ -6053,6 +6183,7 @@
         earnFriendshipByTalking,
         getCreatureWeatherAffinity,
         getVisibleBirds,
+        getVisibleFireflies,
         giveGift,
         findNearbyNpc,
         findNearbyRestSpot,
@@ -6142,6 +6273,7 @@
         restAtSpot,
         resolveCrowAttack,
         placeDecoration,
+        placeFireflyInLantern,
         placeStonePath,
         getStonePathSpeedMultiplier,
         placeHouseFurniture,
@@ -7392,7 +7524,8 @@
             .concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
                 COOKING_RECIPES.map((recipe) => recipe.product),
                 DYE_RECIPE_DEFINITIONS.map((recipe) => ({ id: recipe.inventoryId, name: recipe.name })),
-                getPreservedProductDefinitions(data.crops), STONE_PATH_DEFINITION, CHICKEN_EGG_PRODUCT)
+                getPreservedProductDefinitions(data.crops), STONE_PATH_DEFINITION, CHICKEN_EGG_PRODUCT,
+                FIREFLY_ITEM)
             .some((item) => Number.isInteger(state.inventory[item.id]) && state.inventory[item.id] > 0);
         for (const button of ui.inventoryCategoryButtons) {
             button.setAttribute('aria-pressed', String(button.dataset.inventoryCategory === inventoryCategory));
@@ -7683,6 +7816,11 @@
             ui.prompt.textContent = state.discoveredBirds.includes(target.id)
                 ? `E · Volver a observar ${bird.name.toLowerCase()}`
                 : 'E · Observar ave';
+        } else if (target.type === 'firefly') {
+            ui.prompt.textContent = `E · Atrapar luciérnaga con la red · ${state.inventory[FIREFLY_ITEM.id] || 0} en la mochila`;
+        } else if (target.type === 'firefly-lantern') {
+            const lantern = state.decorations[target.index];
+            ui.prompt.textContent = `E · Poner luciérnaga en el farol · ${lantern.fireflies}/${FIREFLY_LANTERN_CAPACITY}`;
         } else if (target.type === 'rainbow-creature') {
             ui.prompt.textContent = state.discoveredCreatures.includes(RAINBOW_CREATURE_ID)
                 ? 'E · Saludar a Marea'
@@ -7870,6 +8008,14 @@
         if (state.location === 'farm' && distanceTo(FARM_STORAGE_CHEST.x + 16, FARM_STORAGE_CHEST.y + 24) < 58) {
             return { type: 'storage-chest' };
         }
+        if (state.location === 'farm') {
+            const lanternIndex = state.decorations.findIndex((decoration) =>
+                decoration.id === 'farol' && distanceTo(decoration.x + 16, decoration.y + 16) < 48
+            );
+            if (lanternIndex >= 0) {
+                return { type: 'firefly-lantern', index: lanternIndex };
+            }
+        }
         if (state.location === 'village' && distanceTo(SMITHY_POSITION.x, SMITHY_POSITION.y) < SMITHY_INTERACTION_RADIUS) {
             return { type: 'forge' };
         }
@@ -7889,6 +8035,12 @@
             state.player.x + 16,
             state.player.y + 24
         );
+        const nearbyFirefly = rules.getVisibleFireflies(state).find((firefly) =>
+            distanceTo(firefly.x, firefly.y) < FIREFLY_CAPTURE_RANGE
+        );
+        if (nearbyFirefly) {
+            return { type: 'firefly', id: nearbyFirefly.id };
+        }
         const nearbyBird = rules.getVisibleBirds(state.location, state.hour, state.weather).find((bird) =>
             distanceTo(bird.x + 12, bird.y + 9) < 48
         );
@@ -10455,6 +10607,23 @@
             openStorageChest();
             return;
         }
+        if (target.type === 'firefly-lantern') {
+            const result = rules.placeFireflyInLantern(state, target.index);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`El farol ahora guarda ${result.quantity}/${FIREFLY_LANTERN_CAPACITY} luciérnagas y brilla con su luz.`);
+                updateHud();
+                saveGame();
+            } else {
+                playAudio('error');
+                showToast(result.code === 'no-fireflies'
+                    ? 'No tienes luciérnagas en la mochila.'
+                    : result.code === 'lantern-full'
+                        ? 'Este farol ya está lleno.'
+                        : 'No se pudo colocar la luciérnaga en el farol.');
+            }
+            return;
+        }
         if (target.type === 'rumor-board') {
             openRumorBoard();
             return;
@@ -10585,6 +10754,20 @@
                 saveGame();
             } else if (result.code === 'already-observed') {
                 showToast(`Ya anotaste a ${result.bird.name} en la guía.`);
+            }
+            return;
+        }
+        if (target.type === 'firefly') {
+            const result = rules.captureFirefly(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast('Atrapaste una luciérnaga con la red. Puedes guardarla en un farol de tu granja.');
+                updateHud();
+                saveGame();
+            } else if (result.code === 'no-net') {
+                showToast('Necesitas la red de captura para atrapar luciérnagas.');
+            } else if (result.code === 'already-captured') {
+                showToast('Ya atrapaste esta luciérnaga esta noche.');
             }
             return;
         }
@@ -12132,6 +12315,39 @@
         return tintedImage;
     }
 
+    function drawFireflyLantern(lantern) {
+        const fireflyCount = Number.isFinite(lantern.fireflies)
+            ? Math.max(0, Math.min(FIREFLY_LANTERN_CAPACITY, Math.floor(lantern.fireflies)))
+            : 0;
+        const x = lantern.x;
+        const y = lantern.y;
+        ctx.fillStyle = '#533c2a';
+        ctx.fillRect(x + 13, y + 3, 6, 3);
+        ctx.fillRect(x + 14, y + 6, 4, 4);
+        ctx.fillRect(x + 8, y + 9, 16, 17);
+        ctx.fillStyle = fireflyCount > 0 ? '#e5c46a' : '#879078';
+        ctx.fillRect(x + 11, y + 12, 10, 10);
+        if (fireflyCount > 0) {
+            ctx.fillStyle = '#fff2a1';
+            ctx.fillRect(x + 13, y + 14, 6, 6);
+            ctx.fillStyle = '#8b5b32';
+            for (let index = 0; index < fireflyCount; index += 1) {
+                ctx.fillRect(x + 13 + index * 2, y + 22, 1, 2);
+            }
+        }
+        ctx.fillStyle = '#533c2a';
+        ctx.fillRect(x + 5, y + 26, 22, 3);
+        ctx.fillRect(x + 15, y + 29, 2, 3);
+    }
+
+    function drawGlow(x, y, radius, color, strength) {
+        const gradient = ctx.createRadialGradient(x, y, 1, x, y, radius);
+        gradient.addColorStop(0, `${color}${strength})`);
+        gradient.addColorStop(1, `${color}0)`);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+
     function drawDecorations() {
         const beehiveProgress = state.location === 'farm' ? rules.getBeehiveProgress(state) : [];
         const beehiveDecorations = state.location === 'farm'
@@ -12145,6 +12361,15 @@
             : LOCATION_DECORATIONS[state.location] || [];
         const target = findInteractionTarget();
         for (const prop of decorations) {
+            if (prop.id === 'farol') {
+                drawFireflyLantern(prop);
+                if (target && target.type === 'firefly-lantern' && target.index === state.decorations.indexOf(prop)) {
+                    ctx.strokeStyle = '#ffed91';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(prop.x + 1, prop.y + 1, 30, 30);
+                }
+                continue;
+            }
             const image = assets.props[prop.id];
             if (image) {
                 ctx.drawImage(getTintedDecorationImage(image, prop), prop.x, prop.y, 32, 32);
@@ -12353,7 +12578,9 @@
         } else {
             const image = assets.props[decoration.id];
             ctx.globalAlpha = 0.55;
-            if (image) {
+            if (decoration.id === 'farol') {
+                drawFireflyLantern({ id: 'farol', x: position.x, y: position.y, fireflies: 0 });
+            } else if (image) {
                 ctx.drawImage(image, position.x, position.y, WORLD.tile, WORLD.tile);
             }
             ctx.globalAlpha = 1;
@@ -12751,6 +12978,16 @@
         }
     }
 
+    function drawFireflyLanternGlows() {
+        if (state.location !== 'farm') {
+            return;
+        }
+        for (const lantern of state.decorations.filter((item) => item.id === 'farol' && item.fireflies > 0)) {
+            const count = Math.min(FIREFLY_LANTERN_CAPACITY, lantern.fireflies);
+            drawGlow(lantern.x + 16, lantern.y + 16, 24 + count * 8, 'rgba(255, 218, 112, ', 0.1 + count * 0.07);
+        }
+    }
+
     function drawAmbientDetails() {
         if (state.location === 'meadow') {
             const shimmer = Math.floor(animationTime * 3) % 4;
@@ -12854,6 +13091,26 @@
         }
     }
 
+    function drawFireflies() {
+        const target = findInteractionTarget();
+        for (const [index, firefly] of rules.getVisibleFireflies(state).entries()) {
+            const x = firefly.x + Math.sin(animationTime * 1.8 + index) * 5;
+            const y = firefly.y + Math.cos(animationTime * 1.5 + index) * 4;
+            const pulse = (Math.sin(animationTime * 4 + index) + 1) / 2;
+            drawGlow(x, y, 12 + pulse * 5, 'rgba(255, 239, 120, ', 0.2 + pulse * 0.12);
+            ctx.fillStyle = '#fff5a8';
+            ctx.fillRect(x - 2, y - 2, 4, 4);
+            ctx.fillStyle = '#d7bd57';
+            ctx.fillRect(x - 4, y - 1, 2, 2);
+            ctx.fillRect(x + 2, y - 1, 2, 2);
+            if (target && target.type === 'firefly' && target.id === firefly.id) {
+                ctx.strokeStyle = '#fff4b0';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x - 8, y - 8, 16, 16);
+            }
+        }
+    }
+
     function drawRainbowCreature() {
         const { x, y } = RAINBOW_CREATURE_POSITION;
         const image = assets.creatures[RAINBOW_CREATURE_ID];
@@ -12893,8 +13150,10 @@
         drawTimeOverlay();
         drawWeatherOverlay();
         drawNightLights();
+        drawFireflyLanternGlows();
         drawAmbientDetails();
         drawBirds();
+        drawFireflies();
         drawTravelingMerchantStall();
         if (state.location === 'meadow' && rules.isRainbowActive(state)) {
             drawRainbowCreature();
