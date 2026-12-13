@@ -5089,3 +5089,100 @@ test('una carrera en curso se reanuda al cargar y la normalización sanea datos 
     assert.deepEqual(corruptedSave.snailRace.completedEventIds, ['sendero-hojas']);
     assert.equal(corruptedSave.snailRace.activeRace, null);
 });
+
+test('el buzón cobra un paquete de semillas y lo entrega tras dos cambios de día', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const crop = cropsById.lechuga;
+    const packageSize = rules.SEED_ORDER_PACKAGE_SIZE;
+    const price = rules.getSeedPrice(state, crop, packageSize);
+    state.coins = price + 12;
+    state.player = {
+        x: rules.FARM_MAILBOX_POSITION.centerX - 16,
+        y: rules.FARM_MAILBOX_POSITION.centerY - 24
+    };
+
+    const ordered = rules.orderSeedsByMail(state, crop.id, catalog.crops);
+    assert.equal(ordered.ok, true);
+    assert.equal(ordered.cost, price);
+    assert.deepEqual(ordered.order, {
+        cropId: crop.id,
+        quantity: packageSize,
+        placedDay: 1,
+        deliveryDay: 3
+    });
+    assert.equal(state.coins, 12);
+    assert.equal(state.inventory[crop.seed.id], 0);
+    assert.deepEqual(state.seedOrders, [ordered.order]);
+
+    rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.day, 2);
+    assert.equal(state.inventory[crop.seed.id], 0);
+    assert.equal(state.seedOrders.length, 1);
+
+    const saved = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(saved.seedOrders, [ordered.order]);
+    const deliveryEvents = rules.advanceHours(saved, 24 - saved.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(saved.day, 3);
+    assert.equal(saved.inventory[crop.seed.id], packageSize);
+    assert.deepEqual(saved.seedOrders, []);
+    assert.equal(saved.coins, 12);
+    assert.equal(deliveryEvents.filter((event) => event.type === 'seed-order-delivered').length, 1);
+
+    rules.advanceHours(saved, 24 - saved.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(saved.inventory[crop.seed.id], packageSize);
+});
+
+test('el buzón rechaza pedidos lejanos, inválidos o sin monedas sin alterar el estado', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const crop = cropsById.lechuga;
+    const price = rules.getSeedPrice(state, crop, rules.SEED_ORDER_PACKAGE_SIZE);
+    state.coins = price - 1;
+    state.player = {
+        x: rules.FARM_MAILBOX_POSITION.centerX - 16,
+        y: rules.FARM_MAILBOX_POSITION.centerY - 24
+    };
+
+    assert.equal(rules.orderSeedsByMail(state, 'no-existe', catalog.crops).code, 'invalid-crop');
+    assert.equal(rules.orderSeedsByMail(state, crop.id, catalog.crops).code, 'not-enough-coins');
+    assert.equal(state.coins, price - 1);
+    assert.deepEqual(state.seedOrders, []);
+
+    state.coins = price;
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.orderSeedsByMail(state, crop.id, catalog.crops).code, 'too-far');
+    assert.equal(state.coins, price);
+    assert.deepEqual(state.seedOrders, []);
+
+    state.location = 'meadow';
+    state.player = {
+        x: rules.FARM_MAILBOX_POSITION.centerX - 16,
+        y: rules.FARM_MAILBOX_POSITION.centerY - 24
+    };
+    assert.equal(rules.orderSeedsByMail(state, crop.id, catalog.crops).code, 'wrong-location');
+    assert.equal(state.coins, price);
+    assert.deepEqual(state.seedOrders, []);
+});
+
+test('los pedidos de semillas antiguos se normalizan y los corruptos se descartan', () => {
+    const legacy = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.seedOrders, []);
+
+    const validOrder = {
+        cropId: 'lechuga',
+        quantity: rules.SEED_ORDER_PACKAGE_SIZE,
+        placedDay: 2,
+        deliveryDay: 4
+    };
+    const restored = rules.normalizeState({
+        version: 1,
+        day: 3,
+        seedOrders: [
+            validOrder,
+            { ...validOrder, cropId: 'no-existe' },
+            { ...validOrder, quantity: -4 },
+            { ...validOrder, deliveryDay: 5 },
+            { ...validOrder, deliveryDay: 3 }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.seedOrders, [validOrder]);
+});
