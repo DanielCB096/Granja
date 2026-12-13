@@ -198,6 +198,20 @@
     });
     const GOAT_STABLE_CAPACITY = 3;
     const GOAT_STABLE_STARTING_GOATS = 2;
+    const GOAT_STABLE_UPGRADES = Object.freeze([
+        Object.freeze({
+            level: 1,
+            cost: 120,
+            materials: Object.freeze({ barro: 3, hierba_aromatica: 2 }),
+            additionalGoats: 2
+        }),
+        Object.freeze({
+            level: 2,
+            cost: 220,
+            materials: Object.freeze({ barro: 5, hierba_aromatica: 3 }),
+            additionalGoats: 2
+        })
+    ]);
     const GOAT_STABLE_FEED_ITEM_ID = 'zanahoria';
     const GOAT_STABLE_MILK_PRODUCT = Object.freeze({ id: 'leche_cabra', name: 'Leche de cabra', sell: 22 });
     const PRODUCT_MUSEUM_DOOR = { x: 468, y: 112 };
@@ -6234,12 +6248,21 @@
         return {
             built: false,
             capacity: GOAT_STABLE_CAPACITY,
+            upgradeLevel: 0,
             goats: 0,
             fedToday: 0,
             feedDay: null,
             milkReady: 0,
             lastMilkDay: null
         };
+    }
+
+    function getGoatStableCapacity(upgradeLevel) {
+        const level = Number.isInteger(upgradeLevel)
+            ? Math.max(0, Math.min(GOAT_STABLE_UPGRADES.length, upgradeLevel))
+            : 0;
+        return GOAT_STABLE_CAPACITY + GOAT_STABLE_UPGRADES.slice(0, level)
+            .reduce((capacity, upgrade) => capacity + upgrade.additionalGoats, 0);
     }
 
     function isNearFishPond(state) {
@@ -6623,6 +6646,59 @@
         };
     }
 
+    function upgradeGoatStable(state) {
+        if (!state || typeof state !== 'object' || !Number.isFinite(state.coins) ||
+            !Number.isInteger(state.day) || state.day < 1 || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearGoatStable(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const stable = state.goatStable;
+        if (!stable || !stable.built) {
+            return { ok: false, code: 'stable-not-built' };
+        }
+        const currentLevel = Number.isInteger(stable.upgradeLevel) && stable.upgradeLevel >= 0
+            ? Math.min(GOAT_STABLE_UPGRADES.length, stable.upgradeLevel)
+            : 0;
+        const upgrade = GOAT_STABLE_UPGRADES[currentLevel];
+        if (!upgrade) {
+            return { ok: false, code: 'max-level' };
+        }
+        if (state.coins < upgrade.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: upgrade.cost };
+        }
+        const missingMaterials = Object.entries(upgrade.materials)
+            .filter(([itemId, quantity]) => !Number.isFinite(state.inventory[itemId]) ||
+                Math.floor(state.inventory[itemId]) < quantity)
+            .map(([itemId, quantity]) => ({ itemId, quantity }));
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missing: missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(upgrade.materials)) {
+            state.inventory[itemId] = Math.floor(state.inventory[itemId]) - quantity;
+        }
+        state.coins -= upgrade.cost;
+        stable.upgradeLevel = upgrade.level;
+        stable.capacity = getGoatStableCapacity(stable.upgradeLevel);
+        stable.goats = Math.min(stable.capacity,
+            Math.max(0, Number.isFinite(stable.goats) ? Math.floor(stable.goats) : 0) + upgrade.additionalGoats);
+        return {
+            ok: true,
+            code: 'upgraded',
+            level: stable.upgradeLevel,
+            addedGoats: upgrade.additionalGoats,
+            goats: stable.goats,
+            capacity: stable.capacity,
+            cost: upgrade.cost
+        };
+    }
+
     function feedGoatStable(state, quantity = 1) {
         if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
             Array.isArray(state.inventory) || !Number.isInteger(state.day) || state.day < 1) {
@@ -6714,8 +6790,12 @@
             return stable;
         }
         stable.built = true;
+        stable.upgradeLevel = Number.isFinite(rawStable.upgradeLevel)
+            ? Math.max(0, Math.min(GOAT_STABLE_UPGRADES.length, Math.floor(rawStable.upgradeLevel)))
+            : 0;
+        stable.capacity = getGoatStableCapacity(stable.upgradeLevel);
         stable.goats = Number.isFinite(rawStable.goats)
-            ? Math.max(1, Math.min(GOAT_STABLE_CAPACITY, Math.floor(rawStable.goats)))
+            ? Math.max(1, Math.min(stable.capacity, Math.floor(rawStable.goats)))
             : GOAT_STABLE_STARTING_GOATS;
         stable.milkReady = Number.isFinite(rawStable.milkReady)
             ? Math.min(999, Math.max(0, Math.floor(rawStable.milkReady)))
@@ -9538,6 +9618,7 @@
         GOAT_STABLE_DEFINITION,
         GOAT_STABLE_CAPACITY,
         GOAT_STABLE_STARTING_GOATS,
+        GOAT_STABLE_UPGRADES,
         GOAT_STABLE_FEED_ITEM_ID,
         GOAT_STABLE_MILK_PRODUCT,
         COOKING_RECIPES,
@@ -9693,6 +9774,7 @@
         buildFishPond,
         buildChickenCoop,
         buildGoatStable,
+        upgradeGoatStable,
         catchFish,
         collectChickenCoopEggs,
         incubateChickenEgg,
@@ -11957,7 +12039,7 @@
             return;
         }
         if (goatStableOpen) {
-            ui.prompt.textContent = 'Establo abierto · alimenta las cabras o recoge la leche, o pulsa Escape para cerrar.';
+            ui.prompt.textContent = 'Establo abierto · alimenta, recoge la leche o amplía el establo, o pulsa Escape para cerrar.';
             return;
         }
         if (storageChestOpen) {
@@ -14308,8 +14390,10 @@
         const carrots = state.inventory[GOAT_STABLE_FEED_ITEM_ID] || 0;
         const milkInBag = state.inventory[GOAT_STABLE_MILK_PRODUCT.id] || 0;
         const remainingGoats = Math.max(0, stable.goats - fedToday);
+        const nextUpgrade = GOAT_STABLE_UPGRADES[stable.upgradeLevel];
         ui.goatStableSummary.textContent =
-            `Cabras: ${stable.goats}/${GOAT_STABLE_CAPACITY} · Alimentadas hoy: ${fedToday}/${stable.goats} · ` +
+            `Cabras: ${stable.goats}/${stable.capacity} · Mejora: ${stable.upgradeLevel}/${GOAT_STABLE_UPGRADES.length} · ` +
+            `Alimentadas hoy: ${fedToday}/${stable.goats} · ` +
             `Zanahorias: ${carrots} · Leche lista: ${stable.milkReady} · En mochila: ${milkInBag}.`;
         ui.goatStableActions.replaceChildren();
 
@@ -14325,17 +14409,36 @@
         collectButton.disabled = stable.milkReady < 1;
         collectButton.addEventListener('click', () => handleGoatStableAction('collect'));
         ui.goatStableActions.append(feedButton, collectButton);
+
+        if (nextUpgrade) {
+            const upgradeButton = document.createElement('button');
+            const materials = Object.entries(nextUpgrade.materials);
+            const hasMaterials = materials.every(([itemId, quantity]) =>
+                Number.isFinite(state.inventory[itemId]) && Math.floor(state.inventory[itemId]) >= quantity);
+            upgradeButton.type = 'button';
+            upgradeButton.textContent = `Ampliar a ${stable.capacity + nextUpgrade.additionalGoats} plazas · ` +
+                `${nextUpgrade.cost} monedas · ${materials.map(([itemId, quantity]) =>
+                    `${quantity} ${itemId === 'hierba_aromatica' ? 'hierba aromática' : itemId}`).join(' y ')}`;
+            upgradeButton.disabled = state.coins < nextUpgrade.cost || !hasMaterials;
+            upgradeButton.addEventListener('click', () => handleGoatStableAction('upgrade'));
+            ui.goatStableActions.append(upgradeButton);
+        }
     }
 
     function handleGoatStableAction(action) {
         const result = action === 'feed'
             ? rules.feedGoatStable(state, 1)
-            : rules.collectGoatMilk(state);
+            : action === 'upgrade'
+                ? rules.upgradeGoatStable(state)
+                : rules.collectGoatMilk(state);
         if (!result.ok) {
             const messages = {
                 'all-fed': 'Ya alimentaste a todas las cabras por hoy.',
                 'not-enough-feed': 'Necesitas una zanahoria en la mochila para alimentar a una cabra.',
-                'not-ready': 'Todavía no hay leche lista para recoger.'
+                'not-ready': 'Todavía no hay leche lista para recoger.',
+                'not-enough-coins': `Necesitas ${result.cost} monedas para mejorar el establo.`,
+                'not-enough-materials': 'Te faltan materiales para mejorar el establo.',
+                'max-level': 'El establo ya alcanzó su capacidad máxima.'
             };
             ui.goatStableMessage.textContent = messages[result.code] || 'Acércate al establo de cabras.';
             renderGoatStablePanel();
@@ -14343,8 +14446,10 @@
         }
         ui.goatStableMessage.textContent = action === 'feed'
             ? 'Alimentaste a una cabra. Producirá leche mañana.'
-            : `Recogiste ${result.quantity} ${result.quantity === 1 ? 'jarra de leche' : 'jarras de leche'}.`;
-        playAudio(action === 'collect' ? 'reward' : 'plant');
+            : action === 'upgrade'
+                ? `Mejoraste el establo: ahora tiene capacidad para ${result.capacity} cabras.`
+                : `Recogiste ${result.quantity} ${result.quantity === 1 ? 'jarra de leche' : 'jarras de leche'}.`;
+        playAudio(action === 'collect' || action === 'upgrade' ? 'reward' : 'plant');
         updateHud();
         saveGame();
         renderGoatStablePanel();
@@ -18214,7 +18319,7 @@
         ctx.font = 'bold 7px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(stable.built
-            ? `CABRAS ${stable.goats}/${GOAT_STABLE_CAPACITY}`
+            ? `CABRAS ${stable.goats}/${stable.capacity}`
             : 'ESTABLO DE CABRAS', x, y - 55);
         const target = findInteractionTarget();
         if (target && target.type === 'goat-stable') {
