@@ -186,6 +186,21 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .exploration-journal-entry.pending h3, .exploration-journal-entry.pending p { color: #899184; }
 .exploration-journal-entry h3 { margin: 0 0 3px; color: #315640; font-size: 0.88rem; }
 .exploration-journal-entry p { margin: 0; color: #657766; font-size: 0.82rem; line-height: 1.4; }
+.mountain-expedition-panel { width: min(760px, calc(100vw - 32px)); max-height: min(88vh, 760px); }
+.mountain-expedition-summary, .mountain-expedition-message { margin: 0 0 8px; color: #657766; font-size: 0.86rem; line-height: 1.4; }
+.mountain-expedition-list { display: grid; gap: 8px; max-height: min(48vh, 420px); overflow-y: auto; margin: 0; padding: 2px; }
+.mountain-expedition-route { border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #f5f8ee; }
+.mountain-expedition-route.completed { border-color: #b7cba8; background: #edf5e6; }
+.mountain-expedition-route h3 { margin: 0 0 4px; color: #315640; font-size: 0.9rem; }
+.mountain-expedition-route p { margin: 0 0 5px; color: #657766; font-size: 0.78rem; line-height: 1.4; }
+.mountain-expedition-route button { margin-top: 5px; border: 0; border-radius: 7px; padding: 7px 10px; background: #deebd5; color: #315640; font-size: 0.78rem; font-weight: 800; }
+.mountain-expedition-route button:disabled { cursor: not-allowed; opacity: 0.5; }
+.mountain-expedition-event { margin-top: 7px; border-top: 1px solid #dfe7d8; padding-top: 8px; }
+.mountain-expedition-event h4, .mountain-expedition-findings h3 { margin: 0 0 5px; color: #315640; font-size: 0.82rem; }
+.mountain-expedition-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.mountain-expedition-findings { margin-top: 10px; border-top: 1px solid #e8ebdf; padding-top: 9px; }
+.mountain-expedition-findings ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mountain-expedition-findings li { border-radius: 999px; padding: 5px 9px; background: #edf5e6; color: #315640; font-size: 0.76rem; font-weight: 800; }
 .crop-rotation-journal-panel { width: min(680px, calc(100vw - 32px)); max-height: min(88vh, 760px); }
 .crop-rotation-journal-summary { margin: 0 0 8px; color: #657766; font-size: 0.82rem; line-height: 1.45; }
 .crop-rotation-journal-list { display: grid; gap: 8px; max-height: min(62vh, 520px); overflow-y: auto; margin: 0; padding: 2px; list-style: none; }

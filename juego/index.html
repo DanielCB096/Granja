@@ -24,6 +24,7 @@
         <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
         <button id="farm-ledger-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-ledger-panel">Libro de cuentas <kbd>L</kbd></button>
         <button id="exploration-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="exploration-journal-panel">Álbum de paseos</button>
+        <button id="mountain-expedition-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="mountain-expedition-panel">Expediciones</button>
         <button id="cooking-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="cooking-panel">Recetario</button>
         <button id="controls-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="controls-panel">Controles <kbd>K</kbd></button>
         <button id="new-game" class="quiet-button" type="button">Partidas</button>
@@ -106,6 +107,23 @@
           </div>
           <p id="exploration-journal-summary" class="exploration-journal-summary" aria-live="polite"></p>
           <ul id="exploration-journal-list" class="exploration-journal-list" aria-label="Lugares visitados y pendientes del valle"></ul>
+        </dialog>
+
+        <dialog id="mountain-expedition-panel" class="dialogue-history-panel mountain-expedition-panel" aria-labelledby="mountain-expedition-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">RUTAS Y HALLAZGOS</p>
+              <h2 id="mountain-expedition-title">Expediciones a la montaña</h2>
+            </div>
+            <button id="mountain-expedition-close" class="quiet-button" type="button" aria-label="Cerrar expediciones">Cerrar</button>
+          </div>
+          <p id="mountain-expedition-summary" class="mountain-expedition-summary" aria-live="polite"></p>
+          <div id="mountain-expedition-list" class="mountain-expedition-list" aria-label="Rutas de montaña"></div>
+          <p id="mountain-expedition-message" class="mountain-expedition-message" aria-live="polite"></p>
+          <section class="mountain-expedition-findings" aria-labelledby="mountain-expedition-findings-title">
+            <h3 id="mountain-expedition-findings-title">Hallazgos del cuaderno</h3>
+            <ul id="mountain-expedition-findings" aria-label="Hallazgos de expediciones"></ul>
+          </section>
         </dialog>
 
         <dialog id="crop-rotation-journal-panel" class="dialogue-history-panel crop-rotation-journal-panel" aria-labelledby="crop-rotation-journal-title">

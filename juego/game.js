@@ -694,6 +694,125 @@
         { id: 'mineral_cobre', name: 'Mineral de cobre', sell: 0, sellable: false },
         { id: 'mineral_hierro', name: 'Mineral de hierro', sell: 0, sellable: false }
     ];
+    const MOUNTAIN_EXPEDITION_ROUTES = Object.freeze([
+        {
+            id: 'sendero-pinar',
+            name: 'Sendero del pinar',
+            durationDays: 2,
+            supplies: [{ itemId: 'bayas_silvestres', quantity: 1 }, { itemId: 'hierba_aromatica', quantity: 1 }],
+            finding: { id: 'pluma-del-viento', name: 'Pluma del viento' },
+            events: [
+                {
+                    id: 'arroyo-de-piedra',
+                    title: 'El arroyo de piedra',
+                    description: 'El sendero se divide junto a un arroyo estrecho.',
+                    choices: [
+                        { id: 'bordear-agua', label: 'Bordear el agua', rewardItemId: 'hierba_aromatica' },
+                        { id: 'subir-rocas', label: 'Subir por las rocas', rewardItemId: 'mineral_cobre' }
+                    ]
+                },
+                {
+                    id: 'viento-del-pinar',
+                    title: 'Viento entre los pinos',
+                    description: 'Una ráfaga deja al descubierto un pequeño escondite.',
+                    choices: [
+                        { id: 'buscar-agujas', label: 'Buscar entre las agujas', rewardItemId: 'seta_del_prado' },
+                        { id: 'seguir-cresta', label: 'Seguir la cresta', rewardItemId: 'bayas_silvestres' }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'paso-de-nubes',
+            name: 'Paso de las nubes',
+            durationDays: 3,
+            supplies: [
+                { itemId: 'bayas_silvestres', quantity: 2 },
+                { itemId: 'hierba_aromatica', quantity: 1 },
+                { itemId: 'mineral_cobre', quantity: 1 }
+            ],
+            finding: { id: 'cristal-de-neblina', name: 'Cristal de neblina' },
+            events: [
+                {
+                    id: 'collado-brumoso',
+                    title: 'El collado brumoso',
+                    description: 'La niebla oculta dos pasos posibles entre las piedras.',
+                    choices: [
+                        { id: 'paso-bajo', label: 'Tomar el paso bajo', rewardItemId: 'mineral_cobre' },
+                        { id: 'paso-alto', label: 'Tomar el paso alto', rewardItemId: 'hierba_aromatica' }
+                    ]
+                },
+                {
+                    id: 'refugio-antiguo',
+                    title: 'Un refugio abandonado',
+                    description: 'Un refugio de piedra conserva rastros de otras caminantes.',
+                    choices: [
+                        { id: 'revisar-refugio', label: 'Revisar el refugio', rewardItemId: 'seta_del_prado' },
+                        { id: 'avanzar-pronto', label: 'Avanzar antes de la lluvia', rewardItemId: 'bayas_silvestres' }
+                    ]
+                },
+                {
+                    id: 'mirador-de-nubes',
+                    title: 'El mirador de nubes',
+                    description: 'Desde aquí se distinguen dos rutas para el descenso.',
+                    choices: [
+                        { id: 'descenso-este', label: 'Descender por el este', rewardItemId: 'mineral_hierro' },
+                        { id: 'descenso-oeste', label: 'Descender por el oeste', rewardItemId: 'hierba_aromatica' }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'cumbre-serena',
+            name: 'Cumbre Serena',
+            durationDays: 4,
+            supplies: [
+                { itemId: 'bayas_silvestres', quantity: 2 },
+                { itemId: 'hierba_aromatica', quantity: 2 },
+                { itemId: 'mineral_cobre', quantity: 1 },
+                { itemId: 'mineral_hierro', quantity: 1 }
+            ],
+            finding: { id: 'flor-de-altura', name: 'Flor de altura' },
+            events: [
+                {
+                    id: 'bosque-de-altura',
+                    title: 'El bosque de altura',
+                    description: 'Los árboles se aclaran y el sendero ofrece dos desvíos.',
+                    choices: [
+                        { id: 'raices-antiguas', label: 'Seguir las raíces antiguas', rewardItemId: 'mineral_hierro' },
+                        { id: 'paso-soleado', label: 'Buscar un paso soleado', rewardItemId: 'hierba_aromatica' }
+                    ]
+                },
+                {
+                    id: 'pared-de-hielo',
+                    title: 'La pared de hielo',
+                    description: 'Un muro helado obliga a escoger entre rodearlo o trepar.',
+                    choices: [
+                        { id: 'rodear-hielo', label: 'Rodear por el valle', rewardItemId: 'bayas_silvestres' },
+                        { id: 'trepar-hielo', label: 'Trepar por la pared', rewardItemId: 'mineral_cobre' }
+                    ]
+                },
+                {
+                    id: 'laguna-suspendida',
+                    title: 'La laguna suspendida',
+                    description: 'Una laguna clara refleja dos posibles caminos hacia la cumbre.',
+                    choices: [
+                        { id: 'seguir-rio', label: 'Seguir el curso del agua', rewardItemId: 'seta_del_prado' },
+                        { id: 'cruzar-cantera', label: 'Cruzar la cantera', rewardItemId: 'mineral_hierro' }
+                    ]
+                },
+                {
+                    id: 'cumbre-al-amanecer',
+                    title: 'La última subida',
+                    description: 'El amanecer ilumina la cima y dos senderos de regreso.',
+                    choices: [
+                        { id: 'regreso-pinar', label: 'Volver por el pinar', rewardItemId: 'bayas_silvestres' },
+                        { id: 'regreso-collado', label: 'Volver por el collado', rewardItemId: 'mineral_cobre' }
+                    ]
+                }
+            ]
+        }
+    ]);
     const HONEY_PRODUCT = { id: 'miel', name: 'Miel de flores', sell: 24 };
     const CHICKEN_EGG_PRODUCT = { id: 'huevo', name: 'Huevo', sell: 12 };
     const MINERAL_VEIN_DEFINITIONS = [
@@ -3716,6 +3835,7 @@
             location: 'farm',
             exploredLocations: ['farm'],
             exploredLocationDays: { farm: 1 },
+            mountainExpedition: { completedRouteIds: [], discoveredFindings: [], active: null, history: [] },
             barterCompletedDay: 0,
             barterHistory: [],
             travelingMerchantPurchases: [],
@@ -7730,6 +7850,7 @@
                 state.dailyHarvestYield = 0;
                 state.day += 1;
                 state.hour = 6;
+                const expeditionDay = advanceMountainExpeditionDay(state);
                 state.capturedFireflies = { day: state.day, ids: [] };
                 state.dayActivity = emptyDayActivity();
                 advanceSnailRaceLeague(state, state.day);
@@ -7773,6 +7894,9 @@
                     }
                 }
                 events.push({ type: 'new-day', day: state.day });
+                if (expeditionDay.ok) {
+                    events.push({ type: 'mountain-expedition-event', routeId: expeditionDay.route.id, eventId: expeditionDay.event.id });
+                }
                 events.push(...deliverSeedOrders(state, state.day, cropsById));
                 const rainwaterCollection = collectRainwater(state);
                 if (rainwaterCollection.amount > 0) {
@@ -7804,6 +7928,10 @@
     }
 
     function sleep(state, cropsById, evolutions, random = Math.random) {
+        if (state && state.mountainExpedition && state.mountainExpedition.active &&
+            state.mountainExpedition.active.pendingEventId) {
+            return { ok: false, code: 'expedition-choice-pending', events: [] };
+        }
         if (!canSleep(state)) {
             return { ok: false, code: 'too-early', events: [] };
         }
@@ -7949,6 +8077,209 @@
         };
     }
 
+    function normalizeMountainExpedition(raw, day) {
+        const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+        const routeIds = new Set(MOUNTAIN_EXPEDITION_ROUTES.map((route) => route.id));
+        const rawCompletedIds = new Set(Array.isArray(source.completedRouteIds)
+            ? source.completedRouteIds.filter((routeId) => routeIds.has(routeId))
+            : []);
+        const completedRouteIds = [];
+        for (const route of MOUNTAIN_EXPEDITION_ROUTES) {
+            if (!rawCompletedIds.has(route.id)) {
+                break;
+            }
+            completedRouteIds.push(route.id);
+        }
+        const completed = new Set(completedRouteIds);
+        const findingIds = new Set(MOUNTAIN_EXPEDITION_ROUTES
+            .filter((route) => completed.has(route.id))
+            .map((route) => route.finding.id));
+        const discoveredFindings = new Set(Array.isArray(source.discoveredFindings)
+            ? source.discoveredFindings.filter((findingId) => findingIds.has(findingId))
+            : []);
+        for (const route of MOUNTAIN_EXPEDITION_ROUTES) {
+            if (completed.has(route.id)) {
+                discoveredFindings.add(route.finding.id);
+            }
+        }
+        const history = [];
+        for (const entry of Array.isArray(source.history) ? source.history : []) {
+            const route = MOUNTAIN_EXPEDITION_ROUTES.find((item) => item.id === entry?.routeId);
+            const event = route && route.events.find((item) => item.id === entry.eventId);
+            const choice = event && event.choices.find((item) => item.id === entry.choiceId);
+            if (!choice || choice.rewardItemId !== entry.itemId || !Number.isInteger(entry.day) ||
+                entry.day < 1 || entry.day > day) {
+                continue;
+            }
+            history.push({
+                routeId: route.id,
+                eventId: event.id,
+                choiceId: choice.id,
+                itemId: choice.rewardItemId,
+                day: entry.day
+            });
+        }
+        let active = null;
+        const rawActive = source.active && typeof source.active === 'object' && !Array.isArray(source.active)
+            ? source.active
+            : null;
+        const activeRoute = rawActive && MOUNTAIN_EXPEDITION_ROUTES.find((route) => route.id === rawActive.routeId);
+        const activeRouteIndex = activeRoute ? MOUNTAIN_EXPEDITION_ROUTES.indexOf(activeRoute) : -1;
+        const daysTravelled = rawActive && rawActive.daysTravelled;
+        const startedDay = rawActive && rawActive.startedDay;
+        const pendingEventId = rawActive && typeof rawActive.pendingEventId === 'string'
+            ? rawActive.pendingEventId
+            : null;
+        const expectedPendingEvent = activeRoute && Number.isInteger(daysTravelled) && daysTravelled > 0
+            ? activeRoute.events[daysTravelled - 1]
+            : null;
+        if (activeRoute && activeRouteIndex === completedRouteIds.length && !completed.has(activeRoute.id) &&
+            Number.isInteger(startedDay) && startedDay > 0 && startedDay <= day &&
+            Number.isInteger(daysTravelled) && daysTravelled >= 0 && daysTravelled <= activeRoute.durationDays &&
+            (pendingEventId === null || expectedPendingEvent?.id === pendingEventId) &&
+            (daysTravelled < activeRoute.durationDays || pendingEventId !== null)) {
+            active = { routeId: activeRoute.id, startedDay, daysTravelled, pendingEventId };
+        }
+        return {
+            completedRouteIds,
+            discoveredFindings: [...discoveredFindings],
+            active,
+            history: history.slice(-30)
+        };
+    }
+
+    function getMountainExpeditionProgress(state) {
+        const expedition = normalizeMountainExpedition(state && state.mountainExpedition, state?.day || 1);
+        const completed = new Set(expedition.completedRouteIds);
+        const activeRoute = expedition.active && MOUNTAIN_EXPEDITION_ROUTES.find((route) =>
+            route.id === expedition.active.routeId);
+        const routes = MOUNTAIN_EXPEDITION_ROUTES.map((route, index) => ({
+            ...route,
+            completed: completed.has(route.id),
+            unlocked: !activeRoute && !completed.has(route.id) && index === expedition.completedRouteIds.length,
+            supplies: route.supplies.map((supply) => ({
+                ...supply,
+                count: state && state.inventory && Number.isFinite(state.inventory[supply.itemId])
+                    ? Math.max(0, Math.floor(state.inventory[supply.itemId]))
+                    : 0
+            }))
+        }));
+        const route = activeRoute || null;
+        const event = route && expedition.active.pendingEventId
+            ? route.events.find((item) => item.id === expedition.active.pendingEventId) || null
+            : null;
+        return {
+            routes,
+            completedRouteIds: expedition.completedRouteIds,
+            discoveredFindings: expedition.discoveredFindings.map((findingId) =>
+                MOUNTAIN_EXPEDITION_ROUTES.flatMap((item) => [item.finding]).find((finding) => finding.id === findingId)
+            ).filter(Boolean),
+            active: route ? { ...expedition.active, route, event } : null,
+            history: expedition.history,
+            completedCount: expedition.completedRouteIds.length,
+            totalRoutes: MOUNTAIN_EXPEDITION_ROUTES.length
+        };
+    }
+
+    function startMountainExpedition(state, routeId) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object' || Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!state.mountainExpedition || typeof state.mountainExpedition !== 'object') {
+            state.mountainExpedition = { completedRouteIds: [], discoveredFindings: [], active: null, history: [] };
+        }
+        if (state.mountainExpedition.active) {
+            return { ok: false, code: 'expedition-active' };
+        }
+        const route = MOUNTAIN_EXPEDITION_ROUTES.find((item) => item.id === routeId);
+        if (!route) {
+            return { ok: false, code: 'invalid-route' };
+        }
+        if (state.mountainExpedition.completedRouteIds.includes(route.id)) {
+            return { ok: false, code: 'route-completed', route };
+        }
+        const routeIndex = MOUNTAIN_EXPEDITION_ROUTES.indexOf(route);
+        if (routeIndex !== state.mountainExpedition.completedRouteIds.length) {
+            return { ok: false, code: 'route-locked', route };
+        }
+        if (route.supplies.some((supply) => !Number.isInteger(state.inventory[supply.itemId]) ||
+            state.inventory[supply.itemId] < supply.quantity)) {
+            return { ok: false, code: 'not-enough-supplies', route };
+        }
+        for (const supply of route.supplies) {
+            state.inventory[supply.itemId] -= supply.quantity;
+        }
+        state.mountainExpedition.active = {
+            routeId: route.id,
+            startedDay: Number.isInteger(state.day) && state.day > 0 ? state.day : 1,
+            daysTravelled: 0,
+            pendingEventId: null
+        };
+        return { ok: true, code: 'expedition-started', route };
+    }
+
+    function advanceMountainExpeditionDay(state) {
+        const active = state && state.mountainExpedition && state.mountainExpedition.active;
+        const route = active && MOUNTAIN_EXPEDITION_ROUTES.find((item) => item.id === active.routeId);
+        if (!route) {
+            return { ok: false, code: 'no-expedition' };
+        }
+        if (active.pendingEventId) {
+            return { ok: false, code: 'choice-pending', route };
+        }
+        const event = route.events[active.daysTravelled];
+        if (!event) {
+            return { ok: false, code: 'route-finished', route };
+        }
+        active.daysTravelled += 1;
+        active.pendingEventId = event.id;
+        return { ok: true, code: 'event-ready', route, event, daysTravelled: active.daysTravelled };
+    }
+
+    function resolveMountainExpeditionChoice(state, choiceId) {
+        const active = state && state.mountainExpedition && state.mountainExpedition.active;
+        const route = active && MOUNTAIN_EXPEDITION_ROUTES.find((item) => item.id === active.routeId);
+        const event = route && route.events.find((item) => item.id === active.pendingEventId);
+        if (!event) {
+            return { ok: false, code: 'no-pending-choice' };
+        }
+        const choice = event.choices.find((item) => item.id === choiceId);
+        if (!choice) {
+            return { ok: false, code: 'invalid-choice', event };
+        }
+        if (!hasInventorySpace(state, choice.rewardItemId)) {
+            return { ok: false, code: 'inventory-full', event, choice };
+        }
+        state.inventory[choice.rewardItemId] = (state.inventory[choice.rewardItemId] || 0) + 1;
+        active.pendingEventId = null;
+        state.mountainExpedition.history.push({
+            routeId: route.id,
+            eventId: event.id,
+            choiceId: choice.id,
+            itemId: choice.rewardItemId,
+            day: Number.isInteger(state.day) && state.day > 0 ? state.day : 1
+        });
+        state.mountainExpedition.history = state.mountainExpedition.history.slice(-30);
+        if (active.daysTravelled < route.durationDays) {
+            return { ok: true, code: 'choice-resolved', route, event, choice, rewardItemId: choice.rewardItemId };
+        }
+        state.mountainExpedition.completedRouteIds.push(route.id);
+        const discovered = !state.mountainExpedition.discoveredFindings.includes(route.finding.id);
+        if (discovered) {
+            state.mountainExpedition.discoveredFindings.push(route.finding.id);
+        }
+        state.mountainExpedition.active = null;
+        return {
+            ok: true,
+            code: 'expedition-completed',
+            route,
+            event,
+            choice,
+            rewardItemId: choice.rewardItemId,
+            finding: discovered ? route.finding : null
+        };
+    }
+
     function enterHouse(state) {
         if (state.location !== 'farm') {
             return false;
@@ -8046,6 +8377,7 @@
         state.farmName = normalizeFarmName(raw.farmName);
         state.day = Number.isInteger(raw.day) && raw.day > 0 ? raw.day : state.day;
         state.watchedTheaterShows = normalizeWatchedTheaterShows(raw.watchedTheaterShows, state.day);
+        state.mountainExpedition = normalizeMountainExpedition(raw.mountainExpedition, state.day);
         state.snailRace = normalizeSnailRace(raw.snailRace, state.day);
         const fireflyIds = new Set(FIREFLY_LOCATIONS.map((item) => item.id));
         const rawCapturedFireflies = raw.capturedFireflies && typeof raw.capturedFireflies === 'object' &&
@@ -9134,6 +9466,7 @@
         PRESERVING_CAPACITY,
         PRESERVING_METHODS,
         MINERAL_DEFINITIONS,
+        MOUNTAIN_EXPEDITION_ROUTES,
         MINERAL_VEIN_DEFINITIONS,
         MINING_TOOL_USES_PER_DAY,
         TOOL_UPGRADE_DEFINITIONS,
@@ -9286,6 +9619,8 @@
         getCropRotationJournal,
         getExplorationJournal,
         getPostcardAlbum,
+        getMountainExpeditionProgress,
+        advanceMountainExpeditionDay,
         POSTCARD_DEFINITIONS,
         recordLocationVisit,
         getCropMarketQuote,
@@ -9381,6 +9716,8 @@
         sellProduce,
         submitSeasonalFairEntry,
         sleep,
+        resolveMountainExpeditionChoice,
+        startMountainExpedition,
         travelToLocation,
         updateMapMarker,
         withdrawFromStorageChest,
@@ -9462,6 +9799,13 @@
         explorationJournalSummary: document.getElementById('exploration-journal-summary'),
         explorationJournalList: document.getElementById('exploration-journal-list'),
         explorationJournalCloseButton: document.getElementById('exploration-journal-close'),
+        mountainExpeditionOpenButton: document.getElementById('mountain-expedition-open'),
+        mountainExpeditionPanel: document.getElementById('mountain-expedition-panel'),
+        mountainExpeditionSummary: document.getElementById('mountain-expedition-summary'),
+        mountainExpeditionList: document.getElementById('mountain-expedition-list'),
+        mountainExpeditionMessage: document.getElementById('mountain-expedition-message'),
+        mountainExpeditionFindings: document.getElementById('mountain-expedition-findings'),
+        mountainExpeditionCloseButton: document.getElementById('mountain-expedition-close'),
         dialogueHistoryOpenButton: document.getElementById('dialogue-history-open'),
         dialogueHistoryPanel: document.getElementById('dialogue-history-panel'),
         dialogueHistoryList: document.getElementById('dialogue-history-list'),
@@ -9937,6 +10281,7 @@
     let weatherJournalOpen = false;
     let cropRotationJournalOpen = false;
     let explorationJournalOpen = false;
+    let mountainExpeditionOpen = false;
     let dialogueHistoryOpen = false;
     let farmLedgerOpen = false;
     let farmStatisticsOpen = false;
@@ -10508,6 +10853,108 @@
         }
     }
 
+    function renderMountainExpedition() {
+        const progress = rules.getMountainExpeditionProgress(state);
+        const active = progress.active;
+        const itemNames = new Map(WILD_RESOURCE_DEFINITIONS.concat(MINERAL_DEFINITIONS)
+            .map((item) => [item.id, item.name]));
+        ui.mountainExpeditionSummary.textContent = active
+            ? `${active.route.name}: jornada ${active.daysTravelled} de ${active.route.durationDays}. Las decisiones esperan antes de dormir.`
+            : `Rutas completadas: ${progress.completedCount} de ${progress.totalRoutes}. Prepara provisiones antes de partir.`;
+        ui.mountainExpeditionList.replaceChildren();
+        for (const route of progress.routes) {
+            const card = document.createElement('section');
+            card.className = `mountain-expedition-route${route.completed ? ' completed' : ''}`;
+            const heading = document.createElement('h3');
+            heading.textContent = route.name;
+            const duration = document.createElement('p');
+            duration.textContent = `Duración: ${route.durationDays} días. Hallazgo esperado: ${route.finding.name}.`;
+            const supplies = document.createElement('p');
+            supplies.textContent = `Provisiones: ${route.supplies.map((supply) =>
+                `${itemNames.get(supply.itemId) || supply.itemId} ${supply.count}/${supply.quantity}`
+            ).join(' · ')}.`;
+            card.append(heading, duration, supplies);
+            const isActive = active && active.route.id === route.id;
+            if (route.completed) {
+                const status = document.createElement('p');
+                status.textContent = 'Expedición completada; su hallazgo ya está en el cuaderno.';
+                card.append(status);
+            } else if (isActive) {
+                const status = document.createElement('p');
+                status.textContent = active.event
+                    ? `Jornada ${active.daysTravelled}: elige cómo continuar.`
+                    : `Jornada ${active.daysTravelled} de ${route.durationDays}. El siguiente suceso llegará al amanecer.`;
+                card.append(status);
+                if (active.event) {
+                    const eventPanel = document.createElement('div');
+                    eventPanel.className = 'mountain-expedition-event';
+                    const eventHeading = document.createElement('h4');
+                    eventHeading.textContent = active.event.title;
+                    const description = document.createElement('p');
+                    description.textContent = active.event.description;
+                    const choices = document.createElement('div');
+                    choices.className = 'mountain-expedition-choices';
+                    for (const choice of active.event.choices) {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.textContent = `${choice.label} · +1 ${itemNames.get(choice.rewardItemId) || choice.rewardItemId}`;
+                        button.addEventListener('click', () => {
+                            const result = rules.resolveMountainExpeditionChoice(state, choice.id);
+                            if (!result.ok) {
+                                ui.mountainExpeditionMessage.textContent = result.code === 'inventory-full'
+                                    ? 'No tienes espacio en la mochila para ese hallazgo.'
+                                    : 'No se pudo registrar esa decisión.';
+                                return;
+                            }
+                            ui.mountainExpeditionMessage.textContent = result.finding
+                                ? `${result.route.name} completada. Hallazgo registrado: ${result.finding.name}.`
+                                : `Recibiste ${itemNames.get(result.rewardItemId) || result.rewardItemId}.`;
+                            updateHud();
+                            saveGame();
+                            renderMountainExpedition();
+                        });
+                        choices.append(button);
+                    }
+                    eventPanel.append(eventHeading, description, choices);
+                    card.append(eventPanel);
+                }
+            } else if (route.unlocked) {
+                const button = document.createElement('button');
+                const hasSupplies = route.supplies.every((supply) => supply.count >= supply.quantity);
+                button.type = 'button';
+                button.disabled = !hasSupplies;
+                button.textContent = hasSupplies ? 'Preparar y partir' : 'Reúne las provisiones';
+                button.addEventListener('click', () => {
+                    const result = rules.startMountainExpedition(state, route.id);
+                    ui.mountainExpeditionMessage.textContent = result.ok
+                        ? `Has partido por ${result.route.name}. El primer suceso llegará al amanecer.`
+                        : 'No se pudo iniciar la expedición.';
+                    updateHud();
+                    saveGame();
+                    renderMountainExpedition();
+                });
+                card.append(button);
+            } else {
+                const status = document.createElement('p');
+                status.textContent = 'Ruta bloqueada: completa la expedición anterior para descubrirla.';
+                card.append(status);
+            }
+            ui.mountainExpeditionList.append(card);
+        }
+        ui.mountainExpeditionFindings.replaceChildren();
+        if (progress.discoveredFindings.length === 0) {
+            const empty = document.createElement('li');
+            empty.textContent = 'Aún no hay hallazgos; completa una ruta para añadir el primero.';
+            ui.mountainExpeditionFindings.append(empty);
+        } else {
+            for (const finding of progress.discoveredFindings) {
+                const item = document.createElement('li');
+                item.textContent = finding.name;
+                ui.mountainExpeditionFindings.append(item);
+            }
+        }
+    }
+
     function openExplorationJournal() {
         if (explorationJournalOpen || cropRotationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
             controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
@@ -10614,6 +11061,33 @@
         }
         ui.farmStatisticsOpenButton.setAttribute('aria-expanded', 'false');
         ui.farmStatisticsOpenButton.focus();
+    }
+
+    function openMountainExpedition() {
+        if (mountainExpeditionOpen || document.querySelector('dialog[open]') || dialogue || giftMenuOpen ||
+            shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || controlsPanelOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        mountainExpeditionOpen = true;
+        keys.clear();
+        ui.mountainExpeditionMessage.textContent = '';
+        renderMountainExpedition();
+        ui.mountainExpeditionPanel.showModal();
+        ui.mountainExpeditionOpenButton.setAttribute('aria-expanded', 'true');
+        ui.mountainExpeditionCloseButton.focus();
+    }
+
+    function closeMountainExpedition() {
+        if (!mountainExpeditionOpen) {
+            return;
+        }
+        mountainExpeditionOpen = false;
+        keys.clear();
+        if (ui.mountainExpeditionPanel.open) {
+            ui.mountainExpeditionPanel.close();
+        }
+        ui.mountainExpeditionOpenButton.setAttribute('aria-expanded', 'false');
+        ui.mountainExpeditionOpenButton.focus();
     }
 
     function renderDialogueHistory() {
@@ -12088,7 +12562,9 @@
                 if (result.ok) {
                     processEvents(result.events);
                 } else {
-                    showToast('Solo puedes dormir cuando anochezca.');
+                    showToast(result.code === 'expedition-choice-pending'
+                        ? 'Primero resuelve la decisión de tu expedición en el panel «Expediciones».'
+                        : 'Solo puedes dormir cuando anochezca.');
                 }
             }
         }
@@ -15962,7 +16438,9 @@
         const result = rules.sleep(state, cropsById, data.evolutions.evolutions);
         if (!result.ok) {
             playAudio('error');
-            showToast('Todavía hay luz. Vuelve cuando sean las 20:00.');
+            showToast(result.code === 'expedition-choice-pending'
+                ? 'Resuelve la decisión de tu expedición antes de dormir.'
+                : 'Todavía hay luz. Vuelve cuando sean las 20:00.');
             return;
         }
         playAudio('sleep');
@@ -15987,6 +16465,8 @@
                     : state.weather === 'rainy'
                         ? `¡Día ${event.day}! La lluvia ha regado los cultivos.`
                         : `¡Día ${event.day}! Las parcelas vuelven a necesitar agua.`);
+            } else if (event.type === 'mountain-expedition-event') {
+                showToast('Una decisión de la montaña te espera en el panel «Expediciones».');
             } else if (event.type === 'seed-order-delivered') {
                 playAudio('reward');
                 showToast(`Llegó el paquete de ${event.cropName.toLowerCase()}: ${event.quantity} semillas.`);
@@ -18845,6 +19325,13 @@
             }
             return;
         }
+        if (mountainExpeditionOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeMountainExpedition();
+            }
+            return;
+        }
         if (cropRotationJournalOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -19195,6 +19682,12 @@
         ui.explorationJournalPanel.addEventListener('cancel', (event) => {
             event.preventDefault();
             closeExplorationJournal();
+        });
+        ui.mountainExpeditionOpenButton.addEventListener('click', openMountainExpedition);
+        ui.mountainExpeditionCloseButton.addEventListener('click', closeMountainExpedition);
+        ui.mountainExpeditionPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeMountainExpedition();
         });
         ui.dialogueHistoryOpenButton.addEventListener('click', openDialogueHistory);
         ui.dialogueHistoryCloseButton.addEventListener('click', closeDialogueHistory);
