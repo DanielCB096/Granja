@@ -3,7 +3,7 @@
 - **Agente:** agente-144
 - **Fecha:** 2026-12-13
 - **Estado final:** Hecha
-- **Commit:** Pendiente de crear en esta rama aislada
+- **Commit:** `a9995ad`
 - **Carril:** 4
 
 ## Qué se hizo
