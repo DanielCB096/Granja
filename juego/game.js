@@ -9,6 +9,7 @@
     const ENVIRONMENTAL_EFFECTS_SETTINGS_KEY = 'poke-farm-2d-environmental-effects-v1';
     const HIGH_CONTRAST_SETTINGS_KEY = 'poke-farm-2d-high-contrast-v1';
     const REDUCED_MOTION_SETTINGS_KEY = 'poke-farm-2d-reduced-motion-v1';
+    const TEXT_SCALE_SETTINGS_KEY = 'poke-farm-2d-text-scale-v1';
     const CONTROL_SPEED_MIN = 70;
     const CONTROL_SPEED_MAX = 180;
     const CONTROL_ACTIONS = ['up', 'down', 'left', 'right', 'interact'];
@@ -25,6 +26,8 @@
     const DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS = Object.freeze({ intensity: 'alta' });
     const DEFAULT_HIGH_CONTRAST_SETTINGS = Object.freeze({ enabled: false });
     const DEFAULT_REDUCED_MOTION_SETTINGS = Object.freeze({ enabled: false });
+    const DEFAULT_TEXT_SCALE_SETTINGS = Object.freeze({ scale: 'normal' });
+    const TEXT_SCALE_FACTORS = Object.freeze({ normal: 1, ampliada: 1.2 });
     const DEFAULT_CONTROL_SETTINGS = Object.freeze({
         keys: Object.freeze({ up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', interact: 'KeyE' }),
         movementSpeed: 112
@@ -13612,6 +13615,36 @@
         }
     }
 
+    function normalizeTextScaleSettings(raw) {
+        const scale = raw && typeof raw === 'object' && !Array.isArray(raw) &&
+            Object.hasOwn(TEXT_SCALE_FACTORS, raw.scale)
+            ? raw.scale
+            : DEFAULT_TEXT_SCALE_SETTINGS.scale;
+        return { scale };
+    }
+
+    function getTextScaleFactor(rawSettings) {
+        return TEXT_SCALE_FACTORS[normalizeTextScaleSettings(rawSettings).scale];
+    }
+
+    function readTextScaleSettings(storage) {
+        try {
+            const saved = storage.getItem(TEXT_SCALE_SETTINGS_KEY);
+            return normalizeTextScaleSettings(saved ? JSON.parse(saved) : null);
+        } catch (error) {
+            return normalizeTextScaleSettings();
+        }
+    }
+
+    function writeTextScaleSettings(storage, rawSettings) {
+        try {
+            storage.setItem(TEXT_SCALE_SETTINGS_KEY, JSON.stringify(normalizeTextScaleSettings(rawSettings)));
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
     function normalizeEnvironmentalEffectsSettings(raw) {
         const intensity = raw && typeof raw === 'object' && !Array.isArray(raw) &&
             ['alta', 'baja', 'desactivada'].includes(raw.intensity)
@@ -14371,6 +14404,8 @@
         DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS,
         DEFAULT_HIGH_CONTRAST_SETTINGS,
         DEFAULT_REDUCED_MOTION_SETTINGS,
+        DEFAULT_TEXT_SCALE_SETTINGS,
+        TEXT_SCALE_FACTORS,
         CONTROL_SPEED_MAX,
         CONTROL_SPEED_MIN,
         DIALOGUE_HISTORY_LIMIT,
@@ -14650,6 +14685,7 @@
         normalizeAudioSettings,
         normalizeControlSettings,
         normalizeEnvironmentalEffectsSettings,
+        normalizeTextScaleSettings,
         observeConstellation,
         getVisibleConstellation,
         getCelestialChart,
@@ -14663,16 +14699,19 @@
         advanceSharedMeal,
         normalizeSaveSlots,
         getControlActionForCode,
+        getTextScaleFactor,
         getEnvironmentalEffectsMultiplier,
         readAudioSettings,
         readControlSettings,
         readEnvironmentalEffectsSettings,
         readHighContrastSettings,
         readReducedMotionSettings,
+        readTextScaleSettings,
         writeAudioSettings,
         writeEnvironmentalEffectsSettings,
         writeHighContrastSettings,
         writeReducedMotionSettings,
+        writeTextScaleSettings,
         rebindControlKey,
         normalizeHighContrastSettings,
         normalizeReducedMotionSettings,
@@ -14784,6 +14823,7 @@
         environmentalEffectsIntensity: document.getElementById('environmental-effects-intensity'),
         highContrastToggle: document.getElementById('high-contrast-toggle'),
         reducedMotionToggle: document.getElementById('reduced-motion-toggle'),
+        textScale: document.getElementById('text-scale'),
         controlBindingButtons: [...document.querySelectorAll('[data-control-action]')],
         controlSpeed: document.getElementById('control-speed'),
         controlSpeedValue: document.getElementById('control-speed-value'),
@@ -15370,6 +15410,39 @@
         persistReducedMotionSettings();
     }
 
+    function applyTextScaleSetting() {
+        document.documentElement.style.setProperty('--text-scale', String(rules.getTextScaleFactor(textScaleSettings)));
+    }
+
+    function loadTextScaleSettings() {
+        try {
+            textScaleSettings = rules.readTextScaleSettings(global.localStorage);
+        } catch (error) {
+            textScaleSettings = rules.normalizeTextScaleSettings();
+        }
+        ui.textScale.value = textScaleSettings.scale;
+        applyTextScaleSetting();
+    }
+
+    function persistTextScaleSettings() {
+        let saved = false;
+        try {
+            saved = rules.writeTextScaleSettings(global.localStorage, textScaleSettings);
+        } catch (error) {
+            saved = false;
+        }
+        ui.controlsMessage.textContent = saved
+            ? 'Escala de texto guardada en este navegador.'
+            : 'No se pudo guardar la escala de texto en este navegador.';
+    }
+
+    function changeTextScaleSetting() {
+        textScaleSettings = rules.normalizeTextScaleSettings({ scale: ui.textScale.value });
+        ui.textScale.value = textScaleSettings.scale;
+        applyTextScaleSetting();
+        persistTextScaleSettings();
+    }
+
     function changeAudioVolume(channel, input, output, setVolume) {
         audioSettings = rules.normalizeAudioSettings({ ...audioSettings, [channel]: Number(input.value) });
         if (audio) {
@@ -15415,6 +15488,7 @@
     let environmentalEffectsSettings = rules.normalizeEnvironmentalEffectsSettings();
     let highContrastSettings = rules.normalizeHighContrastSettings();
     let reducedMotionSettings = rules.normalizeReducedMotionSettings();
+    let textScaleSettings = rules.normalizeTextScaleSettings();
     let controlCaptureAction = null;
     let data;
     let cropsById;
@@ -17247,6 +17321,7 @@
         ui.controlSpeedValue.textContent = `${controlSettings.movementSpeed} px/s`;
         ui.highContrastToggle.checked = highContrastSettings.enabled;
         ui.reducedMotionToggle.checked = reducedMotionSettings.enabled;
+        ui.textScale.value = textScaleSettings.scale;
         renderEnvironmentalEffectsSettings();
         renderAudioSettings();
         for (const keyHint of document.querySelectorAll('kbd')) {
@@ -28626,6 +28701,7 @@
         ui.controlsCloseButton.addEventListener('click', closeControlsPanel);
         ui.highContrastToggle.addEventListener('change', changeHighContrastSetting);
         ui.reducedMotionToggle.addEventListener('change', changeReducedMotionSetting);
+        ui.textScale.addEventListener('change', changeTextScaleSetting);
         ui.environmentalEffectsIntensity.addEventListener('change', changeEnvironmentalEffectsIntensity);
         for (const button of ui.controlBindingButtons) {
             button.addEventListener('click', () => {
@@ -29157,6 +29233,7 @@
     async function boot() {
         loadHighContrastSettings();
         loadReducedMotionSettings();
+        loadTextScaleSettings();
         try {
             const [catalog, dialogues, evolutions] = await Promise.all([
                 loadJson('../catalogo.json'),

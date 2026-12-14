@@ -1,5 +1,7 @@
 :root {
+  --text-scale: 1;
   color-scheme: light;
+  font-size: calc(100% * var(--text-scale, 1));
   font-family: "Trebuchet MS", "Segoe UI", sans-serif;
   background: #e8eee1;
   color: #23392d;
@@ -147,6 +149,8 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
   border: 3px solid #e9d8a8;
   border-radius: 14px;
   padding: 18px;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: #fffdf4f5;
   box-shadow: 0 12px 35px #172a1e55;
 }
@@ -886,6 +890,8 @@ body.alto-contraste .dialogue-history-panel::backdrop { background: #000b; }
 .accessibility-settings legend { padding: 0 5px; color: #315640; font-size: 0.86rem; font-weight: 800; }
 .high-contrast-setting { display: flex; align-items: center; gap: 8px; color: #315640; font-size: 0.86rem; font-weight: 800; }
 .high-contrast-setting input { width: 18px; height: 18px; accent-color: #315640; }
+.text-scale-setting { display: grid; gap: 4px; color: #315640; font-size: 0.86rem; font-weight: 800; }
+.text-scale-setting select { width: 100%; min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
 .environmental-effects-setting { display: grid; gap: 4px; color: #315640; font-size: 0.86rem; font-weight: 800; }
 .environmental-effects-setting select { width: 100%; min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
 .accessibility-settings-help { margin: 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
