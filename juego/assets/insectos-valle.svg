@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="16" viewBox="0 0 128 16" shape-rendering="crispEdges">
+  <g transform="translate(0)">
+    <path fill="#d5eff0" d="M5 4h4v3H5zM10 5h3v3h-3z"/><path fill="#473b31" d="M3 8h2v3H3zM5 7h8v6H5zM7 5h3v2H7zM6 13h2v2H6zM10 13h2v2h-2z"/><path fill="#e7b848" d="M7 8h2v5H7zM11 8h1v5h-1z"/><path fill="#fff0bb" d="M4 8h2v2H4z"/>
+  </g>
+  <g transform="translate(16)">
+    <path fill="#d9edef" d="M4 3h4v4H4zM10 4h3v4h-3z"/><path fill="#4b4038" d="M3 8h2v4H3zM5 7h8v6H5zM7 5h3v2H7zM6 13h2v2H6zM10 13h2v2h-2z"/><path fill="#e4c54b" d="M7 8h2v5H7zM11 8h1v5h-1z"/><path fill="#33383a" d="M9 8h2v2H9z"/>
+  </g>
+  <g transform="translate(32)">
+    <path fill="#d4edf0" d="M4 3h4v4H4zM10 4h3v4h-3z"/><path fill="#3d352e" d="M3 8h2v4H3zM5 7h8v6H5zM7 5h3v2H7zM6 13h2v2H6zM10 13h2v2h-2z"/><path fill="#d9a83b" d="M6 8h2v5H6zM10 8h2v5h-2z"/><path fill="#fff0bb" d="M4 8h2v2H4z"/>
+  </g>
+  <g transform="translate(48)">
+    <path fill="#dceff0" d="M4 3h4v4H4zM10 4h3v4h-3z"/><path fill="#352f2d" d="M3 8h2v4H3zM5 7h8v6H5zM7 5h3v2H7zM6 13h2v2H6zM10 13h2v2h-2z"/><path fill="#d75d4e" d="M6 8h6v5H6z"/><path fill="#342f2d" d="M7 9h1v1H7zM10 11h1v1h-1z"/>
+  </g>
+  <g transform="translate(64)">
+    <path fill="#d4edf0" d="M3 5h4v5H3zM9 4h4v5H9z"/><path fill="#473b31" d="M7 6h2v8H7zM6 5h4v2H6zM7 14h1v2H7zM9 14h1v2H9z"/><path fill="#da8a4c" d="M3 5h3v4H3zM10 4h3v4h-3z"/><path fill="#f5cb73" d="M4 6h2v2H4zM10 5h2v2h-2z"/>
+  </g>
+  <g transform="translate(80)">
+    <path fill="#d7edef" d="M4 4h4v4H4zM10 5h3v3h-3z"/><path fill="#473b31" d="M3 8h2v4H3zM5 7h8v6H5zM7 5h3v2H7zM6 13h2v2H6zM10 13h2v2h-2z"/><path fill="#c69a55" d="M6 8h2v5H6zM10 8h2v5h-2z"/><path fill="#788c4c" d="M8 9h2v2H8z"/>
+  </g>
+  <g transform="translate(96)">
+    <path fill="#dce7e5" d="M3 4h4v5H3zM9 4h4v5H9z"/><path fill="#493e39" d="M7 6h2v8H7zM6 5h4v2H6zM7 14h1v2H7zM9 14h1v2H9z"/><path fill="#d5d0b4" d="M3 5h3v3H3zM10 5h2v3h-2z"/><path fill="#9f9279" d="M4 6h2v1H4zM10 6h1v1h-1z"/>
+  </g>
+  <g transform="translate(112)">
+    <path fill="#d8e9df" d="M3 8h2v4H3zM11 8h2v4h-2z"/><path fill="#3b4532" d="M4 7h8v7H4zM6 5h4v2H6zM5 14h2v2H5zM9 14h2v2H9z"/><path fill="#7d9a61" d="M5 8h6v5H5z"/><path fill="#b7c88a" d="M7 8h2v5H7z"/><path fill="#3b4532" d="M6 9h1v1H6zM9 11h1v1H9z"/>
+  </g>
+</svg>

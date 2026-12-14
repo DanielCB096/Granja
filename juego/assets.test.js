@@ -73,6 +73,17 @@ test('cada efecto ambiental de pixelfx tiene sheet y metadatos reproducibles', (
     }
 });
 
+test('cada especie del hotel tiene un marco en el atlas SVG', () => {
+    const relativa = path.join('juego', 'assets', 'insectos-valle.svg');
+    assert.ok(existe(relativa), `falta el atlas ${relativa}`);
+    const atlas = fs.readFileSync(path.join(root, relativa), 'utf8');
+    assert.match(atlas, /<svg[^>]*width="128"[^>]*height="16"[^>]*viewBox="0 0 128 16"/);
+    const cuadros = atlas.match(/<g transform="translate\(\d+\)">/g) || [];
+    assert.equal(cuadros.length, rules.INSECT_SPECIES.length);
+    const indices = rules.INSECT_SPECIES.map((insect) => insect.spriteIndex);
+    assert.deepEqual([...indices].sort((a, b) => a - b), Array.from({ length: cuadros.length }, (_, index) => index));
+});
+
 test('cada vecino del mapa tiene sprite estático y de caminar', () => {
     const faltan = [];
     for (const npc of rules.NPC_LAYOUT) {

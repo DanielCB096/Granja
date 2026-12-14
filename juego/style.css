@@ -581,6 +581,17 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .butterfly-guide-card p { margin: 3px 0 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
 .butterfly-guide-card.undiscovered { border-style: dashed; background: #f3f4ed; }
 .butterfly-guide-card.undiscovered h3 { color: #899184; }
+.insect-hotel-guide-panel[open] { display: flex; flex-direction: column; }
+.insect-hotel-guide-panel::backdrop { background: #172a1e99; }
+.insect-hotel-guide-summary { margin: 0 0 8px; color: #657766; font-size: 0.86rem; }
+.insect-hotel-guide-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; max-height: min(56vh, 440px); overflow-y: auto; margin: 0; padding: 2px; }
+.insect-hotel-guide-card { border: 1px solid #e2e8db; border-radius: 9px; padding: 10px; background: #f5f8ee; }
+.insect-hotel-guide-card h3 { margin: 0 0 5px; color: #315640; font-size: 0.9rem; }
+.insect-hotel-guide-card p { margin: 3px 0 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
+.insect-hotel-guide-card.undiscovered { border-style: dashed; background: #f3f4ed; }
+.insect-hotel-guide-card.undiscovered h3 { color: #899184; }
+.insect-guide-sprite { display: block; width: 32px; height: 32px; margin-bottom: 5px; background-image: url('assets/insectos-valle.svg'); background-repeat: no-repeat; background-size: 256px 32px; image-rendering: pixelated; }
+.insect-hotel-guide-card.undiscovered .insect-guide-sprite { filter: grayscale(1); opacity: 0.55; }
 .nocturnal-fauna-guide-panel[open] { display: flex; flex-direction: column; }
 .nocturnal-fauna-guide-panel::backdrop { background: #172a1e99; }
 .nocturnal-fauna-guide-summary { margin: 0 0 8px; color: #657766; font-size: 0.86rem; }

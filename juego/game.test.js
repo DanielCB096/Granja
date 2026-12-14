@@ -10275,3 +10275,111 @@ test('la migración conserva pistas ordenadas y descarta progreso inconsistente'
         rewardClaimed: false
     });
 });
+
+test('el hotel de insectos exige recursos y una posición libre, y se construye una sola vez', () => {
+    const state = newState();
+    const position = { x: 480, y: 192 };
+
+    assert.equal(rules.getInsectHotelProgress(state).built, false);
+    assert.equal(rules.getInsectHotelProgress(state).canBuild, false);
+    assert.equal(rules.buildInsectHotel(state, position).code, 'not-enough-coins');
+    state.coins = 100;
+    assert.equal(rules.buildInsectHotel(state, position).code, 'not-enough-materials');
+    for (const [itemId, quantity] of Object.entries(rules.INSECT_HOTEL_DEFINITION.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+    assert.equal(rules.getInsectHotelProgress(state).canBuild, true);
+    assert.equal(rules.buildInsectHotel(state, { x: 481, y: 192 }).code, 'invalid-position');
+
+    const built = rules.buildInsectHotel(state, position);
+    assert.equal(built.ok, true);
+    assert.deepEqual(state.insectHotel, position);
+    assert.equal(state.coins, 100 - rules.INSECT_HOTEL_DEFINITION.cost);
+    for (const itemId of Object.keys(rules.INSECT_HOTEL_DEFINITION.materials)) {
+        assert.equal(state.inventory[itemId], 0);
+    }
+    assert.equal(rules.buildInsectHotel(state, position).code, 'already-built');
+});
+
+test('las visitas del hotel se reproducen por estación, clima y horario', () => {
+    const seasonDays = { primavera: 1, verano: 8, otono: 15, invierno: 22 };
+    const state = newState();
+    state.location = 'farm';
+    state.insectHotel = { x: 480, y: 192 };
+
+    for (const insect of rules.INSECT_SPECIES) {
+        state.day = seasonDays[insect.season];
+        state.hour = insect.fromHour;
+        state.weather = insect.weather;
+        const getVisibleIds = () => rules.getVisibleInsectVisits(state).map((visit) => visit.id);
+        assert.equal(getVisibleIds().includes(insect.id), true);
+        assert.deepEqual(getVisibleIds(), getVisibleIds());
+
+        state.weather = insect.weather === 'sunny' ? 'rainy' : 'sunny';
+        assert.equal(getVisibleIds().includes(insect.id), false);
+        state.weather = insect.weather;
+        state.hour = insect.untilHour;
+        assert.equal(getVisibleIds().includes(insect.id), false);
+    }
+
+    state.insectHotel = null;
+    assert.deepEqual(rules.getVisibleInsectVisits(state), []);
+});
+
+test('observar una visita registra cada insecto una vez y la guía oculta los pendientes', () => {
+    const insect = rules.INSECT_SPECIES[0];
+    const state = newState();
+    state.location = 'farm';
+    state.day = { primavera: 1, verano: 8, otono: 15, invierno: 22 }[insect.season];
+    state.hour = insect.fromHour;
+    state.weather = insect.weather;
+    state.insectHotel = { x: 480, y: 192 };
+    const [visit] = rules.getVisibleInsectVisits(state);
+    state.player = { x: visit.x + 100, y: visit.y + 100 };
+    assert.equal(rules.observeInsectVisitor(state, insect.id).code, 'too-far');
+    assert.deepEqual(state.discoveredInsectVisitors, []);
+    state.player = { x: visit.x - 16, y: visit.y - 24 };
+
+    assert.equal(rules.observeInsectVisitor(state, 'insecto-inexistente').code, 'invalid-insect');
+    assert.equal(rules.observeInsectVisitor(state, insect.id).ok, true);
+    assert.equal(rules.observeInsectVisitor(state, insect.id).code, 'already-observed');
+    assert.deepEqual(state.discoveredInsectVisitors, [insect.id]);
+
+    const guide = rules.getInsectHotelGuide(state);
+    const discovered = guide.find((entry) => entry.id === insect.id);
+    const pending = guide.find((entry) => entry.id !== insect.id);
+    assert.equal(discovered.discovered, true);
+    assert.equal(discovered.name, insect.name);
+    assert.equal(pending.discovered, false);
+    assert.equal(pending.name, '???');
+    assert.equal(typeof pending.hint, 'string');
+});
+
+test('el hotel y su registro sobreviven a la normalización y se sanea el progreso antiguo o dañado', () => {
+    const insectId = rules.INSECT_SPECIES[0].id;
+    const state = newState();
+    state.insectHotel = { x: 480, y: 192 };
+    state.discoveredInsectVisitors = [insectId, insectId, 'insecto-inexistente'];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.insectHotel, state.insectHotel);
+    assert.deepEqual(restored.discoveredInsectVisitors, [insectId]);
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.insectHotel, null);
+    assert.deepEqual(oldSave.discoveredInsectVisitors, []);
+
+    const corrupted = rules.normalizeState({
+        ...state,
+        insectHotel: { x: 481, y: 192 }
+    }, catalog.crops, evolutions, dialogues);
+    assert.equal(corrupted.insectHotel, null);
+});
+
+test('la tienda y la guía de campo ofrecen controles para el hotel de insectos', () => {
+    assert.match(htmlSource, /id="insect-hotel-list"/);
+    assert.match(htmlSource, /id="insect-hotel-guide-panel"/);
+    assert.match(htmlSource, /id="insect-hotel-guide-open"/);
+    assert.match(gameSource, /function drawInsectVisits\(/);
+    assert.match(styleSource, /assets\/insectos-valle\.svg/);
+});

@@ -276,6 +276,10 @@
             <div id="beehive-list" class="upgrade-list"></div>
           </div>
           <div class="upgrade-section">
+            <h3>Hotel de insectos</h3>
+            <div id="insect-hotel-list" class="upgrade-list"></div>
+          </div>
+          <div class="upgrade-section">
             <h3>Especialización agrícola</h3>
             <p id="farm-specialization-summary" class="commercial-reputation" aria-live="polite"></p>
             <div id="farm-specialization-list" class="upgrade-list"></div>
@@ -529,6 +533,18 @@
           </div>
           <p id="butterfly-guide-summary" class="butterfly-guide-summary" aria-live="polite"></p>
           <div id="butterfly-guide-list" class="butterfly-guide-list" aria-label="Mariposas conocidas y pendientes"></div>
+        </dialog>
+
+        <dialog id="insect-hotel-guide-panel" class="dialogue-history-panel insect-hotel-guide-panel" aria-labelledby="insect-hotel-guide-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">HOTEL DE INSECTOS · GRANJA BRISA</p>
+              <h2 id="insect-hotel-guide-title">Guía de visitantes</h2>
+            </div>
+            <button id="insect-hotel-guide-close" class="quiet-button" type="button" aria-label="Cerrar guía de visitantes">Cerrar</button>
+          </div>
+          <p id="insect-hotel-guide-summary" class="insect-hotel-guide-summary" aria-live="polite"></p>
+          <div id="insect-hotel-guide-list" class="insect-hotel-guide-list" aria-label="Insectos conocidos y pendientes"></div>
         </dialog>
 
         <dialog id="nocturnal-fauna-guide-panel" class="dialogue-history-panel nocturnal-fauna-guide-panel" aria-labelledby="nocturnal-fauna-guide-title">
@@ -1020,6 +1036,7 @@
           <button id="postcard-album-open" class="quiet-button seed-menu-button" type="button">Álbum de postales</button>
           <button id="bird-guide-open" class="quiet-button seed-menu-button" type="button">Guía de aves</button>
           <button id="butterfly-guide-open" class="quiet-button seed-menu-button" type="button" aria-controls="butterfly-guide-panel">Guía de mariposas</button>
+          <button id="insect-hotel-guide-open" class="quiet-button seed-menu-button" type="button" aria-controls="insect-hotel-guide-panel">Guía del hotel de insectos</button>
           <button id="firefly-guide-open" class="quiet-button seed-menu-button" type="button">Cuaderno de luciérnagas</button>
           <button id="fish-guide-open" class="quiet-button seed-menu-button" type="button">Guía de peces</button>
           <button id="nocturnal-fauna-guide-open" class="quiet-button seed-menu-button" type="button">Guía de fauna nocturna</button>
