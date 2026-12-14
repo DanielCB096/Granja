@@ -569,6 +569,21 @@
             <button id="fish-guide-close" class="quiet-button" type="button" aria-label="Cerrar guía de peces">Cerrar</button>
           </div>
           <p id="fish-guide-summary" class="fish-guide-summary" aria-live="polite"></p>
+          <section class="fish-tournament" aria-labelledby="fish-tournament-title">
+            <h3 id="fish-tournament-title">Torneo anual de pesca</h3>
+            <p id="fish-tournament-summary" class="fish-tournament-summary" aria-live="polite"></p>
+            <div class="fish-tournament-controls">
+              <label for="fish-tournament-entry">Captura para presentar
+                <select id="fish-tournament-entry"></select>
+              </label>
+              <button id="fish-tournament-submit" class="action-button" type="button">Presentar captura</button>
+            </div>
+            <p id="fish-tournament-message" class="fish-tournament-message" aria-live="polite"></p>
+            <section class="fish-tournament-history" aria-labelledby="fish-tournament-history-title">
+              <h4 id="fish-tournament-history-title">Historial de participaciones</h4>
+              <ul id="fish-tournament-history" class="fish-tournament-history-list"></ul>
+            </section>
+          </section>
           <div id="fish-guide-list" class="fish-guide-list" aria-label="Especies de peces del río"></div>
         </section>
 

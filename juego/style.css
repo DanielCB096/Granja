@@ -597,6 +597,16 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .fish-guide-card p { margin: 3px 0 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }
 .fish-guide-card.undiscovered { border-style: dashed; background: #f3f4ed; }
 .fish-guide-card.undiscovered h3, .fish-guide-card.undiscovered p { color: #899184; }
+.fish-tournament { flex: 0 0 auto; margin: 0 0 8px; border: 1px solid #d6e2cf; border-radius: 10px; padding: 9px; background: #f6f8ed; }
+.fish-tournament h3, .fish-tournament-history h4 { margin: 0; color: #315640; font-size: 0.86rem; }
+.fish-tournament-summary, .fish-tournament-message { margin: 4px 0; color: #657766; font-size: 0.76rem; line-height: 1.4; }
+.fish-tournament-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 7px; }
+.fish-tournament-controls label { display: grid; flex: 1 1 180px; gap: 3px; color: #536857; font-size: 0.74rem; }
+.fish-tournament-controls select { min-width: 0; border: 1px solid #d9e2d4; border-radius: 6px; padding: 6px; background: #fffdf6; color: #315640; font: inherit; }
+.fish-tournament-controls button:disabled { cursor: not-allowed; opacity: 0.5; }
+.fish-tournament-history { margin-top: 6px; border-top: 1px solid #e2e8db; padding-top: 6px; }
+.fish-tournament-history-list { display: grid; gap: 3px; max-height: min(12vh, 86px); overflow-y: auto; margin: 4px 0 0; padding: 0; list-style: none; }
+.fish-tournament-history-list li { color: #657766; font-size: 0.7rem; line-height: 1.35; }
 .cooking-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
 .cooking-favorites-toggle { align-self: flex-start; margin: 0 0 8px; }
 .recipe-list { display: grid; gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }

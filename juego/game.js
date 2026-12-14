@@ -1856,6 +1856,13 @@
     const SEASONAL_FAIR_DAYS = [7, 14, 21, 28];
     const PUMPKIN_CONTEST_DAY = 18;
     const PUMPKIN_CONTEST_SIZES = Object.freeze({ normal: 2, buena: 3, excepcional: 4, dorada: 5 });
+    const FISHING_TOURNAMENT_DAY = 42;
+    const FISHING_TOURNAMENT_CYCLE_DAYS = CALENDAR_DAYS * SEASONS.length;
+    const FISHING_TOURNAMENT_PRIZES = Object.freeze([
+        Object.freeze({ id: 'copa', name: 'Copa del Valle', minimumScore: 130, reward: 100 }),
+        Object.freeze({ id: 'plata', name: 'Medalla de plata', minimumScore: 80, reward: 60 }),
+        Object.freeze({ id: 'bronce', name: 'Medalla de bronce', minimumScore: 0, reward: 30 })
+    ]);
     const VISITOR_PRICE_BONUS_PERCENT = 50;
     const WEEKLY_VISITOR_INTERVAL = 7;
     const WEEKLY_MARKET_INTERVAL = 7;
@@ -2415,6 +2422,20 @@
     function isPumpkinContestDay(day) {
         const season = getSeasonForDay(day);
         return getCalendarDay(day) === PUMPKIN_CONTEST_DAY && season && season.id === 'otono';
+    }
+
+    function isFishingTournamentDay(day) {
+        return Number.isInteger(day) && day > 0 &&
+            ((day - 1) % FISHING_TOURNAMENT_CYCLE_DAYS) + 1 === FISHING_TOURNAMENT_DAY;
+    }
+
+    function getNextFishingTournamentDay(day) {
+        if (!Number.isInteger(day) || day < 1) {
+            return null;
+        }
+        const cycleStart = Math.floor((day - 1) / FISHING_TOURNAMENT_CYCLE_DAYS) * FISHING_TOURNAMENT_CYCLE_DAYS + 1;
+        const tournamentDay = cycleStart + FISHING_TOURNAMENT_DAY - 1;
+        return day <= tournamentDay ? tournamentDay : tournamentDay + FISHING_TOURNAMENT_CYCLE_DAYS;
     }
 
     function getNpcBirthdayDay(npcId) {
@@ -5257,6 +5278,7 @@
             favoriteSeeds: [],
             discoveredFish: [],
             fishRecords: {},
+            fishingTournamentHistory: [],
             discoveredWildPlants: [],
             discoveredCookingRecipes: [...INITIAL_COOKING_RECIPE_IDS],
             recipeBookVersion: 1,
@@ -7938,6 +7960,138 @@
         return fish
             ? recordFishCatch(state, fish, random)
             : { ok: false, code: 'no-fish-available' };
+    }
+
+    function getFishingTournamentAward(fish, lengthCm) {
+        if (!fish || !Number.isInteger(lengthCm) || lengthCm < fish.minimumLengthCm ||
+            lengthCm > fish.maximumLengthCm || !Number.isFinite(fish.sell)) {
+            return null;
+        }
+        const score = lengthCm * 2 + Math.max(0, Math.floor(fish.sell));
+        const prize = FISHING_TOURNAMENT_PRIZES.find((item) => score >= item.minimumScore);
+        return prize ? {
+            score,
+            prizeId: prize.id,
+            prizeName: prize.name,
+            reward: prize.reward
+        } : null;
+    }
+
+    function normalizeFishingTournamentHistory(rawHistory, currentDay) {
+        if (!Array.isArray(rawHistory) || !Number.isInteger(currentDay) || currentDay < 1) {
+            return [];
+        }
+        const seenYears = new Set();
+        const history = [];
+        for (const entry of rawHistory) {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+                !Number.isInteger(entry.day) || entry.day < 1 || entry.day > currentDay ||
+                !isFishingTournamentDay(entry.day)) {
+                continue;
+            }
+            const fish = FISH_DEFINITIONS.find((item) => item.id === entry.fishId);
+            const award = fish && getFishingTournamentAward(fish, entry.lengthCm);
+            const year = Math.floor((entry.day - 1) / FISHING_TOURNAMENT_CYCLE_DAYS);
+            if (!award || seenYears.has(year) || entry.score !== award.score ||
+                entry.prizeId !== award.prizeId || entry.reward !== award.reward) {
+                continue;
+            }
+            seenYears.add(year);
+            history.push({
+                day: entry.day,
+                fishId: fish.id,
+                lengthCm: entry.lengthCm,
+                score: award.score,
+                prizeId: award.prizeId,
+                reward: award.reward
+            });
+        }
+        return history.sort((first, second) => first.day - second.day);
+    }
+
+    function getFishingTournamentProgress(state) {
+        const day = state && state.day;
+        const inventory = state && state.inventory && typeof state.inventory === 'object'
+            ? state.inventory
+            : {};
+        const records = state && state.fishRecords && typeof state.fishRecords === 'object' &&
+            !Array.isArray(state.fishRecords) ? state.fishRecords : {};
+        const history = normalizeFishingTournamentHistory(state && state.fishingTournamentHistory, day);
+        return {
+            open: isFishingTournamentDay(day),
+            day,
+            nextDay: getNextFishingTournamentDay(day),
+            calendarDay: getCalendarDay(day),
+            claimed: isFishingTournamentDay(day) && history.some((entry) => entry.day === day),
+            entries: FISH_DEFINITIONS.map((fish) => {
+                const inventoryCount = Number.isInteger(inventory[fish.id])
+                    ? Math.max(0, inventory[fish.id])
+                    : 0;
+                const recordLengthCm = Number.isInteger(records[fish.id]) &&
+                    records[fish.id] >= fish.minimumLengthCm && records[fish.id] <= fish.maximumLengthCm
+                    ? records[fish.id]
+                    : null;
+                const lengthCm = recordLengthCm || fish.minimumLengthCm;
+                const award = getFishingTournamentAward(fish, lengthCm);
+                return {
+                    id: fish.id,
+                    name: fish.name,
+                    inventoryCount,
+                    recordLengthCm,
+                    lengthCm,
+                    score: award.score,
+                    prizeId: award.prizeId,
+                    prizeName: award.prizeName,
+                    reward: award.reward,
+                    available: inventoryCount > 0
+                };
+            }),
+            history
+        };
+    }
+
+    function submitFishingTournamentCatch(state, fishId) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!isFishingTournamentDay(state.day)) {
+            return { ok: false, code: 'not-tournament-day' };
+        }
+        if (getFishingSpotId(state) !== 'river') {
+            return { ok: false, code: 'not-at-river' };
+        }
+        const fish = FISH_DEFINITIONS.find((item) => item.id === fishId);
+        if (!fish) {
+            return { ok: false, code: 'invalid-fish' };
+        }
+        const history = normalizeFishingTournamentHistory(state.fishingTournamentHistory, state.day);
+        if (history.some((entry) => entry.day === state.day)) {
+            return { ok: false, code: 'already-presented' };
+        }
+        const count = state.inventory && state.inventory[fishId];
+        if (!Number.isInteger(count) || count < 1) {
+            return { ok: false, code: 'no-fish' };
+        }
+
+        const records = state.fishRecords && typeof state.fishRecords === 'object' &&
+            !Array.isArray(state.fishRecords) ? state.fishRecords : {};
+        const recordLengthCm = records[fish.id];
+        const lengthCm = Number.isInteger(recordLengthCm) && recordLengthCm >= fish.minimumLengthCm &&
+            recordLengthCm <= fish.maximumLengthCm ? recordLengthCm : fish.minimumLengthCm;
+        const award = getFishingTournamentAward(fish, lengthCm);
+        const entry = {
+            day: state.day,
+            fishId: fish.id,
+            lengthCm,
+            score: award.score,
+            prizeId: award.prizeId,
+            reward: award.reward
+        };
+        state.fishingTournamentHistory = [...history, entry];
+        state.inventory[fishId] = count - 1;
+        recordCoinChange(state, award.reward, 'Premio del torneo de pesca');
+        recordDayActivity(state, 'coinsEarned', award.reward);
+        return { ok: true, code: 'presented', entry, fish, prizeName: award.prizeName, coins: state.coins };
     }
 
     function getFishingChallengePattern(state, fishId) {
@@ -11996,6 +12150,9 @@
             }
         }
         state.discoveredFish = [...discoveredFish];
+        state.fishingTournamentHistory = normalizeFishingTournamentHistory(
+            raw.fishingTournamentHistory, state.day
+        );
         const recipeIds = new Set(COOKING_RECIPES.map((recipe) => recipe.id));
         if (Array.isArray(raw.discoveredCookingRecipes)) {
             state.discoveredCookingRecipes = [...new Set(raw.discoveredCookingRecipes.filter((recipeId) => recipeIds.has(recipeId)))];
@@ -12889,6 +13046,9 @@
         DYE_RECIPE_DEFINITIONS,
         HOUSE_FURNITURE_DEFINITIONS,
         FISH_DEFINITIONS,
+        FISHING_TOURNAMENT_DAY,
+        FISHING_TOURNAMENT_CYCLE_DAYS,
+        FISHING_TOURNAMENT_PRIZES,
         FISH_POND_SITE,
         FISH_POND_COST,
         FISH_POND_CAPACITY,
@@ -13058,6 +13218,8 @@
         petFarmAnimal,
         upgradeGoatStable,
         catchFish,
+        getFishingTournamentProgress,
+        submitFishingTournamentCatch,
         startFishingChallenge,
         getFishingChallengePattern,
         advanceFishingChallenge,
@@ -13240,6 +13402,7 @@
         isNpcBirthday,
         isSeasonalFairDay,
         isPumpkinContestDay,
+        isFishingTournamentDay,
         isNearStorageChest,
         getGeodeCollection,
         getMiningToolUsesRemaining,
@@ -13582,6 +13745,11 @@
         fishGuideList: document.getElementById('fish-guide-list'),
         fishGuideOpenButton: document.getElementById('fish-guide-open'),
         fishGuideCloseButton: document.getElementById('fish-guide-close'),
+        fishTournamentSummary: document.getElementById('fish-tournament-summary'),
+        fishTournamentEntry: document.getElementById('fish-tournament-entry'),
+        fishTournamentSubmitButton: document.getElementById('fish-tournament-submit'),
+        fishTournamentMessage: document.getElementById('fish-tournament-message'),
+        fishTournamentHistory: document.getElementById('fish-tournament-history'),
         birdGuidePanel: document.getElementById('bird-guide-panel'),
         birdGuideSummary: document.getElementById('bird-guide-summary'),
         birdGuideList: document.getElementById('bird-guide-list'),
@@ -17863,6 +18031,7 @@
         const fish = rules.getFishGuide(state);
         const discoveredCount = fish.filter((item) => item.discovered).length;
         ui.fishGuideSummary.textContent = `${discoveredCount} de ${fish.length} especies registradas. Pesca en el río o el estanque según el horario y el clima.`;
+        renderFishingTournament();
         ui.fishGuideList.replaceChildren();
 
         for (const item of fish) {
@@ -17885,6 +18054,72 @@
             card.append(hint);
             ui.fishGuideList.append(card);
         }
+    }
+
+    function renderFishingTournament() {
+        const progress = rules.getFishingTournamentProgress(state);
+        const availableFish = progress.entries.filter((fish) => fish.available);
+        const selectedFishId = ui.fishTournamentEntry.value;
+        ui.fishTournamentEntry.replaceChildren();
+        for (const fish of availableFish) {
+            const option = document.createElement('option');
+            option.value = fish.id;
+            option.textContent = `${fish.name} · ${fish.lengthCm} cm · ${fish.score} puntos · ${fish.reward} monedas`;
+            ui.fishTournamentEntry.append(option);
+        }
+        if (availableFish.length === 0) {
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = 'No tienes capturas para presentar';
+            ui.fishTournamentEntry.append(option);
+        } else if (availableFish.some((fish) => fish.id === selectedFishId)) {
+            ui.fishTournamentEntry.value = selectedFishId;
+        }
+
+        const submitted = progress.history.find((entry) => entry.day === state.day);
+        const submittedFish = submitted && progress.entries.find((fish) => fish.id === submitted.fishId);
+        ui.fishTournamentSummary.textContent = progress.open
+            ? submitted
+                ? `Ya presentaste ${submittedFish.name} de ${submitted.lengthCm} cm: ${submitted.score} puntos y ${submitted.reward} monedas.`
+                : '¡Hoy se celebra el torneo! Acércate a la orilla del Prado del Río para presentar una captura.'
+            : `Próxima jornada: día ${progress.nextDay} · verano, día 14. La puntuación suma el doble de la talla y el valor de venta del pez.`;
+        ui.fishTournamentEntry.disabled = !progress.open || progress.claimed || availableFish.length === 0;
+        ui.fishTournamentSubmitButton.disabled = !progress.open || progress.claimed || availableFish.length === 0;
+        ui.fishTournamentMessage.textContent = '';
+        ui.fishTournamentHistory.replaceChildren();
+        if (progress.history.length === 0) {
+            const empty = document.createElement('li');
+            empty.textContent = 'Aún no has presentado ninguna captura.';
+            ui.fishTournamentHistory.append(empty);
+            return;
+        }
+        for (const entry of [...progress.history].reverse()) {
+            const fish = progress.entries.find((item) => item.id === entry.fishId);
+            const prize = rules.FISHING_TOURNAMENT_PRIZES.find((item) => item.id === entry.prizeId);
+            const item = document.createElement('li');
+            const year = Math.floor((entry.day - 1) / rules.FISHING_TOURNAMENT_CYCLE_DAYS) + 1;
+            item.textContent = `Año ${year} · ${fish.name}, ${entry.lengthCm} cm · ${entry.score} puntos · ${prize.name} (+${entry.reward} monedas)`;
+            ui.fishTournamentHistory.append(item);
+        }
+    }
+
+    function submitFishTournamentEntry() {
+        const result = rules.submitFishingTournamentCatch(state, ui.fishTournamentEntry.value);
+        if (!result.ok) {
+            const messages = {
+                'not-tournament-day': 'El torneo solo se celebra en su jornada anual.',
+                'not-at-river': 'Acércate a la orilla del río en el Prado para entregar la captura.',
+                'invalid-fish': 'Esa especie no participa en el torneo.',
+                'already-presented': 'Ya presentaste una captura en esta jornada.',
+                'no-fish': 'No tienes una captura de esa especie para presentar.'
+            };
+            ui.fishTournamentMessage.textContent = messages[result.code] || 'No se pudo presentar la captura.';
+            return;
+        }
+        updateHud();
+        saveGame();
+        renderFishGuide();
+        ui.fishTournamentMessage.textContent = `${result.fish.name} · ${result.entry.lengthCm} cm · ${result.entry.score} puntos. ${result.prizeName}: +${result.entry.reward} monedas.`;
     }
 
     function openFishGuide() {
@@ -26287,6 +26522,7 @@
         ui.creatureAlbumCloseButton.addEventListener('click', closeCreatureAlbum);
         ui.fishGuideOpenButton.addEventListener('click', openFishGuide);
         ui.fishGuideCloseButton.addEventListener('click', closeFishGuide);
+        ui.fishTournamentSubmitButton.addEventListener('click', submitFishTournamentEntry);
         ui.birdGuideOpenButton.addEventListener('click', openBirdGuide);
         ui.birdGuideCloseButton.addEventListener('click', closeBirdGuide);
         ui.butterflyGuideOpenButton.addEventListener('click', openButterflyGuide);
