@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 492/492.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **170 propuestas cerradas, 16 en curso y 7 disponibles.** Suite final: 492/492; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 494/494.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **171 propuestas cerradas, 15 en curso y 7 disponibles.** Suite final: 494/494; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1822,12 +1822,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el clima local es determinista por día y zona; la interfaz lo comunica al entrar; la fauna y los recursos consultan el clima del lugar sin alterar la lluvia global ni romper guardados.
 
 ### PF-187 — Color para las etiquetas de bancales
-- **Estado:** En curso
-- **Responsable:** agente-158
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-134
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** añadir un color a la etiqueta de cada bancal para organizar zonas de cultivo por familias o tareas pendientes, sin cambiar el nombre ni el cultivo.
 - **Listo cuando:** las etiquetas validan nombre y color, se muestran sin tapar cultivos ni interacciones; cambiar o quitar el color no modifica el cultivo; persiste al guardar y cargar.
+- **Informe:** [PF-187](docs/agentes/PF-187-color-etiquetas-bancales.md)
 
 ### PF-188 — Pastizal: zona animal completa
 - **Estado:** Disponible
