@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#244d39">
   <link rel="icon" href="data:,">
   <title>Pequeña Granja — aventura 2D</title>
-  <link rel="stylesheet" href="style.css?v=2026-12-14c">
-  <script src="audio.js?v=2026-12-14c" defer></script>
-  <script src="game.js?v=2026-12-14c" defer></script>
+  <link rel="stylesheet" href="style.css?v=2026-12-14d">
+  <script src="audio.js?v=2026-12-14d" defer></script>
+  <script src="game.js?v=2026-12-14d" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -325,15 +325,14 @@
             </div>
             <button id="shop-close" class="quiet-button" type="button" aria-label="Cerrar tienda">Cerrar</button>
           </div>
-          <h3 class="shop-section-title">Semillas</h3>
+          <div class="shop-tabs" role="tablist" aria-label="Secciones de la tienda"><button class="shop-tab" type="button" role="tab" data-shop-tab="seeds" aria-selected="true">Semillas</button><button class="shop-tab" type="button" role="tab" data-shop-tab="sell" aria-selected="false">Vender</button><button class="shop-tab" type="button" role="tab" data-shop-tab="decor" aria-selected="false">Decoración</button><button class="shop-tab" type="button" role="tab" data-shop-tab="upgrades" aria-selected="false">Mejoras</button></div><div class="shop-tab-panel" data-shop-panel="seeds" role="tabpanel"><h3 class="shop-section-title">Semillas</h3>
           <div class="shop-seed-filter" role="group" aria-label="Filtrar semillas">
             <button id="shop-seed-filter-season" class="quiet-button" type="button" aria-pressed="true">En temporada</button>
             <button id="shop-seed-filter-all" class="quiet-button" type="button" aria-pressed="false">Todas</button>
           </div>
           <div id="shop-list" class="shop-list"></div>
           <p id="commercial-reputation" class="commercial-reputation" aria-live="polite"></p>
-          <p id="farm-monument-summary" class="commercial-reputation" aria-live="polite"></p>
-          <div class="decoration-shop-section">
+          <p id="farm-monument-summary" class="commercial-reputation" aria-live="polite"></p></div><div class="shop-tab-panel" data-shop-panel="sell" role="tabpanel" hidden><h3 class="shop-section-title">Vender cosecha</h3><p class="seed-menu-help">Vende de una vez todo lo que llevas en la mochila. El precio depende de la calidad y del mercado del día.</p><button id="sell-button" class="action-button" type="button">Vender toda la cosecha</button></div><div class="shop-tab-panel" data-shop-panel="decor" role="tabpanel" hidden><div class="decoration-shop-section">
             <h3>Decoraciones</h3>
             <div id="decoration-shop-list" class="shop-list decoration-shop-list"></div>
           </div>
@@ -341,7 +340,7 @@
             <h3>Muebles para casa</h3>
             <div id="house-furniture-shop-list" class="shop-list decoration-shop-list"></div>
           </div>
-          <div class="upgrade-section">
+          </div><div class="shop-tab-panel" data-shop-panel="upgrades" role="tabpanel" hidden><div class="upgrade-section">
             <h3>Herramientas</h3>
             <div id="upgrade-list" class="upgrade-list"></div>
           </div>
@@ -362,9 +361,8 @@
             <p id="farm-specialization-summary" class="commercial-reputation" aria-live="polite"></p>
             <div id="farm-specialization-list" class="upgrade-list"></div>
           </div>
-          <div class="shop-footer">
+          </div><div class="shop-footer">
             <p id="shop-message" aria-live="polite"></p>
-            <button id="sell-button" class="action-button" type="button">Vender toda la cosecha</button>
           </div>
         </section>
 

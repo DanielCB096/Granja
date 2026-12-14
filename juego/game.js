@@ -16349,6 +16349,18 @@
     let giftMenuNpcId = null;
     let shopOpen = false;
     let shopSeedFilter = 'season';
+    let shopTab = 'seeds';
+
+    function setShopTab(tabId) {
+        shopTab = tabId;
+        document.querySelectorAll('#shop-panel .shop-tab').forEach((button) => {
+            button.setAttribute('aria-selected', String(button.dataset.shopTab === tabId));
+        });
+        document.querySelectorAll('#shop-panel .shop-tab-panel').forEach((panel) => {
+            panel.hidden = panel.dataset.shopPanel !== tabId;
+        });
+        ui.shopPanel.scrollTop = 0;
+    }
     let seedOrderOpen = false;
     let forgeOpen = false;
     let travelingMerchantOpen = false;
@@ -20033,6 +20045,7 @@
         ui.shopPanel.hidden = false;
         ui.shopMessage.textContent = 'Compra semillas o vende lo que has cosechado.';
         renderShop();
+        setShopTab(shopTab);
         ui.shopPanel.scrollTop = 0;
     }
 
@@ -30714,6 +30727,9 @@
             playAudio('reward');
         });
         document.getElementById('shop-close').addEventListener('click', closeShop);
+        document.querySelectorAll('#shop-panel .shop-tab').forEach((button) => {
+            button.addEventListener('click', () => { setShopTab(button.dataset.shopTab); });
+        });
         document.getElementById('shop-seed-filter-season').addEventListener('click', () => { shopSeedFilter = 'season'; renderShop(); });
         document.getElementById('shop-seed-filter-all').addEventListener('click', () => { shopSeedFilter = 'all'; renderShop(); });
         ui.forgeCloseButton.addEventListener('click', closeForge);

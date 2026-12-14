@@ -12336,3 +12336,12 @@ test('cada ubicacion tiene su propia frase de ayuda sin mencionar parcelas fuera
     assert.doesNotMatch(rules.LOCATION_PROMPTS.shop, /parcela|orilla/);
     assert.equal(new Set(ubicaciones.map((id) => rules.LOCATION_PROMPTS[id])).size, ubicaciones.length);
 });
+
+test('la tienda agrupa sus secciones en pestanas y la venta tiene la suya', () => {
+    assert.match(htmlSource, /class="shop-tabs"/);
+    for (const tab of ['seeds', 'sell', 'decor', 'upgrades']) {
+        assert.match(htmlSource, new RegExp('data-shop-tab="' + tab + '"'));
+        assert.match(htmlSource, new RegExp('data-shop-panel="' + tab + '"'));
+    }
+    assert.match(gameSource, /setShopTab\(shopTab\)/);
+});
