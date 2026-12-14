@@ -16,6 +16,7 @@ const catalogo = JSON.parse(
 const evoluciones = JSON.parse(
     fs.readFileSync(path.join(root, 'criaturas_originales', 'evoluciones.json'), 'utf8')
 ).evolutions;
+const dialogos = JSON.parse(fs.readFileSync(path.join(root, 'dialogos.json'), 'utf8'));
 
 const dimensionesBmp = (relativa) => {
     const imagen = fs.readFileSync(path.join(root, relativa));
@@ -82,6 +83,20 @@ test('cada vecino del mapa tiene sprite estático y de caminar', () => {
         }
     }
     assert.deepEqual(faltan, [], `sprites de vecino ausentes: ${faltan.join(', ')}`);
+});
+
+test('cada vecino del cuaderno tiene un retrato disponible en disco', () => {
+    const perfiles = new Map(dialogos.npcs.map((npc) => [npc.id, npc]));
+    perfiles.set(rules.FOREST_GUIDE.id, rules.FOREST_GUIDE);
+    const faltan = [];
+
+    for (const npc of rules.NPC_LAYOUT) {
+        const perfil = perfiles.get(npc.id);
+        if (!perfil || !perfil.portrait || !existe(perfil.portrait)) {
+            faltan.push(`${npc.id}: ${perfil && perfil.portrait ? perfil.portrait : 'sin retrato'}`);
+        }
+    }
+    assert.deepEqual(faltan, [], `retratos de vecino ausentes: ${faltan.join(', ')}`);
 });
 
 test('cada sprite de vecino usa cuadros de 32 por 32 en BMP, PNG y metadatos', () => {

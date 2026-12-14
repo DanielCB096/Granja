@@ -1694,6 +1694,7 @@
     const FOREST_GUIDE = {
         id: 'guia_bosque',
         name: { es: 'Lira', en: 'Lira' },
+        portrait: 'personajes/guia_bosque.bmp',
         dialogues: [{
             id: 'sendero-del-bosque',
             priority: 0,
@@ -3444,6 +3445,59 @@
             .map((item) => ({ id: item.id, name: item.name }));
     }
 
+    function registerKnownNeighbor(state, npcId) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!NPC_LAYOUT.some((npc) => npc.id === npcId)) {
+            return { ok: false, code: 'invalid-npc' };
+        }
+        const knownIds = new Set(Array.isArray(state.knownNeighbors)
+            ? state.knownNeighbors.filter((id) => NPC_LAYOUT.some((npc) => npc.id === id))
+            : []);
+        state.knownNeighbors = NPC_LAYOUT.filter((npc) => knownIds.has(npc.id)).map((npc) => npc.id);
+        if (knownIds.has(npcId)) {
+            return { ok: true, code: 'already-discovered' };
+        }
+        state.knownNeighbors = NPC_LAYOUT.filter((npc) => knownIds.has(npc.id) || npc.id === npcId)
+            .map((npc) => npc.id);
+        return { ok: true, code: 'discovered' };
+    }
+
+    function getNeighborNotebook(state, dialogues, crops) {
+        if (!state || !Array.isArray(state.knownNeighbors)) {
+            return [];
+        }
+        const knownIds = new Set(state.knownNeighbors.filter((id) => NPC_LAYOUT.some((npc) => npc.id === id)));
+        const npcData = Array.isArray(dialogues && dialogues.npcs) ? dialogues.npcs : [];
+        return NPC_LAYOUT.filter((npc) => knownIds.has(npc.id)).map((npc) => {
+            const profile = npcData.find((item) => item.id === npc.id) ||
+                (npc.id === FOREST_GUIDE.id ? FOREST_GUIDE : null);
+            if (!profile) {
+                return null;
+            }
+            const favoriteGifts = [];
+            const favoriteFruit = FRUIT_BASKET_PREFERENCES[npc.id];
+            if (favoriteFruit) {
+                favoriteGifts.push({
+                    id: FRUIT_BASKET_RECIPE.product.id,
+                    name: `${FRUIT_BASKET_RECIPE.product.name} · ${FRUIT_BASKET_FRUIT_NAMES[favoriteFruit]}`
+                });
+            }
+            const infusion = INFUSION_RECIPES.find((recipe) => recipe.id === INFUSION_PREFERENCES[npc.id]);
+            if (infusion) {
+                favoriteGifts.push({ id: infusion.product.id, name: infusion.name });
+            }
+            return {
+                id: npc.id,
+                name: profile.name && profile.name.es ? profile.name.es : npc.id,
+                birthdayDay: getNpcBirthdayDay(npc.id),
+                portrait: profile.portrait,
+                favoriteGifts
+            };
+        }).filter(Boolean).sort((left, right) => left.name.localeCompare(right.name, 'es'));
+    }
+
     function craftFruitBasket(state) {
         if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
             Array.isArray(state.inventory)) {
@@ -4565,6 +4619,7 @@
             achievementStats: { harvests: 0, ordersCompleted: 0 },
             achievements: [],
             friendship: Object.fromEntries(NPC_LAYOUT.map((npc) => [npc.id, 0])),
+            knownNeighbors: [],
             friendshipTalkedDay: {},
             friendshipGiftedDay: {},
             fruitBasketDeliveries: {},
@@ -10714,6 +10769,9 @@
             !Array.isArray(raw.fruitBasketDeliveries)
             ? raw.fruitBasketDeliveries
             : {};
+        const rawKnownNeighborIds = new Set(Array.isArray(raw.knownNeighbors)
+            ? raw.knownNeighbors.filter((id) => NPC_LAYOUT.some((npc) => npc.id === id))
+            : []);
         for (const npc of NPC_LAYOUT) {
             const friendship = rawFriendship[npc.id];
             state.friendship[npc.id] = Number.isFinite(friendship)
@@ -10738,6 +10796,10 @@
                 };
             }
         }
+        state.knownNeighbors = NPC_LAYOUT.filter((npc) => rawKnownNeighborIds.has(npc.id) ||
+            state.friendship[npc.id] > 0 || Object.hasOwn(state.friendshipTalkedDay, npc.id) ||
+            Object.hasOwn(state.friendshipGiftedDay, npc.id) || Object.hasOwn(state.fruitBasketDeliveries, npc.id))
+            .map((npc) => npc.id);
         state.upgrades = {
             wateringCan: Boolean(raw.upgrades && raw.upgrades.wateringCan === true)
         };
@@ -11552,6 +11614,7 @@
         deliverOrder,
         enterHouse,
         earnFriendshipByTalking,
+        registerKnownNeighbor,
         getCreatureWeatherAffinity,
         getVisibleBirds,
         getBirdGuide,
@@ -11595,6 +11658,7 @@
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
         getGiftItems,
+        getNeighborNotebook,
         getSellableProducts,
         getInventoryItemsByCategory,
         sortInventoryItems,
@@ -11807,6 +11871,11 @@
         explorationJournalSummary: document.getElementById('exploration-journal-summary'),
         explorationJournalList: document.getElementById('exploration-journal-list'),
         explorationJournalCloseButton: document.getElementById('exploration-journal-close'),
+        neighborNotebookOpenButton: document.getElementById('neighbor-notebook-open'),
+        neighborNotebookPanel: document.getElementById('neighbor-notebook-panel'),
+        neighborNotebookSummary: document.getElementById('neighbor-notebook-summary'),
+        neighborNotebookList: document.getElementById('neighbor-notebook-list'),
+        neighborNotebookCloseButton: document.getElementById('neighbor-notebook-close'),
         mountainExpeditionOpenButton: document.getElementById('mountain-expedition-open'),
         mountainExpeditionPanel: document.getElementById('mountain-expedition-panel'),
         mountainExpeditionSummary: document.getElementById('mountain-expedition-summary'),
@@ -12366,6 +12435,7 @@
     let weatherJournalOpen = false;
     let cropRotationJournalOpen = false;
     let explorationJournalOpen = false;
+    let neighborNotebookOpen = false;
     let mountainExpeditionOpen = false;
     let dialogueHistoryOpen = false;
     let dayAlarmsOpen = false;
@@ -12621,6 +12691,9 @@
     function resetWorldForState(nextState) {
         if (dayAlarmsOpen) {
             closeDayAlarmsPanel();
+        }
+        if (neighborNotebookOpen) {
+            closeNeighborNotebook();
         }
         if (dialogueHistoryOpen) {
             closeDialogueHistory();
@@ -13111,6 +13184,66 @@
         }
     }
 
+    function renderNeighborNotebook() {
+        const neighbors = rules.getNeighborNotebook(state, data.dialogues, data.crops);
+        ui.neighborNotebookSummary.textContent = neighbors.length === 0
+            ? 'Aún no conoces a ningún vecino. Habla con alguien para añadir su ficha.'
+            : `Vecinos conocidos: ${neighbors.length} de ${NPC_LAYOUT.length}.`;
+        ui.neighborNotebookList.replaceChildren();
+        for (const neighbor of neighbors) {
+            const card = document.createElement('li');
+            card.className = 'neighbor-notebook-entry';
+            const portrait = document.createElement('img');
+            portrait.src = `../${neighbor.portrait}`;
+            portrait.alt = `Retrato de ${neighbor.name}`;
+            const details = document.createElement('div');
+            details.className = 'neighbor-notebook-details';
+            const heading = document.createElement('h3');
+            heading.textContent = neighbor.name;
+            const birthday = document.createElement('p');
+            birthday.textContent = neighbor.birthdayDay
+                ? `Cumpleaños: día ${neighbor.birthdayDay}.`
+                : 'Cumpleaños: sin fecha conocida.';
+            const affinities = document.createElement('p');
+            affinities.textContent = neighbor.favoriteGifts.length > 0
+                ? `Afinidades: ${neighbor.favoriteGifts.map((gift) => gift.name).join(' · ')}.`
+                : 'Aún no conoces sus afinidades.';
+            details.append(heading, birthday, affinities);
+            card.append(portrait, details);
+            ui.neighborNotebookList.append(card);
+        }
+    }
+
+    function openNeighborNotebook() {
+        if (neighborNotebookOpen || explorationJournalOpen || cropRotationJournalOpen || dialogueHistoryOpen || daySummaryOpen ||
+            pocketMapOpen || weatherJournalOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen ||
+            dialogue || giftMenuOpen || shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen ||
+            ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || birdGuideOpen ||
+            cookingOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || sharedMealOpen || seasonalFairOpen || museumOpen ||
+            barterOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        neighborNotebookOpen = true;
+        keys.clear();
+        renderNeighborNotebook();
+        ui.neighborNotebookPanel.showModal();
+        ui.neighborNotebookOpenButton.setAttribute('aria-expanded', 'true');
+        ui.neighborNotebookCloseButton.focus();
+    }
+
+    function closeNeighborNotebook() {
+        if (!neighborNotebookOpen) {
+            return;
+        }
+        neighborNotebookOpen = false;
+        keys.clear();
+        if (ui.neighborNotebookPanel.open) {
+            ui.neighborNotebookPanel.close();
+        }
+        ui.neighborNotebookOpenButton.setAttribute('aria-expanded', 'false');
+        ui.neighborNotebookOpenButton.focus();
+    }
+
     function renderMountainExpedition() {
         const progress = rules.getMountainExpeditionProgress(state);
         const active = progress.active;
@@ -13214,7 +13347,7 @@
     }
 
     function openExplorationJournal() {
-        if (explorationJournalOpen || cropRotationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
+        if (explorationJournalOpen || neighborNotebookOpen || cropRotationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
             controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || birdGuideOpen || cookingOpen ||
@@ -13231,7 +13364,7 @@
     }
 
     function openCropRotationJournal() {
-        if (cropRotationJournalOpen || explorationJournalOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
+        if (cropRotationJournalOpen || explorationJournalOpen || neighborNotebookOpen || dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen ||
             controlsPanelOpen || storageChestOpen || fishPondOpen || harvestShowcaseOpen || dialogue || giftMenuOpen ||
             shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
             rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || birdGuideOpen || cookingOpen ||
@@ -14904,6 +15037,7 @@
             showToast('Este vecino no tiene nada que decir ahora.');
             return;
         }
+        rules.registerKnownNeighbor(state, npcId);
         dialogue = { npc, selected, index: 0 };
         playAudio('dialogue');
         keys.clear();
@@ -22849,6 +22983,13 @@
             }
             return;
         }
+        if (neighborNotebookOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeNeighborNotebook();
+            }
+            return;
+        }
         if (fireflyGuideOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -23179,6 +23320,12 @@
         ui.explorationJournalPanel.addEventListener('cancel', (event) => {
             event.preventDefault();
             closeExplorationJournal();
+        });
+        ui.neighborNotebookOpenButton.addEventListener('click', openNeighborNotebook);
+        ui.neighborNotebookCloseButton.addEventListener('click', closeNeighborNotebook);
+        ui.neighborNotebookPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeNeighborNotebook();
         });
         ui.mountainExpeditionOpenButton.addEventListener('click', openMountainExpedition);
         ui.mountainExpeditionCloseButton.addEventListener('click', closeMountainExpedition);

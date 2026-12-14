@@ -24,6 +24,7 @@
         <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
         <button id="farm-ledger-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-ledger-panel">Libro de cuentas <kbd>L</kbd></button>
         <button id="exploration-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="exploration-journal-panel">Álbum de paseos</button>
+        <button id="neighbor-notebook-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="neighbor-notebook-panel">Cuaderno de vecinos</button>
         <button id="mountain-expedition-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="mountain-expedition-panel">Expediciones</button>
         <button id="day-alarms-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="day-alarms-panel">Alarmas</button>
         <button id="cooking-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="cooking-panel">Recetario</button>
@@ -108,6 +109,18 @@
           </div>
           <p id="exploration-journal-summary" class="exploration-journal-summary" aria-live="polite"></p>
           <ul id="exploration-journal-list" class="exploration-journal-list" aria-label="Lugares visitados y pendientes del valle"></ul>
+        </dialog>
+
+        <dialog id="neighbor-notebook-panel" class="dialogue-history-panel neighbor-notebook-panel" aria-labelledby="neighbor-notebook-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">RECUERDOS DE VILLA SEMILLA</p>
+              <h2 id="neighbor-notebook-title">Cuaderno ilustrado de vecinos</h2>
+            </div>
+            <button id="neighbor-notebook-close" class="quiet-button" type="button" aria-label="Cerrar cuaderno de vecinos">Cerrar</button>
+          </div>
+          <p id="neighbor-notebook-summary" class="neighbor-notebook-summary" aria-live="polite"></p>
+          <ul id="neighbor-notebook-list" class="neighbor-notebook-list" aria-label="Vecinos que ya conoces"></ul>
         </dialog>
 
         <dialog id="mountain-expedition-panel" class="dialogue-history-panel mountain-expedition-panel" aria-labelledby="mountain-expedition-title">
