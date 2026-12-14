@@ -5120,6 +5120,64 @@ test('la tarea de Brota se conserva y normaliza al guardar y cargar', () => {
     assert.equal(rules.setCompanionTask(state, 'not-a-task').code, 'invalid-task');
 });
 
+test('Brota solo acepta paseos por zonas exploradas y conectadas', () => {
+    const state = newState();
+    state.exploredLocations = ['farm', 'forest', 'village', 'grandma-house'];
+
+    assert.deepEqual(rules.getCompanionGuidedWalkOptions(state).map((option) => option.destination), [
+        'village'
+    ]);
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'lookout').code, 'not-explored');
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'forest').code, 'unreachable');
+
+    state.exploredLocations.push('meadow');
+    assert.deepEqual(rules.getCompanionGuidedWalkOptions(state).find((option) =>
+        option.destination === 'forest').route, ['farm', 'meadow', 'forest']);
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'forest').code, 'route-set');
+    assert.deepEqual(state.companion.guidedRoute, ['farm', 'meadow', 'forest']);
+});
+
+test('el paseo de Brota se guarda, se sanea y no altera su tarea diaria', () => {
+    const state = newState();
+    state.exploredLocations = ['farm', 'village', 'meadow'];
+    state.companion.task = 'water';
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'meadow').ok, true);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.companion.guidedRoute, ['farm', 'meadow']);
+    assert.equal(restored.companion.task, 'water');
+
+    const invalid = rules.normalizeState({
+        ...state,
+        companion: { ...state.companion, guidedRoute: ['farm', 'forest'] }
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(invalid.companion.guidedRoute, []);
+    assert.deepEqual(rules.normalizeState({ ...state, companion: { species: 'brota' } },
+        catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+});
+
+test('cancelar el paseo de Brota conserva la tarea diaria', () => {
+    const state = newState();
+    state.exploredLocations = ['farm', 'meadow'];
+    state.companion.task = 'water';
+    rules.setCompanionGuidedWalkRoute(state, 'meadow');
+
+    assert.deepEqual(rules.cancelCompanionGuidedWalk(state), { ok: true, code: 'cancelled' });
+    assert.deepEqual(state.companion.guidedRoute, []);
+    assert.equal(state.companion.task, 'water');
+});
+
+test('Brota se detiene ante un obstáculo durante el seguimiento', () => {
+    const wall = { left: 10, right: 20 };
+    const isBlocked = (x) => x + 8 > wall.left && x < wall.right;
+    const stopped = rules.moveCompanionToward({ x: 0, y: 0 }, { x: 40, y: 0 }, 0.5, isBlocked);
+    const unobstructed = rules.moveCompanionToward({ x: 0, y: 0 }, { x: 40, y: 0 }, 0.1, () => false);
+
+    assert.ok(stopped.x < wall.left);
+    assert.ok(unobstructed.x > 0);
+    assert.ok(unobstructed.x < 40);
+});
+
 test('compartir un plato fortalece a Brota y limita el cuidado a una vez al día', () => {
     const state = newState();
     state.inventory.ensalada_campesina = 2;
