@@ -886,10 +886,15 @@
         { id: 'mora_azul', name: 'Mora azul', sell: 11, respawnDays: 3, location: 'meadow', seasons: ['verano', 'otono'], hint: 'Las bayas azuladas maduran cuando el calor empieza a ceder.', art: 'berries', color: '#526db2', x: 292, y: 126 },
         { id: 'castana_bosque', name: 'Castaña del bosque', sell: 14, respawnDays: 5, location: 'forest', seasons: ['otono', 'invierno'], hint: 'Bajo los robles del bosque caen frutos de cáscara dura.', art: 'nut', color: '#a96b3d', x: 416, y: 292 },
         { id: 'raiz_dorada', name: 'Raíz dorada', sell: 12, respawnDays: 4, location: 'forest', seasons: ['primavera'], hint: 'Las raíces doradas se ocultan entre los árboles del bosque.', art: 'root', color: '#d7b755', x: 690, y: 232 },
-        { id: 'hongo_luminoso', name: 'Hongo luminoso', sell: 18, respawnDays: 6, location: 'forest', seasons: ['invierno'], hint: 'Un brillo tenue anuncia setas cuando el bosque se enfría.', art: 'mushroom', color: '#9cc9bb', x: 336, y: 300 }
+        { id: 'hongo_luminoso', name: 'Hongo luminoso', sell: 18, respawnDays: 6, location: 'forest', seasons: ['invierno'], hint: 'Un brillo tenue anuncia setas cuando el bosque se enfría.', art: 'mushroom', color: '#9cc9bb', x: 336, y: 300 },
+        { id: 'hoja_de_aliso', name: 'Hoja de aliso', sell: 0, sellable: false, museumable: false, respawnDays: 3, location: 'meadow', seasons: ['primavera'], hint: 'Las hojas nuevas de aliso brotan junto al sendero del prado.', art: 'leaf', leafShape: 'lanceolate', color: '#88b75b', x: 220, y: 350 },
+        { id: 'hoja_de_ginkgo', name: 'Hoja de ginkgo', sell: 0, sellable: false, museumable: false, respawnDays: 3, location: 'meadow', seasons: ['verano'], hint: 'Una hoja en abanico resplandece en el prado durante el verano.', art: 'leaf', leafShape: 'fan', color: '#e5c852', x: 210, y: 110 },
+        { id: 'hoja_de_arce', name: 'Hoja de arce', sell: 0, sellable: false, museumable: false, respawnDays: 4, location: 'forest', seasons: ['otono'], hint: 'Las hojas rojas del arce cubren el suelo del bosque en otoño.', art: 'leaf', leafShape: 'lobed', color: '#c95b4b', x: 272, y: 320 },
+        { id: 'hoja_de_abeto', name: 'Hoja de abeto', sell: 0, sellable: false, museumable: false, respawnDays: 5, location: 'forest', seasons: ['invierno'], hint: 'Las hojas estrechas del abeto resisten el frío del bosque.', art: 'leaf', leafShape: 'needle', color: '#51775a', x: 690, y: 320 }
     ];
     const WILD_PLANT_RESOURCE_IDS = Object.freeze([
-        'bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre'
+        'bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre',
+        'hoja_de_aliso', 'hoja_de_ginkgo', 'hoja_de_arce', 'hoja_de_abeto'
     ]);
     const SPRINKLER_DEFINITION = {
         id: 'aspersor_barro',
@@ -3065,7 +3070,12 @@
             return {
                 id: resourceId,
                 name: isDiscovered ? resource.name : 'Desconocida',
-                zone: isDiscovered ? LOCATION_NAMES.meadow : 'Por descubrir',
+                zone: isDiscovered ? LOCATION_NAMES[resource.location] : 'Por descubrir',
+                seasonNames: isDiscovered
+                    ? resource.seasons.map((seasonId) => SEASONS.find((season) => season.id === seasonId))
+                        .filter(Boolean)
+                        .map((season) => season.name)
+                    : [],
                 respawnDays: isDiscovered ? resource.respawnDays : null,
                 discovered: isDiscovered
             };
@@ -16394,8 +16404,8 @@
             const details = document.createElement('span');
             name.textContent = plant.name;
             details.textContent = plant.discovered
-                ? `${plant.zone} · Vuelve a crecer en ${plant.respawnDays} días.`
-                : 'Zona y tiempo de regeneración por descubrir.';
+                ? `${plant.zone} · ${plant.seasonNames.join(', ')} · Vuelve a crecer en ${plant.respawnDays} días.`
+                : 'Procedencia, estación y regeneración por descubrir.';
             entry.append(name, details);
             ui.wildPlantHerbariumList.append(entry);
         }
@@ -25237,6 +25247,37 @@
                     ctx.fillStyle = '#59864d';
                     ctx.fillRect(x - 5, y - 5, 4, 5);
                     ctx.fillRect(x + 1, y - 6, 4, 6);
+                } else if (resource.art === 'leaf') {
+                    ctx.fillStyle = resource.color;
+                    if (resource.leafShape === 'fan') {
+                        ctx.fillRect(x - 1, y - 2, 2, 8);
+                        ctx.fillRect(x - 7, y - 7, 4, 4);
+                        ctx.fillRect(x - 4, y - 9, 4, 5);
+                        ctx.fillRect(x, y - 9, 4, 5);
+                        ctx.fillRect(x + 3, y - 7, 4, 4);
+                        ctx.fillRect(x - 7, y - 2, 4, 3);
+                        ctx.fillRect(x + 3, y - 2, 4, 3);
+                    } else if (resource.leafShape === 'lobed') {
+                        ctx.fillRect(x - 1, y - 8, 3, 4);
+                        ctx.fillRect(x - 5, y - 6, 4, 5);
+                        ctx.fillRect(x + 2, y - 6, 4, 5);
+                        ctx.fillRect(x - 4, y - 2, 9, 4);
+                        ctx.fillRect(x - 1, y + 1, 2, 6);
+                    } else if (resource.leafShape === 'needle') {
+                        ctx.fillRect(x - 1, y - 8, 2, 13);
+                        ctx.fillRect(x - 6, y - 6, 5, 2);
+                        ctx.fillRect(x + 1, y - 4, 5, 2);
+                        ctx.fillRect(x - 6, y - 1, 5, 2);
+                        ctx.fillRect(x + 1, y + 1, 5, 2);
+                    } else {
+                        ctx.fillRect(x - 1, y - 8, 2, 3);
+                        ctx.fillRect(x - 3, y - 5, 6, 3);
+                        ctx.fillRect(x - 5, y - 2, 10, 3);
+                        ctx.fillRect(x - 3, y + 1, 6, 2);
+                        ctx.fillRect(x - 1, y + 3, 2, 4);
+                    }
+                    ctx.fillStyle = '#f2e7a4';
+                    ctx.fillRect(x - 1, y - 4, 2, 2);
                 }
             }
             if (target && target.type === 'wild-resource' && target.id === resource.id) {
