@@ -1882,13 +1882,16 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
 ### PF-192 — Mirador ampliado
-- **Estado:** En curso
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** agente-160
 - **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ampliar el Mirador con observatorio meteorológico, carta celeste, cuaderno de luciérnagas y un punto de descanso. El puesto pequeño de la granja puede quedarse.
 - **Listo cuando:** el observatorio y la carta celeste se consultan en el Mirador; las luciérnagas siguen horario y clima; la zona conecta con el Prado; los guardados antiguos migran; suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+- **Resultado:** observatorio meteorológico, acceso a carta celeste y cuaderno de luciérnagas, y faroles con descanso reutilizado; sin nuevo estado ni cambios de acceso.
+- **Verificación:** sintaxis correcta, 549/549 pruebas completas y 4/4 dirigidas; endpoints estáticos HTTP 200. Revisión visual pendiente: no hay navegador disponible en el entorno.
+- **Informe:** [PF-192](docs/agentes/PF-192-mirador-ampliado.md)
 
 ### PF-193 — Obrador y mudanzas opcionales
 - **Estado:** Disponible
