@@ -1531,33 +1531,58 @@
     const SEASON_GROUND_PALETTES = Object.freeze({
         primavera: Object.freeze({
             tiles: Object.freeze([CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro,
-                CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro]),
+                CANVAS_PALETTE.pastoSombra, CANVAS_PALETTE.pastoProfundo]),
             highlight: CANVAS_PALETTE.pastoClaro,
             shadow: CANVAS_PALETTE.pastoSombra,
             accent: CANVAS_PALETTE.florPrimavera
         }),
         verano: Object.freeze({
             tiles: Object.freeze([CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro,
-                CANVAS_PALETTE.pastoSombra, CANVAS_PALETTE.pasto]),
+                CANVAS_PALETTE.pastoSombra, CANVAS_PALETTE.pastoProfundo]),
             highlight: CANVAS_PALETTE.pastoClaro,
             shadow: CANVAS_PALETTE.pastoSombra,
             accent: CANVAS_PALETTE.florVerano
         }),
         otono: Object.freeze({
             tiles: Object.freeze([CANVAS_PALETTE.pastoClaro, CANVAS_PALETTE.pasto,
-                CANVAS_PALETTE.pastoSombra, CANVAS_PALETTE.pastoClaro]),
+                CANVAS_PALETTE.pastoSombra, CANVAS_PALETTE.pastoProfundo]),
             highlight: CANVAS_PALETTE.pastoClaro,
             shadow: CANVAS_PALETTE.bosque,
             accent: CANVAS_PALETTE.florOtono
         }),
         invierno: Object.freeze({
-            tiles: Object.freeze([CANVAS_PALETTE.pastoInvierno, CANVAS_PALETTE.pastoNieve,
-                CANVAS_PALETTE.pastoInvierno, CANVAS_PALETTE.pasto]),
+            tiles: Object.freeze([CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro,
+                CANVAS_PALETTE.pastoSombra, CANVAS_PALETTE.pastoProfundo]),
             highlight: CANVAS_PALETTE.pastoNieve,
             shadow: CANVAS_PALETTE.pastoSombra,
             accent: CANVAS_PALETTE.florInvierno
         })
     });
+    function getGroundTileVariation(tileX, tileY, location = 'farm') {
+        const x = Math.trunc(tileX) || 0;
+        const y = Math.trunc(tileY) || 0;
+        const locationSeed = Array.from(String(location)).reduce((hash, character) =>
+            Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0, 2166136261);
+        const hashFor = (salt, column = x, row = y) => {
+            let hash = Math.imul(column + 1, 374761393) ^ Math.imul(row + 1, 668265263) ^ locationSeed ^ salt;
+            hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+            return (hash ^ (hash >>> 16)) >>> 0;
+        };
+        const tileHash = hashFor(1013904223);
+        const bladeHash = hashFor(2246822519);
+        const flowerHash = hashFor(3266489917);
+        const shade = tileHash % 100;
+
+        return {
+            variant: shade < 60 ? 0 : shade < 90 ? 1 : shade < 98 ? 2 : 3,
+            hasBlades: bladeHash % 100 < 15,
+            hasFlower: flowerHash % 100 < 3,
+            bladeX: 3 + ((bladeHash >>> 8) % 24),
+            bladeY: 8 + ((bladeHash >>> 16) % 18),
+            flowerX: 3 + ((flowerHash >>> 8) % 25),
+            flowerY: 4 + ((flowerHash >>> 16) % 20)
+        };
+    }
     const SEASONAL_FAIR_DAYS = [7, 14, 21, 28];
     const VISITOR_PRICE_BONUS_PERCENT = 50;
     const WEEKLY_VISITOR_INTERVAL = 7;
@@ -11327,6 +11352,7 @@
         SEASON_GROUND_PALETTES,
         BUILDING_SHADOW_OFFSET,
         getShadowEllipseRows,
+        getGroundTileVariation,
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
         DEFAULT_CONTROL_SETTINGS,
@@ -19616,17 +19642,32 @@
         }
         for (let y = 0; y < WORLD.height; y += WORLD.tile) {
             for (let x = 0; x < WORLD.width; x += WORLD.tile) {
-                const variation = ((x / WORLD.tile) * 7 + (y / WORLD.tile) * 11) % 4;
-                ctx.fillStyle = palette.tiles[variation];
+                const variation = getGroundTileVariation(x / WORLD.tile, y / WORLD.tile, state.location);
+                ctx.fillStyle = palette.tiles[variation.variant];
                 ctx.fillRect(x, y, WORLD.tile, WORLD.tile);
-                if (((x + y) / WORLD.tile) % 3 === 0) {
-                    ctx.fillStyle = palette.highlight;
-                    ctx.fillRect(x + 5, y + 8, 3, 2);
-                    ctx.fillRect(x + 23, y + 24, 2, 3);
+                if (variation.hasBlades) {
                     ctx.fillStyle = palette.shadow;
-                    ctx.fillRect(x + 14, y + 18, 2, 2);
+                    ctx.fillRect(x + variation.bladeX, y + variation.bladeY, 1, 3);
+                    ctx.fillRect(x + variation.bladeX + 2, y + variation.bladeY + 1, 1, 2);
+                    ctx.fillStyle = palette.highlight;
+                    ctx.fillRect(x + variation.bladeX + 1, y + variation.bladeY + 1, 1, 2);
+                }
+                if (variation.hasFlower) {
+                    const flowerX = x + variation.flowerX;
+                    const flowerY = y + variation.flowerY;
+                    ctx.fillStyle = CANVAS_PALETTE.pastoProfundo;
+                    ctx.fillRect(flowerX + 1, flowerY, 1, 3);
+                    ctx.fillRect(flowerX, flowerY + 1, 3, 1);
+                    ctx.fillRect(flowerX + 1, flowerY + 3, 1, 3);
+                    ctx.fillRect(flowerX, flowerY + 4, 1, 1);
+                    ctx.fillRect(flowerX + 2, flowerY + 5, 1, 1);
                     ctx.fillStyle = palette.accent;
-                    ctx.fillRect(x + 19, y + 5, 2, 2);
+                    ctx.fillRect(flowerX, flowerY, 1, 1);
+                    ctx.fillRect(flowerX + 2, flowerY, 1, 1);
+                    ctx.fillRect(flowerX, flowerY + 2, 1, 1);
+                    ctx.fillRect(flowerX + 2, flowerY + 2, 1, 1);
+                    ctx.fillStyle = CANVAS_PALETTE.acentoUi;
+                    ctx.fillRect(flowerX + 1, flowerY + 1, 1, 1);
                 }
             }
         }
@@ -19903,9 +19944,36 @@
     }
 
     function drawPathDetails(x, y, width, height, horizontal) {
-        ctx.strokeStyle = CANVAS_PALETTE.senderoSombra;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+        const edgeLength = horizontal ? width : height;
+        for (let offset = 4; offset < edgeLength - 2; offset += 12) {
+            const tileX = Math.floor((horizontal ? x + offset : x) / WORLD.tile);
+            const tileY = Math.floor((horizontal ? y : y + offset) / WORLD.tile);
+            const edge = getGroundTileVariation(tileX, tileY, `${state.location}-sendero`);
+            if (edge.variant === 0) {
+                continue;
+            }
+            ctx.fillStyle = edge.variant === 1 ? CANVAS_PALETTE.pasto : CANVAS_PALETTE.pastoSombra;
+            const markWidth = 2 + (edge.variant % 2);
+            const markHeight = 1 + (edge.variant === 3 ? 1 : 0);
+            if (horizontal) {
+                ctx.fillRect(x + offset, y, markWidth, markHeight);
+                ctx.fillRect(x + offset + 5, y + height - markHeight, markWidth, markHeight);
+            } else {
+                ctx.fillRect(x, y + offset, markHeight, markWidth);
+                ctx.fillRect(x + width - markHeight, y + offset + 5, markHeight, markWidth);
+            }
+            if (edge.variant >= 2) {
+                ctx.fillStyle = CANVAS_PALETTE.sendero;
+                const extension = edge.variant === 2 ? 2 : 3;
+                if (horizontal) {
+                    ctx.fillRect(x + offset, y - 1, extension, 1);
+                    ctx.fillRect(x + offset + 5, y + height, extension, 1);
+                } else {
+                    ctx.fillRect(x - 1, y + offset, 1, extension);
+                    ctx.fillRect(x + width, y + offset + 5, 1, extension);
+                }
+            }
+        }
         ctx.fillStyle = CANVAS_PALETTE.senderoLuz;
         if (horizontal) {
             for (let tileX = x + 12; tileX < x + width - 4; tileX += 24) {

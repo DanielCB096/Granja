@@ -1,0 +1,3 @@
+- **Título:** Flora local por bioma
+- **Qué podrá hacer el jugador:** distinguir prado, bosque y zonas habitadas mediante pequeñas plantas y flores propias de cada entorno, manteniendo el estilo pixel art y sin bloquear el movimiento.
+- **Listo cuando:** cada bioma muestra detalles de flora propios y deterministas, no se superponen a caminos ni interactuables, y la suite y la revisión en navegador siguen en verde.
