@@ -2812,6 +2812,91 @@ test('solo se puede pescar junto al río y las especies dependen de la hora', ()
     assert.equal(state.inventory.pescado_luna, 1);
 });
 
+test('los peces nocturnos del río respetan el horario y el clima', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 16, y: rules.FISHING_SPOT.y - 24 };
+    state.weather = 'sunny';
+    state.hour = 18;
+    assert.equal(rules.catchFish(state, () => 0.5).fish.id, 'pescado_luna');
+    state.hour = 5;
+    assert.equal(rules.catchFish(state, () => 0.5).fish.id, 'pescado_luna');
+
+    state.weather = 'rainy';
+    state.hour = 20;
+    assert.equal(rules.catchFish(state, () => 0.5).code, 'no-fish-available');
+    state.hour = 21;
+    assert.equal(rules.catchFish(state, () => 0.5).fish.id, 'pescado_siluro');
+    state.hour = 5;
+    assert.equal(rules.catchFish(state, () => 0.5).code, 'no-fish-available');
+});
+
+test('el estanque construido permite pescar especies nocturnas según hora y clima', () => {
+    const state = newState();
+    state.location = 'farm';
+    state.player = { x: rules.FISH_POND_SITE.x - 16, y: rules.FISH_POND_SITE.y - 24 };
+    state.fishPond.built = true;
+    state.weather = 'sunny';
+    state.hour = 19;
+    assert.equal(rules.catchFish(state, () => 0.5).code, 'no-fish-available');
+    state.hour = 20;
+    assert.equal(rules.catchFish(state, () => 0.5).fish.id, 'pescado_luciernaga');
+
+    state.weather = 'rainy';
+    state.hour = 21;
+    assert.equal(rules.catchFish(state, () => 0.5).code, 'no-fish-available');
+    state.hour = 22;
+    assert.equal(rules.catchFish(state, () => 0.5).fish.id, 'pescado_anguila');
+    state.fishPond.built = false;
+    assert.equal(rules.catchFish(state).code, 'not-at-water');
+});
+
+test('el desafío de pesca nocturna captura, registra una sola vez y conserva el progreso', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 16, y: rules.FISHING_SPOT.y - 24 };
+    state.weather = 'rainy';
+    state.hour = 22;
+
+    const started = rules.startFishingChallenge(state, () => 0.99);
+    assert.equal(started.ok, true);
+    assert.equal(started.challenge.fish.id, 'pescado_siluro');
+    for (const action of started.challenge.pattern) {
+        assert.equal(rules.advanceFishingChallenge(started.challenge, action).ok, true);
+    }
+    assert.equal(rules.claimFishingChallenge(state, started.challenge).ok, true);
+    assert.equal(rules.catchFish(state, () => 0.5).fish.id, 'pescado_siluro');
+    assert.deepEqual(state.discoveredFish, ['pescado_siluro']);
+    assert.match(rules.getFishGuide(state).find((fish) => fish.id === 'pescado_siluro').condition, /lluvia/i);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredFish, ['pescado_siluro']);
+    assert.equal(rules.getFishGuide(restored).find((fish) => fish.id === 'pescado_siluro').discovered, true);
+    assert.equal(rules.getFishGuide(restored).find((fish) => fish.id === 'pescado_siluro').recordLengthCm,
+        state.fishRecords.pescado_siluro);
+});
+
+test('el desafío nocturno del estanque también permite pescar con lluvia', () => {
+    const state = newState();
+    state.location = 'farm';
+    state.player = { x: rules.FISH_POND_SITE.x - 16, y: rules.FISH_POND_SITE.y - 24 };
+    state.fishPond.built = true;
+    state.weather = 'rainy';
+    state.hour = 22;
+
+    const started = rules.startFishingChallenge(state, () => 0.99);
+    assert.equal(started.ok, true);
+    assert.equal(started.challenge.fish.id, 'pescado_anguila');
+    for (const action of started.challenge.pattern) {
+        assert.equal(rules.advanceFishingChallenge(started.challenge, action).ok, true);
+    }
+    const result = rules.claimFishingChallenge(state, started.challenge);
+
+    assert.equal(result.ok, true);
+    assert.equal(state.inventory.pescado_anguila, 1);
+    assert.deepEqual(state.discoveredFish, ['pescado_anguila']);
+});
+
 test('el desafío de pesca repite el patrón para la misma especie y condiciones', () => {
     const state = newState();
     state.location = 'meadow';
