@@ -29594,9 +29594,25 @@
             ctx.fillRect(shelfX, 52, 120, 24);
             ctx.fillRect(shelfX, 84, 120, 22);
             ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
-            for (let jar = 0; jar < 4; jar += 1) {
-                ctx.fillRect(shelfX + 10 + jar * 28, 46, 8, 10);
-                ctx.fillRect(shelfX + 10 + jar * 28, 78, 8, 10);
+            // Frutas y verduras del huerto expuestas en cada balda.
+            const frutas = [
+                ['#d9483b', '#f08a7a'], ['#e08a2c', '#f6b35c'], ['#6a9c3a', '#9fd06a'],
+                ['#e8c53a', '#f7e27a'], ['#7b4fa0', '#a97fd0'], ['#e2d8c0', '#f6f1e2']
+            ];
+            for (let slot = 0; slot < 5; slot += 1) {
+                const fruta = frutas[(index * 5 + slot) % frutas.length];
+                for (const baseY of [44, 76]) {
+                    const cx = shelfX + 16 + slot * 23;
+                    const cy = baseY - 7;
+                    ctx.fillStyle = fruta[0];
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = fruta[1];
+                    ctx.fillRect(cx - 2, cy - 3, 2, 2);
+                    ctx.fillStyle = CANVAS_PALETTE.bosque;
+                    ctx.fillRect(cx - 1, cy - 9, 3, 2);
+                }
             }
         }
 
@@ -29624,7 +29640,7 @@
         ctx.fillStyle = CANVAS_PALETTE.paredLuz;
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('TIENDA DE VILLA SEMILLA', WORLD.width / 2, 110);
+        ctx.fillText('TIENDA DE VILLA SEMILLA', WORLD.width / 2, 30);
     }
 
     function render(includeHud = true) {
