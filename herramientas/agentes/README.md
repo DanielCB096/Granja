@@ -74,3 +74,19 @@ Para jugar:
 python -m http.server 8000
 # http://localhost:8000/juego/
 ```
+
+## Prueba visual automática
+
+Los agentes no necesitan abrir un navegador a mano: `Probar-Juego.mjs` lanza un
+Edge/Chrome headless con perfil temporal, carga el juego, espera el arranque,
+captura una pantalla y devuelve consola + HTTP >= 400. Va con `--mute-audio`,
+así que no suena ni comparte la sesión del usuario.
+
+```powershell
+python -m http.server 8000
+node herramientas\agentes\Probar-Juego.mjs http://127.0.0.1:8000/juego/ captura.png
+```
+
+Con interacción: `--script pasos.js` (el archivo se evalúa cuando el canvas ya
+está listo; dentro puedes despachar teclas y clics). Detalle y ejemplos en
+`.junie/skills/probar-en-navegador/SKILL.md`.

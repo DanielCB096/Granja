@@ -1876,8 +1876,11 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
 ### PF-191 — Bosque Profundo
-- **Estado:** Disponible
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** agente-163
+- **Resultado:** Añadido el Bosque Profundo al este del Bosque de los Susurros, con rastros nocturnos, seta lunar, refugio y desbloqueo persistido.
+- **Verificación:** `node --check .\juego\game.js`; suite completa 570/570; Edge en `http://localhost:8000/juego/` comprobó entrada, vuelta y recolección sin errores ni 404.
+- **Informe:** [PF-191](docs/agentes/PF-191-bosque-profundo.md)
 - **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** añadir una zona de bosque profundo al este del Bosque de los Susurros para rastros de fauna nocturna, setas raras, recursos escasos y refugio de criaturas.
