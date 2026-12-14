@@ -32,10 +32,10 @@ Se añadió un hotel construible en la tienda, con coste en monedas y materiales
 ```text
 node --check .\juego\game.js — correcto
 node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js — 491 aprobadas, 0 fallidas, 0 canceladas, 0 omitidas
-graphify update . --no-cluster — 3405 nodos y 5730 relaciones
+graphify update . --no-cluster — 3416 nodos y 5739 relaciones
 ```
 
-La comprobación visual en navegador no se pudo completar: no había Chrome o Edge disponible en `PATH` y las solicitudes al servidor local terminaron con una respuesta vacía.
+`node --check` y la suite se ejecutaron realmente después del commit inicial. La comprobación visual no se pudo completar: no se encontró Chrome, Edge ni Chromium en `PATH`, y no había una herramienta de navegador disponible en esta sesión.
 
 ## Cómo verificarlo a mano
 
@@ -45,4 +45,4 @@ La comprobación visual en navegador no se pudo completar: no había Chrome o Ed
 
 ## Pendientes y riesgos
 
-- La interfaz y el renderizado del atlas están cubiertos por pruebas estructurales y de assets, pero queda pendiente una comprobación visual con navegador; el entorno cerró las conexiones HTTP locales.
+- La interfaz y el renderizado del atlas están cubiertos por pruebas estructurales y de assets, pero queda pendiente una comprobación visual con navegador porque no había un navegador disponible.
