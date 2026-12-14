@@ -1,0 +1,3 @@
+- **Título:** Estantería de semillas favoritas
+- **Qué podrá hacer el jugador:** fijar unas pocas semillas de la mochila en una estantería de casa para tener accesos directos a sus cultivos habituales.
+- **Listo cuando:** se pueden fijar y quitar semillas que el jugador posea; cada acceso directo refleja el inventario actual sin crear unidades y la selección se conserva al guardar y cargar.

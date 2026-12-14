@@ -120,3 +120,56 @@ test('los muebles de casa se conservan al cargar y se descartan ubicaciones inv�
     delete raw.houseFurniture;
     assert.deepEqual(rules.normalizeState(raw, []).houseFurniture, []);
 });
+
+test('la galería solo permite exhibir postales descubiertas en marcos libres de casa', () => {
+    const state = rules.createInitialState();
+    const [firstFrame, secondFrame] = state.housePostcardFrames;
+
+    assert.equal(rules.setHousePostcardFrame(state, firstFrame.id, 'postal-granja').code, 'wrong-location');
+
+    state.location = 'house';
+    assert.equal(rules.setHousePostcardFrame(state, 'marco-inexistente', 'postal-granja').code, 'invalid-frame');
+    assert.equal(rules.setHousePostcardFrame(state, firstFrame.id, 'postal-inexistente').code, 'invalid-postcard');
+    assert.equal(rules.setHousePostcardFrame(state, firstFrame.id, 'postal-casa').code, 'undiscovered-postcard');
+    assert.equal(rules.setHousePostcardFrame(state, firstFrame.id, 'postal-granja', secondFrame.positionId).code, 'occupied');
+
+    const result = rules.setHousePostcardFrame(state, firstFrame.id, 'postal-granja', 'pared-4');
+    assert.equal(result.ok, true);
+    assert.deepEqual(state.housePostcardFrames[0], {
+        id: firstFrame.id,
+        positionId: 'pared-4',
+        postcardId: 'postal-granja'
+    });
+    assert.equal(rules.setHousePostcardFrame(state, firstFrame.id, null).code, 'cleared');
+    assert.equal(state.housePostcardFrames[0].postcardId, null);
+});
+
+test('la posición y la postal de cada marco se conservan al normalizar y se sanea el progreso antiguo', () => {
+    const state = rules.createInitialState();
+    state.location = 'house';
+    rules.setHousePostcardFrame(state, 'marco-1', 'postal-granja', 'pared-4');
+
+    const restored = rules.normalizeState(state, []);
+    assert.deepEqual(restored.housePostcardFrames[0], {
+        id: 'marco-1',
+        positionId: 'pared-4',
+        postcardId: 'postal-granja'
+    });
+
+    const corrupted = rules.normalizeState({
+        ...state,
+        housePostcardFrames: [
+            { id: 'marco-1', positionId: 'pared-4', postcardId: 'postal-casa-anciana' },
+            { id: 'marco-2', positionId: 'pared-4', postcardId: 'postal-inexistente' },
+            { id: 'marco-3', positionId: 'pared-inexistente', postcardId: 'postal-granja' }
+        ]
+    }, []);
+    assert.equal(corrupted.housePostcardFrames[0].postcardId, null);
+    assert.notEqual(corrupted.housePostcardFrames[0].positionId, corrupted.housePostcardFrames[1].positionId);
+    assert.equal(corrupted.housePostcardFrames[1].postcardId, null);
+    assert.equal(corrupted.housePostcardFrames[2].postcardId, 'postal-granja');
+
+    const legacy = rules.normalizeState({ version: 1 }, []);
+    assert.equal(legacy.housePostcardFrames.length, 3);
+    assert.equal(legacy.housePostcardFrames.every((frame) => frame.postcardId === null), true);
+});

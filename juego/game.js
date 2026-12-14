@@ -70,6 +70,19 @@
         { id: 'postal-invernadero', location: 'greenhouse', name: 'Verde bajo cristal', scene: 'Las hileras del invernadero comunitario.', clue: 'Una construcción comunitaria junto a la granja.' },
         { id: 'postal-casa-anciana', location: 'grandma-house', name: 'Té de la montaña', scene: 'Una taza de té junto a la ventana de la montaña.', clue: 'Una casa tranquila al otro lado de Villa Semilla.' }
     ]);
+    const HOUSE_POSTCARD_FRAME_POSITIONS = Object.freeze([
+        Object.freeze({ id: 'pared-1', name: 'Pared izquierda', x: 48, y: 4 }),
+        Object.freeze({ id: 'pared-2', name: 'Pared centro-izquierda', x: 112, y: 4 }),
+        Object.freeze({ id: 'pared-3', name: 'Pared centro-derecha', x: 176, y: 4 }),
+        Object.freeze({ id: 'pared-4', name: 'Pared derecha', x: 240, y: 4 })
+    ]);
+    const HOUSE_POSTCARD_FRAME_LAYOUT = Object.freeze([
+        Object.freeze({ id: 'marco-1', positionId: 'pared-1', postcardId: null }),
+        Object.freeze({ id: 'marco-2', positionId: 'pared-2', postcardId: null }),
+        Object.freeze({ id: 'marco-3', positionId: 'pared-3', postcardId: null })
+    ]);
+    const HOUSE_POSTCARD_FRAME_WIDTH = 56;
+    const HOUSE_POSTCARD_FRAME_HEIGHT = 32;
     const HOUSE_ENTRANCE = { x: 97, y: 150 };
     const HOUSE_EXIT = { x: 384, y: 394 };
     const HOUSE_BED = { x: 600, y: 136 };
@@ -4619,6 +4632,7 @@
             decorations: [],
             stonePaths: [],
             houseFurniture: [],
+            housePostcardFrames: createHousePostcardFrames(),
             discoveredCreatures: ['brota'],
             companion: {
                 species: 'brota',
@@ -9759,6 +9773,76 @@
         };
     }
 
+    function createHousePostcardFrames() {
+        return HOUSE_POSTCARD_FRAME_LAYOUT.map((frame) => ({ ...frame }));
+    }
+
+    function getHousePostcardFrames(state) {
+        const frames = state && Array.isArray(state.housePostcardFrames) ? state.housePostcardFrames : [];
+        const discovered = new Set(state && Array.isArray(state.discoveredPostcards) ? state.discoveredPostcards : []);
+        return HOUSE_POSTCARD_FRAME_LAYOUT.map((layout) => {
+            const frame = frames.find((item) => item && item.id === layout.id) || layout;
+            const position = HOUSE_POSTCARD_FRAME_POSITIONS.find((item) => item.id === frame.positionId) ||
+                HOUSE_POSTCARD_FRAME_POSITIONS.find((item) => item.id === layout.positionId);
+            const postcard = POSTCARD_DEFINITIONS.find((item) => item.id === frame.postcardId && discovered.has(item.id));
+            return { ...frame, position, postcard: postcard || null };
+        });
+    }
+
+    function setHousePostcardFrame(state, frameId, postcardId, positionId) {
+        if (!state || typeof state !== 'object' || !Array.isArray(state.housePostcardFrames)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'house') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const frame = state.housePostcardFrames.find((item) => item && item.id === frameId);
+        if (!frame) {
+            return { ok: false, code: 'invalid-frame' };
+        }
+        const selectedPostcardId = postcardId === '' ? null : postcardId;
+        if (selectedPostcardId !== null) {
+            const postcard = POSTCARD_DEFINITIONS.find((item) => item.id === selectedPostcardId);
+            if (!postcard) {
+                return { ok: false, code: 'invalid-postcard' };
+            }
+            if (!Array.isArray(state.discoveredPostcards) || !state.discoveredPostcards.includes(postcard.id)) {
+                return { ok: false, code: 'undiscovered-postcard' };
+            }
+        }
+        const selectedPositionId = positionId === undefined ? frame.positionId : positionId;
+        if (!HOUSE_POSTCARD_FRAME_POSITIONS.some((item) => item.id === selectedPositionId)) {
+            return { ok: false, code: 'invalid-position' };
+        }
+        if (state.housePostcardFrames.some((item) => item && item.id !== frameId && item.positionId === selectedPositionId)) {
+            return { ok: false, code: 'occupied' };
+        }
+        frame.positionId = selectedPositionId;
+        frame.postcardId = selectedPostcardId;
+        return { ok: true, code: selectedPostcardId ? 'selected' : 'cleared', frame };
+    }
+
+    function normalizeHousePostcardFrames(rawFrames, discoveredPostcards) {
+        const source = Array.isArray(rawFrames) ? rawFrames : [];
+        const discovered = new Set(Array.isArray(discoveredPostcards) ? discoveredPostcards : []);
+        const usedPositions = new Set();
+        return HOUSE_POSTCARD_FRAME_LAYOUT.map((layout) => {
+            const rawFrame = source.find((item) => item && item.id === layout.id);
+            let position = rawFrame && HOUSE_POSTCARD_FRAME_POSITIONS.find((item) => item.id === rawFrame.positionId);
+            if (!position || usedPositions.has(position.id)) {
+                position = HOUSE_POSTCARD_FRAME_POSITIONS.find((item) => !usedPositions.has(item.id));
+            }
+            usedPositions.add(position.id);
+            const postcard = rawFrame && POSTCARD_DEFINITIONS.find((item) => item.id === rawFrame.postcardId &&
+                discovered.has(item.id));
+            return {
+                id: layout.id,
+                positionId: position.id,
+                postcardId: postcard ? postcard.id : null
+            };
+        });
+    }
+
     function normalizeMountainExpedition(raw, day) {
         const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
         const routeIds = new Set(MOUNTAIN_EXPEDITION_ROUTES.map((route) => route.id));
@@ -10531,6 +10615,7 @@
                 state.discoveredPostcards.push(postcard.id);
             }
         }
+        state.housePostcardFrames = normalizeHousePostcardFrames(raw.housePostcardFrames, state.discoveredPostcards);
         state.mapMarkers = normalizeMapMarkers(raw.mapMarkers);
         state.barterCompletedDay = Number.isInteger(raw.barterCompletedDay) &&
             raw.barterCompletedDay > 0 && raw.barterCompletedDay <= state.day ? raw.barterCompletedDay : 0;
@@ -11618,6 +11703,9 @@
         getCropRotationJournal,
         getExplorationJournal,
         getPostcardAlbum,
+        getHousePostcardFrames,
+        setHousePostcardFrame,
+        HOUSE_POSTCARD_FRAME_POSITIONS,
         getMountainExpeditionProgress,
         advanceMountainExpeditionDay,
         POSTCARD_DEFINITIONS,
@@ -11933,6 +12021,8 @@
         postcardAlbumList: document.getElementById('postcard-album-list'),
         postcardAlbumOpenButton: document.getElementById('postcard-album-open'),
         postcardAlbumCloseButton: document.getElementById('postcard-album-close'),
+        housePostcardGallery: document.getElementById('house-postcard-gallery'),
+        housePostcardFrameList: document.getElementById('house-postcard-frame-list'),
         fishGuidePanel: document.getElementById('fish-guide-panel'),
         fishGuideSummary: document.getElementById('fish-guide-summary'),
         fishGuideList: document.getElementById('fish-guide-list'),
@@ -15982,7 +16072,59 @@
 
     function renderPostcardAlbum() {
         const album = rules.getPostcardAlbum(state);
-        ui.postcardAlbumSummary.textContent = `${album.discoveredCount} de ${album.totalCount} postales descubiertas. Visita los rincones del valle para completar las escenas.`;
+        ui.postcardAlbumSummary.textContent = state.location === 'house'
+            ? `${album.discoveredCount} de ${album.totalCount} postales descubiertas. Puedes exhibir tus favoritas en los marcos de la pared.`
+            : `${album.discoveredCount} de ${album.totalCount} postales descubiertas. Visita los rincones del valle para completar las escenas.`;
+        ui.housePostcardGallery.hidden = state.location !== 'house';
+        ui.housePostcardFrameList.replaceChildren();
+        if (state.location === 'house') {
+            const frames = rules.getHousePostcardFrames(state);
+            frames.forEach((frame, index) => {
+                const controls = document.createElement('article');
+                controls.className = 'house-postcard-frame-controls';
+                const title = document.createElement('h4');
+                title.textContent = `Marco ${index + 1}`;
+
+                const positionLabel = document.createElement('label');
+                positionLabel.append(document.createTextNode('Ubicación'));
+                const positionSelect = document.createElement('select');
+                positionSelect.dataset.frameId = frame.id;
+                positionSelect.dataset.frameSetting = 'position';
+                const availablePositions = rules.HOUSE_POSTCARD_FRAME_POSITIONS.filter((position) =>
+                    position.id === frame.positionId || !frames.some((other) =>
+                        other.id !== frame.id && other.positionId === position.id
+                    )
+                );
+                for (const position of availablePositions) {
+                    const option = document.createElement('option');
+                    option.value = position.id;
+                    option.textContent = position.name;
+                    positionSelect.append(option);
+                }
+                positionSelect.value = frame.positionId;
+                positionLabel.append(positionSelect);
+
+                const postcardLabel = document.createElement('label');
+                postcardLabel.append(document.createTextNode('Postal exhibida'));
+                const postcardSelect = document.createElement('select');
+                postcardSelect.dataset.frameId = frame.id;
+                postcardSelect.dataset.frameSetting = 'postcard';
+                const emptyOption = document.createElement('option');
+                emptyOption.value = '';
+                emptyOption.textContent = 'Sin postal';
+                postcardSelect.append(emptyOption);
+                for (const postcard of album.entries.filter((entry) => entry.discovered)) {
+                    const option = document.createElement('option');
+                    option.value = postcard.id;
+                    option.textContent = postcard.name;
+                    postcardSelect.append(option);
+                }
+                postcardSelect.value = frame.postcard ? frame.postcard.id : '';
+                postcardLabel.append(postcardSelect);
+                controls.append(title, positionLabel, postcardLabel);
+                ui.housePostcardFrameList.append(controls);
+            });
+        }
         ui.postcardAlbumList.replaceChildren();
 
         for (const postcard of album.entries) {
@@ -20212,7 +20354,124 @@
         ctx.fillText('FRASCOS', HOUSE_PRESERVING_STATION.x, 194);
         ctx.fillText('JARDÍN', HOUSE_EXIT.x, 383);
         drawHouseFurniture();
+        drawHousePostcardFrames();
         drawDecorationPreview();
+    }
+
+    function drawPostcardArtwork(postcard, x, y, width, height) {
+        const scaleX = width / 64;
+        const scaleY = height / 36;
+        const rect = (color, left, top, rectWidth, rectHeight) => {
+            ctx.fillStyle = color;
+            ctx.fillRect(x + left * scaleX, y + top * scaleY, rectWidth * scaleX, rectHeight * scaleY);
+        };
+        const polygon = (color, points) => {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x + points[0][0] * scaleX, y + points[0][1] * scaleY);
+            for (const [pointX, pointY] of points.slice(1)) {
+                ctx.lineTo(x + pointX * scaleX, y + pointY * scaleY);
+            }
+            ctx.closePath();
+            ctx.fill();
+        };
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, width, height);
+        ctx.clip();
+        rect('#f1cf8d', 0, 0, 64, 36);
+        switch (postcard.location) {
+            case 'farm':
+                rect('#8ab36e', 0, 20, 64, 16);
+                rect('#795b39', 4, 25, 56, 2);
+                rect('#795b39', 8, 31, 48, 2);
+                rect('#f8df9b', 8, 17, 7, 8);
+                rect('#e68e58', 25, 15, 5, 10);
+                rect('#79a754', 42, 17, 7, 8);
+                break;
+            case 'house':
+                rect('#9e573d', 6, 8, 52, 28);
+                rect('#e1b273', 10, 12, 44, 24);
+                rect('#a44f35', 18, 19, 28, 17);
+                rect('#f6a64f', 22, 23, 20, 10);
+                rect('#fff0a7', 28, 24, 8, 7);
+                break;
+            case 'village':
+                rect('#b5c98d', 0, 25, 64, 11);
+                rect('#d18d5c', 8, 12, 18, 18);
+                polygon('#8c5944', [[5, 13], [17, 4], [29, 13]]);
+                rect('#d9b677', 36, 16, 20, 14);
+                polygon('#668f65', [[33, 17], [46, 7], [59, 17]]);
+                rect('#6685a1', 42, 21, 7, 9);
+                break;
+            case 'meadow':
+            case 'meadow-riverbank':
+                rect('#70a66e', 0, 22, 64, 14);
+                polygon('#6baec0', [[24, 15], [44, 15], [38, 22], [48, 27], [42, 36], [17, 36], [27, 26], [18, 21]]);
+                rect('#f3e19a', 8, 17, 3, 5);
+                rect('#de8aa0', 54, 18, 3, 5);
+                rect('#f3e19a', 12, 28, 3, 5);
+                break;
+            case 'forest':
+                rect('#7eaa71', 0, 20, 64, 16);
+                for (const treeX of [7, 22, 43, 56]) {
+                    rect('#76533b', treeX + 5, 10, 5, 25);
+                    rect('#4f8057', treeX, 2, 15, 16);
+                    rect('#75a15e', treeX + 2, 5, 10, 8);
+                }
+                break;
+            case 'lookout':
+                rect('#314b70', 0, 0, 64, 36);
+                for (const [starX, starY] of [[8, 6], [21, 4], [48, 7], [56, 13]]) {
+                    rect('#ffe899', starX, starY, 2, 2);
+                }
+                polygon('#657f88', [[0, 29], [17, 14], [31, 29]]);
+                polygon('#496d78', [[22, 32], [43, 11], [64, 32]]);
+                rect('#6b9b66', 0, 31, 64, 5);
+                break;
+            case 'greenhouse':
+                rect('#d9e7bd', 0, 0, 64, 36);
+                polygon('#9db99b', [[6, 28], [16, 6], [48, 6], [58, 28]]);
+                rect('#779c80', 11, 12, 42, 17);
+                rect('#dcecc7', 15, 15, 34, 12);
+                for (const plantX of [19, 29, 39, 45]) {
+                    rect('#4f875b', plantX, 20, 3, 8);
+                    rect('#84b564', plantX - 3, 17, 5, 5);
+                }
+                break;
+            case 'grandma-house':
+                rect('#38526a', 0, 0, 64, 36);
+                rect('#e8cb85', 9, 6, 46, 25);
+                rect('#64839a', 13, 10, 38, 17);
+                rect('#fff0b0', 16, 13, 15, 11);
+                rect('#806047', 37, 17, 9, 8);
+                rect('#f2e1b8', 35, 24, 13, 2);
+                rect('#92654a', 38, 20, 7, 4);
+                break;
+            default:
+                rect('#9ebd84', 0, 20, 64, 16);
+                break;
+        }
+        ctx.restore();
+    }
+
+    function drawHousePostcardFrames() {
+        for (const frame of rules.getHousePostcardFrames(state)) {
+            const { x, y } = frame.position;
+            ctx.fillStyle = '#4f3729';
+            ctx.fillRect(x, y, HOUSE_POSTCARD_FRAME_WIDTH, HOUSE_POSTCARD_FRAME_HEIGHT);
+            ctx.fillStyle = '#d8b779';
+            ctx.fillRect(x + 2, y + 2, HOUSE_POSTCARD_FRAME_WIDTH - 4, HOUSE_POSTCARD_FRAME_HEIGHT - 4);
+            if (frame.postcard) {
+                drawPostcardArtwork(frame.postcard, x + 4, y + 4, HOUSE_POSTCARD_FRAME_WIDTH - 8, HOUSE_POSTCARD_FRAME_HEIGHT - 8);
+            } else {
+                ctx.fillStyle = '#ead9ad';
+                ctx.fillRect(x + 4, y + 4, HOUSE_POSTCARD_FRAME_WIDTH - 8, HOUSE_POSTCARD_FRAME_HEIGHT - 8);
+                ctx.fillStyle = '#a98456';
+                ctx.fillRect(x + 24, y + 13, 8, 2);
+                ctx.fillRect(x + 27, y + 10, 2, 8);
+            }
+        }
     }
 
     function drawGrandmaHouseInterior() {
@@ -23457,6 +23716,25 @@
         });
         ui.postcardAlbumOpenButton.addEventListener('click', openPostcardAlbum);
         ui.postcardAlbumCloseButton.addEventListener('click', closePostcardAlbum);
+        ui.housePostcardFrameList.addEventListener('change', (event) => {
+            const control = event.target;
+            if (!control || !control.dataset || !control.dataset.frameId || !control.dataset.frameSetting) {
+                return;
+            }
+            const frame = state.housePostcardFrames.find((item) => item.id === control.dataset.frameId);
+            if (!frame) {
+                return;
+            }
+            const postcardId = control.dataset.frameSetting === 'postcard'
+                ? control.value || null
+                : frame.postcardId;
+            const positionId = control.dataset.frameSetting === 'position' ? control.value : frame.positionId;
+            const result = rules.setHousePostcardFrame(state, frame.id, postcardId, positionId);
+            if (!result.ok) {
+                showToast(result.code === 'occupied' ? 'Ese hueco de pared ya tiene un marco.' : 'No se pudo actualizar el marco.');
+            }
+            renderPostcardAlbum();
+        });
         ui.compostUseButton.addEventListener('click', () => {
             if (state.inventory.compost < 1) {
                 return;
