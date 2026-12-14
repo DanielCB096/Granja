@@ -16348,6 +16348,7 @@
     let giftMenuOpen = false;
     let giftMenuNpcId = null;
     let shopOpen = false;
+    let shopSeedFilter = 'season';
     let seedOrderOpen = false;
     let forgeOpen = false;
     let travelingMerchantOpen = false;
@@ -23943,14 +23944,20 @@
         ui.commercialReputation.textContent = `Reputación ${reputation.level}/3 · +${reputation.bonusPercent}% por venta · ${reputation.sales} productos vendidos${nextTier}`;
         const monument = rules.getFarmMonumentProgress(state);
         ui.farmMonumentSummary.textContent = `Monumento ${monument.stage}/${monument.maxStage} · ${monument.bonusPercent}% de descuento en semillas`;
-        for (const crop of rules.getSeedShopCrops(state, Array.isArray(data && data.crops) ? data.crops : [])) {
-            if (crop.greenhouseOnly && !state.greenhouseBuilt) {
-                continue;
-            }
+        const enTemporada = shopSeedFilter === 'season';
+        const botonTemporada = document.getElementById('shop-seed-filter-season');
+        const botonTodas = document.getElementById('shop-seed-filter-all');
+        if (botonTemporada) botonTemporada.setAttribute('aria-pressed', String(enTemporada));
+        if (botonTodas) botonTodas.setAttribute('aria-pressed', String(!enTemporada));
+        const semillasVisibles = rules.getSeedShopCrops(state, Array.isArray(data && data.crops) ? data.crops : [])
+            .filter((crop) => !(crop.greenhouseOnly && !state.greenhouseBuilt))
+            .filter((crop) => !enTemporada || crop.meliferaFlower || rules.isCropInSeason(crop, state.day));
+        for (const crop of semillasVisibles) {
             const row = document.createElement('div');
-            row.className = 'shop-item';
+            row.className = 'shop-item shop-item--compact';
             const details = document.createElement('span');
-            details.textContent = crop.name;
+            const nameLine = document.createElement('strong');
+            nameLine.textContent = crop.name;
             const note = document.createElement('small');
             const marketQuote = rules.getCropMarketQuote(state, crop);
             const trendArrow = marketQuote.trend === 'down' ? '↓' : marketQuote.trend === 'up' ? '↑' : '→';
@@ -23959,10 +23966,24 @@
             ).join(' · ');
             const visitorBonusPercent = rules.getVisitorBonusPercent(state, crop.product.id);
             const visitorNote = visitorBonusPercent > 0 ? ` · visitante especial +${visitorBonusPercent}% hoy` : '';
+            const precioNormal = rules.getHarvestQualityPrice(crop.product, 'normal', marketQuote.pricePercent);
+            const precioTop = rules.getHarvestQualityPrice(crop.product, 'excepcional', marketQuote.pricePercent);
+            const enSuTemporada = crop.meliferaFlower || rules.isCropInSeason(crop, state.day);
+            const avisoTemporada = enSuTemporada ? '' : 'Fuera de temporada · ';
             note.textContent = crop.meliferaFlower
+                ? `${avisoTemporada}venta ${precioNormal}–${precioTop} · +${crop.honeyBonus} miel`
+                : `${avisoTemporada}venta ${precioNormal}–${precioTop} · mercado ${trendArrow} ${marketQuote.pricePercent}%`;
+            const fullNote = crop.meliferaFlower
                 ? `${getCropSeasonLabel(crop)} · semilla base ${crop.seed.buy} · al florecer: +${crop.honeyBonus} miel por ciclo cercano`
                 : `${getCropSeasonLabel(crop)} · semilla base ${crop.seed.buy} · mercado ${trendArrow} ${marketQuote.pricePercent}% · venta ${qualityPrices} monedas${visitorNote}`;
-            details.append(note);
+            const more = document.createElement('details');
+            more.className = 'shop-item-more';
+            const summary = document.createElement('summary');
+            summary.textContent = 'Detalles';
+            const full = document.createElement('p');
+            full.textContent = fullNote;
+            more.append(summary, full);
+            details.append(nameLine, note, more);
             const favorite = state.favoriteSeeds.includes(crop.id);
             if (favorite) {
                 const favoriteLabel = document.createElement('small');
@@ -24027,7 +24048,9 @@
         if (ui.shopList.children.length === 0) {
             const aviso = document.createElement('p');
             aviso.className = 'shop-message';
-            aviso.textContent = 'No hay semillas disponibles ahora mismo. Cierra y vuelve a abrir la tienda.';
+            aviso.textContent = enTemporada
+                ? 'No hay semillas en temporada ahora mismo. Pulsa «Todas» para ver el catálogo completo.'
+                : 'No hay semillas disponibles para vender ahora mismo.';
             ui.shopList.append(aviso);
         }
         ui.decorationShopList.replaceChildren();
@@ -30691,6 +30714,8 @@
             playAudio('reward');
         });
         document.getElementById('shop-close').addEventListener('click', closeShop);
+        document.getElementById('shop-seed-filter-season').addEventListener('click', () => { shopSeedFilter = 'season'; renderShop(); });
+        document.getElementById('shop-seed-filter-all').addEventListener('click', () => { shopSeedFilter = 'all'; renderShop(); });
         ui.forgeCloseButton.addEventListener('click', closeForge);
         ui.geodeOpenButton.addEventListener('click', () => {
             const result = rules.openGeode(state);

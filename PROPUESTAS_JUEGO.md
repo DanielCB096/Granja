@@ -1925,6 +1925,18 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Verificación:** `node --check` correcto; suite completa 593/593 y `git diff --check` correcto. Comprobación visual no realizada por indicación del usuario.
 - **Informe:** [PF-194](docs/agentes/PF-194-rotulo-invernadero.md)
 
+### PF-195 — Tendero detrás del mostrador
+- **Estado:** Hecha
+- **Responsable:** Junie
+- **Sugerida por:** usuario
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** mostrar al tendero dentro de la tienda de Villa Semilla, en su puesto detrás del mostrador.
+- **Listo cuando:** al entrar en la tienda se ve el sprite existente del tendero detrás del mostrador, sin duplicarlo en la calle ni cambiar las interacciones; suite en verde.
+- **Carril:** 3
+- **Resultado:** se confirmó que `drawShopInterior` ya dibuja el sprite del tendero antes del mostrador en la versión base; no se añadió un duplicado ni se alteraron las interacciones.
+- **Verificación:** sintaxis correcta, suite 594/594 y `git diff --check` correcto. No se hizo comprobación visual por indicación del usuario.
+- **Informe:** [PF-195](docs/agentes/PF-195-tendero-detras-mostrador.md)
+
 ## Plantilla para nuevas propuestas
 
 Duplica esta plantilla, asígnale el siguiente ID libre y déjala en `Disponible`:

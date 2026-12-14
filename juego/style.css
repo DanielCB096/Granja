@@ -720,6 +720,14 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .panel-heading, .shop-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .shop-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; overflow-y: auto; margin: 8px 0; padding: 2px; flex: 0 0 auto; }
 .shop-list > * { flex: 0 0 auto; }
+.shop-seed-filter { display: flex; gap: 6px; margin: 6px 0 2px; }
+.shop-seed-filter .quiet-button[aria-pressed="true"] { background: #deebd5; color: #315640; font-weight: 800; }
+.shop-item--compact { align-items: flex-start; padding: 7px 9px; }
+.shop-item--compact strong { display: block; font-size: 0.95rem; }
+.shop-item--compact small { display: block; color: #657766; font-size: 0.78rem; }
+.shop-item-more { margin-top: 3px; font-size: 0.75rem; color: #657766; }
+.shop-item-more summary { cursor: pointer; font-weight: 700; }
+.shop-item-more p { margin: 4px 0 0; }
 .decoration-shop-section { flex: 0 0 auto; margin: 0 0 8px; }
 .decoration-shop-section h3 { margin: 0 0 6px; color: #536857; font-size: 0.82rem; }
 .shop-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #e2e8db; border-radius: 9px; padding: 7px 9px; background: #fbfcf5; font-size: 0.82rem; }
