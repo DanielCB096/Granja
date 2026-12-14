@@ -30,6 +30,7 @@
         <button id="farm-ledger-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-ledger-panel">Libro de cuentas <kbd>L</kbd></button>
         <button id="exploration-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="exploration-journal-panel">Álbum de paseos</button>
         <button id="neighbor-notebook-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="neighbor-notebook-panel">Cuaderno de vecinos</button>
+        <button id="gift-reaction-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="gift-reaction-journal-panel">Diario de regalos</button>
         <button id="building-guide-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="building-guide-panel">Guía de edificios</button>
         <button id="mountain-expedition-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="mountain-expedition-panel">Expediciones</button>
         <button id="day-alarms-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="day-alarms-panel">Alarmas</button>
@@ -204,6 +205,18 @@
           </div>
           <p id="neighbor-notebook-summary" class="neighbor-notebook-summary" aria-live="polite"></p>
           <ul id="neighbor-notebook-list" class="neighbor-notebook-list" aria-label="Vecinos que ya conoces"></ul>
+        </dialog>
+
+        <dialog id="gift-reaction-journal-panel" class="dialogue-history-panel neighbor-notebook-panel" aria-labelledby="gift-reaction-journal-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">REACCIONES QUE HAS VISTO</p>
+              <h2 id="gift-reaction-journal-title">Diario de regalos</h2>
+            </div>
+            <button id="gift-reaction-journal-close" class="quiet-button" type="button" aria-label="Cerrar diario de regalos">Cerrar</button>
+          </div>
+          <p id="gift-reaction-journal-summary" class="neighbor-notebook-summary" aria-live="polite"></p>
+          <ul id="gift-reaction-journal-list" class="neighbor-notebook-list" role="list" aria-label="Reacciones observadas a los regalos"></ul>
         </dialog>
 
         <dialog id="building-guide-panel" class="dialogue-history-panel building-guide-panel" aria-labelledby="building-guide-title">
