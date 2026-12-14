@@ -9929,3 +9929,90 @@ test('la flora local evita caminos, interactuables y losetas de piedra colocadas
     assert.equal(rules.isBiomeFloraPositionClear('farm', plant.x, plant.y, state), false);
     assert.equal(rules.getBiomeFlora('farm', state).some((item) => item.x === plant.x && item.y === plant.y), false);
 });
+
+function placeAtValleyTreasureSite(state) {
+    const site = rules.getValleyTreasureHuntProgress(state).site;
+    state.location = site.location;
+    state.player = { x: site.x - 16, y: site.y - 24 };
+}
+
+test('la búsqueda del tesoro exige ubicación, día, horario y proximidad', () => {
+    const state = newState();
+    state.day = 1;
+    state.hour = 10;
+    placeAtValleyTreasureSite(state);
+
+    assert.deepEqual(rules.getValleyTreasureInteractionTarget(state), {
+        type: 'valley-treasure-clue',
+        id: 'hoja-del-prado'
+    });
+    state.hour = 5;
+    assert.equal(rules.getValleyTreasureInteractionTarget(state), null);
+    assert.equal(rules.searchValleyTreasure(state).code, 'wrong-time');
+
+    state.hour = 10;
+    state.location = 'forest';
+    assert.equal(rules.searchValleyTreasure(state).code, 'wrong-location');
+    state.location = 'meadow';
+    state.day = 0;
+    assert.equal(rules.searchValleyTreasure(state).code, 'too-early');
+    state.day = 1;
+    state.player.x += 100;
+    assert.equal(rules.searchValleyTreasure(state).code, 'too-far');
+});
+
+test('las tres pistas del valle conducen a un cofre que solo entrega monedas una vez', () => {
+    const state = newState();
+    state.hour = 10;
+    state.day = 1;
+    placeAtValleyTreasureSite(state);
+    assert.equal(rules.searchValleyTreasure(state).clue.id, 'hoja-del-prado');
+    assert.equal(rules.getValleyTreasureHuntProgress(state).available, false);
+
+    state.day = 2;
+    placeAtValleyTreasureSite(state);
+    assert.equal(rules.searchValleyTreasure(state).clue.id, 'agua-del-bosque');
+    state.day = 3;
+    placeAtValleyTreasureSite(state);
+    assert.equal(rules.searchValleyTreasure(state).clue.id, 'estrella-del-mirador');
+
+    state.day = 3;
+    state.location = 'meadow-riverbank';
+    state.meadowBridgeRepaired = true;
+    placeAtValleyTreasureSite(state);
+    const coinsBefore = state.coins;
+    assert.deepEqual(rules.searchValleyTreasure(state), {
+        ok: true,
+        code: 'treasure-claimed',
+        rewardCoins: rules.VALLEY_TREASURE_REWARD_COINS
+    });
+    assert.equal(state.coins, coinsBefore + rules.VALLEY_TREASURE_REWARD_COINS);
+    assert.equal(state.valleyTreasureHunt.rewardClaimed, true);
+    assert.equal(rules.searchValleyTreasure(state).code, 'already-claimed');
+    assert.equal(state.coins, coinsBefore + rules.VALLEY_TREASURE_REWARD_COINS);
+});
+
+test('la migración conserva pistas ordenadas y descarta progreso inconsistente', () => {
+    const state = newState();
+    state.valleyTreasureHunt = {
+        cluesFound: ['hoja-del-prado', 'inventada', 'agua-del-bosque'],
+        rewardClaimed: true
+    };
+
+    const migrated = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(migrated.valleyTreasureHunt, {
+        cluesFound: ['hoja-del-prado'],
+        rewardClaimed: false
+    });
+
+    state.valleyTreasureHunt = {
+        cluesFound: ['hoja-del-prado', 'agua-del-bosque'],
+        rewardClaimed: false
+    };
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.valleyTreasureHunt, {
+        cluesFound: ['hoja-del-prado', 'agua-del-bosque'],
+        rewardClaimed: false
+    });
+});
