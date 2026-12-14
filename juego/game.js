@@ -49,6 +49,25 @@
         greenhouse: 'Invernadero comunitario',
         'grandma-house': 'Casa de la anciana'
     };
+    const BUILDING_GUIDE_DEFINITIONS = Object.freeze([
+        Object.freeze({ id: 'farm-house', name: 'Casa de Granja Brisa', location: 'farm', service: 'Descansa al anochecer y usa la cocina y los frascos de conserva.', illustration: 'cottage' }),
+        Object.freeze({ id: 'village-shop', name: 'Tienda de Villa Semilla', location: 'village', service: 'Compra semillas y suministros, vende cosechas y amplía la granja.', illustration: 'shop' }),
+        Object.freeze({ id: 'village-forge', name: 'Herrería de Villa Semilla', location: 'village', service: 'Mejora herramientas, repara su durabilidad y abre geodas.', illustration: 'forge' }),
+        Object.freeze({ id: 'village-town-hall', name: 'Ayuntamiento de Villa Semilla', location: 'village', service: 'Habla con el alcalde sobre las noticias y los proyectos comunitarios.', illustration: 'town-hall' }),
+        Object.freeze({ id: 'village-museum', name: 'Museo de productos', location: 'village', service: 'Dona productos y consulta la colección comunitaria.', illustration: 'museum' }),
+        Object.freeze({ id: 'village-inn', name: 'Posada de Villa Semilla', location: 'village', service: 'Recibe cartas de vecinos y organiza correspondencia.', illustration: 'inn' }),
+        Object.freeze({ id: 'village-bakery', name: 'Panadería de Villa Semilla', location: 'village', service: 'Conoce al panadero y aprende recetas para cocinar.', illustration: 'bakery' }),
+        Object.freeze({ id: 'community-greenhouse', name: 'Invernadero comunitario', location: 'greenhouse', service: 'Cultiva todo el año variedades fuera de temporada.', illustration: 'greenhouse', requiresBuilt: true }),
+        Object.freeze({ id: 'grandma-house', name: 'Casa de la anciana', location: 'grandma-house', service: 'Aprende el Té de la montaña y comparte conversaciones.', illustration: 'cottage' })
+    ]);
+    const BUILDING_DISCOVERY_BY_NPC = Object.freeze({
+        tendero: 'village-shop',
+        herrera: 'village-forge',
+        alcalde: 'village-town-hall',
+        posadera: 'village-inn',
+        panadero: 'village-bakery',
+        anciana: 'grandma-house'
+    });
     const EXPLORATION_NOTES = Object.freeze({
         farm: 'Los bancales de Granja Brisa guardan el comienzo de todas las aventuras.',
         house: 'En casa, el aroma del fogón se mezcla con la calma del jardín.',
@@ -4555,6 +4574,7 @@
             seasonalFairAwards: [],
             watchedTheaterShows: [],
             theaterJournal: [],
+            discoveredBuildings: ['farm-house'],
             discoveredBirds: [],
             discoveredBirdHabitats: {},
             discoveredButterflies: [],
@@ -9743,6 +9763,66 @@
         };
     }
 
+    function getBuildingGuide(state) {
+        const discovered = new Set(Array.isArray(state && state.discoveredBuildings)
+            ? state.discoveredBuildings
+            : []);
+        const entries = BUILDING_GUIDE_DEFINITIONS.map((building) => {
+            const isDiscovered = discovered.has(building.id);
+            return {
+                id: building.id,
+                discovered: isDiscovered,
+                name: isDiscovered ? building.name : '???',
+                location: isDiscovered ? building.location : null,
+                locationName: isDiscovered ? LOCATION_NAMES[building.location] : 'Por descubrir',
+                service: isDiscovered ? building.service : 'Por descubrir',
+                illustration: isDiscovered ? building.illustration : '?'
+            };
+        });
+        return {
+            entries,
+            discoveredCount: entries.filter((entry) => entry.discovered).length,
+            totalCount: entries.length
+        };
+    }
+
+    function discoverBuilding(state, buildingId) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const building = BUILDING_GUIDE_DEFINITIONS.find((item) => item.id === buildingId);
+        if (!building) {
+            return { ok: false, code: 'invalid-building' };
+        }
+        if (building.requiresBuilt && state.greenhouseBuilt !== true) {
+            return { ok: false, code: 'locked' };
+        }
+        if (state.location !== building.location) {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Array.isArray(state.discoveredBuildings)) {
+            state.discoveredBuildings = [];
+        }
+        if (state.discoveredBuildings.includes(buildingId)) {
+            return { ok: false, code: 'already-discovered', building };
+        }
+        state.discoveredBuildings.push(buildingId);
+        return { ok: true, code: 'discovered', building };
+    }
+
+    function normalizeDiscoveredBuildings(rawBuildings, state, exploredLocations) {
+        const buildingIds = Array.isArray(rawBuildings)
+            ? rawBuildings
+            : BUILDING_GUIDE_DEFINITIONS
+                .filter((building) => exploredLocations.includes(building.location))
+                .map((building) => building.id);
+        const discovered = new Set([...buildingIds, 'farm-house']);
+        return BUILDING_GUIDE_DEFINITIONS
+            .filter((building) => discovered.has(building.id) &&
+                (!building.requiresBuilt || state.greenhouseBuilt === true))
+            .map((building) => building.id);
+    }
+
     function getPostcardAlbum(state) {
         const discovered = new Set(state && Array.isArray(state.discoveredPostcards)
             ? state.discoveredPostcards
@@ -10512,6 +10592,7 @@
         if (!state.exploredLocations.includes(state.location)) {
             state.exploredLocations.push(state.location);
         }
+        state.discoveredBuildings = normalizeDiscoveredBuildings(raw.discoveredBuildings, state, state.exploredLocations);
         const rawExploredLocationDays = raw.exploredLocationDays && typeof raw.exploredLocationDays === 'object' &&
             !Array.isArray(raw.exploredLocationDays) ? raw.exploredLocationDays : {};
         state.exploredLocationDays = Object.fromEntries(state.exploredLocations.map((location) => {
@@ -11617,6 +11698,8 @@
         getWeatherJournal,
         getCropRotationJournal,
         getExplorationJournal,
+        getBuildingGuide,
+        discoverBuilding,
         getPostcardAlbum,
         getMountainExpeditionProgress,
         advanceMountainExpeditionDay,
@@ -11807,6 +11890,11 @@
         explorationJournalSummary: document.getElementById('exploration-journal-summary'),
         explorationJournalList: document.getElementById('exploration-journal-list'),
         explorationJournalCloseButton: document.getElementById('exploration-journal-close'),
+        buildingGuideOpenButton: document.getElementById('building-guide-open'),
+        buildingGuidePanel: document.getElementById('building-guide-panel'),
+        buildingGuideSummary: document.getElementById('building-guide-summary'),
+        buildingGuideList: document.getElementById('building-guide-list'),
+        buildingGuideCloseButton: document.getElementById('building-guide-close'),
         mountainExpeditionOpenButton: document.getElementById('mountain-expedition-open'),
         mountainExpeditionPanel: document.getElementById('mountain-expedition-panel'),
         mountainExpeditionSummary: document.getElementById('mountain-expedition-summary'),
@@ -12366,6 +12454,7 @@
     let weatherJournalOpen = false;
     let cropRotationJournalOpen = false;
     let explorationJournalOpen = false;
+    let buildingGuideOpen = false;
     let mountainExpeditionOpen = false;
     let dialogueHistoryOpen = false;
     let dayAlarmsOpen = false;
@@ -12621,6 +12710,9 @@
     function resetWorldForState(nextState) {
         if (dayAlarmsOpen) {
             closeDayAlarmsPanel();
+        }
+        if (buildingGuideOpen) {
+            closeBuildingGuide();
         }
         if (dialogueHistoryOpen) {
             closeDialogueHistory();
@@ -13111,6 +13203,90 @@
         }
     }
 
+    function createBuildingIllustration(type) {
+        const namespace = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(namespace, 'svg');
+        svg.setAttribute('class', 'building-guide-illustration');
+        svg.setAttribute('viewBox', '0 0 64 64');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        const palette = {
+            cottage: { wall: '#e8d1a7', roof: '#9b5b40', door: '#76513b' },
+            shop: { wall: '#f0d7a4', roof: '#b85f48', door: '#76513b' },
+            forge: { wall: '#cbb89c', roof: '#514d4a', door: '#79513b' },
+            'town-hall': { wall: '#e6e1ca', roof: '#718c72', door: '#76513b' },
+            museum: { wall: '#e8dfc7', roof: '#9a7a52', door: '#76513b' },
+            inn: { wall: '#e9cda6', roof: '#a44e45', door: '#76513b' },
+            bakery: { wall: '#f0d8a4', roof: '#b86945', door: '#76513b' },
+            greenhouse: { wall: '#b8d9ad', roof: '#80a982', door: '#647c52' },
+            unknown: { wall: '#d9ddd3', roof: '#a3a99e', door: '#899184' }
+        }[type] || { wall: '#e8d1a7', roof: '#9b5b40', door: '#76513b' };
+        const addShape = (tag, attributes) => {
+            const shape = document.createElementNS(namespace, tag);
+            for (const [name, value] of Object.entries(attributes)) {
+                shape.setAttribute(name, value);
+            }
+            svg.append(shape);
+        };
+        const outline = '#67523e';
+
+        if (type === 'forge' || type === 'cottage') {
+            addShape('rect', { x: 45, y: 8, width: 8, height: 19, fill: palette.roof, stroke: outline, 'stroke-width': 2 });
+        }
+        addShape('rect', { x: 9, y: 25, width: 46, height: 34, rx: 2, fill: palette.wall, stroke: outline, 'stroke-width': 2 });
+        addShape('polygon', { points: '5,27 32,6 59,27', fill: palette.roof, stroke: outline, 'stroke-width': 2, 'stroke-linejoin': 'round' });
+        addShape('rect', { x: 15, y: 32, width: 10, height: 9, fill: '#b8d8d1', stroke: outline, 'stroke-width': 1.5 });
+        addShape('rect', { x: 40, y: 32, width: 10, height: 9, fill: '#b8d8d1', stroke: outline, 'stroke-width': 1.5 });
+        addShape('rect', { x: 27, y: 42, width: 11, height: 17, rx: 1, fill: palette.door, stroke: outline, 'stroke-width': 1.5 });
+
+        if (type === 'greenhouse') {
+            addShape('line', { x1: 21, y1: 20, x2: 21, y2: 57, stroke: '#668d68', 'stroke-width': 2 });
+            addShape('line', { x1: 32, y1: 13, x2: 32, y2: 57, stroke: '#668d68', 'stroke-width': 2 });
+            addShape('line', { x1: 43, y1: 20, x2: 43, y2: 57, stroke: '#668d68', 'stroke-width': 2 });
+            addShape('line', { x1: 12, y1: 34, x2: 52, y2: 34, stroke: '#668d68', 'stroke-width': 1.5 });
+        } else if (type === 'town-hall' || type === 'museum') {
+            const columns = type === 'town-hall' ? [16, 25, 34, 43] : [17, 26, 35, 44];
+            for (const x of columns) {
+                addShape('rect', { x, y: 29, width: 4, height: 16, fill: '#f8f2df', stroke: outline, 'stroke-width': 1 });
+            }
+        } else if (type === 'bakery') {
+            for (const [index, color] of ['#f1e2bd', '#bd5b48', '#f1e2bd', '#bd5b48'].entries()) {
+                addShape('rect', { x: 12 + index * 10, y: 27, width: 10, height: 5, fill: color, stroke: outline, 'stroke-width': 0.6 });
+            }
+        } else if (type === 'inn') {
+            addShape('line', { x1: 47, y1: 27, x2: 47, y2: 35, stroke: outline, 'stroke-width': 2 });
+            addShape('rect', { x: 43, y: 34, width: 9, height: 7, rx: 1, fill: '#f3e5bf', stroke: outline, 'stroke-width': 1.5 });
+        } else if (type === 'shop') {
+            addShape('rect', { x: 16, y: 20, width: 32, height: 5, fill: '#f4e3b7', stroke: outline, 'stroke-width': 1.5 });
+        }
+        return svg;
+    }
+
+    function renderBuildingGuide() {
+        const guide = rules.getBuildingGuide(state);
+        ui.buildingGuideSummary.textContent =
+            `Edificios descubiertos: ${guide.discoveredCount} de ${guide.totalCount}. Explora el valle y conoce a sus vecinos para completar la guía.`;
+        ui.buildingGuideList.replaceChildren();
+        for (const building of guide.entries) {
+            const card = document.createElement('article');
+            card.className = `building-guide-card${building.discovered ? '' : ' undiscovered'}`;
+            card.setAttribute('role', 'listitem');
+            const illustration = createBuildingIllustration(
+                building.discovered ? building.illustration : 'unknown'
+            );
+            const title = document.createElement('h3');
+            title.textContent = building.name;
+            const location = document.createElement('p');
+            location.textContent = `Ubicación: ${building.locationName}.`;
+            const service = document.createElement('p');
+            service.textContent = building.discovered
+                ? building.service
+                : 'Ubicación y servicio por descubrir.';
+            card.append(illustration, title, location, service);
+            ui.buildingGuideList.append(card);
+        }
+    }
+
     function renderMountainExpedition() {
         const progress = rules.getMountainExpeditionProgress(state);
         const active = progress.active;
@@ -13271,6 +13447,39 @@
         }
         ui.explorationJournalOpenButton.setAttribute('aria-expanded', 'false');
         ui.explorationJournalOpenButton.focus();
+    }
+
+    function openBuildingGuide() {
+        if (buildingGuideOpen || document.querySelector('dialog[open]') || dialogue || giftMenuOpen || shopOpen || forgeOpen ||
+            travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen ||
+            achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || butterflyGuideOpen ||
+            fireflyGuideOpen || cookingOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || sharedMealOpen ||
+            seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen || storageChestOpen || fishPondOpen ||
+            chickenCoopOpen || goatStableOpen || harvestShowcaseOpen || weatherJournalOpen || cropRotationJournalOpen ||
+            explorationJournalOpen || mountainExpeditionOpen || farmLedgerOpen || farmStatisticsOpen || daySummaryOpen ||
+            controlsPanelOpen || pocketMapOpen || dialogueHistoryOpen || dayAlarmsOpen || !ui.snailRacePanel.hidden ||
+            !ui.savePanel.hidden) {
+            return;
+        }
+        buildingGuideOpen = true;
+        keys.clear();
+        renderBuildingGuide();
+        ui.buildingGuidePanel.showModal();
+        ui.buildingGuideOpenButton.setAttribute('aria-expanded', 'true');
+        ui.buildingGuideCloseButton.focus();
+    }
+
+    function closeBuildingGuide() {
+        if (!buildingGuideOpen) {
+            return;
+        }
+        buildingGuideOpen = false;
+        keys.clear();
+        if (ui.buildingGuidePanel.open) {
+            ui.buildingGuidePanel.close();
+        }
+        ui.buildingGuideOpenButton.setAttribute('aria-expanded', 'false');
+        ui.buildingGuideOpenButton.focus();
     }
 
     function renderFarmStatistics() {
@@ -14885,12 +15094,25 @@
         return null;
     }
 
+    function registerBuildingDiscovery(buildingId) {
+        if (!buildingId) {
+            return false;
+        }
+        const result = rules.discoverBuilding(state, buildingId);
+        if (!result.ok) {
+            return false;
+        }
+        saveGame();
+        return true;
+    }
+
     function startDialogue(npcId) {
         const npc = findNpcData(npcId);
         if (!npc) {
             showToast('No hay diálogo para este vecino todavía.');
             return;
         }
+        registerBuildingDiscovery(BUILDING_DISCOVERY_BY_NPC[npcId]);
         rules.earnFriendshipByTalking(state, npcId);
         const greenhouseContribution = rules.contributeToGreenhouse(state, npcId);
         if (greenhouseContribution.ok) {
@@ -15033,6 +15255,7 @@
         if (storageChestOpen || fishPondOpen || fishGuideOpen) {
             return;
         }
+        registerBuildingDiscovery('village-shop');
         shopOpen = true;
         travelingMerchantOpen = false;
         playAudio('menu');
@@ -15336,6 +15559,7 @@
     }
 
     function openForge() {
+        registerBuildingDiscovery('village-forge');
         forgeOpen = true;
         playAudio('menu');
         keys.clear();
@@ -17228,6 +17452,7 @@
             barterOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen || !ui.savePanel.hidden) {
             return;
         }
+        registerBuildingDiscovery('village-museum');
         museumOpen = true;
         keys.clear();
         ui.museumMessage.textContent = '';
@@ -18564,6 +18789,11 @@
                 showToast('El puente viejo sigue cerrado; repáralo desde la orilla del Prado.');
             }
             return false;
+        }
+        if (destination === 'greenhouse') {
+            registerBuildingDiscovery('community-greenhouse');
+        } else if (destination === 'grandma-house') {
+            registerBuildingDiscovery('grandma-house');
         }
         follower = { x: state.player.x - 28, y: state.player.y + 5 };
         playAudio('travel');
@@ -22775,6 +23005,13 @@
     }
 
     function onKeyDown(event) {
+        if (buildingGuideOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeBuildingGuide();
+            }
+            return;
+        }
         if (dayAlarmsOpen) {
             return;
         }
@@ -23179,6 +23416,12 @@
         ui.explorationJournalPanel.addEventListener('cancel', (event) => {
             event.preventDefault();
             closeExplorationJournal();
+        });
+        ui.buildingGuideOpenButton.addEventListener('click', openBuildingGuide);
+        ui.buildingGuideCloseButton.addEventListener('click', closeBuildingGuide);
+        ui.buildingGuidePanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeBuildingGuide();
         });
         ui.mountainExpeditionOpenButton.addEventListener('click', openMountainExpedition);
         ui.mountainExpeditionCloseButton.addEventListener('click', closeMountainExpedition);

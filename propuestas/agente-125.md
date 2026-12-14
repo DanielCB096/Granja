@@ -1,0 +1,3 @@
+- **Título:** Cuaderno sonoro del valle
+- **Qué podrá hacer el jugador:** consultar los paisajes sonoros que ha descubierto y escuchar una vista previa de cada ambiente por zona, hora y clima.
+- **Listo cuando:** solo se muestran ambientes ya escuchados; reproducir una vista previa no avanza el reloj ni altera la música de juego; los descubrimientos se guardan por partida y respetan los ajustes de volumen y silencio; los guardados antiguos se normalizan sin errores.

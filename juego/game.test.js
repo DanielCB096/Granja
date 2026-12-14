@@ -9322,3 +9322,77 @@ test('la variación del suelo es estable y mantiene cuatro verdes, briznas y flo
         rules.getGroundTileVariation(8, 12, 'forest')
     );
 });
+
+test('la guía de edificios oculta datos hasta descubrir y registra cada edificio una sola vez', () => {
+    const state = newState();
+    const guide = rules.getBuildingGuide(state);
+    const shop = guide.entries.find((entry) => entry.id === 'village-shop');
+
+    assert.equal(guide.discoveredCount, 1);
+    assert.equal(shop.discovered, false);
+    assert.equal(shop.name, '???');
+    assert.equal(shop.locationName, 'Por descubrir');
+    assert.equal(shop.service, 'Por descubrir');
+    assert.ok(guide.entries.every((entry) => entry.illustration));
+    assert.equal(rules.discoverBuilding(state, 'village-shop').code, 'wrong-location');
+
+    state.location = 'village';
+    const discovered = rules.discoverBuilding(state, 'village-shop');
+    assert.equal(discovered.ok, true);
+    assert.equal(discovered.building.name, 'Tienda de Villa Semilla');
+    assert.equal(rules.discoverBuilding(state, 'village-shop').code, 'already-discovered');
+
+    const updatedShop = rules.getBuildingGuide(state).entries.find((entry) => entry.id === 'village-shop');
+    assert.equal(updatedShop.discovered, true);
+    assert.equal(updatedShop.locationName, 'Villa Semilla');
+    assert.match(updatedShop.service, /semillas/i);
+
+    state.location = 'greenhouse';
+    assert.equal(rules.discoverBuilding(state, 'community-greenhouse').code, 'locked');
+    state.greenhouseBuilt = true;
+    assert.equal(rules.discoverBuilding(state, 'community-greenhouse').ok, true);
+});
+
+test('la normalización conserva descubrimientos únicos y migra los lugares visitados', () => {
+    const normalized = rules.normalizeState({
+        version: 1,
+        day: 4,
+        location: 'village',
+        greenhouseBuilt: false,
+        exploredLocations: ['farm', 'village', 'greenhouse', 'village'],
+        discoveredBuildings: ['village-forge', 'village-forge', 'unknown-building', 'community-greenhouse']
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual([...normalized.discoveredBuildings].sort(), ['farm-house', 'village-forge']);
+
+    const legacy = rules.normalizeState({
+        version: 1,
+        day: 4,
+        location: 'village',
+        greenhouseBuilt: false,
+        exploredLocations: ['farm', 'village', 'greenhouse']
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.ok(legacy.discoveredBuildings.includes('village-shop'));
+    assert.ok(legacy.discoveredBuildings.includes('village-forge'));
+    assert.ok(!legacy.discoveredBuildings.includes('community-greenhouse'));
+});
+
+test('la guía de edificios conecta el botón y el diálogo modal accesible', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const requiredIds = [
+        'building-guide-open',
+        'building-guide-panel',
+        'building-guide-title',
+        'building-guide-summary',
+        'building-guide-list',
+        'building-guide-close'
+    ];
+
+    for (const id of requiredIds) {
+        assert.equal((html.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1);
+    }
+    assert.match(html, /id="building-guide-open"[^>]*aria-controls="building-guide-panel"/);
+    assert.match(html, /<dialog id="building-guide-panel"[^>]*aria-labelledby="building-guide-title"/);
+    assert.match(html, /id="building-guide-list"[^>]*role="list"/);
+});
