@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 494/494.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **171 propuestas cerradas, 15 en curso y 7 disponibles.** Suite final: 494/494; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 513/513.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **178 propuestas cerradas, 8 en curso y 7 disponibles.** Suite final: 513/513; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1684,12 +1684,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-169](docs/agentes/PF-169-rastros-fauna-nocturna.md)
 
 ### PF-170 — Etiquetas botánicas para macetas
-- **Estado:** En curso
-- **Responsable:** agente-141
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-123
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** fabricar y colocar una etiqueta con un nombre corto en cada maceta para identificar la variedad y consultar cuándo se plantó.
 - **Listo cuando:** solo se etiquetan macetas con cultivo; el nombre tiene límites claros, aparece junto a la maceta y se conserva y sanea al guardar y cargar sin afectar el crecimiento.
+- **Informe:** [PF-170](docs/agentes/PF-170-etiquetas-botanicas-macetas.md)
 
 ### PF-171 — Escala de texto configurable
 - **Estado:** En curso
@@ -1700,28 +1701,31 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** la escala normal y ampliada se aplica sin recortar paneles ni controles; la preferencia persiste y se normaliza si es inválida; la interfaz sigue navegable con teclado.
 
 ### PF-172 — Cuaderno sonoro del valle
-- **Estado:** En curso
-- **Responsable:** agente-143
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-125
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar los paisajes sonoros descubiertos y escuchar una vista previa de cada ambiente por zona, hora y clima.
 - **Listo cuando:** solo se muestran ambientes ya escuchados; la vista previa no avanza el reloj ni altera la música; los descubrimientos se guardan y respetan volumen y silencio.
+- **Informe:** [PF-172](docs/agentes/PF-172-cuaderno-sonoro-del-valle.md)
 
 ### PF-173 — Charca para anfibios del valle
-- **Estado:** En curso
-- **Responsable:** agente-144
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-126
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir una charca pequeña en la granja para atraer ranas y otros anfibios según clima, estación y horario.
 - **Listo cuando:** la construcción valida y consume materiales; las especies aparecen con condiciones reproducibles junto a la charca; cada encuentro se registra una vez; todo persiste al guardar.
+- **Informe:** [PF-173](docs/agentes/PF-173-charca-anfibios.md)
 
 ### PF-174 — Carta celeste de Granja Brisa
-- **Estado:** En curso
-- **Responsable:** agente-145
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-127
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar en el observatorio un mapa con las constelaciones ya observadas, sus nombres y las estaciones en que aparecen.
 - **Listo cuando:** solo se muestran constelaciones descubiertas; el patrón y la estación coinciden con el cielo del juego; consultarla no avanza el reloj; el progreso persiste.
+- **Informe:** [PF-174](docs/agentes/PF-174-carta-celeste.md)
 
 ### PF-175 — Rebaño de ovejas y lana
 - **Estado:** En curso
@@ -1732,12 +1736,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el aprisco se construye una sola vez; alimentar y cuidar habilita la esquila tras un ciclo; la lana sirve en al menos una receta; rebaño y ciclos persisten al guardar.
 
 ### PF-176 — Herbario de hojas del valle
-- **Estado:** En curso
-- **Responsable:** agente-147
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-129
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** recoger hojas de distintas formas y colores en las zonas del valle y consultar su procedencia y estación en un herbario.
 - **Listo cuando:** las hojas aparecen bajo condiciones reproducibles de zona y estación; cada tipo se registra una sola vez; el herbario distingue conocidas y pendientes; persiste al guardar.
+- **Informe:** [PF-176](docs/agentes/PF-176-herbario-hojas-valle.md)
 
 ### PF-177 — Modo de movimiento reducido
 - **Estado:** Hecha
@@ -1757,12 +1762,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** se pueden fijar y quitar semillas poseídas; cada acceso refleja el inventario actual sin crear unidades; la selección persiste al guardar y cargar.
 
 ### PF-179 — Cartas del valle
-- **Estado:** En curso
-- **Responsable:** agente-150
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-132
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** leer en el buzón notas personales de los vecinos al alcanzar hitos de amistad o completar momentos importantes.
 - **Listo cuando:** cada hito entrega una carta una sola vez; los mensajes persisten al guardar y cargar; abrir el buzón no avanza el tiempo ni altera la amistad.
+- **Informe:** [PF-179](docs/agentes/PF-179-cartas-del-valle.md)
 
 ### PF-180 — Hotel de insectos del valle
 - **Estado:** En curso
@@ -1781,12 +1787,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** las reacciones observadas se registran una sola vez por vecino y regalo; solo se muestran datos descubiertos; el historial queda aislado por partida.
 
 ### PF-182 — Lista personal de tareas
-- **Estado:** En curso
-- **Responsable:** agente-153
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-136
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** anotar recordatorios breves para organizar labores de la granja y marcarlos al completarlos.
 - **Listo cuando:** se pueden crear, editar, completar y eliminar hasta diez tareas; cada partida conserva su lista al guardar y cargar; las entradas vacías o corruptas se sanean.
+- **Informe:** [PF-182](docs/agentes/PF-182-lista-personal-de-tareas.md)
 
 ### PF-183 — Recopilatorio de melodías del valle
 - **Estado:** En curso
