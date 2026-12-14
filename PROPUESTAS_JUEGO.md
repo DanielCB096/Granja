@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 484/484.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **167 propuestas cerradas, 1 en curso y 1 disponible.** Suite final: 484/484; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 485/485.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **168 propuestas cerradas, 0 en curso y 1 disponible.** Suite final: 485/485; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1496,12 +1496,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-148](docs/agentes/PF-148-habitat-aves-nido.md)
 
 ### PF-149 — Consulta real en el observatorio construido
-- **Estado:** En curso
-- **Responsable:** agente-120
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Muse
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** al pulsar E en el observatorio meteorológico ya construido debe mostrarse el pronóstico (panel o aviso), en vez de no hacer nada; el pronóstico sigue visible en la tarjeta lateral.
 - **Listo cuando:** E en el observatorio muestra el pronóstico sin cambiar el clima ni avanzar el tiempo; se puede cerrar; una prueba cubre la interacción; la suite sigue en verde.
+- **Informe:** [PF-149](docs/agentes/PF-149-consulta-real-observatorio.md)
 
 ### PF-150 — Entregar pedidos de semillas vencidos al cargar
 - **Estado:** Hecha
