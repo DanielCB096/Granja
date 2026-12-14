@@ -54,6 +54,12 @@
         greenhouse: 'Invernadero comunitario',
         'grandma-house': 'Casa de la anciana'
     };
+    const LOCAL_CLIMATE_OFFSETS = Object.freeze({ farm: 0, meadow: 1, 'meadow-riverbank': 1, forest: 2 });
+    const LOCAL_CLIMATE_DESCRIPTIONS = Object.freeze({
+        farm: Object.freeze({ sunny: 'El cielo está despejado sobre la granja.', rainy: 'Una lluvia suave cae sobre la granja.' }),
+        meadow: Object.freeze({ sunny: 'Una brisa fresca recorre el prado.', rainy: 'Una llovizna humedece la ribera.' }),
+        forest: Object.freeze({ sunny: 'La luz se filtra entre las hojas del bosque.', rainy: 'La humedad cae bajo los árboles.' })
+    });
     const BUILDING_GUIDE_DEFINITIONS = Object.freeze([
         Object.freeze({ id: 'farm-house', name: 'Casa de Granja Brisa', location: 'farm', service: 'Descansa al anochecer y usa la cocina y los frascos de conserva.', illustration: 'cottage' }),
         Object.freeze({ id: 'village-shop', name: 'Tienda de Villa Semilla', location: 'village', service: 'Compra semillas y suministros, vende cosechas y amplía la granja.', illustration: 'shop' }),
@@ -845,13 +851,13 @@
     const WILD_RESOURCE_DEFINITIONS = [
         { id: 'bayas_silvestres', name: 'Bayas silvestres', sell: 6, respawnDays: 3, location: 'meadow', seasons: ['primavera', 'verano'], hint: 'Los matojos rojos florecen cuando el tiempo se templa.', art: 'berries', color: '#c84e5a', x: 470, y: 160 },
         { id: 'hierba_aromatica', name: 'Hierba aromática', sell: 8, respawnDays: 2, location: 'meadow', seasons: ['primavera', 'otono'], hint: 'Busca pequeñas flores amarillas entre la hierba del prado.', art: 'herb', color: '#e6cc69', x: 500, y: 382 },
-        { id: 'seta_del_prado', name: 'Seta del prado', sell: 10, respawnDays: 4, location: 'meadow', seasons: ['otono', 'invierno'], hint: 'Las setas aparecen bajo la hierba húmeda cuando llega el frío.', art: 'mushroom', color: '#a87a55', x: 434, y: 252 },
+        { id: 'seta_del_prado', name: 'Seta del prado', sell: 10, respawnDays: 4, location: 'meadow', seasons: ['otono', 'invierno'], weather: 'rainy', hint: 'Las setas aparecen bajo la hierba húmeda cuando llega el frío.', art: 'mushroom', color: '#a87a55', x: 434, y: 252 },
         { id: 'flor_silvestre', name: 'Flor silvestre', sell: 0, sellable: false, museumable: false, respawnDays: 2, location: 'meadow', seasons: ['primavera', 'verano'], hint: 'Pétalos rosados asoman junto a los senderos del río.', art: 'flower', color: '#d577a4', x: 374, y: 330 },
         { id: 'barro', name: 'Barro', sell: 0, sellable: false, museumable: false, respawnDays: 2, location: 'meadow', seasons: ['primavera', 'verano', 'otono', 'invierno'], hint: 'Busca suelo blando junto a la ribera.', art: 'mud', color: '#9a6b4b', x: 550, y: 358 },
         { id: 'mora_azul', name: 'Mora azul', sell: 11, respawnDays: 3, location: 'meadow', seasons: ['verano', 'otono'], hint: 'Las bayas azuladas maduran cuando el calor empieza a ceder.', art: 'berries', color: '#526db2', x: 292, y: 126 },
-        { id: 'castana_bosque', name: 'Castaña del bosque', sell: 14, respawnDays: 5, location: 'forest', seasons: ['otono', 'invierno'], hint: 'Bajo los robles del bosque caen frutos de cáscara dura.', art: 'nut', color: '#a96b3d', x: 416, y: 292 },
-        { id: 'raiz_dorada', name: 'Raíz dorada', sell: 12, respawnDays: 4, location: 'forest', seasons: ['primavera'], hint: 'Las raíces doradas se ocultan entre los árboles del bosque.', art: 'root', color: '#d7b755', x: 690, y: 232 },
-        { id: 'hongo_luminoso', name: 'Hongo luminoso', sell: 18, respawnDays: 6, location: 'forest', seasons: ['invierno'], hint: 'Un brillo tenue anuncia setas cuando el bosque se enfría.', art: 'mushroom', color: '#9cc9bb', x: 336, y: 300 }
+        { id: 'castana_bosque', name: 'Castaña del bosque', sell: 14, respawnDays: 5, location: 'forest', seasons: ['otono', 'invierno'], weather: 'rainy', hint: 'Bajo los robles del bosque caen frutos de cáscara dura.', art: 'nut', color: '#a96b3d', x: 416, y: 292 },
+        { id: 'raiz_dorada', name: 'Raíz dorada', sell: 12, respawnDays: 4, location: 'forest', seasons: ['primavera'], weather: 'sunny', hint: 'Las raíces doradas se ocultan entre los árboles del bosque.', art: 'root', color: '#d7b755', x: 690, y: 232 },
+        { id: 'hongo_luminoso', name: 'Hongo luminoso', sell: 18, respawnDays: 6, location: 'forest', seasons: ['invierno'], weather: 'rainy', hint: 'Un brillo tenue anuncia setas cuando el bosque se enfría.', art: 'mushroom', color: '#9cc9bb', x: 336, y: 300 }
     ];
     const WILD_PLANT_RESOURCE_IDS = Object.freeze([
         'bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre'
@@ -2274,6 +2280,14 @@
         return Boolean(resource && season && Array.isArray(resource.seasons) && resource.seasons.includes(season.id));
     }
 
+    function isWildResourceInClimate(resource, day) {
+        return Boolean(resource && (!resource.weather || resource.weather === getLocalWeather(day, resource.location)));
+    }
+
+    function isWildResourceAvailable(resource, day) {
+        return isWildResourceInSeason(resource, day) && isWildResourceInClimate(resource, day);
+    }
+
     function getWildResourceAlmanac(state) {
         const discovered = new Set(Array.isArray(state && state.discoveredWildResources)
             ? state.discoveredWildResources
@@ -2299,7 +2313,7 @@
                 respawnDays: resource.respawnDays,
                 nextAvailableDay: readyDay,
                 available: Boolean(state && Number.isInteger(state.day) && state.location === resource.location &&
-                    isWildResourceInSeason(resource, state.day) && readyDay <= state.day)
+                    isWildResourceAvailable(resource, state.day) && readyDay <= state.day)
             };
         });
     }
@@ -2940,11 +2954,12 @@
         const day = state
             ? (Number.isInteger(state.day) && state.day > 0 ? state.day : 1)
             : (Number.isInteger(dayOrState) && dayOrState > 0 ? dayOrState : 1);
+        const localWeather = state ? getLocalWeather(day, location) : weather;
         const decos = state
             ? (Array.isArray(state.decorations) ? state.decorations : [])
             : (Array.isArray(decorations) ? decorations : []);
         const inTime = (bird) => hour >= bird.fromHour && hour < bird.untilHour &&
-            (!bird.weather || bird.weather === weather);
+            (!bird.weather || bird.weather === localWeather);
         const birds = BIRD_SPECIES.filter((bird) => !bird.nestOnly && !bird.feederOnly &&
             bird.location === location && inTime(bird));
         const feeder = location === 'farm'
@@ -2963,7 +2978,7 @@
             return birds.concat(feederBirds);
         }
         const visitors = BIRD_SPECIES.filter((bird) => bird.nestOnly && bird.season === season.id &&
-            bird.weather === weather && inTime(bird));
+            bird.weather === localWeather && inTime(bird));
         const nestBoxes = decos.filter((item) => item && item.id === 'caja_nido' &&
             Number.isFinite(item.x) && Number.isFinite(item.y));
         const nestBirds = nestBoxes.flatMap((nest, index) => {
@@ -3058,7 +3073,7 @@
         state.birdObservations[birdId] = {
             day: state.day,
             hour: state.hour,
-            weather: state.weather,
+            weather: getLocalWeather(state.day, state.location),
             origin: visibleBird.location
         };
         return { ok: true, code: 'observed', bird: visibleBird };
@@ -3178,8 +3193,9 @@
             !Number.isFinite(state.hour) || state.hour < 0 || state.hour >= 24) {
             return [];
         }
+        const localWeather = getLocalWeather(state.day, state.location);
         return NOCTURNAL_TRACK_SPECIES.filter((species) => species.location === state.location &&
-            state.hour >= species.fromHour && state.hour < species.untilHour && species.weather === state.weather);
+            state.hour >= species.fromHour && state.hour < species.untilHour && species.weather === localWeather);
     }
 
     function examineNocturnalTrack(state, speciesId) {
@@ -3248,8 +3264,9 @@
             state.hour < 0 || state.hour >= 24) {
             return [];
         }
+        const localWeather = getLocalWeather(state.day, state.location);
         return OBSERVATORY_FIREFLIES.filter((firefly) => firefly.location === state.location &&
-            state.hour >= firefly.fromHour && state.hour < firefly.untilHour && firefly.weather === state.weather);
+            state.hour >= firefly.fromHour && state.hour < firefly.untilHour && firefly.weather === localWeather);
     }
 
     function observeFirefly(state, fireflyId) {
@@ -3311,7 +3328,7 @@
     }
 
     function getVisibleFireflies(state) {
-        if (!state || state.location !== 'meadow' || state.weather !== 'sunny' ||
+        if (!state || state.location !== 'meadow' || getLocalWeather(state.day, state.location) !== 'sunny' ||
             !Number.isFinite(state.hour) || state.hour < FIREFLY_START_HOUR || state.hour >= FIREFLY_END_HOUR) {
             return [];
         }
@@ -3333,7 +3350,7 @@
         if (state.location !== 'meadow') {
             return { ok: false, code: 'wrong-location' };
         }
-        if (state.weather !== 'sunny' || !Number.isFinite(state.hour) ||
+        if (getLocalWeather(state.day, state.location) !== 'sunny' || !Number.isFinite(state.hour) ||
             state.hour < FIREFLY_START_HOUR || state.hour >= FIREFLY_END_HOUR) {
             return { ok: false, code: 'not-visible' };
         }
@@ -3360,6 +3377,28 @@
 
     function weatherForDay(day) {
         return day % 3 === 0 ? 'rainy' : 'sunny';
+    }
+
+    function getLocalWeather(day, location) {
+        const currentDay = Number.isInteger(day) && day > 0 ? day : 1;
+        const offset = Object.hasOwn(LOCAL_CLIMATE_OFFSETS, location) ? LOCAL_CLIMATE_OFFSETS[location] : 0;
+        return weatherForDay(currentDay + offset);
+    }
+
+    function getLocalClimate(day, location) {
+        if (!Object.hasOwn(LOCAL_CLIMATE_OFFSETS, location)) {
+            return null;
+        }
+        const currentDay = Number.isInteger(day) && day > 0 ? day : 1;
+        const weather = getLocalWeather(currentDay, location);
+        const descriptionLocation = location === 'meadow-riverbank' ? 'meadow' : location;
+        return {
+            day: currentDay,
+            location,
+            locationName: LOCATION_NAMES[location],
+            weather,
+            description: LOCAL_CLIMATE_DESCRIPTIONS[descriptionLocation][weather]
+        };
     }
 
     function getWeatherStationProgress(state) {
@@ -7907,9 +7946,10 @@
         if (fishingSpot === 'river' && isRainbowActive(state) && random() < RAINBOW_FISH_CHANCE) {
             return RAINBOW_FISH;
         }
+        const localWeather = getLocalWeather(state.day, state.location);
         return FISH_DEFINITIONS.find((fish) => fish.id !== RAINBOW_FISH.id &&
             fish.fishingSpot === fishingSpot && isFishAvailableAtHour(state, fish) &&
-            (!fish.weather || fish.weather === state.weather)) || null;
+            (!fish.weather || fish.weather === localWeather)) || null;
     }
 
     function recordFishCatch(state, fish, random = Math.random) {
@@ -7955,7 +7995,7 @@
             ['tensar', 'tensar'],
             ['aflojar', 'aflojar']
         ];
-        const weatherAction = state.weather === 'rainy' ? 'aflojar' : 'tensar';
+        const weatherAction = getLocalWeather(state.day, state.location) === 'rainy' ? 'aflojar' : 'tensar';
         const dayAction = Number.isInteger(state.day) && state.day % 2 === 0 ? 'aflojar' : 'tensar';
         return [...basePattern, ...hourPatterns[hourSlot], weatherAction, dayAction];
     }
@@ -9007,6 +9047,9 @@
         }
         if (!isWildResourceInSeason(resource, state.day)) {
             return { ok: false, code: 'out-of-season', resource, season: getSeasonForDay(state.day) };
+        }
+        if (!isWildResourceInClimate(resource, state.day)) {
+            return { ok: false, code: 'wrong-weather', resource, weather: getLocalWeather(state.day, state.location) };
         }
         if (!state.wildResourceReadyDays || typeof state.wildResourceReadyDays !== 'object') {
             state.wildResourceReadyDays = {};
@@ -10344,9 +10387,10 @@
 
         const affinity = getCreatureWeatherAffinity(state.companion.species, evolutions);
         const isNight = state.hour >= 20 && state.hour < 24;
+        const localWeather = getLocalWeather(state.day, state.location);
         const matches = affinity === 'night'
             ? isNight
-            : state.hour === 6 && affinity === state.weather;
+            : state.hour === 6 && affinity === localWeather;
         if (!matches || state.companion.weatherAffinityLastDay === state.day) {
             return;
         }
@@ -13155,6 +13199,8 @@
         findNearbyNpc,
         findNearbyRestSpot,
         getCalendarDay,
+        getLocalClimate,
+        getLocalWeather,
         getTravelingTheaterScene,
         getTravelingTheaterVisit,
         getTravelingTheaterJournal,
@@ -13171,6 +13217,8 @@
         getCropSeasons,
         getSeasonForDay,
         getWildResourceAlmanac,
+        isWildResourceAvailable,
+        isWildResourceInClimate,
         isWildResourceInSeason,
         getScarecrowProtectedPlotIndices,
         createDailyRumors,
@@ -16893,7 +16941,7 @@
             return { type: 'fishing-spot' };
         }
         const nearbyWildResource = WILD_RESOURCE_DEFINITIONS.find((resource) =>
-            resource.location === state.location && isWildResourceInSeason(resource, state.day) &&
+            resource.location === state.location && isWildResourceAvailable(resource, state.day) &&
             distanceTo(resource.x, resource.y) < 44
         );
         if (nearbyWildResource) {
@@ -20886,8 +20934,12 @@
         follower = { x: state.player.x - 28, y: state.player.y + 5 };
         playAudio('travel');
         const arrivalMessage = message || `Llegaste a ${LOCATION_NAMES[destination]}.`;
+        const climate = rules.getLocalClimate(state.day, destination);
+        const climateNotice = climate ? ` Clima local: ${climate.description}` : '';
         const postcard = POSTCARD_DEFINITIONS.find((item) => item.id === result.postcards[0]);
-        showToast(postcard ? `${arrivalMessage} Nueva postal: «${postcard.name}».` : arrivalMessage);
+        showToast(postcard
+            ? `${arrivalMessage} Nueva postal: «${postcard.name}».${climateNotice}`
+            : `${arrivalMessage}${climateNotice}`);
         updateHud();
         saveGame();
         return true;
@@ -24226,7 +24278,7 @@
     function drawWildResources() {
         const target = findInteractionTarget();
         const currentResources = WILD_RESOURCE_DEFINITIONS.filter((resource) =>
-            resource.location === state.location && isWildResourceInSeason(resource, state.day)
+            resource.location === state.location && isWildResourceAvailable(resource, state.day)
         );
         for (const resource of currentResources) {
             const ready = state.wildResourceReadyDays[resource.id] <= state.day;
