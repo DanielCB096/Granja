@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 487/487.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **169 propuestas cerradas, 17 en curso y 7 disponibles.** Suite final: 487/487; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 492/492.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **170 propuestas cerradas, 16 en curso y 7 disponibles.** Suite final: 492/492; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1805,12 +1805,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** los conejos rescatados se distinguen de la fauna silvestre, requieren cuidados sencillos y producen fibra a intervalos; cada rescate y su progreso persisten sin duplicarse.
 
 ### PF-185 — Torneo de pesca del valle
-- **Estado:** En curso
-- **Responsable:** agente-156
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-139
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** participar en una jornada de pesca y presentar una captura para competir por premios según especie y tamaño.
 - **Listo cuando:** el torneo se celebra en fechas fijas; una captura solo se presenta una vez por jornada; la puntuación y el premio son reproducibles; el historial persiste al guardar.
+- **Informe:** [PF-185](docs/agentes/PF-185-torneo-pesca-valle.md)
 
 ### PF-186 — Microclimas del valle
 - **Estado:** En curso
