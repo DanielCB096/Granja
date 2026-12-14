@@ -2544,6 +2544,28 @@ test('el observatorio consume cobre y hierro una sola vez y solo se construye en
     assert.deepEqual(rules.buildWeatherStation(state), { ok: false, code: 'already-built' });
 });
 
+test('E consulta el observatorio construido cuando se solapa con el depósito de lluvia', () => {
+    const state = newState();
+    state.location = 'farm';
+    state.weatherStationBuilt = true;
+    state.player = { x: 417, y: 277 };
+    const stateBeforeReading = structuredClone(state);
+
+    assert.deepEqual(rules.getWeatherStationInteractionTarget(state), { type: 'weather-station' });
+    assert.deepEqual(rules.getWeatherStationProgress(state).forecast, [
+        { day: 2, weather: 'sunny' },
+        { day: 3, weather: 'rainy' },
+        { day: 4, weather: 'sunny' }
+    ]);
+    assert.deepEqual(state, stateBeforeReading);
+
+    state.weatherStationBuilt = false;
+    assert.equal(rules.getWeatherStationInteractionTarget(state), null);
+    state.weatherStationBuilt = true;
+    state.location = 'village';
+    assert.equal(rules.getWeatherStationInteractionTarget(state), null);
+});
+
 test('el observatorio pronostica tres días reales sin alterar el estado al consultarlo', () => {
     const state = newState();
     assert.deepEqual(rules.getWeatherStationProgress(state).forecast, []);
