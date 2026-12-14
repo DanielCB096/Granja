@@ -4894,11 +4894,20 @@ test('compartir una infusión revela el gusto y da amistad una vez al día', () 
     assert.equal(arrived.teaEffect.gained, 2);
     assert.equal(state.friendship.medica, 2);
     assert.equal(state.teaPreferences.medica, teaId);
+    assert.deepEqual(rules.getGiftReactionJournal(state, dialogues, catalog.crops)
+        .find((neighbor) => neighbor.id === 'medica').reactions, [{
+        itemId: teaId,
+        itemName: 'Té de la montaña',
+        reaction: 'liked',
+        day: state.day,
+        note: arrived.teaEffect.dialogue
+    }]);
     rules.advanceSharedMeal(state, 1.5);
 
     const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
     assert.equal(restored.teaPreferences.medica, teaId);
     assert.equal(restored.teaSharedDay.medica, state.day);
+    assert.deepEqual(restored.giftReactions, state.giftReactions);
     assert.equal(rules.placeSharedMeal(restored, teaId, [npc]).code, 'already-shared-today');
     assert.equal(restored.inventory[teaId], 1);
 
@@ -4921,6 +4930,14 @@ test('compartir una infusión que no es la favorita también revela la preferenc
     assert.equal(arrived.teaEffect.gained, 1);
     assert.equal(state.friendship.nino, 1);
     assert.equal(state.teaPreferences.nino, rules.INFUSION_PREFERENCES.nino);
+    assert.deepEqual(rules.getGiftReactionJournal(state, dialogues, catalog.crops)
+        .find((neighbor) => neighbor.id === 'nino').reactions, [{
+        itemId: 'infusion_bosque',
+        itemName: 'Infusión del bosque',
+        reaction: 'disliked',
+        day: state.day,
+        note: arrived.teaEffect.dialogue
+    }]);
 });
 
 test('las preferencias y el límite diario de infusiones se normalizan al migrar guardados', () => {
@@ -6372,6 +6389,8 @@ test('la cesta revela gustos distintos y solo recompensa una vez a cada vecino',
     assert.equal(pearLover.ok, true);
     assert.equal(pearLover.favoriteFruit, 'pera');
     assert.notEqual(appleLover.reaction, pearLover.reaction);
+    assert.equal(rules.getGiftReactionJournal(state, dialogues, catalog.crops)
+        .find((neighbor) => neighbor.id === 'granjero').reactions[0].note, appleLover.reaction);
     assert.equal(state.friendship.granjero, 1);
     assert.equal(state.friendship.tendero, 1);
     assert.equal(state.inventory.cesta_frutal, 0);
@@ -10053,10 +10072,100 @@ test('el cuaderno registra vecinos una sola vez y muestra solo las fichas conoci
     assert.equal(notebook[0].name, 'Alcalde');
     assert.equal(notebook[0].birthdayDay, 7);
     assert.equal(notebook[0].portrait, 'personajes/retratos/alcalde.bmp');
-    assert.deepEqual(notebook[0].favoriteGifts.map((gift) => gift.id), ['cesta_frutal', 'infusion_bosque']);
+    assert.deepEqual(notebook[0].giftReactions, []);
     assert.equal(notebook[1].name, 'Lira');
     assert.equal(notebook[1].birthdayDay, null);
     assert.equal(notebook[1].portrait, 'personajes/guia_bosque.bmp');
+});
+
+test('el diario registra una sola reacción por vecino y regalo y no mezcla partidas', () => {
+    const state = newState();
+    state.day = 3;
+
+    const discovery = rules.recordGiftReaction(state, 'alcalde', 'cesta_frutal', 'liked', '¡Le encantó!', catalog.crops);
+    const duplicate = rules.recordGiftReaction(state, 'alcalde', 'cesta_frutal', 'disliked', 'No le gustó.', catalog.crops);
+    const diary = rules.getGiftReactionJournal(state, dialogues, catalog.crops);
+
+    assert.deepEqual(discovery, { ok: true, code: 'discovered' });
+    assert.deepEqual(duplicate, { ok: true, code: 'already-discovered' });
+    assert.deepEqual(diary, [{
+        id: 'alcalde',
+        name: 'Alcalde',
+        reactions: [{
+            itemId: 'cesta_frutal',
+            itemName: 'Cesta de fruta',
+            reaction: 'liked',
+            day: 3,
+            note: '¡Le encantó!'
+        }]
+    }]);
+    assert.deepEqual(rules.getGiftReactionJournal(newState(), dialogues, catalog.crops), []);
+    const firstSlot = rules.createSaveSlot([], state);
+    const secondSlot = rules.createSaveSlot(firstSlot.slots, newState());
+    assert.deepEqual(secondSlot.slots.map((slot) => slot.state.giftReactions), [state.giftReactions, {}]);
+    assert.deepEqual(rules.recordGiftReaction(state, 'fantasma', 'cesta_frutal', 'liked', 'Reacción', catalog.crops), {
+        ok: false,
+        code: 'invalid-npc'
+    });
+    assert.deepEqual(rules.recordGiftReaction(state, 'alcalde', 'objeto_invalido', 'liked', 'Reacción', catalog.crops), {
+        ok: false,
+        code: 'invalid-item'
+    });
+    assert.deepEqual(rules.recordGiftReaction(state, 'alcalde', 'cesta_frutal', 'neutral', 'Reacción', catalog.crops), {
+        ok: false,
+        code: 'invalid-reaction'
+    });
+});
+
+test('el diario sanea reacciones guardadas antiguas o corruptas', () => {
+    const valid = {
+        version: 1,
+        day: 4,
+        giftReactions: {
+            alcalde: {
+                cesta_frutal: { reaction: 'liked', day: 3, note: '¡Le encantó!' },
+                [catalog.crops[0].product.id]: { reaction: 'disliked', day: 2, note: 'No era de su gusto.' }
+            },
+            fantasma: { cesta_frutal: { reaction: 'liked', day: 2, note: 'No debe aparecer.' } },
+            granjero: {
+                objeto_invalido: { reaction: 'liked', day: 2, note: 'No debe aparecer.' },
+                [catalog.crops[1].product.id]: { reaction: 'neutral', day: 2, note: 'No debe aparecer.' },
+                [catalog.crops[2].product.id]: { reaction: 'liked', day: 5, note: 'Día futuro.' },
+                [catalog.crops[3].product.id]: { reaction: 'liked', day: 2, note: '' }
+            }
+        }
+    };
+
+    const restored = rules.normalizeState(valid, catalog.crops, evolutions, dialogues);
+    const legacy = rules.normalizeState({ version: 1, day: 4 }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.giftReactions, {
+        alcalde: {
+            cesta_frutal: { reaction: 'liked', day: 3, note: '¡Le encantó!' },
+            [catalog.crops[0].product.id]: { reaction: 'disliked', day: 2, note: 'No era de su gusto.' }
+        }
+    });
+    assert.deepEqual(legacy.giftReactions, {});
+    assert.deepEqual(legacy.knownNeighbors, []);
+});
+
+test('el diario de regalos tiene un botón y un diálogo modal accesibles', () => {
+    const requiredIds = [
+        'gift-reaction-journal-open',
+        'gift-reaction-journal-panel',
+        'gift-reaction-journal-title',
+        'gift-reaction-journal-summary',
+        'gift-reaction-journal-list',
+        'gift-reaction-journal-close'
+    ];
+
+    for (const id of requiredIds) {
+        assert.equal((htmlSource.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1);
+    }
+    assert.match(htmlSource, /id="gift-reaction-journal-open"[^>]*aria-controls="gift-reaction-journal-panel"/);
+    assert.match(htmlSource, /<dialog id="gift-reaction-journal-panel"[^>]*aria-labelledby="gift-reaction-journal-title"/);
+    assert.match(htmlSource, /id="gift-reaction-journal-list"[^>]*role="list"/);
+    assert.match(gameSource, /rules\.getGiftReactionJournal\(state, data\.dialogues, data\.crops\)/);
 });
 
 test('la normalización del cuaderno elimina ids inválidos y rescata vecinos de guardados antiguos', () => {

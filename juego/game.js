@@ -4003,6 +4003,13 @@
             .map((item) => ({ id: item.id, name: item.name }));
     }
 
+    function getGiftReactionItems(crops) {
+        const seen = new Set();
+        return getGiftItems(crops).concat(INFUSION_RECIPES.map((recipe) => recipe.product))
+            .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id))
+            .map((item) => ({ id: item.id, name: item.name }));
+    }
+
     function registerKnownNeighbor(state, npcId) {
         if (!state || typeof state !== 'object' || Array.isArray(state)) {
             return { ok: false, code: 'invalid-state' };
@@ -4022,6 +4029,62 @@
         return { ok: true, code: 'discovered' };
     }
 
+    function getRecordedGiftReactions(state, npcId, crops) {
+        const reactions = state && state.giftReactions && state.giftReactions[npcId];
+        if (!reactions || typeof reactions !== 'object' || Array.isArray(reactions)) {
+            return [];
+        }
+        const giftItems = new Map(getGiftReactionItems(crops).map((item) => [item.id, item]));
+        return Object.entries(reactions).map(([itemId, entry]) => {
+            const item = giftItems.get(itemId);
+            if (!item || !entry || typeof entry !== 'object' || Array.isArray(entry) ||
+                !['liked', 'disliked'].includes(entry.reaction) || !Number.isInteger(entry.day) || entry.day < 1 ||
+                typeof entry.note !== 'string' || !entry.note.trim()) {
+                return null;
+            }
+            return {
+                itemId,
+                itemName: item.name,
+                reaction: entry.reaction,
+                day: entry.day,
+                note: entry.note.trim().slice(0, 160)
+            };
+        }).filter(Boolean).sort((left, right) => left.itemName.localeCompare(right.itemName, 'es'));
+    }
+
+    function recordGiftReaction(state, npcId, itemId, reaction, note, crops) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!NPC_LAYOUT.some((npc) => npc.id === npcId)) {
+            return { ok: false, code: 'invalid-npc' };
+        }
+        if (!getGiftReactionItems(crops).some((item) => item.id === itemId)) {
+            return { ok: false, code: 'invalid-item' };
+        }
+        if (!['liked', 'disliked'].includes(reaction)) {
+            return { ok: false, code: 'invalid-reaction' };
+        }
+        const normalizedNote = typeof note === 'string' ? note.trim().slice(0, 160) : '';
+        if (!normalizedNote) {
+            return { ok: false, code: 'invalid-note' };
+        }
+        if (!state.giftReactions || typeof state.giftReactions !== 'object' || Array.isArray(state.giftReactions)) {
+            state.giftReactions = {};
+        }
+        if (!state.giftReactions[npcId] || typeof state.giftReactions[npcId] !== 'object' ||
+            Array.isArray(state.giftReactions[npcId])) {
+            state.giftReactions[npcId] = {};
+        }
+        if (Object.hasOwn(state.giftReactions[npcId], itemId)) {
+            return { ok: true, code: 'already-discovered' };
+        }
+        const day = Number.isInteger(state.day) && state.day > 0 ? state.day : 1;
+        state.giftReactions[npcId][itemId] = { reaction, day, note: normalizedNote };
+        registerKnownNeighbor(state, npcId);
+        return { ok: true, code: 'discovered' };
+    }
+
     function getNeighborNotebook(state, dialogues, crops) {
         if (!state || !Array.isArray(state.knownNeighbors)) {
             return [];
@@ -4034,26 +4097,24 @@
             if (!profile) {
                 return null;
             }
-            const favoriteGifts = [];
-            const favoriteFruit = FRUIT_BASKET_PREFERENCES[npc.id];
-            if (favoriteFruit) {
-                favoriteGifts.push({
-                    id: FRUIT_BASKET_RECIPE.product.id,
-                    name: `${FRUIT_BASKET_RECIPE.product.name} · ${FRUIT_BASKET_FRUIT_NAMES[favoriteFruit]}`
-                });
-            }
-            const infusion = INFUSION_RECIPES.find((recipe) => recipe.id === INFUSION_PREFERENCES[npc.id]);
-            if (infusion) {
-                favoriteGifts.push({ id: infusion.product.id, name: infusion.name });
-            }
             return {
                 id: npc.id,
                 name: profile.name && profile.name.es ? profile.name.es : npc.id,
                 birthdayDay: getNpcBirthdayDay(npc.id),
                 portrait: profile.portrait,
-                favoriteGifts
+                giftReactions: getRecordedGiftReactions(state, npc.id, crops)
             };
         }).filter(Boolean).sort((left, right) => left.name.localeCompare(right.name, 'es'));
+    }
+
+    function getGiftReactionJournal(state, dialogues, crops) {
+        return getNeighborNotebook(state, dialogues, crops)
+            .filter((neighbor) => neighbor.giftReactions.length > 0)
+            .map((neighbor) => ({
+                id: neighbor.id,
+                name: neighbor.name,
+                reactions: neighbor.giftReactions
+            }));
     }
 
     function craftFruitBasket(state) {
@@ -4281,6 +4342,10 @@
         if (isFruitBasket) {
             result.favoriteFruit = FRUIT_BASKET_PREFERENCES[npcId];
             result.reaction = FRUIT_BASKET_REACTIONS[result.favoriteFruit];
+            result.reactionType = 'liked';
+        }
+        if (result.reactionType) {
+            recordGiftReaction(state, npcId, itemId, result.reactionType, result.reaction, crops);
         }
         return result;
     }
@@ -5334,6 +5399,7 @@
             knownNeighbors: [],
             friendshipTalkedDay: {},
             friendshipGiftedDay: {},
+            giftReactions: {},
             fruitBasketDeliveries: {},
             teaPreferences: {},
             teaSharedDay: {},
@@ -9926,6 +9992,7 @@
         const dialogue = liked
             ? `¡${recipe.name} es mi favorita! Me alegra compartirla contigo.`
             : `Gracias por la taza. Mi favorita es ${preferredRecipe.name.toLowerCase()}.`;
+        recordGiftReaction(state, npcId, recipe.product.id, liked ? 'liked' : 'disliked', dialogue);
         return { preferredRecipeId: preferredRecipe.id, preferredName: preferredRecipe.name, liked, gained, preferenceDiscovered, dialogue };
     }
 
@@ -11888,6 +11955,8 @@
             !Array.isArray(raw.fruitBasketDeliveries)
             ? raw.fruitBasketDeliveries
             : {};
+        const rawGiftReactions = raw.giftReactions && typeof raw.giftReactions === 'object' &&
+            !Array.isArray(raw.giftReactions) ? raw.giftReactions : {};
         const rawKnownNeighborIds = new Set(Array.isArray(raw.knownNeighbors)
             ? raw.knownNeighbors.filter((id) => NPC_LAYOUT.some((npc) => npc.id === id))
             : []);
@@ -11915,9 +11984,25 @@
                 };
             }
         }
+        const giftItems = new Set(getGiftReactionItems(crops).map((item) => item.id));
+        for (const npc of NPC_LAYOUT) {
+            const rawReactions = rawGiftReactions[npc.id] && typeof rawGiftReactions[npc.id] === 'object' &&
+                !Array.isArray(rawGiftReactions[npc.id]) ? rawGiftReactions[npc.id] : {};
+            for (const [itemId, entry] of Object.entries(rawReactions)) {
+                const note = entry && typeof entry.note === 'string' ? entry.note.trim().slice(0, 160) : '';
+                if (!giftItems.has(itemId) || !entry || typeof entry !== 'object' || Array.isArray(entry) ||
+                    !['liked', 'disliked'].includes(entry.reaction) || !Number.isInteger(entry.day) ||
+                    entry.day < 1 || entry.day > state.day || !note) {
+                    continue;
+                }
+                state.giftReactions[npc.id] = state.giftReactions[npc.id] || {};
+                state.giftReactions[npc.id][itemId] = { reaction: entry.reaction, day: entry.day, note };
+            }
+        }
         state.knownNeighbors = NPC_LAYOUT.filter((npc) => rawKnownNeighborIds.has(npc.id) ||
             state.friendship[npc.id] > 0 || Object.hasOwn(state.friendshipTalkedDay, npc.id) ||
-            Object.hasOwn(state.friendshipGiftedDay, npc.id) || Object.hasOwn(state.fruitBasketDeliveries, npc.id))
+            Object.hasOwn(state.friendshipGiftedDay, npc.id) || Object.hasOwn(state.fruitBasketDeliveries, npc.id) ||
+            Object.hasOwn(state.giftReactions, npc.id))
             .map((npc) => npc.id);
         state.upgrades = {
             wateringCan: Boolean(raw.upgrades && raw.upgrades.wateringCan === true)
@@ -13182,7 +13267,9 @@
         getHarvestShowcaseItems,
         getHarvestShowcaseProgress,
         getGiftItems,
+        recordGiftReaction,
         getNeighborNotebook,
+        getGiftReactionJournal,
         getSellableProducts,
         getInventoryItemsByCategory,
         sortInventoryItems,
@@ -13444,6 +13531,11 @@
         neighborNotebookSummary: document.getElementById('neighbor-notebook-summary'),
         neighborNotebookList: document.getElementById('neighbor-notebook-list'),
         neighborNotebookCloseButton: document.getElementById('neighbor-notebook-close'),
+        giftReactionJournalOpenButton: document.getElementById('gift-reaction-journal-open'),
+        giftReactionJournalPanel: document.getElementById('gift-reaction-journal-panel'),
+        giftReactionJournalSummary: document.getElementById('gift-reaction-journal-summary'),
+        giftReactionJournalList: document.getElementById('gift-reaction-journal-list'),
+        giftReactionJournalCloseButton: document.getElementById('gift-reaction-journal-close'),
         buildingGuideOpenButton: document.getElementById('building-guide-open'),
         buildingGuidePanel: document.getElementById('building-guide-panel'),
         buildingGuideSummary: document.getElementById('building-guide-summary'),
@@ -13990,6 +14082,7 @@
     let cropRotationJournalOpen = false;
     let explorationJournalOpen = false;
     let neighborNotebookOpen = false;
+    let giftReactionJournalOpen = false;
     let buildingGuideOpen = false;
     let mountainExpeditionOpen = false;
     let dialogueHistoryOpen = false;
@@ -14253,6 +14346,9 @@
         }
         if (neighborNotebookOpen) {
             closeNeighborNotebook();
+        }
+        if (giftReactionJournalOpen) {
+            closeGiftReactionJournal();
         }
         if (buildingGuideOpen) {
             closeBuildingGuide();
@@ -14879,13 +14975,47 @@
             birthday.textContent = neighbor.birthdayDay
                 ? `Cumpleaños: día ${neighbor.birthdayDay}.`
                 : 'Cumpleaños: sin fecha conocida.';
-            const affinities = document.createElement('p');
-            affinities.textContent = neighbor.favoriteGifts.length > 0
-                ? `Afinidades: ${neighbor.favoriteGifts.map((gift) => gift.name).join(' · ')}.`
-                : 'Aún no conoces sus afinidades.';
-            details.append(heading, birthday, affinities);
+            const giftReactions = document.createElement('p');
+            giftReactions.textContent = neighbor.giftReactions.length > 0
+                ? `Reacciones observadas: ${neighbor.giftReactions.map((entry) =>
+                    `${entry.itemName} (${entry.reaction === 'liked' ? 'le gustó' : 'no le gustó'})`).join(' · ')}.`
+                : 'Aún no has observado reacciones de regalos.';
+            details.append(heading, birthday, giftReactions);
             card.append(portrait, details);
             ui.neighborNotebookList.append(card);
+        }
+    }
+
+    function renderGiftReactionJournal() {
+        const neighbors = rules.getGiftReactionJournal(state, data.dialogues, data.crops);
+        const reactionCount = neighbors.reduce((total, neighbor) => total + neighbor.reactions.length, 0);
+        ui.giftReactionJournalSummary.textContent = reactionCount > 0
+            ? `Has observado ${reactionCount} reacciones de regalo en ${neighbors.length} vecinos.`
+            : 'Aún no has observado reacciones especiales al ofrecer regalos.';
+        ui.giftReactionJournalList.replaceChildren();
+        if (neighbors.length === 0) {
+            const emptyMessage = document.createElement('li');
+            emptyMessage.className = 'neighbor-notebook-entry';
+            emptyMessage.textContent = 'Las preferencias desconocidas no aparecen aquí.';
+            ui.giftReactionJournalList.append(emptyMessage);
+            return;
+        }
+        for (const neighbor of neighbors) {
+            const card = document.createElement('li');
+            card.className = 'neighbor-notebook-entry';
+            const details = document.createElement('div');
+            details.className = 'neighbor-notebook-details';
+            const heading = document.createElement('h3');
+            heading.textContent = neighbor.name;
+            details.append(heading);
+            for (const reaction of neighbor.reactions) {
+                const note = document.createElement('p');
+                const reactionLabel = reaction.reaction === 'liked' ? 'Le gustó' : 'No le gustó';
+                note.textContent = `${reaction.itemName}: ${reactionLabel} (día ${reaction.day}). ${reaction.note}`;
+                details.append(note);
+            }
+            card.append(details);
+            ui.giftReactionJournalList.append(card);
         }
     }
 
@@ -14917,6 +15047,34 @@
         }
         ui.neighborNotebookOpenButton.setAttribute('aria-expanded', 'false');
         ui.neighborNotebookOpenButton.focus();
+    }
+
+    function openGiftReactionJournal() {
+        if (giftReactionJournalOpen || neighborNotebookOpen || explorationJournalOpen || cropRotationJournalOpen ||
+            dialogueHistoryOpen || daySummaryOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen ||
+            dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
+            !ui.savePanel.hidden) {
+            return;
+        }
+        giftReactionJournalOpen = true;
+        keys.clear();
+        renderGiftReactionJournal();
+        ui.giftReactionJournalPanel.showModal();
+        ui.giftReactionJournalOpenButton.setAttribute('aria-expanded', 'true');
+        ui.giftReactionJournalCloseButton.focus();
+    }
+
+    function closeGiftReactionJournal() {
+        if (!giftReactionJournalOpen) {
+            return;
+        }
+        giftReactionJournalOpen = false;
+        keys.clear();
+        if (ui.giftReactionJournalPanel.open) {
+            ui.giftReactionJournalPanel.close();
+        }
+        ui.giftReactionJournalOpenButton.setAttribute('aria-expanded', 'false');
+        ui.giftReactionJournalOpenButton.focus();
     }
 
 
@@ -25661,6 +25819,13 @@
             }
             return;
         }
+        if (giftReactionJournalOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeGiftReactionJournal();
+            }
+            return;
+        }
         if (fireflyGuideOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -26020,6 +26185,12 @@
         ui.neighborNotebookPanel.addEventListener('cancel', (event) => {
             event.preventDefault();
             closeNeighborNotebook();
+        });
+        ui.giftReactionJournalOpenButton.addEventListener('click', openGiftReactionJournal);
+        ui.giftReactionJournalCloseButton.addEventListener('click', closeGiftReactionJournal);
+        ui.giftReactionJournalPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeGiftReactionJournal();
         });
         ui.buildingGuideOpenButton.addEventListener('click', openBuildingGuide);
         ui.buildingGuideCloseButton.addEventListener('click', closeBuildingGuide);
