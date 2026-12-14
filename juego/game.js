@@ -218,6 +218,8 @@
         Object.freeze({ x: 580, y: 358, w: 122, h: 1 })
     ]);
     const WEATHER_STATION_POSITION = { x: 442, y: 276 };
+    const LOOKOUT_OBSERVATORY = Object.freeze({ x: 96, y: 64, w: 128, h: 80, centerX: 160, centerY: 104, interactionRange: 72 });
+    const LOOKOUT_NOTEBOARD = Object.freeze({ x: 560, y: 256, w: 48, h: 32, centerX: 584, centerY: 272, interactionRange: 52 });
     const GREENHOUSE_BUILD_SITE = { x: 480, y: 165 };
     const GREENHOUSE_DOOR = { x: 590, y: 160 };
     const GREENHOUSE_EXIT = { x: 384, y: 420 };
@@ -348,7 +350,8 @@
     const REST_SPOTS = Object.freeze([
         { id: 'banca-plaza', type: 'bench', location: 'village', x: 476, y: 292, interactionRadius: 48, drawX: 460, drawY: 280, blocker: { x: 460, y: 278, w: 32, h: 18 } },
         { id: 'banca-paseo', type: 'bench', location: 'village', x: 548, y: 292, interactionRadius: 48, drawX: 532, drawY: 280, blocker: { x: 532, y: 278, w: 32, h: 18 } },
-        { id: 'fogata-prado', type: 'campfire', location: 'meadow', x: 476, y: 324, interactionRadius: 52, drawX: 460, drawY: 308, blocker: { x: 464, y: 307, w: 24, h: 20 } }
+        { id: 'fogata-prado', type: 'campfire', location: 'meadow', x: 476, y: 324, interactionRadius: 52, drawX: 460, drawY: 308, blocker: { x: 464, y: 307, w: 24, h: 20 } },
+        { id: 'faroles-mirador', type: 'firefly-lantern', location: 'lookout', x: 628, y: 368, interactionRadius: 52, drawX: 600, drawY: 320, blocker: { x: 600, y: 320, w: 56, h: 32 } }
     ]);
     const SEASONAL_FAIR_STALL = { x: 148, y: 154, width: 72, centerX: 184, centerY: 184, interactionRadius: 42 };
     const VILLAGE_TRAVELING_THEATER = Object.freeze({
@@ -729,10 +732,13 @@
         { x: 568, y: 272, w: 32, h: 32 }
     ];
     const LOOKOUT_BLOCKERS = [
+        { x: 96, y: 64, w: 128, h: 80 },
         { x: 240, y: 264, w: 36, h: 32 },
         { x: 492, y: 264, w: 36, h: 32 },
         { x: 176, y: 176, w: 32, h: 32 },
-        { x: 560, y: 176, w: 32, h: 32 }
+        { x: 560, y: 176, w: 32, h: 32 },
+        { x: 560, y: 256, w: 48, h: 32 },
+        { x: 600, y: 320, w: 56, h: 32 }
     ];
     const CONSTELLATION_VIEWPOINT = { x: 384, y: 224 };
     const CONSTELLATION_DEFINITIONS = [
@@ -3730,7 +3736,7 @@
     }
 
     function getWeatherStationProgress(state) {
-        const built = Boolean(state && state.weatherStationBuilt === true);
+        const built = Boolean(state && (state.weatherStationBuilt === true || state.location === 'lookout'));
         const inventory = state && state.inventory && typeof state.inventory === 'object'
             ? state.inventory
             : {};
@@ -3767,6 +3773,25 @@
             player.y + 24 - (WEATHER_STATION_POSITION.y + 24)
         );
         return distance < WEATHER_STATION_INTERACTION_RANGE ? { type: 'weather-station' } : null;
+    }
+
+    function getLookoutInteractionTarget(state) {
+        const player = state && state.player;
+        if (!state || state.location !== 'lookout' || !player ||
+            !Number.isFinite(player.x) || !Number.isFinite(player.y)) {
+            return null;
+        }
+        const playerX = player.x + 16;
+        const playerY = player.y + 24;
+        if (Math.hypot(playerX - LOOKOUT_OBSERVATORY.centerX, playerY - LOOKOUT_OBSERVATORY.centerY) <
+            LOOKOUT_OBSERVATORY.interactionRange) {
+            return { type: 'lookout-observatory' };
+        }
+        if (Math.hypot(playerX - LOOKOUT_NOTEBOARD.centerX, playerY - LOOKOUT_NOTEBOARD.centerY) <
+            LOOKOUT_NOTEBOARD.interactionRange) {
+            return { type: 'lookout-notebook' };
+        }
+        return null;
     }
 
     function buildWeatherStation(state) {
@@ -14768,6 +14793,8 @@
         RAINWATER_TANK_COST,
         RAINWATER_TANK_POSITION,
         WEATHER_STATION_POSITION,
+        LOOKOUT_OBSERVATORY,
+        LOOKOUT_NOTEBOARD,
         SNAIL_RACE_EVENTS,
         SNAIL_RACE_MAX_TRAINING,
         SNAIL_RACE_PLACE_POINTS,
@@ -15097,6 +15124,7 @@
         getSeasonalFairProgress,
         getPumpkinContestProgress,
         getWeatherStationInteractionTarget,
+        getLookoutInteractionTarget,
         getWeatherStationProgress,
         getWeatherJournal,
         getFarmDiary,
@@ -18593,7 +18621,7 @@
         } else if (target.type === 'rest-spot') {
             ui.prompt.textContent = state.hour + REST_DURATION_HOURS >= 24
                 ? 'Ya es tarde para descansar sin pasar al día siguiente.'
-                : `E · Descansar en ${target.spot.type === 'bench' ? 'la banca' : 'la fogata'} · ${REST_DURATION_HOURS} horas`;
+                : `E · Descansar en ${target.spot.type === 'bench' ? 'la banca' : target.spot.type === 'firefly-lantern' ? 'los faroles' : 'la fogata'} · ${REST_DURATION_HOURS} horas`;
         } else if (target.type === 'forge') {
             ui.prompt.textContent = 'E · Mejorar o reparar herramientas en la herrería';
         } else if (target.type === 'greenhouse-project') {
@@ -18601,6 +18629,10 @@
             ui.prompt.textContent = progress.built
                 ? 'Invernadero comunitario terminado · E · consultar'
                 : `E · Proyecto de invernadero · ${progress.contributions}/${progress.total} vecinos`;
+        } else if (target.type === 'lookout-observatory') {
+            ui.prompt.textContent = 'E · Consultar el pronóstico y el diario del tiempo';
+        } else if (target.type === 'lookout-notebook') {
+            ui.prompt.textContent = 'E · Leer el cuaderno de luciérnagas';
         } else if (target.type === 'weather-station') {
             const progress = rules.getWeatherStationProgress(state);
             ui.prompt.textContent = progress.built
@@ -19340,6 +19372,10 @@
         const nearbyRestSpot = rules.findNearbyRestSpot(state);
         if (nearbyRestSpot) {
             return { type: 'rest-spot', spot: nearbyRestSpot };
+        }
+        const lookoutInteraction = rules.getLookoutInteractionTarget(state);
+        if (lookoutInteraction) {
+            return lookoutInteraction;
         }
         if (state.location === 'lookout' && distanceTo(CONSTELLATION_VIEWPOINT.x, CONSTELLATION_VIEWPOINT.y) < 58) {
             return { type: 'constellation-view' };
@@ -24256,6 +24292,14 @@
             openSeedOrderPanel();
             return;
         }
+        if (target.type === 'lookout-observatory') {
+            openWeatherJournal();
+            return;
+        }
+        if (target.type === 'lookout-notebook') {
+            openFireflyGuide();
+            return;
+        }
         if (target.type === 'weather-station') {
             const progress = rules.getWeatherStationProgress(state);
             if (!progress.built) {
@@ -26482,6 +26526,68 @@
         }
     }
 
+    function drawLookoutObservatory() {
+        const { x, y, w, h, centerX } = LOOKOUT_OBSERVATORY;
+        drawBuildingShadow(centerX, y + h - 1, w / 2 + 5, 6);
+        ctx.fillStyle = '#63794d';
+        ctx.fillRect(x + 5, y + h - 8, w - 10, 6);
+        ctx.fillStyle = '#765a3b';
+        ctx.fillRect(x + 12, y + 31, w - 24, h - 40);
+        ctx.fillStyle = '#c9b17a';
+        ctx.fillRect(x + 16, y + 35, w - 32, h - 48);
+        ctx.fillStyle = '#8b6844';
+        ctx.fillRect(x + 5, y + 23, w - 10, 10);
+        ctx.fillRect(x + 13, y + 17, w - 26, 7);
+        ctx.fillStyle = '#6f5438';
+        ctx.fillRect(centerX - 2, y + 34, 4, h - 43);
+        ctx.fillStyle = '#a34d3e';
+        ctx.fillRect(centerX - 1, y + 34, 2, 10);
+        ctx.fillStyle = '#6a97a0';
+        ctx.fillRect(x + 28, y + 42, 18, 19);
+        ctx.fillRect(x + w - 46, y + 42, 18, 19);
+        ctx.fillStyle = '#f6e8c1';
+        ctx.fillRect(x + 31, y + 45, 12, 12);
+        ctx.fillRect(x + w - 43, y + 45, 12, 12);
+        ctx.fillStyle = '#704a32';
+        ctx.fillRect(centerX - 10, y + 52, 20, h - 61);
+        ctx.fillStyle = '#d4ac68';
+        ctx.fillRect(centerX - 6, y + 55, 12, h - 64);
+        ctx.fillStyle = '#f6e8c1';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('OBSERVATORIO', centerX, y + 12);
+        const target = findInteractionTarget();
+        if (target && target.type === 'lookout-observatory') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 3, y + 15, w + 6, h - 17);
+        }
+    }
+
+    function drawLookoutNotebook() {
+        const { x, y, w, h, centerX } = LOOKOUT_NOTEBOARD;
+        drawBuildingShadow(centerX, y + h + 4, w / 2, 4);
+        ctx.fillStyle = '#704a32';
+        ctx.fillRect(x + 6, y + 21, 4, 17);
+        ctx.fillRect(x + w - 10, y + 21, 4, 17);
+        ctx.fillStyle = '#8b6844';
+        ctx.fillRect(x, y, w, 24);
+        ctx.fillStyle = '#d4ac68';
+        ctx.fillRect(x + 3, y + 3, w - 6, 18);
+        ctx.fillStyle = '#314b56';
+        ctx.fillRect(x + 7, y + 6, w - 14, 12);
+        ctx.fillStyle = '#f6e8c1';
+        ctx.font = 'bold 6px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('LUCES', centerX, y + 15);
+        const target = findInteractionTarget();
+        if (target && target.type === 'lookout-notebook') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 4, y - 4, w + 8, h + 8);
+        }
+    }
+
     function drawVillageMealTable() {
         const { x, y, width, height } = VILLAGE_MEAL_TABLE;
         drawShadowEllipse(x + width / 2, y + height + 4, width / 2 + 5, 4);
@@ -26676,6 +26782,26 @@
                 ctx.font = 'bold 6px sans-serif';
                 ctx.textAlign = 'center';
                 ctx.fillText('BANCA', spot.x, spot.drawY - 4);
+            } else if (spot.type === 'firefly-lantern') {
+                for (const offset of [10, 34]) {
+                    const lanternX = spot.drawX + offset;
+                    ctx.fillStyle = 'rgba(255, 224, 122, 0.18)';
+                    ctx.beginPath();
+                    ctx.ellipse(lanternX + 4, spot.drawY + 11, 10, 12, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#704a32';
+                    ctx.fillRect(lanternX + 2, spot.drawY + 14, 4, 17);
+                    ctx.fillStyle = '#8b6844';
+                    ctx.fillRect(lanternX, spot.drawY + 3, 8, 12);
+                    ctx.fillStyle = '#ffe88d';
+                    ctx.fillRect(lanternX + 2, spot.drawY + 5, 4, 8);
+                    ctx.fillStyle = '#d4ac68';
+                    ctx.fillRect(lanternX - 1, spot.drawY + 1, 10, 3);
+                }
+                ctx.fillStyle = '#f6e8c1';
+                ctx.font = 'bold 6px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('FAROLES', spot.x, spot.drawY - 4);
             } else {
                 ctx.fillStyle = 'rgba(88, 63, 39, 0.55)';
                 ctx.beginPath();
@@ -27322,6 +27448,8 @@
             ctx.textAlign = 'center';
             ctx.fillText('MANANTIAL', 588, 210);
         } else if (state.location === 'lookout') {
+            drawLookoutObservatory();
+            drawLookoutNotebook();
             drawShadowEllipse(384, 230, 25, 4);
             ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
             ctx.fillRect(363, 218, 42, 8);

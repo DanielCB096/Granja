@@ -1858,6 +1858,59 @@ test('la carta celeste solo está disponible junto al telescopio y pausa el relo
     assert.match(gameSource, /celestialChartOpen \|\| daySummaryOpen/);
 });
 
+test('el tablón del Mirador permite abrir el cuaderno de luciérnagas desde la zona', () => {
+    const state = newState();
+    state.location = 'lookout';
+    state.player = { x: 568, y: 288 };
+
+    assert.deepEqual(rules.getLookoutInteractionTarget(state), { type: 'lookout-notebook' });
+    assert.match(gameSource, /target\.type === 'lookout-notebook'\) \{\s*openFireflyGuide\(\);/);
+    assert.match(htmlSource, /id="firefly-guide-panel"/);
+    assert.match(gameSource, /celestialChartOpenButton\.hidden = state\.location !== 'lookout'/);
+});
+
+test('el observatorio del Mirador solo responde en la zona y a distancia razonable', () => {
+    const state = newState();
+    state.location = 'lookout';
+    state.player = { x: 144, y: 80 };
+
+    assert.deepEqual(rules.getLookoutInteractionTarget(state), { type: 'lookout-observatory' });
+    assert.match(gameSource, /target\.type === 'lookout-observatory'\) \{\s*openWeatherJournal\(\);/);
+    assert.match(gameSource, /if \(state\.location !== 'lookout' \|\| celestialChartOpen/);
+    state.player = { x: 400, y: 320 };
+    assert.equal(rules.getLookoutInteractionTarget(state), null);
+    state.location = 'farm';
+    state.player = { x: 144, y: 80 };
+    assert.equal(rules.getLookoutInteractionTarget(state), null);
+});
+
+test('los bloqueadores del Mirador respetan las estructuras protegidas y dejan libre la llegada', () => {
+    const blockers = rules.LOOKOUT_BLOCKERS;
+    const rectanglesOverlap = (first, second) => first.x < second.x + second.w &&
+        first.x + first.w > second.x && first.y < second.y + second.h && first.y + first.h > second.y;
+
+    for (const rect of [
+        { x: 96, y: 64, w: 128, h: 80 },
+        { x: 560, y: 256, w: 48, h: 32 },
+        { x: 600, y: 320, w: 56, h: 32 }
+    ]) {
+        assert.ok(blockers.some((blocker) => JSON.stringify(blocker) === JSON.stringify(rect)));
+    }
+    assert.equal(blockers.some((blocker) => rectanglesOverlap(blocker, { x: 363, y: 190, w: 42, h: 40 })), false);
+    assert.equal(blockers.some((blocker) => rectanglesOverlap(blocker, { x: 368, y: 208, w: 32, h: 32 })), false);
+    assert.equal(rules.isPlayerBlockedBy(720, 380, blockers), false);
+});
+
+test('los faroles del Mirador ofrecen el descanso existente desde fuera del bloqueador', () => {
+    const state = newState();
+    const spot = rules.REST_SPOTS.find((candidate) => candidate.id === 'faroles-mirador');
+    state.location = 'lookout';
+    state.player = { x: 612, y: 344 };
+
+    assert.equal(rules.findNearbyRestSpot(state), spot);
+    assert.equal(rules.restAtSpot(state, spot.id, cropsById, evolutions).ok, true);
+});
+
 test('las constelaciones solo se observan en su horario y una vez cada una', () => {
     const state = newState();
     state.location = 'lookout';
