@@ -5208,6 +5208,57 @@ test('el álbum registra las evoluciones del compañero y normaliza su progreso 
     assert.deepEqual(corrupted.discoveredCreatures, ['brota', 'broton']);
 });
 
+test('los rastros de criaturas aparecen solo en su hábitat y franja horaria', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.hour = 6;
+    assert.deepEqual(rules.getVisibleCreatureTracks(state).map((track) => track.id), ['rastro_marea']);
+
+    state.location = 'farm';
+    state.hour = 8;
+    assert.deepEqual(rules.getVisibleCreatureTracks(state).map((track) => track.id), ['rastro_rumi']);
+    state.hour = 10;
+    state.location = 'meadow';
+    assert.deepEqual(rules.getVisibleCreatureTracks(state).map((track) => track.id), ['rastro_terra']);
+    state.location = 'village';
+    assert.deepEqual(rules.getVisibleCreatureTracks(state), []);
+    state.location = 'forest';
+    state.hour = 14;
+    assert.deepEqual(rules.getVisibleCreatureTracks(state).map((track) => track.id), ['rastro_brasa', 'rastro_brisa']);
+    state.hour = 16;
+    assert.deepEqual(rules.getVisibleCreatureTracks(state), []);
+});
+
+test('examinar un rastro anota una pista sin capturar a la criatura ni duplicarla', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.hour = 8;
+    const inventory = { ...state.inventory };
+    const discoveredCreatures = [...state.discoveredCreatures];
+
+    const examined = rules.examineCreatureTrack(state, 'rastro_marea');
+
+    assert.equal(examined.ok, true);
+    assert.match(examined.track.hint, /Prado del Río entre las 06:00 y las 10:00/);
+    assert.deepEqual(state.discoveredCreatureTracks, ['rastro_marea']);
+    assert.deepEqual(state.inventory, inventory);
+    assert.deepEqual(state.discoveredCreatures, discoveredCreatures);
+    assert.equal(rules.examineCreatureTrack(state, 'rastro_marea').code, 'already-examined');
+    assert.deepEqual(state.discoveredCreatureTracks, ['rastro_marea']);
+});
+
+test('las pistas de rastros se conservan al cargar y se sanea el progreso antiguo o corrupto', () => {
+    const state = newState();
+    state.discoveredCreatureTracks = ['rastro_marea', 'rastro_marea', 'rastro-inexistente'];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredCreatureTracks, ['rastro_marea']);
+    const legacy = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.discoveredCreatureTracks, []);
+    assert.equal(rules.examineCreatureTrack({ ...state, hour: 23 }, 'rastro_marea').code, 'not-available');
+    assert.equal(rules.examineCreatureTrack(state, 'rastro-inexistente').code, 'invalid-track');
+});
+
 test('las aves aparecen solo en su zona, horario y clima', () => {
     assert.deepEqual(rules.getVisibleBirds('farm', 7, 'sunny').map((bird) => bird.id), ['gorrion']);
     assert.deepEqual(rules.getVisibleBirds('farm', 12, 'sunny'), []);

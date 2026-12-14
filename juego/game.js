@@ -690,6 +690,15 @@
         { id: 'mariposa_calendula', name: 'Vanesa de otoño', season: 'otono', location: 'meadow', habitat: 'Flores del Prado del Río', fromHour: 8, untilHour: 14, flowerCropId: 'calendula_serrana', hint: 'La caléndula en flor atrae alas anaranjadas en las mañanas de otoño.', condition: 'Otoño · 08:00–14:00 · caléndula madura cercana', x: 291, y: 211, color: '#e9894c' },
         { id: 'mariposa_nival', name: 'Nacarada nival', season: 'invierno', location: 'meadow', habitat: 'Flores del Prado del Río', fromHour: 12, untilHour: 18, flowerCropId: 'manzanilla_valle', hint: 'En invierno, una manzanilla florecida protege una visita blanca después del mediodía.', condition: 'Invierno · 12:00–18:00 · manzanilla madura cercana', x: 333, y: 211, color: '#e9e9dc' }
     ].map((butterfly) => Object.freeze(butterfly)));
+    const CREATURE_TRACK_INTERACTION_RANGE = 42;
+    const CREATURE_TRACKS = Object.freeze([
+        { id: 'rastro_marea', creatureId: 'marea', name: 'Marea', location: 'meadow', habitat: 'Ribera del Prado del Río', fromHour: 6, untilHour: 10, hint: 'Las escamas húmedas apuntan a Marea: recorre la ribera del Prado del Río entre las 06:00 y las 10:00.', x: 556, y: 224, color: '#7fc7d6' },
+        { id: 'rastro_rumi', creatureId: 'rumi', name: 'Rumi', location: 'farm', habitat: 'Pradera sur de Granja Brisa', fromHour: 8, untilHour: 12, hint: 'Las marcas redondeadas son de Rumi, que recorre la pradera sur de Granja Brisa entre las 08:00 y las 12:00.', x: 168, y: 350, color: '#c4b887' },
+        { id: 'rastro_terra', creatureId: 'terra', name: 'Terra', location: 'meadow', habitat: 'Loma del Prado del Río', fromHour: 10, untilHour: 14, hint: 'La tierra removida señala a Terra: busca sus pasos en la loma del Prado del Río entre las 10:00 y las 14:00.', x: 414, y: 304, color: '#c7a86d' },
+        { id: 'rastro_brasa', creatureId: 'brasa', name: 'Brasa', location: 'forest', habitat: 'Claro del Bosque de los Susurros', fromHour: 12, untilHour: 16, hint: 'Las cenizas tibias son de Brasa, que cruza el claro del Bosque de los Susurros entre las 12:00 y las 16:00.', x: 300, y: 208, color: '#e88a54' },
+        { id: 'rastro_brisa', creatureId: 'brisa', name: 'Brisa', location: 'forest', habitat: 'Sendero alto del Bosque de los Susurros', fromHour: 14, untilHour: 16, hint: 'Las plumas ligeras pertenecen a Brisa: recorre el sendero alto del Bosque de los Susurros entre las 14:00 y las 16:00.', x: 622, y: 250, color: '#91d6cc' },
+        { id: 'rastro_voltin', creatureId: 'voltin', name: 'Voltín', location: 'meadow', habitat: 'Piedras del Prado del Río', fromHour: 14, untilHour: 16, hint: 'Las pequeñas marcas chispeantes anuncian a Voltín, cerca de las piedras del Prado del Río entre las 14:00 y las 16:00.', x: 414, y: 160, color: '#8fd5c9' }
+    ].map((track) => Object.freeze(track)));
     const OBSERVATORY_FIREFLIES = [
         { id: 'luciernaga_dorada', name: 'Luciérnaga dorada', habitat: 'Prado del Río', location: 'meadow', fromHour: 20, untilHour: 23, weather: 'sunny', condition: 'Noches despejadas · 20:00–23:00', x: 688, y: 149, color: 'rgba(255, 220, 92, ' },
         { id: 'luciernaga_azul', name: 'Luciérnaga azul', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 21, untilHour: 24, weather: 'sunny', condition: 'Bosque despejado · 21:00–medianoche', x: 612, y: 222, color: 'rgba(121, 204, 255, ' },
@@ -2860,6 +2869,37 @@
         });
     }
 
+    function getVisibleCreatureTracks(state) {
+        if (!state || typeof state !== 'object' || !Object.hasOwn(LOCATION_NAMES, state.location) ||
+            !Number.isFinite(state.hour) || state.hour < 0 || state.hour >= 24) {
+            return [];
+        }
+        return CREATURE_TRACKS.filter((track) => track.location === state.location &&
+            state.hour >= track.fromHour && state.hour < track.untilHour);
+    }
+
+    function examineCreatureTrack(state, trackId) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const track = CREATURE_TRACKS.find((item) => item.id === trackId);
+        if (!track) {
+            return { ok: false, code: 'invalid-track' };
+        }
+        const visibleTrack = getVisibleCreatureTracks(state).find((item) => item.id === trackId);
+        if (!visibleTrack) {
+            return { ok: false, code: 'not-available' };
+        }
+        if (!Array.isArray(state.discoveredCreatureTracks)) {
+            state.discoveredCreatureTracks = [];
+        }
+        if (state.discoveredCreatureTracks.includes(trackId)) {
+            return { ok: false, code: 'already-examined', track: visibleTrack };
+        }
+        state.discoveredCreatureTracks.push(trackId);
+        return { ok: true, code: 'examined', track: visibleTrack };
+    }
+
     function getVisibleObservatoryFireflies(state) {
         if (!state || !Object.hasOwn(LOCATION_NAMES, state.location) || !Number.isFinite(state.hour) ||
             state.hour < 0 || state.hour >= 24) {
@@ -4559,6 +4599,7 @@
             discoveredBirdHabitats: {},
             discoveredButterflies: [],
             discoveredObservatoryFireflies: [],
+            discoveredCreatureTracks: [],
             capturedFireflies: { day: 1, ids: [] },
             flags: {},
             quests: {},
@@ -10847,6 +10888,10 @@
         state.discoveredObservatoryFireflies = Array.isArray(raw.discoveredObservatoryFireflies)
             ? [...new Set(raw.discoveredObservatoryFireflies.filter((fireflyId) => observatoryFireflyIds.has(fireflyId)))]
             : [];
+        const creatureTrackIds = new Set(CREATURE_TRACKS.map((track) => track.id));
+        state.discoveredCreatureTracks = Array.isArray(raw.discoveredCreatureTracks)
+            ? [...new Set(raw.discoveredCreatureTracks.filter((trackId) => creatureTrackIds.has(trackId)))]
+            : [];
         const speciesLineage = [];
         let speciesId = state.companion.species;
         while (speciesId && !speciesLineage.includes(speciesId)) {
@@ -11558,6 +11603,10 @@
         BUTTERFLY_SPECIES,
         getVisibleButterflies,
         getButterflyGuide,
+        CREATURE_TRACKS,
+        CREATURE_TRACK_INTERACTION_RANGE,
+        getVisibleCreatureTracks,
+        examineCreatureTrack,
         getFishGuide,
         getFarmStatistics,
         getWildPlantHerbarium,
@@ -14378,6 +14427,11 @@
             ui.prompt.textContent = state.discoveredButterflies.includes(target.id)
                 ? `E · Volver a observar ${butterfly.name.toLowerCase()}`
                 : 'E · Observar mariposa';
+        } else if (target.type === 'creature-track') {
+            const track = CREATURE_TRACKS.find((item) => item.id === target.id);
+            ui.prompt.textContent = state.discoveredCreatureTracks.includes(target.id)
+                ? `E · Releer la pista de ${track.name}`
+                : 'E · Examinar rastro de criatura';
         } else if (target.type === 'observatory-firefly') {
             const firefly = OBSERVATORY_FIREFLIES.find((item) => item.id === target.id);
             ui.prompt.textContent = state.discoveredObservatoryFireflies.includes(target.id)
@@ -14787,6 +14841,12 @@
         );
         if (nearbyFirefly) {
             return { type: 'firefly', id: nearbyFirefly.id };
+        }
+        const nearbyCreatureTrack = rules.getVisibleCreatureTracks(state).find((track) =>
+            distanceTo(track.x, track.y) < CREATURE_TRACK_INTERACTION_RANGE
+        );
+        if (nearbyCreatureTrack) {
+            return { type: 'creature-track', id: nearbyCreatureTrack.id };
         }
         const nearbyButterfly = rules.getVisibleButterflies(state).find((butterfly) =>
             distanceTo(butterfly.x, butterfly.y) < BUTTERFLY_INTERACTION_RANGE
@@ -19165,6 +19225,17 @@
             }
             return;
         }
+        if (target.type === 'creature-track') {
+            const result = rules.examineCreatureTrack(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Anotaste una pista sin molestar a la criatura: ${result.track.hint}`);
+                saveGame();
+            } else if (result.code === 'already-examined') {
+                showToast(`Ya anotaste esta pista: ${result.track.hint}`);
+            }
+            return;
+        }
         if (target.type === 'bird') {
             const result = rules.observeBird(state, target.id);
             if (result.ok) {
@@ -22410,6 +22481,33 @@
         }
     }
 
+    function drawCreatureTracks() {
+        const discovered = new Set(state.discoveredCreatureTracks);
+        const target = findInteractionTarget();
+        for (const track of rules.getVisibleCreatureTracks(state)) {
+            const isTarget = target && target.type === 'creature-track' && target.id === track.id;
+            ctx.save();
+            ctx.globalAlpha = isTarget ? 1 : 0.82;
+            ctx.fillStyle = track.color;
+            ctx.beginPath();
+            ctx.ellipse(track.x - 4, track.y - 4, 2, 2.5, -0.3, 0, Math.PI * 2);
+            ctx.ellipse(track.x, track.y - 6, 2, 2.5, 0, 0, Math.PI * 2);
+            ctx.ellipse(track.x + 4, track.y - 4, 2, 2.5, 0.3, 0, Math.PI * 2);
+            ctx.ellipse(track.x, track.y + 1, 4, 3, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fff8df';
+            ctx.font = 'bold 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(discovered.has(track.id) ? `Pista de ${track.name}` : 'Rastro', track.x, track.y - 12);
+            if (isTarget) {
+                ctx.strokeStyle = '#fff4b0';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(track.x - 12, track.y - 13, 24, 21);
+            }
+            ctx.restore();
+        }
+    }
+
     function drawBirds() {
         const discovered = new Set(state.discoveredBirds);
         for (const bird of rules.getVisibleBirds(state.location, state.hour, state.weather, state)) {
@@ -22642,6 +22740,7 @@
         drawNightLights();
         drawFireflyLanternGlows();
         drawAmbientDetails();
+        drawCreatureTracks();
         drawBirds();
         drawButterflies();
         drawFireflies();
