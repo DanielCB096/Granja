@@ -1,0 +1,3 @@
+- **Título:** Charca para anfibios del valle
+- **Qué podrá hacer el jugador:** construir una charca pequeña en la granja para atraer ranas y otros anfibios bajo condiciones de clima, estación y horario.
+- **Listo cuando:** la construcción valida y consume materiales; las especies aparecen con condiciones reproducibles y solo junto a la charca; cada encuentro se registra una sola vez en la guía de fauna; y el hábitat y sus descubrimientos persisten al guardar y cargar sin bloquear el movimiento.

@@ -9434,3 +9434,42 @@ test('la guía de edificios conecta el botón y el diálogo modal accesible', ()
     assert.match(html, /<dialog id="building-guide-panel"[^>]*aria-labelledby="building-guide-title"/);
     assert.match(html, /id="building-guide-list"[^>]*role="list"/);
 });
+
+test('la flora local es determinista y distingue los biomas principales', () => {
+    const locations = ['farm', 'village', 'meadow', 'forest'];
+    const floraByLocation = locations.map((location) => rules.getBiomeFlora(location));
+
+    for (const [index, location] of locations.entries()) {
+        const flora = floraByLocation[index];
+        assert.ok(flora.length >= 10, `Falta flora visible en ${location}`);
+        assert.deepEqual(flora, rules.getBiomeFlora(location));
+        assert.equal(new Set(flora.map((plant) => plant.kind)).size, 1);
+        assert.ok(flora.every((plant) => rules.isBiomeFloraPositionClear(location, plant.x, plant.y)));
+    }
+
+    assert.equal(new Set(floraByLocation.map((flora) => flora[0].kind)).size, locations.length);
+    assert.deepEqual(rules.getBiomeFlora('greenhouse'), []);
+});
+
+test('la flora local evita caminos, interactuables y losetas de piedra colocadas', () => {
+    const blockedPositions = [
+        ['farm', 90, 133],
+        ['village', 360, 196],
+        ['meadow', 350, 152],
+        ['forest', 352, 146],
+        ['farm', 50, 64],
+        ['village', 56, 64],
+        ['meadow', 580, 260],
+        ['forest', 48, 40]
+    ];
+
+    for (const [location, x, y] of blockedPositions) {
+        assert.equal(rules.isBiomeFloraPositionClear(location, x, y), false,
+            `La flora no debe cubrir ${location} (${x}, ${y})`);
+    }
+
+    const [plant] = rules.getBiomeFlora('farm');
+    const state = { stonePaths: [{ x: plant.x, y: plant.y }], decorations: [] };
+    assert.equal(rules.isBiomeFloraPositionClear('farm', plant.x, plant.y, state), false);
+    assert.equal(rules.getBiomeFlora('farm', state).some((item) => item.x === plant.x && item.y === plant.y), false);
+});

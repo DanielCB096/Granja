@@ -11604,6 +11604,204 @@
         return selected ? selected.candidate.target : null;
     }
 
+    const LOCATION_DECORATIONS = {
+        village: [
+            { id: 'arbusto', x: 460, y: 385 },
+            { id: 'caja', x: 663, y: 180 },
+            { id: 'barril', x: 530, y: 183 }
+        ],
+        meadow: [
+            { id: 'arbol', x: 44, y: 166 },
+            { id: 'arbol', x: 694, y: 54 },
+            { id: 'arbusto', x: 146, y: 91 },
+            { id: 'roca', x: 650, y: 360 },
+            { id: 'pozo', x: 442, y: 304 },
+            { id: 'espantapajaros', x: 347, y: 187 }
+        ],
+        forest: [
+            { id: 'arbol', x: 48, y: 40 },
+            { id: 'arbol', x: 144, y: 40 },
+            { id: 'arbol', x: 272, y: 40 },
+            { id: 'arbol', x: 480, y: 40 },
+            { id: 'arbol', x: 640, y: 40 },
+            { id: 'arbol', x: 64, y: 344 },
+            { id: 'arbol', x: 192, y: 344 },
+            { id: 'arbol', x: 496, y: 344 },
+            { id: 'arbol', x: 624, y: 344 },
+            { id: 'arbusto', x: 208, y: 208 },
+            { id: 'arbusto', x: 528, y: 208 },
+            { id: 'roca', x: 568, y: 272 }
+        ]
+    };
+    const GREENHOUSE_BLOCKERS = [
+        { x: 28, y: 0, w: 712, h: 44 },
+        { x: 0, y: 0, w: 28, h: WORLD.height },
+        { x: 740, y: 0, w: 28, h: WORLD.height },
+        { x: 0, y: 408, w: 344, h: 40 },
+        { x: 424, y: 408, w: 344, h: 40 }
+    ];
+    const LOCATION_BLOCKERS = {
+        village: [
+            { x: 55, y: 63, w: 100, h: 57 },
+            { x: 190, y: 63, w: 80, h: 62 },
+            { x: 305, y: 63, w: 104, h: 57 },
+            { x: 441, y: 58, w: 86, h: 68 },
+            { x: 566, y: 63, w: 112, h: 57 },
+            { x: 55, y: 310, w: 98, h: 54 },
+            { x: VILLAGE_BARTER_STALL.x, y: VILLAGE_BARTER_STALL.y + 10, w: VILLAGE_BARTER_STALL.width, h: 28 },
+            { x: VILLAGE_HARVEST_SHOWCASE.x, y: VILLAGE_HARVEST_SHOWCASE.y, w: VILLAGE_HARVEST_SHOWCASE.width, h: VILLAGE_HARVEST_SHOWCASE.height },
+            { x: VILLAGE_RUMOR_BOARD.x, y: VILLAGE_RUMOR_BOARD.y, w: VILLAGE_RUMOR_BOARD.width, h: VILLAGE_RUMOR_BOARD.height },
+            { x: VILLAGE_MEAL_TABLE.x, y: VILLAGE_MEAL_TABLE.y, w: VILLAGE_MEAL_TABLE.width, h: VILLAGE_MEAL_TABLE.height },
+            ...REST_SPOTS.filter((spot) => spot.location === 'village').map((spot) => spot.blocker)
+        ],
+        meadow: [
+            { x: 37, y: 75, w: 116, h: 64 },
+            { x: 580, y: 250, w: 122, h: 10 },
+            MEADOW_BRIDGE_BLOCKER,
+            { x: 580, y: 294, w: 122, h: 47 },
+            { x: 41, y: 165, w: 24, h: 25 },
+            { x: 691, y: 53, w: 24, h: 25 },
+            ...MINERAL_VEIN_DEFINITIONS.map((vein) => ({ x: vein.x - 10, y: vein.y - 8, w: 20, h: 16 })),
+            ...REST_SPOTS.filter((spot) => spot.location === 'meadow').map((spot) => spot.blocker)
+        ],
+        'meadow-riverbank': [],
+        forest: FOREST_BLOCKERS,
+        lookout: LOOKOUT_BLOCKERS,
+        greenhouse: GREENHOUSE_BLOCKERS
+    };
+
+    const BIOME_FLORA_DEFINITIONS = Object.freeze({
+        farm: Object.freeze({ kind: 'huerto', density: 44, seed: 155 }),
+        village: Object.freeze({ kind: 'ornamental', density: 42, seed: 316 }),
+        meadow: Object.freeze({ kind: 'pradera', density: 44, seed: 847 }),
+        forest: Object.freeze({ kind: 'helecho', density: 42, seed: 1201 })
+    });
+    const BIOME_FLORA_PATHS = Object.freeze({
+        farm: [
+            { x: 90, y: 133, w: 28, h: 93 },
+            { x: 105, y: 190, w: 342, h: 25 },
+            { x: 432, y: 189, w: 27, h: 259 },
+            { x: 0, y: 272, w: 105, h: 28 }
+        ],
+        village: [
+            { x: 0, y: 196, w: WORLD.width, h: 48 },
+            { x: 360, y: 0, w: 48, h: WORLD.height },
+            { x: 16, y: 236, w: 36, h: WORLD.height - 236 },
+            { x: 290, y: 157, w: 184, h: 104 }
+        ],
+        meadow: [
+            { x: 0, y: 260, w: 120, h: 32 },
+            { x: 350, y: 280, w: 36, h: WORLD.height - 280 },
+            { x: 350, y: 0, w: 36, h: 178 },
+            { x: 350, y: 152, w: WORLD.width - 350, h: 30 },
+            { x: 350, y: 384, w: WORLD.width - 350, h: 40 },
+            { x: 574, y: 231, w: 164, h: 128 }
+        ],
+        forest: [
+            { x: 0, y: 146, w: WORLD.width, h: 32 },
+            { x: 352, y: 146, w: 32, h: 128 },
+            { x: 224, y: 248, w: 368, h: 28 },
+            { x: 544, y: 160, w: 32, h: 104 }
+        ]
+    });
+    const BIOME_FLORA_LAYOUT_CACHE = new Map();
+
+    function getBiomeFloraBlockers(location, state = null) {
+        const decorations = location === 'farm'
+            ? FARM_STATIC_DECORATIONS
+            : LOCATION_DECORATIONS[location] || [];
+        const npcPositions = [
+            ...NPC_LAYOUT,
+            ...Object.values(NPC_DAILY_ROUTINES).flat()
+        ].filter((npc) => npc.location === location);
+        const resources = WILD_RESOURCE_DEFINITIONS.filter((resource) => resource.location === location &&
+            Number.isFinite(resource.x) && Number.isFinite(resource.y));
+        const plots = ALL_PLOT_POSITIONS.filter((plot) => plot.location === location);
+        const paths = location === 'farm' && state && Array.isArray(state.stonePaths)
+            ? state.stonePaths
+            : [];
+        const placedDecorations = location === 'farm' && state && Array.isArray(state.decorations)
+            ? state.decorations
+            : [];
+
+        return [
+            ...(BIOME_FLORA_PATHS[location] || []),
+            ...(location === 'farm' ? FARM_STATIC_BLOCKERS : LOCATION_BLOCKERS[location] || []),
+            ...plots.map((plot) => ({ x: plot.x, y: plot.y, w: 34, h: 34 })),
+            ...decorations.map((decoration) => ({ x: decoration.x - 2, y: decoration.y - 2, w: 36, h: 36 })),
+            ...(MAP_EXITS[location] || []).map((exit) => ({ x: exit.x - 20, y: exit.y - 26, w: 40, h: 32 })),
+            ...QUALITY_HERB_PATCHES.filter((patch) => patch.location === location)
+                .map((patch) => ({ x: patch.x - 7, y: patch.y - 7, w: 14, h: 14 })),
+            ...resources.map((resource) => ({ x: resource.x - 10, y: resource.y - 10, w: 20, h: 20 })),
+            ...npcPositions.map((npc) => ({ x: npc.x - 2, y: npc.y - 2, w: 36, h: 36 })),
+            ...paths.filter((path) => path && Number.isFinite(path.x) && Number.isFinite(path.y))
+                .map((path) => ({ x: path.x, y: path.y, w: WORLD.tile, h: WORLD.tile })),
+            ...placedDecorations.filter((decoration) => decoration && Number.isFinite(decoration.x) && Number.isFinite(decoration.y))
+                .map((decoration) => ({ x: decoration.x - 2, y: decoration.y - 2, w: 36, h: 36 }))
+        ];
+    }
+
+    function isBiomeFloraPositionClear(location, x, y, state = null) {
+        if (!Object.hasOwn(BIOME_FLORA_DEFINITIONS, location) || !Number.isFinite(x) || !Number.isFinite(y)) {
+            return false;
+        }
+        return isBiomeFloraPositionClearAgainstBlockers(location, x, y, getBiomeFloraBlockers(location, state));
+    }
+
+    function isBiomeFloraPositionClearAgainstBlockers(location, x, y, blockers) {
+        const plant = { x, y, w: 10, h: 12 };
+        if (x < 0 || y < 0 || x + plant.w > WORLD.width || y + plant.h > WORLD.height) {
+            return false;
+        }
+        return !blockers.some((blocker) => rectanglesOverlap(plant, blocker));
+    }
+
+    function getBiomeFlora(location, state = null) {
+        const definition = BIOME_FLORA_DEFINITIONS[location];
+        if (!definition) {
+            return [];
+        }
+
+        let flora = BIOME_FLORA_LAYOUT_CACHE.get(location);
+        if (!flora) {
+            flora = [];
+            const blockers = getBiomeFloraBlockers(location);
+            const locationSeed = Array.from(location).reduce((hash, character) =>
+                Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0, definition.seed);
+            for (let row = 0; row < Math.ceil((WORLD.height - 24) / WORLD.tile); row += 1) {
+                for (let column = 0; column < Math.ceil((WORLD.width - 24) / WORLD.tile); column += 1) {
+                    let hash = Math.imul(column + 1, 374761393) ^ Math.imul(row + 1, 668265263) ^ locationSeed;
+                    hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+                    hash = (hash ^ (hash >>> 16)) >>> 0;
+                    if (hash % 100 >= definition.density) {
+                        continue;
+                    }
+                    const plant = {
+                        x: 12 + column * WORLD.tile + ((hash >>> 8) % 8),
+                        y: 12 + row * WORLD.tile + ((hash >>> 16) % 8),
+                        kind: definition.kind,
+                        variant: (hash >>> 24) % 3
+                    };
+                    if (isBiomeFloraPositionClearAgainstBlockers(location, plant.x, plant.y, blockers)) {
+                        flora.push(plant);
+                    }
+                }
+            }
+            BIOME_FLORA_LAYOUT_CACHE.set(location, flora);
+        }
+
+        const dynamicBlockers = state ? getBiomeFloraBlockers(location, state) : null;
+        const availableFlora = dynamicBlockers
+            ? flora.filter((plant) => isBiomeFloraPositionClearAgainstBlockers(
+                location,
+                plant.x,
+                plant.y,
+                dynamicBlockers
+            ))
+            : flora;
+        return availableFlora.map((plant) => ({ ...plant }));
+    }
+
     const rules = {
         ALL_PLOT_POSITIONS,
         selectDirectionalInteractionTarget,
@@ -11779,6 +11977,8 @@
         BUILDING_SHADOW_OFFSET,
         getShadowEllipseRows,
         getGroundTileVariation,
+        getBiomeFlora,
+        isBiomeFloraPositionClear,
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
         DEFAULT_CONTROL_SETTINGS,
@@ -12591,72 +12791,7 @@
     }
 
     const DECORATIONS = FARM_STATIC_DECORATIONS;
-    const LOCATION_DECORATIONS = {
-        village: [
-            { id: 'arbusto', x: 460, y: 385 },
-            { id: 'caja', x: 663, y: 180 },
-            { id: 'barril', x: 530, y: 183 }
-        ],
-        meadow: [
-            { id: 'arbol', x: 44, y: 166 },
-            { id: 'arbol', x: 694, y: 54 },
-            { id: 'arbusto', x: 146, y: 91 },
-            { id: 'roca', x: 650, y: 360 },
-            { id: 'pozo', x: 442, y: 304 },
-            { id: 'espantapajaros', x: 347, y: 187 }
-        ],
-        forest: [
-            { id: 'arbol', x: 48, y: 40 },
-            { id: 'arbol', x: 144, y: 40 },
-            { id: 'arbol', x: 272, y: 40 },
-            { id: 'arbol', x: 480, y: 40 },
-            { id: 'arbol', x: 640, y: 40 },
-            { id: 'arbol', x: 64, y: 344 },
-            { id: 'arbol', x: 192, y: 344 },
-            { id: 'arbol', x: 496, y: 344 },
-            { id: 'arbol', x: 624, y: 344 },
-            { id: 'arbusto', x: 208, y: 208 },
-            { id: 'arbusto', x: 528, y: 208 },
-            { id: 'roca', x: 568, y: 272 }
-        ]
-    };
     const BLOCKERS = FARM_STATIC_BLOCKERS;
-    const GREENHOUSE_BLOCKERS = [
-        { x: 28, y: 0, w: 712, h: 44 },
-        { x: 0, y: 0, w: 28, h: WORLD.height },
-        { x: 740, y: 0, w: 28, h: WORLD.height },
-        { x: 0, y: 408, w: 344, h: 40 },
-        { x: 424, y: 408, w: 344, h: 40 }
-    ];
-    const LOCATION_BLOCKERS = {
-        village: [
-            { x: 55, y: 63, w: 100, h: 57 },
-            { x: 190, y: 63, w: 80, h: 62 },
-            { x: 305, y: 63, w: 104, h: 57 },
-            { x: 441, y: 58, w: 86, h: 68 },
-            { x: 566, y: 63, w: 112, h: 57 },
-            { x: 55, y: 310, w: 98, h: 54 },
-            { x: VILLAGE_BARTER_STALL.x, y: VILLAGE_BARTER_STALL.y + 10, w: VILLAGE_BARTER_STALL.width, h: 28 },
-            { x: VILLAGE_HARVEST_SHOWCASE.x, y: VILLAGE_HARVEST_SHOWCASE.y, w: VILLAGE_HARVEST_SHOWCASE.width, h: VILLAGE_HARVEST_SHOWCASE.height },
-            { x: VILLAGE_RUMOR_BOARD.x, y: VILLAGE_RUMOR_BOARD.y, w: VILLAGE_RUMOR_BOARD.width, h: VILLAGE_RUMOR_BOARD.height },
-            { x: VILLAGE_MEAL_TABLE.x, y: VILLAGE_MEAL_TABLE.y, w: VILLAGE_MEAL_TABLE.width, h: VILLAGE_MEAL_TABLE.height },
-            ...REST_SPOTS.filter((spot) => spot.location === 'village').map((spot) => spot.blocker)
-        ],
-        meadow: [
-            { x: 37, y: 75, w: 116, h: 64 },
-            { x: 580, y: 250, w: 122, h: 10 },
-            MEADOW_BRIDGE_BLOCKER,
-            { x: 580, y: 294, w: 122, h: 47 },
-            { x: 41, y: 165, w: 24, h: 25 },
-            { x: 691, y: 53, w: 24, h: 25 },
-            ...MINERAL_VEIN_DEFINITIONS.map((vein) => ({ x: vein.x - 10, y: vein.y - 8, w: 20, h: 16 })),
-            ...REST_SPOTS.filter((spot) => spot.location === 'meadow').map((spot) => spot.blocker)
-        ],
-        'meadow-riverbank': [],
-        forest: FOREST_BLOCKERS,
-        lookout: LOOKOUT_BLOCKERS,
-        greenhouse: GREENHOUSE_BLOCKERS
-    };
 
     const GRANDMA_HOUSE_BLOCKERS = [
         { x: 28, y: 0, w: 712, h: 44 },
@@ -22617,6 +22752,59 @@
         }
     }
 
+    function drawBiomeFlora() {
+        const season = rules.getSeasonForDay(state.day);
+        const accent = SEASON_GROUND_PALETTES[season.id].accent;
+        for (const plant of rules.getBiomeFlora(state.location, state)) {
+            if (plant.kind === 'pradera') {
+                ctx.fillStyle = CANVAS_PALETTE.pastoProfundo;
+                ctx.fillRect(plant.x + 4, plant.y + 4, 1, 7);
+                ctx.fillRect(plant.x + 2, plant.y + 7, 3, 1);
+                ctx.fillRect(plant.x + 5, plant.y + 8, 3, 1);
+                ctx.fillStyle = accent;
+                ctx.fillRect(plant.x + 2, plant.y + 1, 2, 2);
+                ctx.fillRect(plant.x + 6, plant.y + 1, 2, 2);
+                ctx.fillRect(plant.x + 4, plant.y - 1, 2, 2);
+                ctx.fillStyle = CANVAS_PALETTE.acentoUi;
+                ctx.fillRect(plant.x + 4, plant.y + 2, 2, 2);
+            } else if (plant.kind === 'helecho') {
+                ctx.fillStyle = CANVAS_PALETTE.bosque;
+                ctx.fillRect(plant.x + 4, plant.y + 3, 2, 8);
+                ctx.fillRect(plant.x + 1, plant.y + 3, 4, 2);
+                ctx.fillRect(plant.x + 5, plant.y + 5, 4, 2);
+                ctx.fillRect(plant.x + 1, plant.y + 7, 4, 2);
+                ctx.fillStyle = CANVAS_PALETTE.pastoClaro;
+                ctx.fillRect(plant.x + 2, plant.y + 3, 2, 1);
+                ctx.fillRect(plant.x + 6, plant.y + 5, 2, 1);
+                ctx.fillRect(plant.x + 2, plant.y + 7, 2, 1);
+                if (plant.variant === 2) {
+                    ctx.fillStyle = CANVAS_PALETTE.florOtono;
+                    ctx.fillRect(plant.x + 7, plant.y + 1, 2, 2);
+                }
+            } else if (plant.kind === 'ornamental') {
+                ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
+                ctx.fillRect(plant.x + 1, plant.y + 5, 8, 5);
+                ctx.fillRect(plant.x + 3, plant.y + 3, 5, 4);
+                ctx.fillStyle = CANVAS_PALETTE.pastoClaro;
+                ctx.fillRect(plant.x + 2, plant.y + 4, 2, 2);
+                ctx.fillRect(plant.x + 6, plant.y + 3, 2, 2);
+                ctx.fillStyle = accent;
+                ctx.fillRect(plant.x + 3 + plant.variant, plant.y + 2, 2, 2);
+            } else {
+                ctx.fillStyle = CANVAS_PALETTE.pastoProfundo;
+                ctx.fillRect(plant.x + 2, plant.y + 6, 2, 4);
+                ctx.fillRect(plant.x + 5, plant.y + 4, 2, 6);
+                ctx.fillStyle = CANVAS_PALETTE.pastoClaro;
+                ctx.fillRect(plant.x + 1, plant.y + 4, 3, 2);
+                ctx.fillRect(plant.x + 5, plant.y + 2, 3, 2);
+                if (plant.variant === 1) {
+                    ctx.fillStyle = accent;
+                    ctx.fillRect(plant.x + 6, plant.y + 1, 2, 2);
+                }
+            }
+        }
+    }
+
     function drawMapExits() {
         for (const exit of MAP_EXITS[state.location] || []) {
             ctx.fillStyle = '#765338';
@@ -23289,6 +23477,7 @@
             drawGrandmaHouseInterior();
         } else {
             drawGround();
+            drawBiomeFlora();
             drawStonePaths();
             drawQualityHerbPatches();
             drawBuildings();
