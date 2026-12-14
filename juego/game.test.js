@@ -3415,10 +3415,15 @@ test('el herbario oculta los datos hasta recoger cada planta y conserva los desc
         { id: 'bayas_silvestres', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'hierba_aromatica', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'seta_del_prado', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
-        { id: 'flor_silvestre', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false }
+        { id: 'flor_silvestre', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'hoja_de_aliso', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'hoja_de_ginkgo', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'hoja_de_arce', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'hoja_de_abeto', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false }
     ]);
 
     const seasonDays = { primavera: 1, verano: 8, otono: 15, invierno: 22 };
+    const seasonNames = { primavera: 'Primavera', verano: 'Verano', otono: 'Otoño', invierno: 'Invierno' };
     for (const resourceId of ['bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre']) {
         const resource = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === resourceId);
         state.location = resource.location;
@@ -3428,7 +3433,8 @@ test('el herbario oculta los datos hasta recoger cada planta y conserva los desc
         assert.deepEqual(rules.getWildPlantHerbarium(state).find((item) => item.id === resource.id), {
             id: resource.id,
             name: resource.name,
-            zone: 'Prado del Río',
+            zone: resource.location === 'meadow' ? 'Prado del Río' : 'Bosque de los Susurros',
+            seasonNames: resource.seasons.map((season) => seasonNames[season]),
             respawnDays: resource.respawnDays,
             discovered: true
         });
@@ -3447,6 +3453,65 @@ test('el herbario normaliza descubrimientos inválidos y recupera plantas de gua
     assert.deepEqual(restored.discoveredWildPlants, ['bayas_silvestres', 'hierba_aromatica']);
     assert.equal(rules.getWildPlantHerbarium(restored).find((item) => item.id === 'hierba_aromatica').discovered, true);
     assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).discoveredWildPlants, []);
+});
+
+test('las hojas del valle revelan su forma, zona y estación al recogerlas y conservan el descubrimiento', () => {
+    const state = newState();
+    const leaves = rules.WILD_RESOURCE_DEFINITIONS.filter((resource) => resource.art === 'leaf');
+    const expectedLeaves = [
+        { id: 'hoja_de_aliso', location: 'meadow', seasons: ['primavera'], leafShape: 'lanceolate', color: '#88b75b' },
+        { id: 'hoja_de_ginkgo', location: 'meadow', seasons: ['verano'], leafShape: 'fan', color: '#e5c852' },
+        { id: 'hoja_de_arce', location: 'forest', seasons: ['otono'], leafShape: 'lobed', color: '#c95b4b' },
+        { id: 'hoja_de_abeto', location: 'forest', seasons: ['invierno'], leafShape: 'needle', color: '#51775a' }
+    ];
+    const seasonDays = { primavera: 1, verano: 8, otono: 15, invierno: 22 };
+    const seasonNames = { primavera: 'Primavera', verano: 'Verano', otono: 'Otoño', invierno: 'Invierno' };
+
+    assert.deepEqual(leaves.map(({ id, location, seasons, leafShape, color }) => ({
+        id, location, seasons, leafShape, color
+    })), expectedLeaves);
+
+    for (const leaf of leaves) {
+        const hiddenEntry = rules.getWildPlantHerbarium(state).find((entry) => entry.id === leaf.id);
+        assert.deepEqual(hiddenEntry, {
+            id: leaf.id,
+            name: 'Desconocida',
+            zone: 'Por descubrir',
+            seasonNames: [],
+            respawnDays: null,
+            discovered: false
+        });
+
+        state.player = { x: leaf.x - 16, y: leaf.y - 24 };
+        state.day = seasonDays[leaf.seasons[0]];
+        state.location = leaf.location === 'meadow' ? 'forest' : 'meadow';
+        assert.equal(rules.gatherWildResource(state, leaf.id).code, 'not-at-resource');
+
+        state.location = leaf.location;
+        state.day = leaf.seasons[0] === 'primavera' ? 8 : 1;
+        assert.equal(rules.gatherWildResource(state, leaf.id).code, 'out-of-season');
+        assert.equal(state.inventory[leaf.id], 0);
+
+        state.day = seasonDays[leaf.seasons[0]];
+        const result = rules.gatherWildResource(state, leaf.id);
+        assert.equal(result.code, 'gathered');
+        assert.deepEqual(rules.getWildPlantHerbarium(state).find((entry) => entry.id === leaf.id), {
+            id: leaf.id,
+            name: leaf.name,
+            zone: leaf.location === 'meadow' ? 'Prado del Río' : 'Bosque de los Susurros',
+            seasonNames: [seasonNames[leaf.seasons[0]]],
+            respawnDays: leaf.respawnDays,
+            discovered: true
+        });
+        assert.equal(rules.gatherWildResource(state, leaf.id).code, 'not-ready');
+        state.day = result.nextAvailableDay;
+        assert.equal(rules.gatherWildResource(state, leaf.id).code, 'gathered');
+        assert.equal(state.discoveredWildPlants.filter((resourceId) => resourceId === leaf.id).length, 1);
+    }
+
+    assert.equal(state.discoveredWildPlants.length, leaves.length);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getWildPlantHerbarium(restored), rules.getWildPlantHerbarium(state));
 });
 
 test('la recolección silvestre respeta la estación y conserva los descubrimientos', () => {
