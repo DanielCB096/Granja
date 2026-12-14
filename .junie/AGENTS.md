@@ -10,6 +10,7 @@ Todo el juego jugable vive en `juego/`; el resto son assets, generadores y docum
 | Comprobar sintaxis | `node --check .\juego\game.js` |
 | Suite completa (obligatoria antes de cerrar) | `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js` |
 | Servir el juego | `python -m http.server 8000` (desde la raíz) → `http://localhost:8000/juego/` |
+| Prueba visual + consola + captura | `node herramientas/agentes/Probar-Juego.mjs http://127.0.0.1:8000/juego/ captura.png` (silenciosa, perfil temporal; ver skill `probar-en-navegador`) |
 
 No hay build, ni `package.json`, ni dependencias de npm. NO ejecutes `npm install`.
 
