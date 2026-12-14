@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 535/535.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **184 propuestas cerradas, 2 en curso y 7 disponibles.** Suite final: 535/535; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 545/545.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **186 propuestas cerradas, 0 en curso y 7 disponibles.** Suite final: 545/545; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1774,12 +1774,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-179](docs/agentes/PF-179-cartas-del-valle.md)
 
 ### PF-180 — Hotel de insectos del valle
-- **Estado:** En curso
-- **Responsable:** agente-151
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-133
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir un pequeño hotel de insectos para atraer polinizadores y observar cómo cambian sus visitas con estaciones y clima.
 - **Listo cuando:** el hotel se coloca en una posición válida y se construye con materiales; las visitas son reproducibles; cada especie se registra una vez; los sprites existen y pasan assets.test.js.
+- **Informe:** [PF-180](docs/agentes/PF-180-hotel-insectos-del-valle.md)
 
 ### PF-181 — Diario de regalos descubiertos
 - **Estado:** Hecha
@@ -1827,12 +1828,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-185](docs/agentes/PF-185-torneo-pesca-valle.md)
 
 ### PF-186 — Microclimas del valle
-- **Estado:** En curso
-- **Responsable:** agente-157
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-140
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** representar pequeñas diferencias de clima entre granja, prado y bosque para que cada zona tenga carácter propio y motivos distintos para explorar.
 - **Listo cuando:** el clima local es determinista por día y zona; la interfaz lo comunica al entrar; la fauna y los recursos consultan el clima del lugar sin alterar la lluvia global ni romper guardados.
+- **Informe:** [PF-186](docs/agentes/PF-186-microclimas-valle.md)
 
 ### PF-187 — Color para las etiquetas de bancales
 - **Estado:** Hecha
