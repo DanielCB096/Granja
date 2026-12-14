@@ -2891,6 +2891,42 @@ test('el clima se reconstruye desde el día y conserva el riego lluvioso al carg
     assert.equal(drySave.plots[0].wateredDay, -1);
 });
 
+test('los microclimas varían por zona y día sin cambiar la lluvia global', () => {
+    const state = newState();
+    state.day = 2;
+
+    assert.deepEqual(['farm', 'meadow', 'forest'].map((location) =>
+        rules.getLocalWeather(1, location)), ['sunny', 'sunny', 'rainy']);
+    assert.deepEqual(['farm', 'meadow', 'forest'].map((location) =>
+        rules.getLocalWeather(2, location)), ['sunny', 'rainy', 'sunny']);
+    assert.equal(rules.getLocalWeather(2, 'meadow-riverbank'), 'rainy');
+    assert.equal(rules.getLocalClimate(2, 'village'), null);
+    assert.deepEqual(rules.getLocalClimate(2, 'meadow'), {
+        day: 2,
+        location: 'meadow',
+        locationName: 'Prado del Río',
+        weather: 'rainy',
+        description: 'Una llovizna humedece la ribera.'
+    });
+    assert.equal(state.weather, 'sunny');
+    assert.equal(rules.normalizeState(state, catalog.crops, evolutions, dialogues).weather, 'sunny');
+});
+
+test('la fauna consulta el microclima local aunque la lluvia global siga seca', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.day = 2;
+    state.hour = 7;
+
+    assert.deepEqual(rules.getVisibleBirds(state.location, state.hour, state.weather, state)
+        .map((bird) => bird.id), ['martin_pescador']);
+    const observation = rules.observeBird(state, 'martin_pescador');
+
+    assert.equal(observation.ok, true);
+    assert.equal(state.birdObservations.martin_pescador.weather, 'rainy');
+    assert.equal(state.weather, 'sunny');
+});
+
 test('el cuaderno registra clima y cosecha al terminar el día', () => {
     const state = newState();
     const harvest = plantAndHarvest(state, 0, 'lechuga');
@@ -3057,7 +3093,7 @@ test('los peces nocturnos del río respetan el horario y el clima', () => {
     state.hour = 5;
     assert.equal(rules.catchFish(state, () => 0.5).fish.id, 'pescado_luna');
 
-    state.weather = 'rainy';
+    state.day = 2;
     state.hour = 20;
     assert.equal(rules.catchFish(state, () => 0.5).code, 'no-fish-available');
     state.hour = 21;
@@ -3077,6 +3113,7 @@ test('el estanque construido permite pescar especies nocturnas según hora y cli
     state.hour = 20;
     assert.equal(rules.catchFish(state, () => 0.5).fish.id, 'pescado_luciernaga');
 
+    state.day = 3;
     state.weather = 'rainy';
     state.hour = 21;
     assert.equal(rules.catchFish(state, () => 0.5).code, 'no-fish-available');
@@ -3090,7 +3127,7 @@ test('el desafío de pesca nocturna captura, registra una sola vez y conserva el
     const state = newState();
     state.location = 'meadow';
     state.player = { x: rules.FISHING_SPOT.x - 16, y: rules.FISHING_SPOT.y - 24 };
-    state.weather = 'rainy';
+    state.day = 2;
     state.hour = 22;
 
     const started = rules.startFishingChallenge(state, () => 0.99);
@@ -3116,6 +3153,7 @@ test('el desafío nocturno del estanque también permite pescar con lluvia', () 
     state.location = 'farm';
     state.player = { x: rules.FISH_POND_SITE.x - 16, y: rules.FISH_POND_SITE.y - 24 };
     state.fishPond.built = true;
+    state.day = 3;
     state.weather = 'rainy';
     state.hour = 22;
 
@@ -3149,7 +3187,7 @@ test('el desafío de pesca repite el patrón para la misma especie y condiciones
     assert.notDeepEqual(laterChallenge.challenge.pattern, challenge.challenge.pattern);
 
     const rainy = structuredClone(state);
-    rainy.weather = 'rainy';
+    rainy.day = 2;
     const rainyChallenge = rules.startFishingChallenge(rainy, () => 0.99);
     assert.notDeepEqual(rainyChallenge.challenge.pattern, challenge.challenge.pattern);
 
@@ -3784,6 +3822,25 @@ test('la recolección silvestre exige el prado y estar junto al recurso', () => 
     assert.equal(rules.gatherWildResource(state, 'recurso-inexistente').code, 'invalid-resource');
 });
 
+test('los recursos silvestres respetan el microclima local al recolectarse', () => {
+    const state = newState();
+    const mushroom = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === 'seta_del_prado');
+    state.location = 'meadow';
+    state.day = 16;
+    state.player = { x: mushroom.x - 16, y: mushroom.y - 24 };
+
+    assert.equal(rules.getLocalWeather(state.day, state.location), 'sunny');
+    assert.equal(rules.gatherWildResource(state, mushroom.id).code, 'wrong-weather');
+    assert.equal(state.inventory[mushroom.id] || 0, 0);
+    assert.equal(rules.getWildResourceAlmanac(state).find((item) => item.id === mushroom.id).available, false);
+
+    state.day = 17;
+    assert.equal(rules.getLocalWeather(state.day, state.location), 'rainy');
+    assert.equal(rules.getWildResourceAlmanac(state).find((item) => item.id === mushroom.id).available, true);
+    assert.equal(rules.gatherWildResource(state, mushroom.id).ok, true);
+    assert.equal(state.weather, 'sunny');
+});
+
 test('la flor silvestre se recoge, reaparece y conserva su disponibilidad al cargar', () => {
     const state = newState();
     const flower = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === 'flor_silvestre');
@@ -3845,7 +3902,7 @@ test('el herbario oculta los datos hasta recoger cada planta y conserva los desc
     for (const resourceId of ['bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre']) {
         const resource = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === resourceId);
         state.location = resource.location;
-        state.day = seasonDays[resource.seasons[0]];
+        state.day = resource.id === 'seta_del_prado' ? 17 : seasonDays[resource.seasons[0]];
         state.player = { x: resource.x - 16, y: resource.y - 24 };
         assert.equal(rules.gatherWildResource(state, resource.id).ok, true);
         assert.deepEqual(rules.getWildPlantHerbarium(state).find((item) => item.id === resource.id), {
@@ -3963,7 +4020,7 @@ test('la recolección silvestre distingue los recursos del bosque y del prado', 
     const state = newState();
     const chestnut = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === 'castana_bosque');
     assert.equal(chestnut.location, 'forest');
-    state.day = 15;
+    state.day = 16;
     state.player = { x: chestnut.x - 16, y: chestnut.y - 24 };
 
     assert.equal(rules.gatherWildResource(state, chestnut.id).code, 'not-at-resource');
@@ -5992,6 +6049,21 @@ test('la afinidad de lluvia regala bayas solo cuando llueve y se conserva al gua
     assert.ok(!sunnyEvents.some((event) => event.type === 'creature-affinity'));
 });
 
+test('la afinidad del compañero usa la lluvia local sin alterar el clima global', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.companion.species = 'marea';
+    state.hour = 23;
+
+    const events = rules.advanceHours(state, 1, cropsById, evolutions);
+
+    assert.equal(state.day, 2);
+    assert.equal(state.weather, 'sunny');
+    assert.equal(rules.getLocalWeather(state.day, state.location), 'rainy');
+    assert.equal(state.inventory.bayas_silvestres, 1);
+    assert.ok(events.some((event) => event.type === 'creature-affinity' && event.affinity === 'rainy'));
+});
+
 test('las afinidades de sol y noche entregan un recurso una sola vez por día', () => {
     const sunnyState = newState();
     sunnyState.companion.species = 'brasa';
@@ -6347,8 +6419,8 @@ test('observar un ave de nido registra una sola visita y conserva el nido al car
 
 test('la guía muestra el hábitat del origen observado sin duplicar la especie', () => {
     const feederState = newState();
+    feederState.day = 3;
     feederState.hour = 12;
-    feederState.weather = 'rainy';
     feederState.decorations = [{ id: 'comedero_aves', x: 480, y: 192, feedDay: feederState.day }];
     const feederObservation = rules.observeBird(feederState, 'carbonero');
 
@@ -6384,12 +6456,12 @@ test('la guía muestra el hábitat del origen observado sin duplicar la especie'
 
 test('el primer avistamiento guarda fecha, hora, clima y origen sin duplicarse', () => {
     const state = newState();
-    state.day = 12;
+    state.day = 11;
     state.hour = 7.5;
     state.weather = 'sunny';
 
     const observed = rules.observeBird(state, 'gorrion');
-    const firstObservation = { day: 12, hour: 7.5, weather: 'sunny', origin: 'farm' };
+    const firstObservation = { day: 11, hour: 7.5, weather: 'sunny', origin: 'farm' };
 
     assert.equal(observed.ok, true);
     assert.deepEqual(state.birdObservations, { gorrion: firstObservation });
@@ -6436,14 +6508,14 @@ test('el historial de aves antiguo y corrupto se sanea sin inventar avistamiento
 
 test('observar aves de nido exige una caja y las condiciones correctas', () => {
     const state = newState();
-    state.day = 1;
+    state.day = 3;
     state.hour = 7;
-    state.weather = 'sunny';
+    state.weather = 'rainy';
 
     assert.equal(rules.observeBird(state, 'carbonero').code, 'not-available');
     state.decorations = [{ id: 'caja_nido', x: 32, y: 160 }];
-    state.weather = 'rainy';
     assert.equal(rules.observeBird(state, 'carbonero').code, 'not-available');
+    state.day = 1;
     state.weather = 'sunny';
     state.hour = 12;
     assert.equal(rules.observeBird(state, 'carbonero').code, 'not-available');
@@ -6456,7 +6528,7 @@ test('observar aves exige sus condiciones y no registra dos veces la misma espec
     assert.equal(rules.observeBird(state, 'martin_pescador').code, 'not-available');
 
     state.location = 'meadow';
-    state.weather = 'rainy';
+    state.day = 2;
     assert.equal(rules.observeBird(state, 'martin_pescador').ok, true);
     assert.deepEqual(state.discoveredBirds, ['martin_pescador']);
     assert.equal(rules.observeBird(state, 'martin_pescador').code, 'already-observed');
@@ -6486,10 +6558,10 @@ test('las luciérnagas del observatorio aparecen según la zona, la hora y el cl
     assert.deepEqual(rules.getVisibleObservatoryFireflies(state).map((firefly) => firefly.id), ['luciernaga_dorada']);
 
     state.location = 'forest';
+    state.day = 2;
     state.hour = 21;
     assert.deepEqual(rules.getVisibleObservatoryFireflies(state).map((firefly) => firefly.id), ['luciernaga_azul']);
     state.location = 'meadow';
-    state.weather = 'rainy';
     assert.deepEqual(rules.getVisibleObservatoryFireflies(state).map((firefly) => firefly.id), ['luciernaga_verde']);
 
     state.hour = 19.99;
@@ -6582,8 +6654,10 @@ test('rellenar el comedero consume una semilla y atrae aves según la hora y el 
     assert.deepEqual(rules.getVisibleBirds('farm', 7, 'sunny', state)
         .filter((bird) => bird.feederOnly).map((bird) => bird.id), ['jilguero']);
     assert.equal(rules.observeBird(state, 'jilguero').ok, true);
+    state.day = 3;
+    state.inventory.semilla_lechuga = 1;
+    assert.equal(rules.refillBirdFeeder(state, 0, catalog.crops).ok, true);
     state.hour = 12;
-    state.weather = 'rainy';
     assert.deepEqual(rules.getVisibleBirds('farm', 12, 'rainy', state)
         .filter((bird) => bird.feederOnly).map((bird) => bird.id), ['carbonero']);
     assert.equal(rules.observeBird(state, 'carbonero').ok, true);
@@ -9861,7 +9935,7 @@ test('las luciérnagas solo aparecen en noches despejadas del prado y se captura
     state.hour = 23;
     assert.deepEqual(rules.getVisibleFireflies(state), []);
     state.hour = 20;
-    state.weather = 'rainy';
+    state.day = 2;
     assert.deepEqual(rules.getVisibleFireflies(state), []);
     state.weather = 'sunny';
     state.location = 'village';
@@ -10299,15 +10373,15 @@ test('las huellas nocturnas aparecen de forma reproducible por zona, hora y clim
         const state = newState();
         state.location = species.location;
         state.hour = species.fromHour;
-        state.weather = species.weather;
+        state.day = [1, 2, 3].find((day) => rules.getLocalWeather(day, species.location) === species.weather);
 
         assert.deepEqual(rules.getVisibleNocturnalTracks(state).map((track) => track.id), [species.id]);
         state.hour = species.untilHour;
         assert.equal(rules.getVisibleNocturnalTracks(state).some((track) => track.id === species.id), false);
         state.hour = species.fromHour;
-        state.weather = species.weather === 'sunny' ? 'rainy' : 'sunny';
+        state.day = [1, 2, 3].find((day) => rules.getLocalWeather(day, species.location) !== species.weather);
         assert.equal(rules.getVisibleNocturnalTracks(state).some((track) => track.id === species.id), false);
-        state.weather = species.weather;
+        state.day = [1, 2, 3].find((day) => rules.getLocalWeather(day, species.location) === species.weather);
         state.location = species.location === 'forest' ? 'farm' : 'forest';
         assert.equal(rules.getVisibleNocturnalTracks(state).some((track) => track.id === species.id), false);
     }
@@ -10321,7 +10395,6 @@ test('examinar huellas registra cada especie una sola vez y la guía conserva pi
     const state = newState();
     state.location = species.location;
     state.hour = species.fromHour;
-    state.weather = species.weather;
 
     assert.equal(rules.examineNocturnalTrack(state, 'fauna-inexistente').code, 'invalid-species');
     assert.equal(rules.examineNocturnalTrack(state, species.id).ok, true);
@@ -10337,7 +10410,7 @@ test('examinar huellas registra cada especie una sola vez y la guía conserva pi
     assert.equal(pending.name, '???');
     assert.equal(typeof pending.hint, 'string');
 
-    state.weather = species.weather === 'sunny' ? 'rainy' : 'sunny';
+    state.day = 2;
     assert.equal(rules.examineNocturnalTrack(state, species.id).code, 'not-available');
 });
 
