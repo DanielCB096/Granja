@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 558/558.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **188 propuestas cerradas, 0 en curso y 5 disponibles.** Suite final: 558/558; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 581/581.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **191 propuestas cerradas, 1 en curso y 2 disponibles.** Suite final: 581/581; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1870,7 +1870,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-189](docs/agentes/PF-189-humedal-del-remanso.md)
 
 ### PF-190 — Barrio del Mercado de Villa Semilla
-- **Estado:** Disponible
+- **Estado:** En curso
 - **Responsable:** —
 - **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
