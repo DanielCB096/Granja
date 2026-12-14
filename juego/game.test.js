@@ -3348,6 +3348,100 @@ test('el estanque limita su población, produce tras varios días y recoge cada 
     assert.equal(rules.collectFishPondOutput(restored, 'pescado_carpa').code, 'not-ready');
 });
 
+test('la charca se construye con materiales una vez y conserva sus avistamientos', () => {
+    const state = newState();
+    const site = rules.AMPHIBIAN_POND_SITE;
+    state.player = { x: site.x - 16, y: site.y - 24 };
+
+    state.location = 'meadow';
+    assert.equal(rules.buildAmphibianPond(state).code, 'wrong-location');
+    state.location = 'farm';
+    state.player.x -= 100;
+    assert.equal(rules.buildAmphibianPond(state).code, 'too-far');
+
+    state.player.x = site.x - 16;
+    state.inventory.barro = rules.AMPHIBIAN_POND_MATERIALS.barro - 1;
+    state.inventory.flor_silvestre = rules.AMPHIBIAN_POND_MATERIALS.flor_silvestre;
+    const missing = rules.buildAmphibianPond(state);
+    assert.equal(missing.code, 'not-enough-materials');
+    assert.equal(state.inventory.barro, rules.AMPHIBIAN_POND_MATERIALS.barro - 1);
+    assert.equal(state.inventory.flor_silvestre, rules.AMPHIBIAN_POND_MATERIALS.flor_silvestre);
+
+    state.inventory.barro = rules.AMPHIBIAN_POND_MATERIALS.barro;
+    assert.equal(rules.buildAmphibianPond(state).code, 'built');
+    assert.equal(state.amphibianPondBuilt, true);
+    assert.equal(state.inventory.barro, 0);
+    assert.equal(state.inventory.flor_silvestre, 0);
+    assert.equal(rules.buildAmphibianPond(state).code, 'already-built');
+
+    state.discoveredAmphibians = [rules.AMPHIBIAN_SPECIES[0].id];
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.amphibianPondBuilt, true);
+    assert.deepEqual(restored.discoveredAmphibians, state.discoveredAmphibians);
+
+    const corrupted = rules.normalizeState({
+        ...state,
+        discoveredAmphibians: [rules.AMPHIBIAN_SPECIES[0].id, 'anfibio-inventado', rules.AMPHIBIAN_SPECIES[0].id]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.discoveredAmphibians, [rules.AMPHIBIAN_SPECIES[0].id]);
+});
+
+test('los anfibios aparecen de forma reproducible según estación, clima y horario', () => {
+    const state = newState();
+    const site = rules.AMPHIBIAN_POND_SITE;
+    state.player = { x: site.x - 16, y: site.y - 24 };
+    state.inventory.barro = rules.AMPHIBIAN_POND_MATERIALS.barro;
+    state.inventory.flor_silvestre = rules.AMPHIBIAN_POND_MATERIALS.flor_silvestre;
+    rules.buildAmphibianPond(state);
+
+    const seasonDays = { primavera: 1, verano: 8, otono: 15, invierno: 22 };
+    for (const amphibian of rules.AMPHIBIAN_SPECIES) {
+        state.day = seasonDays[amphibian.season];
+        state.weather = amphibian.weather;
+        state.hour = amphibian.fromHour;
+        assert.deepEqual(rules.getVisibleAmphibians(state).map((item) => item.id), [amphibian.id]);
+
+        state.hour = amphibian.untilHour;
+        assert.deepEqual(rules.getVisibleAmphibians(state), []);
+    }
+
+    const amphibian = rules.AMPHIBIAN_SPECIES[0];
+    state.day = seasonDays[amphibian.season];
+    state.weather = amphibian.weather === 'sunny' ? 'rainy' : 'sunny';
+    state.hour = amphibian.fromHour;
+    assert.deepEqual(rules.getVisibleAmphibians(state), []);
+});
+
+test('observar anfibios exige estar junto a la charca y registra cada especie una sola vez', () => {
+    const state = newState();
+    const amphibian = rules.AMPHIBIAN_SPECIES[0];
+    const site = rules.AMPHIBIAN_POND_SITE;
+    state.player = { x: site.x - 16, y: site.y - 24 };
+    state.day = { primavera: 1, verano: 8, otono: 15, invierno: 22 }[amphibian.season];
+    state.weather = amphibian.weather;
+    state.hour = amphibian.fromHour;
+
+    assert.equal(rules.observeAmphibian(state, amphibian.id).code, 'pond-not-built');
+    state.location = 'meadow';
+    assert.equal(rules.observeAmphibian(state, amphibian.id).code, 'wrong-location');
+    state.location = 'farm';
+    state.inventory.barro = rules.AMPHIBIAN_POND_MATERIALS.barro;
+    state.inventory.flor_silvestre = rules.AMPHIBIAN_POND_MATERIALS.flor_silvestre;
+    rules.buildAmphibianPond(state);
+    state.player.x -= 100;
+    assert.equal(rules.observeAmphibian(state, amphibian.id).code, 'too-far');
+    state.player.x = site.x - 16;
+    assert.equal(rules.observeAmphibian(state, 'anfibio-inventado').code, 'invalid-amphibian');
+    state.weather = amphibian.weather === 'sunny' ? 'rainy' : 'sunny';
+    assert.equal(rules.observeAmphibian(state, amphibian.id).code, 'not-available');
+
+    state.weather = amphibian.weather;
+    const observed = rules.observeAmphibian(state, amphibian.id);
+    assert.equal(observed.code, 'observed');
+    assert.equal(rules.observeAmphibian(state, amphibian.id).code, 'already-observed');
+    assert.deepEqual(state.discoveredAmphibians, [amphibian.id]);
+});
+
 test('la recolección silvestre exige el prado y estar junto al recurso', () => {
     const state = newState();
     const resource = rules.WILD_RESOURCE_DEFINITIONS[0];
