@@ -240,6 +240,79 @@ test('las alarmas se normalizan y permanecen aisladas en cada partida guardada',
     assert.deepEqual(restoredInvalid.dayAlarms, []);
 });
 
+test('la lista personal permite crear, editar, completar y eliminar hasta diez tareas', () => {
+    const state = newState();
+    assert.deepEqual(state.personalTasks, []);
+
+    const tasks = Array.from({ length: 10 }, (_, index) =>
+        rules.addPersonalTask(state, `  Tarea ${index + 1}  `));
+
+    assert.ok(tasks.every((result) => result.ok));
+    assert.equal(state.personalTasks.length, 10);
+    assert.equal(state.personalTasks[0].text, 'Tarea 1');
+    assert.equal(rules.addPersonalTask(state, 'Una tarea más').code, 'limit-reached');
+    assert.equal(rules.addPersonalTask(state, '   ').code, 'invalid-text');
+    assert.equal(rules.addPersonalTask(state, 'x'.repeat(rules.MAX_PERSONAL_TASK_TEXT_LENGTH + 1)).code, 'invalid-text');
+
+    const updated = rules.updatePersonalTask(state, tasks[0].task.id, 'Atar los tomates');
+    assert.deepEqual(updated, {
+        ok: true,
+        code: 'updated',
+        task: { id: tasks[0].task.id, text: 'Atar los tomates', completed: false }
+    });
+    assert.equal(rules.setPersonalTaskCompleted(state, tasks[0].task.id, true).task.completed, true);
+    assert.equal(rules.removePersonalTask(state, tasks[1].task.id).ok, true);
+    assert.equal(state.personalTasks.length, 9);
+    assert.equal(rules.removePersonalTask(state, tasks[1].task.id).code, 'task-not-found');
+});
+
+test('las tareas personales se aíslan por partida y se sanea el guardado antiguo o corrupto', () => {
+    const firstState = newState();
+    const created = rules.addPersonalTask(firstState, '  Regar el huerto  ');
+    const firstSlot = rules.createSaveSlot([], firstState);
+    const secondSlot = rules.createSaveSlot(firstSlot.slots, newState());
+
+    const restoredFirst = rules.normalizeState(firstSlot.slot.state, catalog.crops, evolutions, dialogues);
+    const restoredSecond = rules.normalizeState(secondSlot.slot.state, catalog.crops, evolutions, dialogues);
+    const restoredOldSave = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    const restoredCorruptSave = rules.normalizeState({
+        version: 1,
+        personalTasks: [
+            null,
+            { id: 1, text: '   ', completed: false },
+            { id: 'incorrecto', text: ' Cosechar fresas ', completed: 'sí' },
+            { id: 1, text: 'x'.repeat(rules.MAX_PERSONAL_TASK_TEXT_LENGTH + 5), completed: true },
+            ...Array.from({ length: 12 }, (_, index) => ({
+                id: index + 10,
+                text: `Tarea ${index}`,
+                completed: false
+            }))
+        ]
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.equal(created.ok, true);
+    assert.deepEqual(restoredFirst.personalTasks, [{ id: 1, text: 'Regar el huerto', completed: false }]);
+    assert.deepEqual(restoredSecond.personalTasks, []);
+    assert.deepEqual(restoredOldSave.personalTasks, []);
+    assert.equal(restoredCorruptSave.personalTasks.length, rules.MAX_PERSONAL_TASKS);
+    assert.deepEqual(restoredCorruptSave.personalTasks.slice(0, 2), [
+        { id: 1, text: 'Cosechar fresas', completed: false },
+        { id: 2, text: 'x'.repeat(rules.MAX_PERSONAL_TASK_TEXT_LENGTH), completed: true }
+    ]);
+    assert.equal(new Set(restoredCorruptSave.personalTasks.map((task) => task.id)).size,
+        restoredCorruptSave.personalTasks.length);
+});
+
+test('la lista personal de tareas tiene controles accesibles para el ciclo completo', () => {
+    assert.match(htmlSource, /id="personal-tasks-open"[^>]*aria-controls="personal-tasks-panel"/);
+    assert.match(htmlSource, /id="personal-task-form"/);
+    assert.match(htmlSource, /id="personal-task-list"[^>]*aria-label=/);
+    assert.match(gameSource, /function renderPersonalTasks\(\)/);
+    assert.match(gameSource, /rules\.setPersonalTaskCompleted\(/);
+    assert.match(gameSource, /rules\.updatePersonalTask\(/);
+    assert.match(gameSource, /rules\.removePersonalTask\(/);
+});
+
 test('el nombre de la granja se guarda, se recorta y se restaura al cargar', () => {
     const state = rules.createInitialState(catalog.crops);
     assert.equal(state.farmName, rules.DEFAULT_FARM_NAME);

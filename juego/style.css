@@ -270,6 +270,21 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .day-alarm-entry-details strong { color: #315640; }
 .day-alarm-entry-details p { margin: 2px 0 0; color: #657766; font-size: 0.82rem; overflow-wrap: anywhere; }
 .day-alarm-empty { margin: 0; padding: 8px; color: #657766; font-size: 0.84rem; }
+.personal-tasks-panel { width: min(680px, calc(100vw - 32px)); }
+.personal-tasks-summary, .personal-task-help, .personal-task-message { margin: 0 0 8px; color: #657766; font-size: 0.84rem; line-height: 1.4; }
+.personal-task-form { display: grid; gap: 7px; margin-bottom: 12px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #f5f8ee; }
+.personal-task-form label { display: grid; gap: 4px; color: #536857; font-size: 0.8rem; font-weight: 800; }
+.personal-task-form input[type="text"] { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
+.personal-task-help, .personal-task-message { margin: 0; }
+.personal-task-form-actions, .personal-task-entry-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.personal-task-form-actions button, .personal-task-entry-actions button { padding: 7px 10px; font-size: 0.78rem; }
+.personal-task-list { display: grid; gap: 7px; max-height: min(48vh, 360px); overflow-y: auto; margin: 0; padding: 2px; list-style: none; }
+.personal-task-entry { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #e2e8db; border-radius: 9px; padding: 9px 10px; background: #fbfcf5; }
+.personal-task-label { display: flex; min-width: 0; align-items: flex-start; gap: 8px; color: #536857; font-size: 0.86rem; line-height: 1.4; overflow-wrap: anywhere; }
+.personal-task-label input { flex: 0 0 auto; margin: 3px 0 0; accent-color: #4a7952; }
+.personal-task-entry.completed .personal-task-text { color: #899184; text-decoration: line-through; }
+.personal-task-entry-actions { flex: 0 0 auto; }
+.personal-task-empty { margin: 0; padding: 8px; color: #657766; font-size: 0.84rem; }
 .dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .postcard-album-panel[hidden], .bird-guide-panel[hidden], .fish-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .chicken-coop-panel[hidden], .goat-stable-panel[hidden], .snail-race-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
 .pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }

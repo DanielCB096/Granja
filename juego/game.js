@@ -41,6 +41,8 @@
     const MAX_MAP_MARKER_NAME_LENGTH = 40;
     const MAX_DAY_ALARMS = 3;
     const MAX_DAY_ALARM_TEXT_LENGTH = 80;
+    const MAX_PERSONAL_TASKS = 10;
+    const MAX_PERSONAL_TASK_TEXT_LENGTH = 80;
     const DEFAULT_FARM_NAME = 'Granja Brisa';
     const MAX_FARM_NAME_LENGTH = 24;
     const LOCATION_NAMES = {
@@ -5252,6 +5254,7 @@
             dailyHarvestYield: 0,
             harvestSeed: INITIAL_HARVEST_SEED,
             rainbowDay: null,
+            personalTasks: [],
             favoriteCookingRecipes: [],
             cookingBatchHistory: [],
             favoriteSeeds: [],
@@ -11247,6 +11250,116 @@
         return { ok: true, code: 'removed', alarm };
     }
 
+    function normalizePersonalTasks(rawTasks) {
+        if (!Array.isArray(rawTasks)) {
+            return [];
+        }
+        const tasks = [];
+        const seenIds = new Set();
+        let nextId = 1;
+        for (const rawTask of rawTasks) {
+            if (!rawTask || typeof rawTask !== 'object' || Array.isArray(rawTask) || typeof rawTask.text !== 'string') {
+                continue;
+            }
+            const text = rawTask.text.trim().slice(0, MAX_PERSONAL_TASK_TEXT_LENGTH);
+            if (!text) {
+                continue;
+            }
+            let id = Number.isSafeInteger(rawTask.id) && rawTask.id > 0 && !seenIds.has(rawTask.id)
+                ? rawTask.id
+                : null;
+            if (id === null) {
+                while (seenIds.has(nextId)) {
+                    nextId += 1;
+                }
+                id = nextId;
+                nextId += 1;
+            }
+            tasks.push({ id, text, completed: rawTask.completed === true });
+            seenIds.add(id);
+            if (tasks.length >= MAX_PERSONAL_TASKS) {
+                break;
+            }
+        }
+        return tasks;
+    }
+
+    function validatePersonalTaskText(text) {
+        if (typeof text !== 'string' || !text.trim() || text.trim().length > MAX_PERSONAL_TASK_TEXT_LENGTH) {
+            return { ok: false, code: 'invalid-text' };
+        }
+        return { ok: true, text: text.trim() };
+    }
+
+    function addPersonalTask(state, text) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const validation = validatePersonalTaskText(text);
+        if (!validation.ok) {
+            return validation;
+        }
+        const tasks = normalizePersonalTasks(state.personalTasks);
+        if (tasks.length >= MAX_PERSONAL_TASKS) {
+            return { ok: false, code: 'limit-reached' };
+        }
+        let id = 1;
+        while (tasks.some((task) => task.id === id)) {
+            id += 1;
+        }
+        const task = { id, text: validation.text, completed: false };
+        state.personalTasks = [...tasks, task];
+        return { ok: true, code: 'created', task };
+    }
+
+    function updatePersonalTask(state, taskId, text) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const tasks = normalizePersonalTasks(state.personalTasks);
+        const existing = tasks.find((task) => task.id === taskId);
+        if (!existing) {
+            return { ok: false, code: 'task-not-found' };
+        }
+        const validation = validatePersonalTaskText(text);
+        if (!validation.ok) {
+            return validation;
+        }
+        const task = { ...existing, text: validation.text };
+        state.personalTasks = tasks.map((item) => item.id === taskId ? task : item);
+        return { ok: true, code: 'updated', task };
+    }
+
+    function setPersonalTaskCompleted(state, taskId, completed) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (typeof completed !== 'boolean') {
+            return { ok: false, code: 'invalid-completion' };
+        }
+        const tasks = normalizePersonalTasks(state.personalTasks);
+        const existing = tasks.find((task) => task.id === taskId);
+        if (!existing) {
+            return { ok: false, code: 'task-not-found' };
+        }
+        const task = { ...existing, completed };
+        state.personalTasks = tasks.map((item) => item.id === taskId ? task : item);
+        return { ok: true, code: completed ? 'completed' : 'reopened', task };
+    }
+
+    function removePersonalTask(state, taskId) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const tasks = normalizePersonalTasks(state.personalTasks);
+        const task = tasks.find((item) => item.id === taskId);
+        if (!task) {
+            return { ok: false, code: 'task-not-found' };
+        }
+        state.personalTasks = tasks.filter((item) => item.id !== taskId);
+        return { ok: true, code: 'removed', task };
+    }
+
     function collectDayAlarmEvents(state, day, fromMinutes, toMinutes) {
         return normalizeDayAlarms(state && state.dayAlarms)
             .filter((alarm) => {
@@ -11371,6 +11484,7 @@
         state.goatStable = normalizeGoatStable(raw.goatStable, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
         state.dayAlarms = normalizeDayAlarms(raw.dayAlarms);
+        state.personalTasks = normalizePersonalTasks(raw.personalTasks);
         state.weather = weatherForDay(state.day);
         state.weatherJournal = normalizeWeatherJournal(raw.weatherJournal, state.day);
         state.farmDiary = normalizeFarmDiary(raw.farmDiary, state.day);
@@ -13086,6 +13200,13 @@
         updateDayAlarm,
         removeDayAlarm,
         normalizeDayAlarms,
+        MAX_PERSONAL_TASKS,
+        MAX_PERSONAL_TASK_TEXT_LENGTH,
+        addPersonalTask,
+        updatePersonalTask,
+        setPersonalTaskCompleted,
+        removePersonalTask,
+        normalizePersonalTasks,
         recordCoinChange,
         getFarmLedger,
         exportFarmLedgerCsv,
@@ -13429,6 +13550,16 @@
         farmDiarySummary: document.getElementById('farm-diary-summary'),
         farmDiaryList: document.getElementById('farm-diary-list'),
         farmDiaryCloseButton: document.getElementById('farm-diary-close'),
+        personalTasksOpenButton: document.getElementById('personal-tasks-open'),
+        personalTasksPanel: document.getElementById('personal-tasks-panel'),
+        personalTasksSummary: document.getElementById('personal-tasks-summary'),
+        personalTasksCloseButton: document.getElementById('personal-tasks-close'),
+        personalTaskForm: document.getElementById('personal-task-form'),
+        personalTaskText: document.getElementById('personal-task-text'),
+        personalTaskSaveButton: document.getElementById('personal-task-save'),
+        personalTaskCancelButton: document.getElementById('personal-task-cancel'),
+        personalTaskMessage: document.getElementById('personal-task-message'),
+        personalTaskList: document.getElementById('personal-task-list'),
         cropRotationJournalOpenButton: document.getElementById('crop-rotation-journal-open'),
         cropRotationJournalPanel: document.getElementById('crop-rotation-journal-panel'),
         cropRotationJournalSummary: document.getElementById('crop-rotation-journal-summary'),
@@ -13987,6 +14118,7 @@
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
     let farmDiaryOpen = false;
+    let personalTasksOpen = false;
     let cropRotationJournalOpen = false;
     let explorationJournalOpen = false;
     let neighborNotebookOpen = false;
@@ -13999,6 +14131,7 @@
     let visibleSpontaneousConversationIds = new Set();
     let editingMapMarkerId = null;
     let editingDayAlarmId = null;
+    let editingPersonalTaskId = null;
     let sharedMealOpen = false;
     let sharedMealDialogue = null;
     let museumOpen = false;
@@ -14251,6 +14384,9 @@
         if (dayAlarmsOpen) {
             closeDayAlarmsPanel();
         }
+        if (personalTasksOpen) {
+            closePersonalTasksPanel();
+        }
         if (neighborNotebookOpen) {
             closeNeighborNotebook();
         }
@@ -14375,6 +14511,123 @@
             ui.saveSlotList.append(card);
         }
         ui.saveCreateButton.disabled = saveSlots.length >= SAVE_SLOT_IDS.length;
+    }
+
+    function renderPersonalTasks() {
+        const tasks = rules.normalizePersonalTasks(state.personalTasks);
+        state.personalTasks = tasks;
+        const completedCount = tasks.filter((task) => task.completed).length;
+        ui.personalTasksSummary.textContent = `${tasks.length} de ${rules.MAX_PERSONAL_TASKS} tareas · ${completedCount} completadas.`;
+        ui.personalTaskList.replaceChildren();
+        ui.personalTaskSaveButton.disabled = editingPersonalTaskId === null && tasks.length >= rules.MAX_PERSONAL_TASKS;
+        if (tasks.length === 0) {
+            const emptyMessage = document.createElement('li');
+            emptyMessage.className = 'personal-task-empty';
+            emptyMessage.textContent = 'Todavía no has anotado tareas.';
+            ui.personalTaskList.append(emptyMessage);
+            return;
+        }
+        for (const task of tasks) {
+            const entry = document.createElement('li');
+            entry.className = `personal-task-entry${task.completed ? ' completed' : ''}`;
+
+            const label = document.createElement('label');
+            label.className = 'personal-task-label';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = task.completed;
+            checkbox.dataset.personalTaskId = String(task.id);
+            checkbox.setAttribute('aria-label', `${task.completed ? 'Reabrir' : 'Completar'} tarea: ${task.text}`);
+            checkbox.addEventListener('change', () => setPersonalTaskCompletion(task.id, checkbox.checked));
+            const text = document.createElement('span');
+            text.className = 'personal-task-text';
+            text.textContent = task.text;
+            label.append(checkbox, text);
+
+            const actions = document.createElement('div');
+            actions.className = 'personal-task-entry-actions';
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'quiet-button';
+            editButton.textContent = 'Editar';
+            editButton.setAttribute('aria-label', `Editar tarea: ${task.text}`);
+            editButton.addEventListener('click', () => editPersonalTask(task));
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'quiet-button';
+            removeButton.textContent = 'Eliminar';
+            removeButton.setAttribute('aria-label', `Eliminar tarea: ${task.text}`);
+            removeButton.addEventListener('click', () => removePersonalTaskFromPanel(task.id));
+            actions.append(editButton, removeButton);
+            entry.append(label, actions);
+            ui.personalTaskList.append(entry);
+        }
+    }
+
+    function editPersonalTask(task) {
+        editingPersonalTaskId = task.id;
+        ui.personalTaskText.value = task.text;
+        ui.personalTaskSaveButton.textContent = 'Guardar tarea';
+        ui.personalTaskCancelButton.hidden = false;
+        ui.personalTaskMessage.textContent = `Editando «${task.text}».`;
+        renderPersonalTasks();
+        ui.personalTaskText.focus();
+    }
+
+    function resetPersonalTaskForm(message = '') {
+        editingPersonalTaskId = null;
+        ui.personalTaskForm.reset();
+        ui.personalTaskSaveButton.textContent = 'Añadir tarea';
+        ui.personalTaskCancelButton.hidden = true;
+        ui.personalTaskMessage.textContent = message;
+        renderPersonalTasks();
+    }
+
+    function submitPersonalTaskForm(event) {
+        event.preventDefault();
+        const editing = editingPersonalTaskId !== null;
+        const result = editing
+            ? rules.updatePersonalTask(state, editingPersonalTaskId, ui.personalTaskText.value)
+            : rules.addPersonalTask(state, ui.personalTaskText.value);
+        if (!result.ok) {
+            const messages = {
+                'invalid-text': `Escribe una tarea de hasta ${rules.MAX_PERSONAL_TASK_TEXT_LENGTH} caracteres.`,
+                'limit-reached': `Solo puedes anotar ${rules.MAX_PERSONAL_TASKS} tareas.`,
+                'task-not-found': 'Esa tarea ya no está disponible.'
+            };
+            ui.personalTaskMessage.textContent = messages[result.code] || 'No se pudo guardar la tarea.';
+            return;
+        }
+        resetPersonalTaskForm(editing ? 'Tarea actualizada.' : 'Tarea añadida.');
+        saveGame();
+    }
+
+    function setPersonalTaskCompletion(taskId, completed) {
+        const result = rules.setPersonalTaskCompleted(state, taskId, completed);
+        if (!result.ok) {
+            ui.personalTaskMessage.textContent = 'Esa tarea ya no está disponible.';
+            renderPersonalTasks();
+            return;
+        }
+        ui.personalTaskMessage.textContent = completed ? 'Tarea marcada como completada.' : 'Tarea pendiente de nuevo.';
+        saveGame();
+        renderPersonalTasks();
+        ui.personalTaskList.querySelector(`input[data-personal-task-id="${taskId}"]`)?.focus();
+    }
+
+    function removePersonalTaskFromPanel(taskId) {
+        const result = rules.removePersonalTask(state, taskId);
+        if (!result.ok) {
+            ui.personalTaskMessage.textContent = 'Esa tarea ya no está disponible.';
+            return;
+        }
+        if (editingPersonalTaskId === taskId) {
+            resetPersonalTaskForm('Tarea eliminada.');
+        } else {
+            renderPersonalTasks();
+            ui.personalTaskMessage.textContent = 'Tarea eliminada.';
+        }
+        saveGame();
     }
 
     function renderDayAlarms() {
@@ -15451,6 +15704,33 @@
         }
         ui.farmDiaryOpenButton.setAttribute('aria-expanded', 'false');
         ui.farmDiaryOpenButton.focus();
+    }
+
+    function openPersonalTasksPanel() {
+        if (personalTasksOpen || document.querySelector('dialog[open]') || dialogue || giftMenuOpen || shopOpen ||
+            seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen ||
+            cookingOpen || sharedMealOpen || seasonalFairOpen || storageChestOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        personalTasksOpen = true;
+        keys.clear();
+        resetPersonalTaskForm();
+        ui.personalTasksPanel.showModal();
+        ui.personalTasksOpenButton.setAttribute('aria-expanded', 'true');
+        ui.personalTaskText.focus();
+    }
+
+    function closePersonalTasksPanel() {
+        if (!personalTasksOpen) {
+            return;
+        }
+        personalTasksOpen = false;
+        keys.clear();
+        if (ui.personalTasksPanel.open) {
+            ui.personalTasksPanel.close();
+        }
+        ui.personalTasksOpenButton.setAttribute('aria-expanded', 'false');
+        ui.personalTasksOpenButton.focus();
     }
 
     function controlKeyLabel(code) {
@@ -26003,6 +26283,14 @@
             event.preventDefault();
             closeFarmDiary();
         });
+        ui.personalTasksOpenButton.addEventListener('click', openPersonalTasksPanel);
+        ui.personalTasksCloseButton.addEventListener('click', closePersonalTasksPanel);
+        ui.personalTasksPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closePersonalTasksPanel();
+        });
+        ui.personalTaskForm.addEventListener('submit', submitPersonalTaskForm);
+        ui.personalTaskCancelButton.addEventListener('click', () => resetPersonalTaskForm('Edición cancelada.'));
         ui.cropRotationJournalOpenButton.addEventListener('click', openCropRotationJournal);
         ui.cropRotationJournalCloseButton.addEventListener('click', closeCropRotationJournal);
         ui.cropRotationJournalPanel.addEventListener('cancel', (event) => {
