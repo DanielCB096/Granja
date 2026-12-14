@@ -19,6 +19,7 @@
       </div>
       <div class="topbar-actions">
         <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="true">♪ Audio activado</button>
+        <button id="photo-mode-open" class="quiet-button" type="button" aria-pressed="false">📷 Fotografía</button>
         <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
         <button id="weather-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="weather-journal-panel">Cuaderno del clima</button>
         <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
@@ -50,6 +51,11 @@
         <div class="canvas-frame">
           <canvas id="game-canvas" width="768" height="448" tabindex="0"
             aria-label="Aventura de granja 2D. Explora la granja, el pueblo, el prado, el Bosque de los Susurros y el Mirador de las constelaciones con WASD o las flechas; interactúa con E o Espacio. Las teclas principales se configuran en Controles."></canvas>
+          <div id="photo-mode-controls" class="photo-mode-controls" hidden aria-label="Controles del modo fotografía">
+            <span>Modo fotografía</span>
+            <button id="photo-mode-capture" class="action-button" type="button">Descargar PNG</button>
+            <button id="photo-mode-exit" class="quiet-button" type="button">Salir <kbd>Esc</kbd></button>
+          </div>
         </div>
         <div class="action-line">
           <p id="interaction-prompt" class="interaction-prompt" aria-live="polite">Cargando la granja…</p>

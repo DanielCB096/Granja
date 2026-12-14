@@ -11929,9 +11929,34 @@
         return availableFlora.map((plant) => ({ ...plant }));
     }
 
+    function getPhotoModeFramePolicy(active) {
+        const runFrame = !active;
+        return { update: runFrame, render: runFrame };
+    }
+
+    function isPhotoModeInputAllowed(active, code, photoControlFocused = false) {
+        return !active || code === 'Escape' ||
+            (photoControlFocused && ['Enter', 'Space'].includes(code));
+    }
+
+    function getPhotoFilename(location) {
+        const slug = typeof location === 'string'
+            ? location.trim().toLowerCase().normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 40)
+                .replace(/-+$/g, '')
+            : '';
+        return `granja-${slug || 'foto'}.png`;
+    }
+
     const rules = {
         ALL_PLOT_POSITIONS,
         selectDirectionalInteractionTarget,
+        getPhotoModeFramePolicy,
+        isPhotoModeInputAllowed,
+        getPhotoFilename,
         MAX_PLOT_NAME_LENGTH,
         MAX_SNAIL_NICKNAME_LENGTH,
         MAX_DECORATION_NAME_LENGTH,
@@ -12444,6 +12469,10 @@
         : null;
     const ui = {
         audioToggle: document.getElementById('audio-toggle'),
+        photoModeOpenButton: document.getElementById('photo-mode-open'),
+        photoModeControls: document.getElementById('photo-mode-controls'),
+        photoModeCaptureButton: document.getElementById('photo-mode-capture'),
+        photoModeExitButton: document.getElementById('photo-mode-exit'),
         audioMusicVolume: document.getElementById('audio-music-volume'),
         audioMusicVolumeValue: document.getElementById('audio-music-volume-value'),
         audioEffectsVolume: document.getElementById('audio-effects-volume'),
@@ -13018,6 +13047,7 @@
     let fishingChallenge = null;
     let chickenCoopOpen = false;
     let goatStableOpen = false;
+    let photoModeActive = false;
     let lastTimestamp = 0;
     let saveElapsed = 0;
     let toastTimer = 0;
@@ -23671,7 +23701,7 @@
         ctx.restore();
     }
 
-    function render() {
+    function render(includeHud = true) {
         ctx.clearRect(0, 0, WORLD.width, WORLD.height);
         if (state.location === 'house') {
             drawHouseInterior();
@@ -23712,7 +23742,8 @@
         if (state.location === 'village' && travelingMerchant) {
             drawNpc(travelingMerchant.merchant);
         }
-        if (state.location === 'village' && state.harvestShowcase && state.harvestShowcase.placedDay === state.day) {
+        if (includeHud && state.location === 'village' && state.harvestShowcase &&
+            state.harvestShowcase.placedDay === state.day) {
             const progress = rules.getHarvestShowcaseProgress(state, data.crops);
             const reactions = new Map(progress.visitors.map((visitor) => [visitor.npcId, visitor]));
             for (const npc of npcLayout.filter((item) => item.location === 'village' &&
@@ -23728,11 +23759,13 @@
         const conversations = rules.getSpontaneousConversations(
             npcLayout, state.hour, state.location, state.player.x + 16, state.player.y + 24
         );
-        recordSpontaneousConversationHistory(conversations);
-        for (const conversation of conversations) {
-            drawNpcConversation(conversation);
+        if (includeHud) {
+            recordSpontaneousConversationHistory(conversations);
+            for (const conversation of conversations) {
+                drawNpcConversation(conversation);
+            }
         }
-        if (sharedMealDialogue) {
+        if (includeHud && sharedMealDialogue) {
             const npc = npcLayout.find((item) => item.id === sharedMealDialogue.npcId && item.location === state.location);
             if (npc) {
                 drawSpeechBubble(sharedMealDialogue.text, npc.x + 16, npc.y - 38);
@@ -23742,11 +23775,37 @@
         drawEntityShadow(state.player.x, state.player.y);
         drawCharacter(assets.player, state.player.x, state.player.y, state.player.direction || 0, state.player.walking);
         drawPlayerOutfit();
-        if (fishingChallenge) {
-            drawFishingChallenge();
-        } else {
-            drawNearbyActionHint();
+        if (includeHud) {
+            if (fishingChallenge) {
+                drawFishingChallenge();
+            } else {
+                drawNearbyActionHint();
+            }
         }
+    }
+
+    function setPhotoMode(active) {
+        photoModeActive = Boolean(active);
+        keys.clear();
+        document.body.classList.toggle('photo-mode', photoModeActive);
+        ui.photoModeControls.hidden = !photoModeActive;
+        ui.photoModeOpenButton.setAttribute('aria-pressed', String(photoModeActive));
+        if (photoModeActive) {
+            render(false);
+            ui.photoModeCaptureButton.focus();
+        } else {
+            lastTimestamp = 0;
+            ui.photoModeOpenButton.focus();
+        }
+    }
+
+    function downloadPhoto() {
+        const link = document.createElement('a');
+        link.href = canvas.toDataURL('image/png');
+        link.download = rules.getPhotoFilename(state.location);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
     }
 
     function gameLoop(timestamp) {
@@ -23755,9 +23814,14 @@
         }
         const delta = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
         lastTimestamp = timestamp;
-        update(delta);
-        updateAudioAmbience();
-        render();
+        const framePolicy = rules.getPhotoModeFramePolicy(photoModeActive);
+        if (framePolicy.update) {
+            update(delta);
+        }
+        if (framePolicy.render) {
+            updateAudioAmbience();
+            render();
+        }
         requestAnimationFrame(gameLoop);
     }
 
@@ -23833,6 +23897,20 @@
             if (event.code === 'Escape') {
                 event.preventDefault();
                 closeBuildingGuide();
+            }
+            return;
+        }
+        const photoControlFocused = event.target === ui.photoModeCaptureButton ||
+            event.target === ui.photoModeExitButton;
+        if (!rules.isPhotoModeInputAllowed(photoModeActive, event.code, photoControlFocused)) {
+            event.preventDefault();
+            keys.clear();
+            return;
+        }
+        if (photoModeActive) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                setPhotoMode(false);
             }
             return;
         }
@@ -24197,6 +24275,9 @@
             ui.audioToggle.addEventListener('click', toggleAudio);
             updateAudioToggle();
         }
+        ui.photoModeOpenButton.addEventListener('click', () => setPhotoMode(true));
+        ui.photoModeCaptureButton.addEventListener('click', downloadPhoto);
+        ui.photoModeExitButton.addEventListener('click', () => setPhotoMode(false));
         ui.controlsOpenButton.addEventListener('click', openControlsPanel);
         ui.controlsCloseButton.addEventListener('click', closeControlsPanel);
         ui.highContrastToggle.addEventListener('change', changeHighContrastSetting);

@@ -71,8 +71,12 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 
 .game-layout { align-items: flex-start; gap: 18px; }
 .play-column { position: relative; flex: 1 1 768px; min-width: 0; }
-.canvas-frame { overflow: hidden; border: 7px solid #fffdf6; border-radius: 16px; background: #89b76b; box-shadow: 0 12px 28px #2343321c; }
+.canvas-frame { position: relative; overflow: hidden; border: 7px solid #fffdf6; border-radius: 16px; background: #89b76b; box-shadow: 0 12px 28px #2343321c; }
 #game-canvas { display: block; width: 100%; height: auto; aspect-ratio: 12 / 7; image-rendering: pixelated; }
+.photo-mode-controls { position: absolute; z-index: 3; top: 12px; right: 12px; display: none; align-items: center; flex-wrap: wrap; gap: 8px; border: 1px solid #f4eedb; border-radius: 12px; padding: 8px; background: #1d3429dd; color: #fffdf2; box-shadow: 0 4px 16px #172a1e44; }
+.photo-mode-controls:not([hidden]) { display: flex; }
+.photo-mode-controls span { padding: 0 5px; font-size: 0.8rem; font-weight: 800; }
+.photo-mode-controls button { padding: 7px 10px; font-size: 0.8rem; }
 .action-line { min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 4px; }
 .interaction-prompt { margin: 0; color: #48604d; font-size: 0.9rem; }
 .action-line .action-button { flex: 0 0 auto; }
@@ -628,6 +632,19 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .shop-footer .action-button { font-size: 0.8rem; }
 .toast { position: absolute; z-index: 2; top: 16px; left: 50%; max-width: calc(100% - 32px); margin: 0; transform: translateX(-50%); border: 1px solid #f2dfad; border-radius: 999px; padding: 9px 15px; background: #fff8df; color: #584c2d; box-shadow: 0 4px 16px #172a1e22; font-size: 0.85rem; text-align: center; opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
 .toast.visible { opacity: 1; }
+
+body.photo-mode { overflow: hidden; padding: 0; background: #15241b; }
+body.photo-mode .app-shell { max-width: none; }
+body.photo-mode .topbar,
+body.photo-mode .status-bar,
+body.photo-mode .action-line,
+body.photo-mode .touch-controls,
+body.photo-mode .sidebar,
+body.photo-mode .toast,
+body.photo-mode .play-column > :not(.canvas-frame) { display: none !important; }
+body.photo-mode .game-layout { min-height: 100vh; align-items: center; justify-content: center; gap: 0; flex-direction: row; }
+body.photo-mode .play-column { flex: 0 1 1152px; width: min(100vw, 1152px); }
+body.photo-mode .canvas-frame { border: 0; border-radius: 0; box-shadow: none; }
 
 .footer-note { justify-content: space-between; gap: 12px; margin-top: 14px; padding: 0 4px; color: #758778; font-size: 0.76rem; }
 
