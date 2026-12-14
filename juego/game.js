@@ -1078,6 +1078,7 @@
     const MARKET_HISTORY_DAYS = 3;
     const WEATHER_JOURNAL_FORECAST_DAYS = 6;
     const WEATHER_STATION_FORECAST_DAYS = 3;
+    const WEATHER_STATION_INTERACTION_RANGE = 46;
     const DIALOGUE_HISTORY_LIMIT = 10;
     const PRESERVING_CAPACITY = 4;
     const PRESERVING_DURATION_DAYS = 2;
@@ -3386,6 +3387,19 @@
                 })
                 : []
         };
+    }
+
+    function getWeatherStationInteractionTarget(state) {
+        const player = state && state.player;
+        if (!state || state.location !== 'farm' || state.weatherStationBuilt !== true || !player ||
+            !Number.isFinite(player.x) || !Number.isFinite(player.y)) {
+            return null;
+        }
+        const distance = Math.hypot(
+            player.x + 16 - (WEATHER_STATION_POSITION.x + 16),
+            player.y + 24 - (WEATHER_STATION_POSITION.y + 24)
+        );
+        return distance < WEATHER_STATION_INTERACTION_RANGE ? { type: 'weather-station' } : null;
     }
 
     function buildWeatherStation(state) {
@@ -13188,6 +13202,7 @@
         getHoeInteractionRange,
         getSeasonalFairProgress,
         getPumpkinContestProgress,
+        getWeatherStationInteractionTarget,
         getWeatherStationProgress,
         getWeatherJournal,
         getFarmDiary,
@@ -16660,6 +16675,10 @@
             }
             return { type: 'seed-mailbox' };
         }
+        const weatherStationTarget = rules.getWeatherStationInteractionTarget(state);
+        if (weatherStationTarget) {
+            return weatherStationTarget;
+        }
         if (state.location === 'farm' &&
             distanceTo(RAINWATER_TANK_POSITION.x + 16, RAINWATER_TANK_POSITION.y + 24) < 46) {
             if (distanceTo(WEATHER_STATION_POSITION.x + 16, WEATHER_STATION_POSITION.y + 24) < 46) {
@@ -16681,7 +16700,7 @@
             return { type: 'rainwater-tank' };
         }
         if (state.location === 'farm' &&
-            distanceTo(WEATHER_STATION_POSITION.x + 16, WEATHER_STATION_POSITION.y + 24) < 46) {
+            distanceTo(WEATHER_STATION_POSITION.x + 16, WEATHER_STATION_POSITION.y + 24) < WEATHER_STATION_INTERACTION_RANGE) {
             return { type: 'weather-station' };
         }
         if (state.location === 'farm' &&
