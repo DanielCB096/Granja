@@ -752,6 +752,14 @@
         materials: { mineral_cobre: 1, mineral_hierro: 1 }
     };
     const STONE_PATH_SPEED_MULTIPLIER = 1.35;
+    const MUD_PATH_SPEED_MULTIPLIER = 0.9;
+    const MUD_PATH_TILES = Object.freeze([
+        Object.freeze({ x: 96, y: 160 }),
+        Object.freeze({ x: 128, y: 192 }),
+        Object.freeze({ x: 224, y: 192 }),
+        Object.freeze({ x: 320, y: 192 }),
+        Object.freeze({ x: 432, y: 288 })
+    ]);
     const MEADOW_RIVER_POLYGON = [
         { x: 590, y: 242 }, { x: 608, y: 238 }, { x: 624, y: 242 }, { x: 646, y: 237 },
         { x: 670, y: 241 }, { x: 698, y: 238 }, { x: 727, y: 245 }, { x: 731, y: 332 },
@@ -6725,6 +6733,32 @@
             : 1;
     }
 
+    function isMuddyPathTile(state, x, y) {
+        if (!state || state.location !== 'farm' || !Number.isInteger(state.day) || state.day <= 1 ||
+            weatherForDay(state.day - 1) !== 'rainy' || !Number.isInteger(x) || !Number.isInteger(y)) {
+            return false;
+        }
+        if (Array.isArray(state.stonePaths) && state.stonePaths.some((path) => path && path.x === x && path.y === y)) {
+            return false;
+        }
+        return MUD_PATH_TILES.some((tile) => tile.x === x && tile.y === y);
+    }
+
+    function getMudPathSpeedMultiplier(state) {
+        const player = state && state.player;
+        if (!state || !player || !Number.isFinite(player.x) || !Number.isFinite(player.y)) {
+            return 1;
+        }
+        const tileX = Math.floor((player.x + 16) / WORLD.tile) * WORLD.tile;
+        const tileY = Math.floor((player.y + 24) / WORLD.tile) * WORLD.tile;
+        return isMuddyPathTile(state, tileX, tileY) ? MUD_PATH_SPEED_MULTIPLIER : 1;
+    }
+
+    function getMovementSpeedMultiplier(state) {
+        const stoneMultiplier = getStonePathSpeedMultiplier(state);
+        return stoneMultiplier > 1 ? stoneMultiplier : getMudPathSpeedMultiplier(state);
+    }
+
     function isPointInsidePolygon(x, y, polygon) {
         let inside = false;
         for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
@@ -11362,6 +11396,8 @@
         FARM_STATIC_DECORATIONS,
         STONE_PATH_DEFINITION,
         STONE_PATH_SPEED_MULTIPLIER,
+        MUD_PATH_TILES,
+        MUD_PATH_SPEED_MULTIPLIER,
         GREENHOUSE_CONTRIBUTORS,
         GREENHOUSE_CROP_IDS,
         GREENHOUSE_PLOT_POSITIONS,
@@ -11703,6 +11739,9 @@
         placeFireflyInLantern,
         placeStonePath,
         getStonePathSpeedMultiplier,
+        getMudPathSpeedMultiplier,
+        getMovementSpeedMultiplier,
+        isMuddyPathTile,
         getFootstepSurface,
         placeHouseFurniture,
         selectDecoration,
@@ -19590,7 +19629,7 @@
             player.direction = 0;
         }
 
-        const speed = controlSettings.movementSpeed * rules.getStonePathSpeedMultiplier(state);
+        const speed = controlSettings.movementSpeed * rules.getMovementSpeedMultiplier(state);
         const previousX = player.x;
         const previousY = player.y;
         const nextX = Math.max(0, Math.min(WORLD.width - 32, player.x + movement.x * speed * delta));
@@ -21639,6 +21678,23 @@
         }
     }
 
+    function drawMudPaths() {
+        for (const tile of rules.MUD_PATH_TILES) {
+            if (!rules.isMuddyPathTile(state, tile.x, tile.y)) {
+                continue;
+            }
+            ctx.fillStyle = '#72513d';
+            ctx.fillRect(tile.x + 5, tile.y + 8, 22, 17);
+            ctx.fillRect(tile.x + 8, tile.y + 5, 15, 3);
+            ctx.fillStyle = '#916b4d';
+            ctx.fillRect(tile.x + 8, tile.y + 9, 8, 3);
+            ctx.fillRect(tile.x + 18, tile.y + 17, 6, 3);
+            ctx.fillStyle = '#b28a64';
+            ctx.fillRect(tile.x + 10, tile.y + 10, 4, 1);
+            ctx.fillRect(tile.x + 19, tile.y + 18, 3, 1);
+        }
+    }
+
     function drawWildResources() {
         const target = findInteractionTarget();
         const currentResources = WILD_RESOURCE_DEFINITIONS.filter((resource) =>
@@ -22626,6 +22682,7 @@
             drawGrandmaHouseInterior();
         } else {
             drawGround();
+            drawMudPaths();
             drawStonePaths();
             drawQualityHerbPatches();
             drawBuildings();
