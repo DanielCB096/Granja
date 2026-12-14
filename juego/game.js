@@ -862,6 +862,27 @@
         { id: 'sapo_comun', name: 'Sapo común', season: 'otono', weather: 'rainy', fromHour: 18, untilHour: 22, condition: 'Otoño · lluvia · 18:00–22:00', x: 683, y: 365, color: '#9b7955' },
         { id: 'salamandra_moteada', name: 'Salamandra moteada', season: 'invierno', weather: 'rainy', fromHour: 20, untilHour: 23, condition: 'Invierno · lluvia · 20:00–23:00', x: 702, y: 365, color: '#cf7954' }
     ].map((amphibian) => Object.freeze(amphibian)));
+    const INSECT_HOTEL_INTERACTION_RANGE = 48;
+    const INSECT_HOTEL_DEFINITION = Object.freeze({
+        id: 'hotel_insectos',
+        name: 'Hotel de insectos del valle',
+        cost: 36,
+        materials: Object.freeze({ barro: 2, hierba_aromatica: 1, flor_silvestre: 1 })
+    });
+    const INSECT_SPECIES = Object.freeze([
+        { id: 'abeja_alba', name: 'Abeja alba', season: 'primavera', weather: 'sunny', fromHour: 8, untilHour: 16, hint: 'Busca una mañana soleada de primavera.', spriteIndex: 0, color: '#e7b848' },
+        { id: 'sirfido_primaveral', name: 'Sírfido primaveral', season: 'primavera', weather: 'rainy', fromHour: 10, untilHour: 17, hint: 'La lluvia suave de primavera trae pequeñas visitas.', spriteIndex: 1, color: '#e4c54b' },
+        { id: 'abejorro_dorado', name: 'Abejorro dorado', season: 'verano', weather: 'sunny', fromHour: 8, untilHour: 17, hint: 'El calor del verano anima al abejorro a salir.', spriteIndex: 2, color: '#d9a83b' },
+        { id: 'mariquita_del_prado', name: 'Mariquita del prado', season: 'verano', weather: 'rainy', fromHour: 9, untilHour: 16, hint: 'Tras la lluvia de verano, revisa los refugios secos.', spriteIndex: 3, color: '#d75d4e' },
+        { id: 'mariposa_cardera', name: 'Mariposa cardera', season: 'otono', weather: 'sunny', fromHour: 9, untilHour: 16, hint: 'Los días soleados de otoño atraen alas color ámbar.', spriteIndex: 4, color: '#da8a4c' },
+        { id: 'abeja_cortadora', name: 'Abeja cortadora', season: 'otono', weather: 'rainy', fromHour: 8, untilHour: 15, hint: 'En otoño, espera a que pase la lluvia.', spriteIndex: 5, color: '#c69a55' },
+        { id: 'polilla_invernal', name: 'Polilla invernal', season: 'invierno', weather: 'sunny', fromHour: 10, untilHour: 15, hint: 'En invierno, el sol del mediodía calienta el hotel.', spriteIndex: 6, color: '#d5d0b4' },
+        { id: 'escarabajo_musgo', name: 'Escarabajo musgo', season: 'invierno', weather: 'rainy', fromHour: 9, untilHour: 14, hint: 'La lluvia invernal deja el musgo húmedo.', spriteIndex: 7, color: '#7d9a61' }
+    ].map((insect) => Object.freeze({
+        ...insect,
+        habitat: 'Hotel de insectos de Granja Brisa',
+        condition: `${insect.season} · ${insect.weather === 'sunny' ? 'cielo despejado' : 'lluvia'} · ${String(insect.fromHour).padStart(2, '0')}:00–${String(insect.untilHour).padStart(2, '0')}:00`
+    })));
     const CREATURE_TRACK_INTERACTION_RANGE = 42;
     const CREATURE_TRACKS = Object.freeze([
         { id: 'rastro_marea', creatureId: 'marea', name: 'Marea', location: 'meadow', habitat: 'Ribera del Prado del Río', fromHour: 6, untilHour: 10, hint: 'Las escamas húmedas apuntan a Marea: recorre la ribera del Prado del Río entre las 06:00 y las 10:00.', x: 556, y: 224, color: '#7fc7d6' },
@@ -3394,6 +3415,68 @@
         });
     }
 
+    function getVisibleInsectVisits(state) {
+        const hotel = state && state.insectHotel;
+        if (!state || typeof state !== 'object' || state.location !== 'farm' ||
+            !Number.isInteger(state.day) || state.day < 1 || !Number.isFinite(state.hour) ||
+            state.hour < 0 || state.hour >= 24 || !hotel || !Number.isInteger(hotel.x) || !Number.isInteger(hotel.y)) {
+            return [];
+        }
+        const season = getSeasonForDay(state.day);
+        if (!season || !['sunny', 'rainy'].includes(state.weather)) {
+            return [];
+        }
+        return INSECT_SPECIES.filter((insect) => insect.season === season.id && insect.weather === state.weather &&
+            state.hour >= insect.fromHour && state.hour < insect.untilHour).map((insect) => ({
+            ...insect,
+            x: Math.max(10, Math.min(WORLD.width - 10, hotel.x + 16 + (insect.spriteIndex % 3 - 1) * 9)),
+            y: Math.max(10, Math.min(WORLD.height - 10, hotel.y - 4 - Math.floor(insect.spriteIndex / 3) * 4))
+        }));
+    }
+
+    function observeInsectVisitor(state, insectId) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const insect = INSECT_SPECIES.find((item) => item.id === insectId);
+        if (!insect) {
+            return { ok: false, code: 'invalid-insect' };
+        }
+        const visit = getVisibleInsectVisits(state).find((item) => item.id === insectId);
+        if (!visit) {
+            return { ok: false, code: 'not-available', insect };
+        }
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - visit.x, player.y + 24 - visit.y) > INSECT_HOTEL_INTERACTION_RANGE) {
+            return { ok: false, code: 'too-far', insect };
+        }
+        if (!Array.isArray(state.discoveredInsectVisitors)) {
+            state.discoveredInsectVisitors = [];
+        }
+        if (state.discoveredInsectVisitors.includes(insectId)) {
+            return { ok: false, code: 'already-observed', insect };
+        }
+        state.discoveredInsectVisitors.push(insectId);
+        return { ok: true, code: 'observed', insect };
+    }
+
+    function getInsectHotelGuide(state) {
+        const discovered = new Set(Array.isArray(state && state.discoveredInsectVisitors)
+            ? state.discoveredInsectVisitors
+            : []);
+        return INSECT_SPECIES.map((insect) => {
+            const isDiscovered = discovered.has(insect.id);
+            return {
+                ...insect,
+                name: isDiscovered ? insect.name : '???',
+                habitat: isDiscovered ? insect.habitat : 'Por descubrir',
+                condition: isDiscovered ? insect.condition : null,
+                discovered: isDiscovered
+            };
+        });
+    }
+
     function getVisibleCreatureTracks(state) {
         if (!state || typeof state !== 'object' || !Object.hasOwn(LOCATION_NAMES, state.location) ||
             !Number.isFinite(state.hour) || state.hour < 0 || state.hour >= 24) {
@@ -5850,6 +5933,7 @@
             birdObservations: {},
             discoveredButterflies: [],
             discoveredAmphibians: [],
+            discoveredInsectVisitors: [],
             discoveredNocturnalFauna: [],
             discoveredObservatoryFireflies: [],
             discoveredCreatureTracks: [],
@@ -5870,6 +5954,7 @@
             upgrades: { wateringCan: false },
             farmExpansionLevel: 0,
             beehives: [],
+            insectHotel: null,
             chickenCoop: emptyChickenCoop(),
             goatStable: emptyGoatStable(),
             rabbitHutch: emptyRabbitHutch(),             sheepPen: emptySheepPen(),            creatureRefuge: emptyCreatureRefuge(),
@@ -7696,6 +7781,57 @@
         return { ok: true, code: 'built', site, beehive };
     }
 
+    function getInsectHotelProgress(state) {
+        const inventory = state && state.inventory && typeof state.inventory === 'object' ? state.inventory : {};
+        const hotel = state && state.insectHotel && Number.isInteger(state.insectHotel.x) &&
+            Number.isInteger(state.insectHotel.y) ? { x: state.insectHotel.x, y: state.insectHotel.y } : null;
+        const missingMaterials = Object.entries(INSECT_HOTEL_DEFINITION.materials)
+            .filter(([itemId, quantity]) => (Number.isFinite(inventory[itemId]) ? inventory[itemId] : 0) < quantity)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(inventory[itemId]) ? Math.max(0, Math.floor(inventory[itemId])) : 0
+            }));
+        const coins = Number.isFinite(state && state.coins) ? Math.max(0, Math.floor(state.coins)) : 0;
+        const position = hotel ? null : findAvailableInsectHotelPosition(state);
+        return {
+            built: Boolean(hotel),
+            hotel,
+            position,
+            cost: INSECT_HOTEL_DEFINITION.cost,
+            materials: { ...INSECT_HOTEL_DEFINITION.materials },
+            missingMaterials,
+            canBuild: !hotel && Boolean(position) && coins >= INSECT_HOTEL_DEFINITION.cost && missingMaterials.length === 0
+        };
+    }
+
+    function buildInsectHotel(state, position) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.insectHotel) {
+            return { ok: false, code: 'already-built' };
+        }
+        if (!Number.isFinite(state.coins) || state.coins < INSECT_HOTEL_DEFINITION.cost) {
+            return { ok: false, code: 'not-enough-coins' };
+        }
+        const progress = getInsectHotelProgress(state);
+        if (progress.missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials: progress.missingMaterials };
+        }
+        const positionError = insectHotelPositionError(state, position);
+        if (positionError) {
+            return { ok: false, code: positionError };
+        }
+
+        recordCoinChange(state, -INSECT_HOTEL_DEFINITION.cost, 'Construcción del hotel de insectos');
+        for (const [itemId, quantity] of Object.entries(INSECT_HOTEL_DEFINITION.materials)) {
+            state.inventory[itemId] -= quantity;
+        }
+        state.insectHotel = { x: position.x, y: position.y };
+        return { ok: true, code: 'built', hotel: state.insectHotel };
+    }
+
     function collectHoney(state, siteId) {
         if (!state || !state.inventory || typeof state.inventory !== 'object') {
             return { ok: false, code: 'invalid-state' };
@@ -8254,6 +8390,43 @@
 
     function isDecorationPositionAvailable(state, position) {
         return decorationPositionError(state, position) === null;
+    }
+
+    function insectHotelPositionError(state, position) {
+        const positionError = decorationPositionError(state, position);
+        if (positionError) {
+            return positionError;
+        }
+        const candidate = { x: position.x, y: position.y, w: WORLD.tile, h: WORLD.tile };
+        if ((state.stonePaths || []).some((path) => rectanglesOverlap(candidate, {
+            x: path.x, y: path.y, w: WORLD.tile, h: WORLD.tile
+        }))) {
+            return 'occupied';
+        }
+        if (state.insectHotel && rectanglesOverlap(candidate, {
+            x: state.insectHotel.x, y: state.insectHotel.y, w: WORLD.tile, h: WORLD.tile
+        })) {
+            return 'occupied';
+        }
+        return null;
+    }
+
+    function findAvailableInsectHotelPosition(state) {
+        const placementState = state && typeof state === 'object'
+            ? state
+            : { farmExpansionLevel: 0, decorations: [], stonePaths: [] };
+        const preferredPosition = { x: 704, y: 352 };
+        const candidates = [];
+        for (let x = 0; x <= WORLD.width - WORLD.tile; x += WORLD.tile) {
+            for (let y = 0; y <= WORLD.height - WORLD.tile; y += WORLD.tile) {
+                candidates.push({ x, y });
+            }
+        }
+        candidates.sort((left, right) =>
+            Math.hypot(left.x - preferredPosition.x, left.y - preferredPosition.y) -
+            Math.hypot(right.x - preferredPosition.x, right.y - preferredPosition.y)
+        );
+        return candidates.find((position) => insectHotelPositionError(placementState, position) === null) || null;
     }
 
     function stonePathPositionError(state, position, includePlayer = true) {
@@ -13272,6 +13445,13 @@
                 state.stonePaths.push({ x: path.x, y: path.y });
             }
         }
+        state.insectHotel = null;
+        if (raw.insectHotel && typeof raw.insectHotel === 'object' && !Array.isArray(raw.insectHotel)) {
+            const hotelPosition = { x: raw.insectHotel.x, y: raw.insectHotel.y };
+            if (insectHotelPositionError({ ...state, player: null, insectHotel: null }, hotelPosition) === null) {
+                state.insectHotel = hotelPosition;
+            }
+        }
         state.houseFurniture = [];
         if (Array.isArray(raw.houseFurniture)) {
             for (const furniture of raw.houseFurniture) {
@@ -13498,6 +13678,10 @@
         const amphibianIds = new Set(AMPHIBIAN_SPECIES.map((amphibian) => amphibian.id));
         state.discoveredAmphibians = Array.isArray(raw.discoveredAmphibians)
             ? [...new Set(raw.discoveredAmphibians.filter((amphibianId) => amphibianIds.has(amphibianId)))]
+            : [];
+        const insectIds = new Set(INSECT_SPECIES.map((insect) => insect.id));
+        state.discoveredInsectVisitors = Array.isArray(raw.discoveredInsectVisitors)
+            ? [...new Set(raw.discoveredInsectVisitors.filter((insectId) => insectIds.has(insectId)))]
             : [];
         const nocturnalSpeciesIds = new Set(NOCTURNAL_TRACK_SPECIES.map((species) => species.id));
         state.discoveredNocturnalFauna = Array.isArray(raw.discoveredNocturnalFauna)
@@ -14378,6 +14562,9 @@
         BEEHIVE_CYCLE_DAYS,
         BEEHIVE_DEFINITION,
         BEEHIVE_SITES,
+        INSECT_HOTEL_DEFINITION,
+        INSECT_HOTEL_INTERACTION_RANGE,
+        INSECT_SPECIES,
         MELIFEROUS_FLOWER_DEFINITIONS,
         POTTED_HERB_DEFINITIONS,
         CHICKEN_EGG_PRODUCT,
@@ -14594,6 +14781,7 @@
         captureFirefly,
         buyHouseFurniture,
         buildBeehive,
+        buildInsectHotel,
         buyFarmExpansion,
         buySeed,
         buyTravelingMerchantProduct,
@@ -14712,6 +14900,9 @@
         getButterflyGuide,
         getVisibleAmphibians,
         AMPHIBIAN_SPECIES,
+        getVisibleInsectVisits,
+        observeInsectVisitor,
+        getInsectHotelGuide,
         CREATURE_TRACKS,
         CREATURE_TRACK_INTERACTION_RANGE,
         getVisibleCreatureTracks,
@@ -14802,6 +14993,7 @@
         getGreenhouseProgress,
         getRainwaterTankProgress,
         getBeehiveProgress,
+        getInsectHotelProgress,
         getMeliferaGardenProgress,
         getPollinatedPlotIndices,
         getStorageItems,
@@ -15225,6 +15417,11 @@
         butterflyGuideList: document.getElementById('butterfly-guide-list'),
         butterflyGuideOpenButton: document.getElementById('butterfly-guide-open'),
         butterflyGuideCloseButton: document.getElementById('butterfly-guide-close'),
+        insectHotelGuidePanel: document.getElementById('insect-hotel-guide-panel'),
+        insectHotelGuideSummary: document.getElementById('insect-hotel-guide-summary'),
+        insectHotelGuideList: document.getElementById('insect-hotel-guide-list'),
+        insectHotelGuideOpenButton: document.getElementById('insect-hotel-guide-open'),
+        insectHotelGuideCloseButton: document.getElementById('insect-hotel-guide-close'),
         nocturnalFaunaGuidePanel: document.getElementById('nocturnal-fauna-guide-panel'),
         nocturnalFaunaGuideSummary: document.getElementById('nocturnal-fauna-guide-summary'),
         nocturnalFaunaGuideList: document.getElementById('nocturnal-fauna-guide-list'),
@@ -15413,6 +15610,7 @@
         upgradeList: document.getElementById('upgrade-list'),
         farmExpansionList: document.getElementById('farm-expansion-list'),
         beehiveList: document.getElementById('beehive-list'),
+        insectHotelList: document.getElementById('insect-hotel-list'),
         farmSpecializationSummary: document.getElementById('farm-specialization-summary'),
         farmSpecializationList: document.getElementById('farm-specialization-list'),
         shopMessage: document.getElementById('shop-message')
@@ -15696,6 +15894,7 @@
     let fishGuideOpen = false;
     let birdGuideOpen = false;
     let butterflyGuideOpen = false;
+    let insectHotelGuideOpen = false;
     let nocturnalFaunaGuideOpen = false;
     let fireflyGuideOpen = false;
     let houseSeedShelfOpen = false;
@@ -15867,7 +16066,8 @@
             props: Object.fromEntries(propEntries),
             creatures: Object.fromEntries(creatureEntries),
             ambientFx: Object.fromEntries(ambientFxEntries),
-            player: await optionalBitmap('../personajes/walk/nino.bmp')
+            player: await optionalBitmap('../personajes/walk/nino.bmp'),
+            insectSpriteSheet: await loadImage('assets/insectos-valle.svg')
         };
     }
 
@@ -16046,6 +16246,9 @@
         }
         if (butterflyGuideOpen) {
             closeButterflyGuide();
+        }
+        if (insectHotelGuideOpen) {
+            closeInsectHotelGuide();
         }
         if (nocturnalFaunaGuideOpen) {
             closeNocturnalFaunaGuide();
@@ -18186,6 +18389,10 @@
             ui.prompt.textContent = 'Consulta las mariposas observadas y las pistas de las especies pendientes.';
             return;
         }
+        if (insectHotelGuideOpen) {
+            ui.prompt.textContent = 'Consulta los insectos que visitan tu hotel y sus condiciones de aparición.';
+            return;
+        }
         if (postcardAlbumOpen) {
             ui.prompt.textContent = 'Consulta las postales que has encontrado y las pistas de las escenas pendientes.';
             return;
@@ -18338,6 +18545,8 @@
             ui.prompt.textContent = beehive && beehive.readyQuantity > 0
                 ? `E · Recoger miel · ×${beehive.readyQuantity}${gardenHint}`
                 : `Colmena · próxima miel el día ${beehive ? beehive.nextReadyDay : '—'}${gardenHint}`;
+        } else if (target.type === 'insect-hotel') {
+            ui.prompt.textContent = 'Hotel de insectos · vuelve según la estación y el clima; consulta su guía.';
         } else if (target.type === 'traveling-merchant') {
             const visit = rules.getTravelingMerchantVisit(state.day, data.crops);
             ui.prompt.textContent = `E · Mercader ambulante · ${visit.products.length} productos hasta agotar existencias`;
@@ -18429,6 +18638,11 @@
             ui.prompt.textContent = state.discoveredNocturnalFauna.includes(target.id)
                 ? `E · Revisar rastros de ${species.name.toLowerCase()}`
                 : 'E · Examinar huellas nocturnas';
+        } else if (target.type === 'insect-visitor') {
+            const insect = INSECT_SPECIES.find((item) => item.id === target.id);
+            ui.prompt.textContent = state.discoveredInsectVisitors.includes(target.id)
+                ? `E · Volver a observar ${insect.name.toLowerCase()}`
+                : 'E · Observar insecto';
         } else if (target.type === 'butterfly') {
             const butterfly = BUTTERFLY_SPECIES.find((item) => item.id === target.id);
             ui.prompt.textContent = state.discoveredButterflies.includes(target.id)
@@ -18953,6 +19167,16 @@
         );
         if (nearbyCreatureTrack) {
             return { type: 'creature-track', id: nearbyCreatureTrack.id };
+        }
+        const nearbyInsectVisit = rules.getVisibleInsectVisits(state).find((insect) =>
+            distanceTo(insect.x, insect.y) < INSECT_HOTEL_INTERACTION_RANGE
+        );
+        if (nearbyInsectVisit) {
+            return { type: 'insect-visitor', id: nearbyInsectVisit.id };
+        }
+        if (state.location === 'farm' && state.insectHotel &&
+            distanceTo(state.insectHotel.x + 16, state.insectHotel.y + 16) < INSECT_HOTEL_INTERACTION_RANGE) {
+            return { type: 'insect-hotel' };
         }
         const nearbyButterfly = rules.getVisibleButterflies(state).find((butterfly) =>
             distanceTo(butterfly.x, butterfly.y) < BUTTERFLY_INTERACTION_RANGE
@@ -20322,6 +20546,66 @@
             ui.butterflyGuidePanel.close();
         }
         ui.butterflyGuideOpenButton.focus();
+    }
+
+    function renderInsectHotelGuide() {
+        const insects = rules.getInsectHotelGuide(state);
+        const discoveredCount = insects.filter((insect) => insect.discovered).length;
+        const progress = rules.getInsectHotelProgress(state);
+        ui.insectHotelGuideSummary.textContent = progress.built
+            ? `${discoveredCount} de ${insects.length} especies registradas. Las visitas dependen de estación, clima y horario.`
+            : 'Construye el hotel en la tienda para atraer visitantes y empezar a completar esta guía.';
+        ui.insectHotelGuideList.replaceChildren();
+
+        for (const insect of insects) {
+            const card = document.createElement('article');
+            card.className = `insect-hotel-guide-card${insect.discovered ? '' : ' undiscovered'}`;
+            const sprite = document.createElement('span');
+            sprite.className = 'insect-guide-sprite';
+            sprite.setAttribute('aria-hidden', 'true');
+            sprite.style.backgroundPosition = `-${insect.spriteIndex * 32}px 0`;
+            const title = document.createElement('h3');
+            title.textContent = insect.name;
+            const details = document.createElement('p');
+            details.textContent = insect.discovered
+                ? `Hábitat: ${insect.habitat}. Visita: ${insect.condition}.`
+                : 'Hábitat y horario por descubrir.';
+            const hint = document.createElement('p');
+            hint.textContent = insect.discovered ? 'Registrado en tu cuaderno de campo.' : `Pista: ${insect.hint}`;
+            card.append(sprite, title, details, hint);
+            ui.insectHotelGuideList.append(card);
+        }
+    }
+
+    function openInsectHotelGuide() {
+        if (insectHotelGuideOpen || document.querySelector('dialog[open]') || dialogue || giftMenuOpen || shopOpen ||
+            seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen ||
+            creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || butterflyGuideOpen ||
+            nocturnalFaunaGuideOpen || fireflyGuideOpen || cookingOpen || sharedMealOpen || harvestShowcaseOpen ||
+            seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || outfitMenuOpen || pocketMapOpen ||
+            controlsPanelOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        insectHotelGuideOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderInsectHotelGuide();
+        ui.insectHotelGuidePanel.showModal();
+        ui.insectHotelGuideOpenButton.setAttribute('aria-expanded', 'true');
+        ui.insectHotelGuideCloseButton.focus();
+    }
+
+    function closeInsectHotelGuide() {
+        if (!insectHotelGuideOpen) {
+            return;
+        }
+        insectHotelGuideOpen = false;
+        keys.clear();
+        if (ui.insectHotelGuidePanel.open) {
+            ui.insectHotelGuidePanel.close();
+        }
+        ui.insectHotelGuideOpenButton.setAttribute('aria-expanded', 'false');
+        ui.insectHotelGuideOpenButton.focus();
     }
 
     function renderNocturnalFaunaGuide() {
@@ -23446,6 +23730,48 @@
             row.append(details, button);
             ui.beehiveList.append(row);
         }
+        ui.insectHotelList.replaceChildren();
+        const insectHotel = rules.getInsectHotelProgress(state);
+        const insectHotelRow = document.createElement('div');
+        insectHotelRow.className = 'shop-item upgrade-item';
+        const insectHotelDetails = document.createElement('span');
+        insectHotelDetails.textContent = INSECT_HOTEL_DEFINITION.name;
+        const insectHotelNote = document.createElement('small');
+        const insectHotelMaterials = Object.entries(INSECT_HOTEL_DEFINITION.materials).map(([itemId, quantity]) =>
+            `${quantity} ${materialNames[itemId] || itemId} (${state.inventory[itemId] || 0}/${quantity})`
+        );
+        insectHotelNote.textContent = insectHotel.built
+            ? `Construido en (${insectHotel.hotel.x}, ${insectHotel.hotel.y}). Acércate a observar sus visitas.`
+            : insectHotel.position
+                ? `${INSECT_HOTEL_DEFINITION.cost} monedas · ${insectHotelMaterials.join(' · ')} · Casilla (${insectHotel.position.x}, ${insectHotel.position.y})`
+                : 'No hay una casilla libre para construirlo.';
+        insectHotelDetails.append(insectHotelNote);
+        const insectHotelButton = document.createElement('button');
+        insectHotelButton.type = 'button';
+        insectHotelButton.textContent = insectHotel.built
+            ? 'Construido'
+            : `Construir · ${INSECT_HOTEL_DEFINITION.cost}`;
+        insectHotelButton.disabled = !insectHotel.canBuild;
+        insectHotelButton.addEventListener('click', () => {
+            const result = rules.buildInsectHotel(state, insectHotel.position);
+            if (result.ok) {
+                playAudio('buy');
+                ui.shopMessage.textContent = `Construiste el hotel de insectos en (${result.hotel.x}, ${result.hotel.y}).`;
+                updateHud();
+                saveGame();
+                renderShop();
+            } else {
+                ui.shopMessage.textContent = result.code === 'not-enough-materials'
+                    ? 'Te faltan materiales silvestres para construir el hotel.'
+                    : result.code === 'invalid-position' || result.code === 'occupied'
+                        ? 'La casilla elegida ya no está disponible.'
+                        : result.code === 'already-built'
+                            ? 'El hotel de insectos ya está construido.'
+                            : 'No tienes monedas suficientes para construir el hotel.';
+            }
+        });
+        insectHotelRow.append(insectHotelDetails, insectHotelButton);
+        ui.insectHotelList.append(insectHotelRow);
         ui.farmSpecializationList.replaceChildren();
         const specializations = rules.getFarmSpecializationProgress(state);
         const activeSpecialization = specializations.find((item) => item.selected);
@@ -24277,6 +24603,25 @@
             }
             return;
         }
+        if (target.type === 'insect-hotel') {
+            const season = rules.getSeasonForDay(state.day);
+            showToast(`Hotel de insectos · ${season ? season.name : 'valle'} · ${state.weather === 'sunny' ? 'cielo despejado' : 'lluvia'}. Consulta la guía para ver sus visitantes.`);
+            return;
+        }
+        if (target.type === 'insect-visitor') {
+            const result = rules.observeInsectVisitor(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Anotaste ${result.insect.name} en la guía del hotel.`);
+                updateHud();
+                saveGame();
+            } else if (result.code === 'already-observed') {
+                showToast(`Ya anotaste ${result.insect.name} en la guía.`);
+            } else if (result.code === 'too-far') {
+                showToast('Acércate un poco más para observar el insecto.');
+            }
+            return;
+        }
         if (target.type === 'butterfly') {
             const result = rules.observeButterfly(state, target.id);
             if (result.ok) {
@@ -24826,11 +25171,11 @@
             return;
         }
         if (celestialChartOpen || daySummaryOpen || dayAlarmsOpen || dialogueHistoryOpen || farmLedgerOpen || cropRotationJournalOpen || fireflyGuideOpen ||
-            butterflyGuideOpen || soundscapeNotebookOpen) {
+            butterflyGuideOpen || soundscapeNotebookOpen || insectHotelGuideOpen) {
             setPrompt();
             return;
         }
-        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !butterflyGuideOpen && !fishGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !cropRotationJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden && ui.snailRacePanel.hidden) {
+        if (!dialogue && !giftMenuOpen && !shopOpen && !forgeOpen && !seedMenuOpen && !decorationMenuOpen && !ordersOpen && !almanacOpen && !achievementOpen && !creatureAlbumOpen && !birdGuideOpen && !butterflyGuideOpen && !insectHotelGuideOpen && !fishGuideOpen && !rumorBoardOpen && !cookingOpen && !preservingOpen && !controlsPanelOpen && !weatherJournalOpen && !cropRotationJournalOpen && !sharedMealOpen && !harvestShowcaseOpen && !seasonalFairOpen && !storageChestOpen && !fishPondOpen && !outfitMenuOpen && ui.savePanel.hidden && ui.snailRacePanel.hidden) {
             updatePlayer(delta);
             const events = rules.advanceHours(state, delta * 0.25, cropsById, data.evolutions.evolutions);
             updateReadyHarvestCounter();
@@ -27011,6 +27356,42 @@
         ctx.fillRect(x + 15, y + 12, 2, 8);
     }
 
+    function drawInsectHotel(hotel, target) {
+        const { x, y } = hotel;
+        drawEntityShadow(x, y, 14, 4);
+        ctx.fillStyle = '#58402f';
+        ctx.fillRect(x + 4, y + 3, 24, 27);
+        ctx.fillRect(x + 2, y + 5, 28, 4);
+        ctx.fillStyle = '#9b6840';
+        ctx.fillRect(x + 6, y + 7, 20, 20);
+        ctx.fillStyle = '#c18b52';
+        ctx.fillRect(x + 8, y + 8, 16, 3);
+        ctx.fillStyle = '#5c4435';
+        ctx.fillRect(x + 8, y + 13, 16, 3);
+        ctx.fillRect(x + 8, y + 19, 16, 3);
+        ctx.fillStyle = '#a4a071';
+        ctx.fillRect(x + 9, y + 14, 14, 2);
+        ctx.fillStyle = '#d5bd85';
+        ctx.fillRect(x + 9, y + 20, 14, 2);
+        ctx.fillStyle = '#3d322a';
+        ctx.fillRect(x + 13, y + 14, 2, 2);
+        ctx.fillRect(x + 19, y + 20, 2, 2);
+        ctx.fillStyle = '#d5b16a';
+        ctx.fillRect(x + 4, y + 2, 24, 2);
+        ctx.fillStyle = '#3e3228';
+        ctx.fillRect(x + 6, y + 27, 4, 3);
+        ctx.fillRect(x + 22, y + 27, 4, 3);
+        ctx.fillStyle = '#fff3ce';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('INSECTOS', x + 16, y + 12);
+        if (target && target.type === 'insect-hotel') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x + 1, y + 1, 30, 30);
+        }
+    }
+
     function drawDecorations() {
         const beehiveProgress = state.location === 'farm' ? rules.getBeehiveProgress(state) : [];
         const beehiveDecorations = state.location === 'farm'
@@ -27083,6 +27464,9 @@
                 }
                 drawDecorationNamePlate(prop);
             }
+        }
+        if (state.location === 'farm' && state.insectHotel) {
+            drawInsectHotel(state.insectHotel, target);
         }
     }
 
@@ -28153,6 +28537,32 @@
         }
     }
 
+    function drawInsectVisits() {
+        const discovered = new Set(state.discoveredInsectVisitors || []);
+        const target = findInteractionTarget();
+        for (const [index, insect] of rules.getVisibleInsectVisits(state).entries()) {
+            const x = insect.x + Math.sin(animationTime * 4 + index) * 2;
+            const y = insect.y + Math.cos(animationTime * 3 + index) * 1.5;
+            if (!drawSprite(assets.insectSpriteSheet, x - 8, y - 8, insect.spriteIndex * 16, 0, 16, 16, 16, 16)) {
+                ctx.fillStyle = insect.color;
+                ctx.fillRect(x - 3, y - 2, 6, 4);
+                ctx.fillStyle = '#493b32';
+                ctx.fillRect(x - 1, y - 3, 2, 6);
+                ctx.fillRect(x - 5, y - 1, 2, 1);
+                ctx.fillRect(x + 3, y + 1, 2, 1);
+            }
+            ctx.fillStyle = '#f8f2d8';
+            ctx.font = 'bold 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(discovered.has(insect.id) ? insect.name : 'Insecto', insect.x, insect.y - 12);
+            if (target && target.type === 'insect-visitor' && target.id === insect.id) {
+                ctx.strokeStyle = '#fff4b0';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(insect.x - 10, insect.y - 10, 20, 20);
+            }
+        }
+    }
+
     function drawFireflies() {
         const target = findInteractionTarget();
         for (const [index, firefly] of rules.getVisibleFireflies(state).entries()) {
@@ -28338,6 +28748,7 @@
         drawBirds();
         drawNocturnalTracks();
         drawButterflies();
+        drawInsectVisits();
         drawFireflies();
         drawObservatoryFireflies();
         drawTravelingMerchantStall();
@@ -29377,6 +29788,12 @@
         ui.birdGuideCloseButton.addEventListener('click', closeBirdGuide);
         ui.butterflyGuideOpenButton.addEventListener('click', openButterflyGuide);
         ui.butterflyGuideCloseButton.addEventListener('click', closeButterflyGuide);
+        ui.insectHotelGuideOpenButton.addEventListener('click', openInsectHotelGuide);
+        ui.insectHotelGuideCloseButton.addEventListener('click', closeInsectHotelGuide);
+        ui.insectHotelGuidePanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeInsectHotelGuide();
+        });
         ui.nocturnalFaunaGuideOpenButton.addEventListener('click', openNocturnalFaunaGuide);
         ui.nocturnalFaunaGuideCloseButton.addEventListener('click', closeNocturnalFaunaGuide);
         ui.nocturnalFaunaGuidePanel.addEventListener('cancel', (event) => {
