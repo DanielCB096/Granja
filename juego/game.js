@@ -84,7 +84,8 @@
         'grandma-house': 'Casa de la anciana',
         'sheep-hills': 'Colinas del Rebaño',
         'deep-forest': 'Bosque Profundo',
-        'market-quarter': 'Barrio del Mercado'
+        'market-quarter': 'Barrio del Mercado',
+        shop: 'Tienda de Villa Semilla'
     };
     const LOCAL_CLIMATE_OFFSETS = Object.freeze({
         farm: 0,
@@ -1452,6 +1453,8 @@
     const MAX_INVENTORY_SLOTS = 40;
     // Puerta de la tienda: permite entrar aunque el tendero esté en su rutina lejos.
     const VILLAGE_SHOP_DOOR = Object.freeze({ x: 622, y: 132 });
+    const SHOP_INTERIOR_EXIT = Object.freeze({ x: 384, y: 398 });
+    const SHOP_REGISTER = Object.freeze({ x: 384, y: 196 });
     const VILLAGE_BARTER_HISTORY_LIMIT = 100;
     const DAILY_BARTER_OFFERS = [
         {
@@ -1519,7 +1522,8 @@
             farm: { x: 432, y: 380 },
             meadow: { x: 352, y: 48 },
             'grandma-house': { x: 352, y: 320 },
-            'market-quarter': { x: 48, y: 198 }
+            'market-quarter': { x: 48, y: 198 },
+            shop: { x: 384, y: 300 }
         },
         meadow: {
             farm: { x: 48, y: 270 },
@@ -1556,6 +1560,9 @@
         },
         'market-quarter': {
             village: { x: 700, y: 198 }
+        },
+        shop: {
+            village: { x: 622, y: 150 }
         }
     };
     const MAP_EXITS = {
@@ -14779,7 +14786,8 @@
         lookout: LOOKOUT_BLOCKERS,
         greenhouse: GREENHOUSE_BLOCKERS,
         'sheep-hills': SHEEP_HILLS_BLOCKERS,
-        'market-quarter': MARKET_QUARTER_BLOCKERS
+        'market-quarter': MARKET_QUARTER_BLOCKERS,
+        shop: [{ x: 192, y: 168, w: 384, h: 40 }]
     };
 
     const BIOME_FLORA_DEFINITIONS = Object.freeze({
@@ -18997,6 +19005,10 @@
             ui.prompt.textContent = 'E · Leer noticias del pueblo';
         } else if (target.type === 'shop-door') {
             ui.prompt.textContent = 'E · Entrar en la tienda';
+        } else if (target.type === 'shop-register') {
+            ui.prompt.textContent = 'E · Comprar y vender';
+        } else if (target.type === 'shop-exit') {
+            ui.prompt.textContent = 'E · Salir a Villa Semilla';
         } else if (target.type === 'weekly-market-stall') {
             const offers = rules.getMarketQuarterWeeklyOffers(state, data.crops);
             ui.prompt.textContent = offers
@@ -19422,6 +19434,15 @@
             if (nearbyRabbit) {
                 return { type: 'rabbit-rescue', id: nearbyRabbit.id };
             }
+        }
+        if (state.location === 'shop') {
+            if (distanceTo(SHOP_INTERIOR_EXIT.x, SHOP_INTERIOR_EXIT.y) < 46) {
+                return { type: 'shop-exit' };
+            }
+            if (distanceTo(SHOP_REGISTER.x, SHOP_REGISTER.y) < 62) {
+                return { type: 'shop-register' };
+            }
+            return null;
         }
         if (state.location === 'house') {
             if (distanceTo(HOUSE_EXIT.x, HOUSE_EXIT.y) < 44) {
@@ -24905,6 +24926,14 @@
             return;
         }
         if (target.type === 'shop-door') {
+            transitionLocation('shop', 'Entraste en la tienda.');
+            return;
+        }
+        if (target.type === 'shop-exit') {
+            transitionLocation('village', 'Saliste a Villa Semilla.');
+            return;
+        }
+        if (target.type === 'shop-register') {
             openShop();
             return;
         }
@@ -29546,12 +29575,66 @@
         ctx.restore();
     }
 
+    function drawShopInterior() {
+        ctx.fillStyle = CANVAS_PALETTE.pared;
+        ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+        ctx.fillRect(0, 0, WORLD.width, 10);
+        ctx.fillStyle = CANVAS_PALETTE.sendero;
+        ctx.fillRect(48, 112, WORLD.width - 96, WORLD.height - 160);
+        ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
+        ctx.fillRect(48, 112, WORLD.width - 96, 6);
+
+        for (let index = 0; index < 4; index += 1) {
+            const shelfX = 88 + index * 156;
+            ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+            ctx.fillRect(shelfX, 44, 120, 8);
+            ctx.fillRect(shelfX, 76, 120, 8);
+            ctx.fillStyle = CANVAS_PALETTE.madera;
+            ctx.fillRect(shelfX, 52, 120, 24);
+            ctx.fillRect(shelfX, 84, 120, 22);
+            ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
+            for (let jar = 0; jar < 4; jar += 1) {
+                ctx.fillRect(shelfX + 10 + jar * 28, 46, 8, 10);
+                ctx.fillRect(shelfX + 10 + jar * 28, 78, 8, 10);
+            }
+        }
+
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(192, 168, 384, 40);
+        ctx.fillStyle = CANVAS_PALETTE.madera;
+        ctx.fillRect(198, 174, 372, 28);
+        ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
+        ctx.fillRect(198, 198, 372, 4);
+
+        ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
+        ctx.fillRect(366, 138, 36, 32);
+        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
+        ctx.fillRect(372, 144, 24, 10);
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(372, 158, 24, 10);
+
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(352, 392, 64, 56);
+        ctx.fillStyle = CANVAS_PALETTE.madera;
+        ctx.fillRect(358, 398, 52, 50);
+        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
+        ctx.fillRect(402, 424, 5, 5);
+
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('TIENDA DE VILLA SEMILLA', WORLD.width / 2, 110);
+    }
+
     function render(includeHud = true) {
         ctx.clearRect(0, 0, WORLD.width, WORLD.height);
         if (state.location === 'house') {
             drawHouseInterior();
         } else if (state.location === 'grandma-house') {
             drawGrandmaHouseInterior();
+        } else if (state.location === 'shop') {
+            drawShopInterior();
         } else {
             drawGround();
             drawBiomeFlora();
