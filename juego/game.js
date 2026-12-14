@@ -627,6 +627,7 @@
         { id: 'tinte_setas', inventoryId: 'tinte_setas', name: 'Tinte de setas', color: '#9a6b4b', ingredients: { seta_del_prado: 2, flor_silvestre: 1 } }
     ];
     const HOUSE_POT_ID = 'maceta';
+    const HOUSE_SEED_SHELF_FURNITURE_ID = 'estanteria';
     const HOUSE_FURNITURE_DEFINITIONS = [
         { id: 'sillon', inventoryId: 'mueble_sillon', name: 'Sillón de lino', cost: 28, style: 'seat' },
         { id: 'estanteria', inventoryId: 'mueble_estanteria', name: 'Estantería', cost: 34, style: 'shelf' },
@@ -5748,6 +5749,7 @@
             decorations: [],
             stonePaths: [],
             houseFurniture: [],
+            houseSeedShelf: [],
             housePostcardFrames: createHousePostcardFrames(),
             discoveredCreatures: ['brota'],
             companion: {
@@ -9807,6 +9809,7 @@
     }
 
     const MAX_FAVORITE_SEEDS = 3;
+    const MAX_HOUSE_SEED_SHELF_CROPS = 3;
 
     function normalizeFavoriteSeedIds(rawIds, crops) {
         if (!Array.isArray(rawIds)) {
@@ -9844,6 +9847,103 @@
             ? [...favoriteIds, crop.id]
             : favoriteIds.filter((id) => id !== crop.id);
         return { ok: true, code: favorite ? 'favorited' : 'unfavorited', crop, favorite };
+    }
+
+    function normalizeHouseSeedShelfCropIds(rawIds, crops) {
+        if (!Array.isArray(rawIds)) {
+            return [];
+        }
+        const cropIds = new Set(getCropDefinitions(crops)
+            .filter((crop) => crop.seed && crop.seed.id)
+            .map((crop) => crop.id));
+        return [...new Set(rawIds.filter((cropId) => cropIds.has(cropId)))].slice(0, MAX_HOUSE_SEED_SHELF_CROPS);
+    }
+
+    function getHouseSeedShelf(state, crops) {
+        if (!state || !state.inventory || typeof state.inventory !== 'object') {
+            return [];
+        }
+        const definitions = getCropDefinitions(crops);
+        return normalizeHouseSeedShelfCropIds(state.houseSeedShelf, definitions).map((cropId) => {
+            const crop = definitions.find((item) => item.id === cropId);
+            const quantity = Number.isFinite(state.inventory[crop.seed.id])
+                ? Math.max(0, Math.floor(state.inventory[crop.seed.id]))
+                : 0;
+            return { crop, quantity };
+        });
+    }
+
+    function toggleHouseSeedShelfCrop(state, cropId, crops) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'house') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Array.isArray(state.houseFurniture) ||
+            !state.houseFurniture.some((furniture) => furniture && furniture.id === HOUSE_SEED_SHELF_FURNITURE_ID)) {
+            return { ok: false, code: 'no-shelf' };
+        }
+
+        const definitions = getCropDefinitions(crops);
+        const crop = definitions.find((item) => item.id === cropId && item.seed && item.seed.id);
+        if (!crop) {
+            return { ok: false, code: 'invalid-crop' };
+        }
+        const shelf = normalizeHouseSeedShelfCropIds(state.houseSeedShelf, definitions);
+        if (shelf.includes(crop.id)) {
+            state.houseSeedShelf = shelf.filter((id) => id !== crop.id);
+            return { ok: true, code: 'removed', crop, favorite: false };
+        }
+
+        const quantity = Number.isFinite(state.inventory[crop.seed.id])
+            ? Math.max(0, Math.floor(state.inventory[crop.seed.id]))
+            : 0;
+        if (quantity < 1) {
+            return { ok: false, code: 'no-seeds', crop };
+        }
+        if (shelf.length >= MAX_HOUSE_SEED_SHELF_CROPS) {
+            return { ok: false, code: 'shelf-limit', crop, maximum: MAX_HOUSE_SEED_SHELF_CROPS };
+        }
+
+        state.houseSeedShelf = [...shelf, crop.id];
+        return { ok: true, code: 'added', crop, favorite: true };
+    }
+
+    function selectHouseSeedShelfCrop(state, cropId, crops) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'house') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Array.isArray(state.houseFurniture) ||
+            !state.houseFurniture.some((furniture) => furniture && furniture.id === HOUSE_SEED_SHELF_FURNITURE_ID)) {
+            return { ok: false, code: 'no-shelf' };
+        }
+
+        const definitions = getCropDefinitions(crops);
+        const crop = definitions.find((item) => item.id === cropId && item.seed && item.seed.id);
+        if (!crop) {
+            return { ok: false, code: 'invalid-crop' };
+        }
+        if (!normalizeHouseSeedShelfCropIds(state.houseSeedShelf, definitions).includes(crop.id)) {
+            return { ok: false, code: 'not-on-shelf', crop };
+        }
+        const quantity = Number.isFinite(state.inventory[crop.seed.id])
+            ? Math.max(0, Math.floor(state.inventory[crop.seed.id]))
+            : 0;
+        if (quantity < 1) {
+            return { ok: false, code: 'no-seeds', crop };
+        }
+        if (crop.greenhouseOnly) {
+            if (!state.greenhouseBuilt) {
+                return { ok: false, code: 'greenhouse-only', crop };
+            }
+            state.selectedSeed = crop.id;
+            return { ok: true, code: 'selected', crop };
+        }
+        return selectSeed(state, crop.id, Object.fromEntries(definitions.map((item) => [item.id, item])));
     }
 
     function getCookingRecipeBook(state, options = {}) {
@@ -12011,6 +12111,7 @@
             ? [...new Set(raw.favoriteCookingRecipes.filter((id) => cookingRecipeIds.has(id)))]
             : [];
         state.favoriteSeeds = normalizeFavoriteSeedIds(raw.favoriteSeeds, crops);
+        state.houseSeedShelf = normalizeHouseSeedShelfCropIds(raw.houseSeedShelf, crops);
         const inventoryIds = new Set();
         for (const crop of crops) {
             inventoryIds.add(crop.seed.id);
@@ -12528,8 +12629,9 @@
             : [];
         state.selectedSeed = cropIds.has(raw.selectedSeed) ? raw.selectedSeed : state.selectedSeed;
         const selectedCrop = crops.find((crop) => crop.id === state.selectedSeed);
+        const selectedCropIsOnHouseShelf = state.houseSeedShelf.includes(state.selectedSeed);
         if (selectedCrop && selectedCrop.greenhouseOnly &&
-            (!state.greenhouseBuilt || state.location !== 'greenhouse')) {
+            (!state.greenhouseBuilt || (state.location !== 'greenhouse' && !selectedCropIsOnHouseShelf))) {
             state.selectedSeed = crops.find((crop) => !crop.greenhouseOnly)?.id || 'lechuga';
         }
         state.decorations = [];
@@ -13911,6 +14013,10 @@
         MAX_FAVORITE_SEEDS,
         getSeedShopCrops,
         toggleSeedFavorite,
+        MAX_HOUSE_SEED_SHELF_CROPS,
+        getHouseSeedShelf,
+        toggleHouseSeedShelfCrop,
+        selectHouseSeedShelfCrop,
         getPreservedProductDefinitions,
         getPreservingProgress,
         startPreserving,
@@ -14413,6 +14519,10 @@
         postcardAlbumCloseButton: document.getElementById('postcard-album-close'),
         housePostcardGallery: document.getElementById('house-postcard-gallery'),
         housePostcardFrameList: document.getElementById('house-postcard-frame-list'),
+        houseSeedShelfPanel: document.getElementById('house-seed-shelf-panel'),
+        houseSeedShelfSummary: document.getElementById('house-seed-shelf-summary'),
+        houseSeedShelfList: document.getElementById('house-seed-shelf-list'),
+        houseSeedShelfCloseButton: document.getElementById('house-seed-shelf-close'),
         fishGuidePanel: document.getElementById('fish-guide-panel'),
         fishGuideSummary: document.getElementById('fish-guide-summary'),
         fishGuideList: document.getElementById('fish-guide-list'),
@@ -14859,6 +14969,7 @@
     let butterflyGuideOpen = false;
     let nocturnalFaunaGuideOpen = false;
     let fireflyGuideOpen = false;
+    let houseSeedShelfOpen = false;
     let cookingOpen = false;
     let cookingFavoritesOnly = false;
     let preservingOpen = false;
@@ -15150,6 +15261,9 @@
         }
         if (dialogueHistoryOpen) {
             closeDialogueHistory();
+        }
+        if (houseSeedShelfOpen) {
+            closeHouseSeedShelf();
         }
         state = nextState;
         visibleSpontaneousConversationIds = new Set();
@@ -17118,6 +17232,10 @@
         ui.giftOpenButton.hidden = true;
         ui.celestialChartOpenButton.hidden = state.location !== 'lookout';
         nearbyActionHint = '';
+        if (houseSeedShelfOpen) {
+            ui.prompt.textContent = 'Estantería de semillas abierta · pulsa Escape para cerrar.';
+            return;
+        }
         if (seedPressOpen) {
             ui.prompt.textContent = 'Prensa abierta · elige un cultivo o pulsa Escape para cerrar.';
             return;
@@ -17535,6 +17653,8 @@
             ui.prompt.textContent = 'E · Entrar en casa de la anciana';
         } else if (target.type === 'house-exit') {
             ui.prompt.textContent = 'E · Salir al jardín';
+        } else if (target.type === 'house-seed-shelf') {
+            ui.prompt.textContent = 'E · Consultar la estantería de semillas';
         } else if (target.type === 'house-pot') {
             const pot = state.houseFurniture[target.index];
             const crop = pot.cropId && cropById(pot.cropId);
@@ -17712,6 +17832,25 @@
         return nearestIndex >= 0 ? { type: 'house-pot', index: nearestIndex } : null;
     }
 
+    function findNearbyHouseSeedShelfTarget() {
+        if (state.location !== 'house' || !Array.isArray(state.houseFurniture)) {
+            return null;
+        }
+        let nearestIndex = -1;
+        let nearestDistance = 52;
+        state.houseFurniture.forEach((furniture, index) => {
+            if (furniture.id !== HOUSE_SEED_SHELF_FURNITURE_ID) {
+                return;
+            }
+            const distance = distanceTo(furniture.x + 16, furniture.y + 16);
+            if (distance < nearestDistance) {
+                nearestIndex = index;
+                nearestDistance = distance;
+            }
+        });
+        return nearestIndex >= 0 ? { type: 'house-seed-shelf', index: nearestIndex } : null;
+    }
+
     function findInteractionTarget() {
         if (sprinklerPlacementMode) {
             return findNearbyPlotTarget(true);
@@ -17750,6 +17889,10 @@
         if (state.location === 'house') {
             if (distanceTo(HOUSE_EXIT.x, HOUSE_EXIT.y) < 44) {
                 return { type: 'house-exit' };
+            }
+            const seedShelfTarget = findNearbyHouseSeedShelfTarget();
+            if (seedShelfTarget) {
+                return seedShelfTarget;
             }
             const potTarget = findNearbyHousePotTarget();
             if (potTarget) {
@@ -19415,6 +19558,123 @@
             ui.fireflyGuidePanel.close();
         }
         ui.fireflyGuideOpenButton.focus();
+    }
+
+    function renderHouseSeedShelf() {
+        const shelf = rules.getHouseSeedShelf(state, data.crops);
+        const shelfIds = new Set(shelf.map(({ crop }) => crop.id));
+        const availableCrops = data.crops.filter((crop) => {
+            const quantity = state.inventory[crop.seed.id];
+            return shelfIds.has(crop.id) || (Number.isFinite(quantity) && quantity > 0);
+        });
+        ui.houseSeedShelfSummary.textContent = `${shelf.length}/${rules.MAX_HOUSE_SEED_SHELF_CROPS} variedades fijadas.`;
+        ui.houseSeedShelfList.replaceChildren();
+
+        if (availableCrops.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'house-seed-shelf-empty';
+            empty.textContent = 'Aún no tienes semillas en la mochila. Compra algunas para fijarlas aquí.';
+            ui.houseSeedShelfList.append(empty);
+            return;
+        }
+
+        for (const crop of availableCrops) {
+            const quantity = Number.isFinite(state.inventory[crop.seed.id])
+                ? Math.max(0, Math.floor(state.inventory[crop.seed.id]))
+                : 0;
+            const isFixed = shelfIds.has(crop.id);
+            const entry = document.createElement('article');
+            entry.className = 'house-seed-shelf-entry';
+            const details = document.createElement('div');
+            details.className = 'house-seed-shelf-details';
+            const title = document.createElement('h3');
+            title.textContent = crop.name;
+            const stock = document.createElement('p');
+            stock.textContent = `${quantity} ${quantity === 1 ? 'semilla' : 'semillas'} en la mochila`;
+            details.append(title, stock);
+            const actions = document.createElement('div');
+            actions.className = 'house-seed-shelf-actions';
+
+            if (isFixed) {
+                const useButton = document.createElement('button');
+                useButton.type = 'button';
+                useButton.className = 'action-button';
+                useButton.textContent = crop.greenhouseOnly && !state.greenhouseBuilt
+                    ? 'Construye el invernadero'
+                    : 'Usar';
+                useButton.disabled = quantity < 1 || (crop.greenhouseOnly && !state.greenhouseBuilt);
+                useButton.setAttribute('aria-label', `Seleccionar semilla de ${crop.name.toLowerCase()}`);
+                useButton.addEventListener('click', () => {
+                    const result = rules.selectHouseSeedShelfCrop(state, crop.id, data.crops);
+                    if (!result.ok) {
+                        ui.houseSeedShelfSummary.textContent = result.code === 'no-seeds'
+                            ? `No quedan semillas de ${crop.name.toLowerCase()} en la mochila.`
+                            : result.code === 'greenhouse-only'
+                                ? 'Construye el invernadero para usar esta semilla desde la estantería.'
+                                : 'No se pudo seleccionar esta semilla.';
+                        return;
+                    }
+                    playAudio('menu');
+                    saveGame();
+                    updateHud();
+                    closeHouseSeedShelf();
+                    showToast(`Semilla seleccionada: ${crop.name.toLowerCase()}.`);
+                });
+                actions.append(useButton);
+            }
+
+            const toggleButton = document.createElement('button');
+            toggleButton.type = 'button';
+            toggleButton.className = isFixed ? 'quiet-button' : 'action-button';
+            toggleButton.textContent = isFixed ? 'Quitar' : 'Fijar';
+            toggleButton.disabled = !isFixed && (quantity < 1 || shelf.length >= rules.MAX_HOUSE_SEED_SHELF_CROPS);
+            toggleButton.setAttribute('aria-pressed', String(isFixed));
+            toggleButton.setAttribute('aria-label', `${isFixed ? 'Quitar' : 'Fijar'} ${crop.name.toLowerCase()} ${isFixed ? 'de' : 'en'} la estantería`);
+            toggleButton.addEventListener('click', () => {
+                const result = rules.toggleHouseSeedShelfCrop(state, crop.id, data.crops);
+                if (!result.ok) {
+                    ui.houseSeedShelfSummary.textContent = result.code === 'no-seeds'
+                        ? `No tienes semillas de ${crop.name.toLowerCase()} en la mochila.`
+                        : result.code === 'shelf-limit'
+                            ? `La estantería admite ${rules.MAX_HOUSE_SEED_SHELF_CROPS} variedades.`
+                            : 'No se pudo actualizar la estantería.';
+                    return;
+                }
+                playAudio('menu');
+                saveGame();
+                renderHouseSeedShelf();
+            });
+            actions.append(toggleButton);
+            entry.append(details, actions);
+            ui.houseSeedShelfList.append(entry);
+        }
+    }
+
+    function openHouseSeedShelf() {
+        if (houseSeedShelfOpen || state.location !== 'house' || !Array.isArray(state.houseFurniture) ||
+            !state.houseFurniture.some((furniture) => furniture && furniture.id === HOUSE_SEED_SHELF_FURNITURE_ID) ||
+            document.querySelector('dialog[open]')) {
+            return;
+        }
+        houseSeedShelfOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderHouseSeedShelf();
+        ui.houseSeedShelfPanel.showModal();
+        ui.houseSeedShelfCloseButton.focus();
+    }
+
+    function closeHouseSeedShelf() {
+        if (!houseSeedShelfOpen) {
+            return;
+        }
+        houseSeedShelfOpen = false;
+        keys.clear();
+        if (ui.houseSeedShelfPanel.open) {
+            ui.houseSeedShelfPanel.close();
+        }
+        canvas.focus();
+        setPrompt();
     }
 
     function renderPostcardAlbum() {
@@ -23012,6 +23272,10 @@
             transitionHouse(false);
             return;
         }
+        if (target.type === 'house-seed-shelf') {
+            openHouseSeedShelf();
+            return;
+        }
         if (target.type === 'neighbor-house-exit') {
             transitionLocation('village', 'Saliste a Villa Semilla.');
             return;
@@ -25867,7 +26131,7 @@
             if (definition) {
                 drawEntityShadow(furniture.x, furniture.y, 13, 4);
                 drawHouseFurnitureItem(definition, furniture);
-                if (target && target.type === 'house-pot' && target.index === index) {
+                if (target && (target.type === 'house-pot' || target.type === 'house-seed-shelf') && target.index === index) {
                     ctx.strokeStyle = '#ffed91';
                     ctx.lineWidth = 2;
                     ctx.strokeRect(furniture.x - 2, furniture.y - 2, WORLD.tile + 4, WORLD.tile + 4);
@@ -27106,6 +27370,13 @@
             }
             return;
         }
+        if (houseSeedShelfOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeHouseSeedShelf();
+            }
+            return;
+        }
         const photoControlFocused = event.target === ui.photoModeCaptureButton ||
             event.target === ui.photoModeExitButton;
         if (!rules.isPhotoModeInputAllowed(photoModeActive, event.code, photoControlFocused)) {
@@ -27880,6 +28151,11 @@
         ui.fireflyGuidePanel.addEventListener('cancel', (event) => {
             event.preventDefault();
             closeFireflyGuide();
+        });
+        ui.houseSeedShelfCloseButton.addEventListener('click', closeHouseSeedShelf);
+        ui.houseSeedShelfPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeHouseSeedShelf();
         });
         ui.postcardAlbumOpenButton.addEventListener('click', openPostcardAlbum);
         ui.postcardAlbumCloseButton.addEventListener('click', closePostcardAlbum);

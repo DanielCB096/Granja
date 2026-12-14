@@ -4429,6 +4429,116 @@ test('las favoritas de semillas persisten y se sanea una lista antigua o corrupt
         catalog.crops, evolutions, dialogues).favoriteSeeds, []);
 });
 
+test('la estantería fija semillas poseídas sin consumirlas y refleja existencias agotadas', () => {
+    const state = newState();
+    state.location = 'house';
+    state.houseFurniture = [{ id: 'estanteria', x: 224, y: 224 }];
+    const startingInventory = { ...state.inventory };
+
+    const added = rules.toggleHouseSeedShelfCrop(state, 'lechuga', catalog.crops);
+    assert.equal(added.ok, true);
+    assert.equal(added.favorite, true);
+    assert.deepEqual(state.inventory, startingInventory);
+    assert.deepEqual(rules.getHouseSeedShelf(state, catalog.crops).map(({ crop, quantity }) => ({
+        id: crop.id,
+        quantity
+    })), [{ id: 'lechuga', quantity: 1 }]);
+
+    state.inventory.semilla_lechuga = 0;
+    assert.deepEqual(rules.getHouseSeedShelf(state, catalog.crops).map(({ crop, quantity }) => ({
+        id: crop.id,
+        quantity
+    })), [{ id: 'lechuga', quantity: 0 }]);
+    assert.equal(rules.toggleHouseSeedShelfCrop(state, 'lechuga', catalog.crops).favorite, false);
+    assert.equal(state.inventory.semilla_lechuga, 0);
+    assert.deepEqual(state.houseSeedShelf, []);
+});
+
+test('la estantería rechaza semillas no poseídas y limita las variedades fijadas', () => {
+    const state = newState();
+    state.location = 'house';
+    state.houseFurniture = [{ id: 'estanteria', x: 224, y: 224 }];
+    const [first, second, third, fourth] = catalog.crops;
+
+    assert.equal(rules.toggleHouseSeedShelfCrop(state, second.id, catalog.crops).code, 'no-seeds');
+    for (const crop of [first, second, third]) {
+        state.inventory[crop.seed.id] = 1;
+        assert.equal(rules.toggleHouseSeedShelfCrop(state, crop.id, catalog.crops).ok, true);
+    }
+    state.inventory[fourth.seed.id] = 1;
+    const startingInventory = { ...state.inventory };
+
+    assert.equal(rules.toggleHouseSeedShelfCrop(state, fourth.id, catalog.crops).code, 'shelf-limit');
+    assert.equal(rules.getHouseSeedShelf(state, catalog.crops).length, rules.MAX_HOUSE_SEED_SHELF_CROPS);
+    assert.deepEqual(state.inventory, startingInventory);
+});
+
+test('la estantería requiere estar en casa y su selección se conserva al normalizar guardados', () => {
+    const state = newState();
+    state.houseFurniture = [{ id: 'estanteria', x: 224, y: 224 }];
+    assert.equal(rules.toggleHouseSeedShelfCrop(state, 'lechuga', catalog.crops).code, 'wrong-location');
+    state.location = 'house';
+    state.houseFurniture = [];
+    assert.equal(rules.toggleHouseSeedShelfCrop(state, 'lechuga', catalog.crops).code, 'no-shelf');
+
+    state.houseFurniture = [{ id: 'estanteria', x: 224, y: 224 }];
+    state.houseSeedShelf = [catalog.crops[1].id, catalog.crops[1].id, 'cultivo-inexistente',
+        catalog.crops[0].id, catalog.crops[2].id, catalog.crops[3].id];
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.houseSeedShelf,
+        [catalog.crops[1].id, catalog.crops[0].id, catalog.crops[2].id]);
+    assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).houseSeedShelf, []);
+    assert.deepEqual(rules.normalizeState({ ...state, houseSeedShelf: 'incorrecto' },
+        catalog.crops, evolutions, dialogues).houseSeedShelf, []);
+});
+
+test('cada semilla fijada funciona como acceso directo sin consumir existencias', () => {
+    const crop = catalog.crops.find((item) => item.id !== 'lechuga' && !item.greenhouseOnly);
+    const state = newState();
+    state.location = 'house';
+    state.houseFurniture = [{ id: 'estanteria', x: 224, y: 224 }];
+    state.inventory[crop.seed.id] = 1;
+
+    assert.equal(rules.selectHouseSeedShelfCrop(state, crop.id, catalog.crops).code, 'not-on-shelf');
+    assert.equal(rules.toggleHouseSeedShelfCrop(state, crop.id, catalog.crops).ok, true);
+    const startingInventory = { ...state.inventory };
+
+    assert.equal(rules.selectHouseSeedShelfCrop(state, crop.id, catalog.crops).ok, true);
+    assert.equal(state.selectedSeed, crop.id);
+    assert.deepEqual(state.inventory, startingInventory);
+    state.inventory[crop.seed.id] = 0;
+    assert.equal(rules.selectHouseSeedShelfCrop(state, crop.id, catalog.crops).code, 'no-seeds');
+});
+
+test('la estantería conserva accesos de invernadero sin permitir plantarlos fuera', () => {
+    const crop = catalog.crops.find((item) => item.greenhouseOnly);
+    const state = newState();
+    state.location = 'house';
+    state.houseFurniture = [{ id: 'estanteria', x: 224, y: 224 }];
+    state.inventory[crop.seed.id] = 1;
+
+    assert.equal(rules.toggleHouseSeedShelfCrop(state, crop.id, catalog.crops).ok, true);
+    assert.equal(rules.selectHouseSeedShelfCrop(state, crop.id, catalog.crops).code, 'greenhouse-only');
+    state.greenhouseBuilt = true;
+    assert.equal(rules.selectHouseSeedShelfCrop(state, crop.id, catalog.crops).ok, true);
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.selectedSeed, crop.id);
+    assert.equal(rules.plantSeed(state, 0, crop.id, cropsById).code, 'greenhouse-only');
+
+    state.houseSeedShelf = [];
+    assert.equal(rules.normalizeState(state, catalog.crops, evolutions, dialogues).selectedSeed,
+        catalog.crops.find((item) => !item.greenhouseOnly).id);
+});
+
+test('el panel de la estantería enlaza la lista, los accesos y sus estilos', () => {
+    assert.match(htmlSource, /id="house-seed-shelf-panel"/);
+    assert.match(htmlSource, /id="house-seed-shelf-list"/);
+    assert.match(gameSource, /type: 'house-seed-shelf'/);
+    assert.match(gameSource, /rules\.selectHouseSeedShelfCrop/);
+    assert.match(styleSource, /\.house-seed-shelf-entry/);
+});
+
 test('el mercader ambulante visita días fijos y rota su inventario de forma reproducible', () => {
     const firstVisit = rules.getTravelingMerchantVisit(4, catalog.crops);
     const nextVisit = rules.getTravelingMerchantVisit(11, catalog.crops);
