@@ -77,13 +77,20 @@
         village: 'Villa Semilla',
         meadow: 'Prado del Río',
         'meadow-riverbank': 'Remanso del Prado',
+        'meadow-wetland': 'Humedal del Remanso',
         forest: 'Bosque de los Susurros',
         lookout: 'Mirador de las constelaciones',
         greenhouse: 'Invernadero comunitario',
         'grandma-house': 'Casa de la anciana',
         'sheep-hills': 'Colinas del Rebaño'
     };
-    const LOCAL_CLIMATE_OFFSETS = Object.freeze({ farm: 0, meadow: 1, 'meadow-riverbank': 1, forest: 2 });
+    const LOCAL_CLIMATE_OFFSETS = Object.freeze({
+        farm: 0,
+        meadow: 1,
+        'meadow-riverbank': 1,
+        'meadow-wetland': 1,
+        forest: 2
+    });
     const LOCAL_CLIMATE_DESCRIPTIONS = Object.freeze({
         farm: Object.freeze({ sunny: 'El cielo está despejado sobre la granja.', rainy: 'Una lluvia suave cae sobre la granja.' }),
         meadow: Object.freeze({ sunny: 'Una brisa fresca recorre el prado.', rainy: 'Una llovizna humedece la ribera.' }),
@@ -114,6 +121,7 @@
         village: 'En Villa Semilla, cada saludo parece conocer una historia del valle.',
         meadow: 'El río cruza el prado entre hierbas silvestres y caminos al bosque.',
         'meadow-riverbank': 'Al otro lado del puente, el remanso guarda una piedra marcada por el agua.',
+        'meadow-wetland': 'La pasarela cruza las aguas quietas del Humedal, entre juncos, anfibios e insectos.',
         forest: 'En el Bosque de los Susurros, las hojas cuentan secretos al viento.',
         lookout: 'Desde el mirador, las constelaciones dibujan rutas sobre el valle.',
         greenhouse: 'El invernadero comunitario conserva cultivos incluso cuando cambia la estación.',
@@ -780,6 +788,22 @@
         name: 'Piedra del Remanso',
         story: 'Las marcas del agua cuentan cómo el río cambió de curso antes de que el puente quedara abandonado.'
     });
+    const MEADOW_WETLAND_VIEWPOINT = Object.freeze({
+        x: 480,
+        y: 208,
+        w: 48,
+        h: 32,
+        centerX: 504,
+        centerY: 224
+    });
+    const MEADOW_WETLAND_POND = Object.freeze({ x: 224, y: 168, interactionRadius: 100 });
+    const MEADOW_WETLAND_INSECT_HOTEL = Object.freeze({ x: 480, y: 80 });
+    const MEADOW_WETLAND_AMPHIBIAN_POSITIONS = Object.freeze({
+        rana_arborea: Object.freeze({ x: 140, y: 140 }),
+        triton_jaspeado: Object.freeze({ x: 214, y: 190 }),
+        sapo_comun: Object.freeze({ x: 286, y: 136 }),
+        salamandra_moteada: Object.freeze({ x: 316, y: 196 })
+    });
     const VALLEY_TREASURE_CLUES = Object.freeze([
         Object.freeze({
             id: 'hoja-del-prado',
@@ -966,11 +990,13 @@
         { id: 'hoja_de_aliso', name: 'Hoja de aliso', sell: 0, sellable: false, museumable: false, respawnDays: 3, location: 'meadow', seasons: ['primavera'], hint: 'Las hojas nuevas de aliso brotan junto al sendero del prado.', art: 'leaf', leafShape: 'lanceolate', color: '#88b75b', x: 220, y: 350 },
         { id: 'hoja_de_ginkgo', name: 'Hoja de ginkgo', sell: 0, sellable: false, museumable: false, respawnDays: 3, location: 'meadow', seasons: ['verano'], hint: 'Una hoja en abanico resplandece en el prado durante el verano.', art: 'leaf', leafShape: 'fan', color: '#e5c852', x: 210, y: 110 },
         { id: 'hoja_de_arce', name: 'Hoja de arce', sell: 0, sellable: false, museumable: false, respawnDays: 4, location: 'forest', seasons: ['otono'], hint: 'Las hojas rojas del arce cubren el suelo del bosque en otoño.', art: 'leaf', leafShape: 'lobed', color: '#c95b4b', x: 272, y: 320 },
-        { id: 'hoja_de_abeto', name: 'Hoja de abeto', sell: 0, sellable: false, museumable: false, respawnDays: 5, location: 'forest', seasons: ['invierno'], hint: 'Las hojas estrechas del abeto resisten el frío del bosque.', art: 'leaf', leafShape: 'needle', color: '#51775a', x: 690, y: 320 }
+        { id: 'hoja_de_abeto', name: 'Hoja de abeto', sell: 0, sellable: false, museumable: false, respawnDays: 5, location: 'forest', seasons: ['invierno'], hint: 'Las hojas estrechas del abeto resisten el frío del bosque.', art: 'leaf', leafShape: 'needle', color: '#51775a', x: 690, y: 320 },
+        { id: 'junco_humedo', name: 'Junco del humedal', sell: 5, respawnDays: 2, location: 'meadow-wetland', seasons: ['primavera', 'verano', 'otono', 'invierno'], hint: 'Juncos tiernos crecen junto a la pasarela durante todo el año.', art: 'herb', color: '#88aa55', x: 416, y: 264 },
+        { id: 'flor_de_loto', name: 'Flor de loto', sell: 12, respawnDays: 4, location: 'meadow-wetland', seasons: ['verano'], weather: 'sunny', hint: 'El loto abre sus pétalos en los días soleados del verano.', art: 'flower', color: '#d88eb7', x: 448, y: 264 }
     ];
     const WILD_PLANT_RESOURCE_IDS = Object.freeze([
         'bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre',
-        'hoja_de_aliso', 'hoja_de_ginkgo', 'hoja_de_arce', 'hoja_de_abeto'
+        'hoja_de_aliso', 'hoja_de_ginkgo', 'hoja_de_arce', 'hoja_de_abeto', 'junco_humedo', 'flor_de_loto'
     ]);
     const SPRINKLER_DEFINITION = {
         id: 'aspersor_barro',
@@ -1463,7 +1489,11 @@
             'meadow-riverbank': { x: 48, y: 320 }
         },
         'meadow-riverbank': {
-            meadow: { x: 700, y: 276 }
+            meadow: { x: 700, y: 276 },
+            'meadow-wetland': { x: 48, y: 302 }
+        },
+        'meadow-wetland': {
+            'meadow-riverbank': { x: 700, y: 302 }
         },
         forest: {
             meadow: { x: 680, y: 150 }
@@ -1499,7 +1529,11 @@
             { x: 704, y: 276, destination: 'meadow-riverbank', label: 'Remanso' }
         ],
         'meadow-riverbank': [
-            { x: 20, y: 320, destination: 'meadow', label: 'Puente' }
+            { x: 20, y: 320, destination: 'meadow', label: 'Puente' },
+            { x: 748, y: 324, destination: 'meadow-wetland', label: 'Humedal' }
+        ],
+        'meadow-wetland': [
+            { x: 20, y: 324, destination: 'meadow-riverbank', label: 'Remanso' }
         ],
         forest: [
             { x: 20, y: 164, destination: 'meadow', label: 'Prado' }
@@ -1523,7 +1557,9 @@
         const canVisit = (location) =>
             (location !== 'greenhouse' || state.greenhouseBuilt === true) &&
             (location !== 'meadow-riverbank' || state.meadowBridgeRepaired === true) &&
-            (location !== 'sheep-hills' || state.zoneUnlocks && state.zoneUnlocks.sheepHills === true);
+            (location !== 'sheep-hills' || state.zoneUnlocks && state.zoneUnlocks.sheepHills === true) &&
+            (location !== 'meadow-wetland' || state.meadowBridgeRepaired === true &&
+                state.zoneUnlocks && state.zoneUnlocks.wetland === true);
         const pending = [[state.location]];
         while (pending.length > 0) {
             const route = pending.shift();
@@ -1595,6 +1631,8 @@
                 route.includes(location) ||
                 (location === 'meadow-riverbank' && state.meadowBridgeRepaired !== true) ||
                 (location === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true)) ||
+                (location === 'meadow-wetland' && (state.meadowBridgeRepaired !== true ||
+                    !state.zoneUnlocks || state.zoneUnlocks.wetland !== true)) ||
                 (previous && !MAP_EXITS[previous].some((exit) => exit.destination === location))) {
                 return [];
             }
@@ -1637,6 +1675,9 @@
         meadow: Object.freeze({ ...MAP_EXITS.meadow.find((exit) => exit.destination === 'farm'), range: 40 }),
         'meadow-riverbank': Object.freeze({
             ...MAP_EXITS['meadow-riverbank'].find((exit) => exit.destination === 'meadow'), range: 40
+        }),
+        'meadow-wetland': Object.freeze({
+            ...MAP_EXITS['meadow-wetland'].find((exit) => exit.destination === 'meadow-riverbank'), range: 40
         }),
         forest: Object.freeze({ ...MAP_EXITS.forest.find((exit) => exit.destination === 'meadow'), range: 40 }),
         lookout: Object.freeze({ ...MAP_EXITS.lookout.find((exit) => exit.destination === 'meadow'), range: 40 }),
@@ -3330,7 +3371,9 @@
     }
 
     function getVisibleAmphibians(state) {
-        if (!state || typeof state !== 'object' || state.location !== 'farm' || state.amphibianPondBuilt !== true ||
+        const wetland = state && state.location === 'meadow-wetland';
+        const hasPond = wetland || state && state.location === 'farm' && state.amphibianPondBuilt === true;
+        if (!state || typeof state !== 'object' || !hasPond ||
             !Number.isInteger(state.day) || state.day < 1 || !Number.isFinite(state.hour) ||
             state.hour < 0 || state.hour >= 24) {
             return [];
@@ -3341,14 +3384,21 @@
         }
         return AMPHIBIAN_SPECIES.filter((amphibian) => amphibian.season === season.id &&
             amphibian.weather === state.weather && state.hour >= amphibian.fromHour && state.hour < amphibian.untilHour)
-            .map((amphibian) => ({ ...amphibian, habitat: 'Charca de Granja Brisa' }));
+            .map((amphibian) => ({
+                ...amphibian,
+                ...(wetland ? MEADOW_WETLAND_AMPHIBIAN_POSITIONS[amphibian.id] : {}),
+                habitat: wetland ? 'Charca del Humedal del Remanso' : 'Charca de Granja Brisa'
+            }));
     }
 
     function isNearAmphibianPond(state) {
         const player = state && state.player;
-        return Boolean(state && state.location === 'farm' && player && Number.isFinite(player.x) &&
-            Number.isFinite(player.y) && Math.hypot(player.x + 16 - AMPHIBIAN_POND_SITE.x,
-                player.y + 24 - AMPHIBIAN_POND_SITE.y) < AMPHIBIAN_POND_INTERACTION_RADIUS);
+        const wetland = state && state.location === 'meadow-wetland';
+        const site = wetland ? MEADOW_WETLAND_POND : state && state.location === 'farm' ? AMPHIBIAN_POND_SITE : null;
+        const range = wetland ? MEADOW_WETLAND_POND.interactionRadius : AMPHIBIAN_POND_INTERACTION_RADIUS;
+        return Boolean(site && player &&
+            Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - site.x, player.y + 24 - site.y) < range);
     }
 
     function buildAmphibianPond(state) {
@@ -3390,10 +3440,10 @@
         if (!amphibian) {
             return { ok: false, code: 'invalid-amphibian' };
         }
-        if (state.location !== 'farm') {
+        if (state.location !== 'farm' && state.location !== 'meadow-wetland') {
             return { ok: false, code: 'wrong-location' };
         }
-        if (state.amphibianPondBuilt !== true) {
+        if (state.location === 'farm' && state.amphibianPondBuilt !== true) {
             return { ok: false, code: 'pond-not-built' };
         }
         if (!isNearAmphibianPond(state)) {
@@ -3452,10 +3502,12 @@
     }
 
     function getVisibleInsectVisits(state) {
-        const hotel = state && state.insectHotel;
-        if (!state || typeof state !== 'object' || state.location !== 'farm' ||
+        const wetland = state && state.location === 'meadow-wetland';
+        const hotel = wetland ? MEADOW_WETLAND_INSECT_HOTEL : state && state.insectHotel;
+        if (!state || typeof state !== 'object' || state.location !== 'farm' && !wetland ||
             !Number.isInteger(state.day) || state.day < 1 || !Number.isFinite(state.hour) ||
-            state.hour < 0 || state.hour >= 24 || !hotel || !Number.isInteger(hotel.x) || !Number.isInteger(hotel.y)) {
+            state.hour < 0 || state.hour >= 24 || !hotel || !Number.isInteger(hotel.x) || !Number.isInteger(hotel.y) ||
+            wetland && !state.insectHotel) {
             return [];
         }
         const season = getSeasonForDay(state.day);
@@ -3465,6 +3517,7 @@
         return INSECT_SPECIES.filter((insect) => insect.season === season.id && insect.weather === state.weather &&
             state.hour >= insect.fromHour && state.hour < insect.untilHour).map((insect) => ({
             ...insect,
+            habitat: wetland ? 'Hotel de insectos del Humedal del Remanso' : insect.habitat,
             x: Math.max(10, Math.min(WORLD.width - 10, hotel.x + 16 + (insect.spriteIndex % 3 - 1) * 9)),
             y: Math.max(10, Math.min(WORLD.height - 10, hotel.y - 4 - Math.floor(insect.spriteIndex / 3) * 4))
         }));
@@ -3483,8 +3536,11 @@
             return { ok: false, code: 'not-available', insect };
         }
         const player = state.player;
+        const interactionRange = state.location === 'meadow-wetland'
+            ? INSECT_HOTEL_INTERACTION_RANGE + 24
+            : INSECT_HOTEL_INTERACTION_RANGE;
         if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
-            Math.hypot(player.x + 16 - visit.x, player.y + 24 - visit.y) > INSECT_HOTEL_INTERACTION_RANGE) {
+            Math.hypot(player.x + 16 - visit.x, player.y + 24 - visit.y) > interactionRange) {
             return { ok: false, code: 'too-far', insect };
         }
         if (!Array.isArray(state.discoveredInsectVisitors)) {
@@ -3494,7 +3550,7 @@
             return { ok: false, code: 'already-observed', insect };
         }
         state.discoveredInsectVisitors.push(insectId);
-        return { ok: true, code: 'observed', insect };
+        return { ok: true, code: 'observed', insect: visit };
     }
 
     function getInsectHotelGuide(state) {
@@ -3725,7 +3781,7 @@
         }
         const currentDay = Number.isInteger(day) && day > 0 ? day : 1;
         const weather = getLocalWeather(currentDay, location);
-        const descriptionLocation = location === 'meadow-riverbank' ? 'meadow' : location;
+        const descriptionLocation = ['meadow-riverbank', 'meadow-wetland'].includes(location) ? 'meadow' : location;
         return {
             day: currentDay,
             location,
@@ -12242,7 +12298,9 @@
     function travelToLocation(state, destination) {
         if ((destination === 'greenhouse' && !state.greenhouseBuilt) ||
             (destination === 'meadow-riverbank' && state.meadowBridgeRepaired !== true) ||
-            (destination === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true))) {
+            (destination === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true)) ||
+            (destination === 'meadow-wetland' && (state.meadowBridgeRepaired !== true ||
+                !state.zoneUnlocks || state.zoneUnlocks.wetland !== true))) {
             return { ok: false, code: 'locked' };
         }
         const entry = MAP_CONNECTIONS[state.location] && MAP_CONNECTIONS[state.location][destination];
@@ -12279,7 +12337,9 @@
         if (!state || typeof state !== 'object' || Array.isArray(state)) {
             return { ok: false, code: 'invalid-state' };
         }
-        if (location === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true)) {
+        if (location === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true) ||
+            location === 'meadow-wetland' && (state.meadowBridgeRepaired !== true ||
+                !state.zoneUnlocks || state.zoneUnlocks.wetland !== true)) {
             return { ok: false, code: 'locked' };
         }
         if (!Object.hasOwn(EXPLORATION_NOTES, location) ||
@@ -12341,6 +12401,28 @@
             landmark: MEADOW_RIVERBANK_LANDMARK,
             melody: discoverMelody(state, 'orilla')
         };
+    }
+
+    function observeMeadowWetlandViewpoint(state) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'meadow-riverbank' || state.meadowBridgeRepaired !== true) {
+            return { ok: false, code: 'locked', viewpoint: MEADOW_WETLAND_VIEWPOINT };
+        }
+        if (!state.player || !Number.isFinite(state.player.x) || !Number.isFinite(state.player.y) ||
+            Math.hypot(state.player.x + 16 - MEADOW_WETLAND_VIEWPOINT.centerX,
+                state.player.y + 24 - MEADOW_WETLAND_VIEWPOINT.centerY) > 56) {
+            return { ok: false, code: 'too-far', viewpoint: MEADOW_WETLAND_VIEWPOINT };
+        }
+        if (state.zoneUnlocks && state.zoneUnlocks.wetland === true) {
+            return { ok: false, code: 'already-unlocked', viewpoint: MEADOW_WETLAND_VIEWPOINT };
+        }
+        if (!state.zoneUnlocks || typeof state.zoneUnlocks !== 'object' || Array.isArray(state.zoneUnlocks)) {
+            state.zoneUnlocks = { sheepHills: false, wetland: false, marketQuarter: false, deepForest: false };
+        }
+        state.zoneUnlocks.wetland = true;
+        return { ok: true, code: 'unlocked', viewpoint: MEADOW_WETLAND_VIEWPOINT };
     }
 
     function getExplorationJournal(state) {
@@ -13388,12 +13470,16 @@
         state.location = Object.hasOwn(LOCATION_NAMES, raw.location) &&
             (raw.location !== 'greenhouse' || state.greenhouseBuilt) &&
             (raw.location !== 'meadow-riverbank' || state.meadowBridgeRepaired) &&
-            (raw.location !== 'sheep-hills' || state.zoneUnlocks.sheepHills) ? raw.location : 'farm';
+            (raw.location !== 'sheep-hills' || state.zoneUnlocks.sheepHills) &&
+            (raw.location !== 'meadow-wetland' || state.meadowBridgeRepaired && state.zoneUnlocks.wetland)
+            ? raw.location
+            : 'farm';
         const rawExploredLocations = Array.isArray(raw.exploredLocations) ? raw.exploredLocations : ['farm'];
         state.exploredLocations = [...new Set(rawExploredLocations.filter((location) =>
             Object.hasOwn(EXPLORATION_NOTES, location) && (location !== 'greenhouse' || state.greenhouseBuilt) &&
             (location !== 'meadow-riverbank' || state.meadowBridgeRepaired) &&
-            (location !== 'sheep-hills' || state.zoneUnlocks.sheepHills)
+            (location !== 'sheep-hills' || state.zoneUnlocks.sheepHills) &&
+            (location !== 'meadow-wetland' || state.meadowBridgeRepaired && state.zoneUnlocks.wetland)
         ))];
         if (!state.exploredLocations.includes(state.location)) {
             state.exploredLocations.push(state.location);
@@ -14491,6 +14577,12 @@
         { x: 448, y: 344, w: 32, h: 32 },
         { x: 112, y: 344, w: 32, h: 32 }
     ];
+    const MEADOW_WETLAND_BLOCKERS = [
+        { x: 96, y: 96, w: 256, h: 144 },
+        { x: 480, y: 80, w: 64, h: 48 },
+        { x: 352, y: 120, w: 16, h: 64 },
+        { x: 560, y: 160, w: 16, h: 64 }
+    ];
     const LOCATION_BLOCKERS = {
         village: [
             { x: 55, y: 63, w: 100, h: 57 },
@@ -14516,6 +14608,7 @@
             ...REST_SPOTS.filter((spot) => spot.location === 'meadow').map((spot) => spot.blocker)
         ],
         'meadow-riverbank': [],
+        'meadow-wetland': MEADOW_WETLAND_BLOCKERS,
         forest: FOREST_BLOCKERS,
         lookout: LOOKOUT_BLOCKERS,
         greenhouse: GREENHOUSE_BLOCKERS,
@@ -14526,6 +14619,7 @@
         farm: Object.freeze({ kind: 'huerto', density: 44, seed: 155 }),
         village: Object.freeze({ kind: 'ornamental', density: 42, seed: 316 }),
         meadow: Object.freeze({ kind: 'pradera', density: 44, seed: 847 }),
+        'meadow-wetland': Object.freeze({ kind: 'humedal', density: 40, seed: 189 }),
         'sheep-hills': Object.freeze({ kind: 'pradera', density: 48, seed: 188 }),
         forest: Object.freeze({ kind: 'helecho', density: 42, seed: 1201 })
     });
@@ -14550,6 +14644,14 @@
             { x: 350, y: 152, w: WORLD.width - 350, h: 30 },
             { x: 350, y: 384, w: WORLD.width - 350, h: 40 },
             { x: 574, y: 231, w: 164, h: 128 }
+        ],
+        'meadow-wetland': [
+            { x: 0, y: 300, w: WORLD.width, h: 48 },
+            { x: 368, y: 192, w: 32, h: 108 },
+            { x: 96, y: 96, w: 256, h: 144 },
+            { x: 480, y: 80, w: 64, h: 48 },
+            { x: 352, y: 120, w: 16, h: 64 },
+            { x: 560, y: 160, w: 16, h: 64 }
         ],
         forest: [
             { x: 0, y: 146, w: WORLD.width, h: 32 },
@@ -14823,6 +14925,8 @@
         FOREST_BLOCKERS,
         LOOKOUT_BLOCKERS,
         SHEEP_HILLS_BLOCKERS,
+        MEADOW_WETLAND_BLOCKERS,
+        LOCATION_BLOCKERS,
         FOREST_GUIDE,
         MAIL_ITEMS,
         MAIL_ROUTE,
@@ -14830,6 +14934,7 @@
         EXPLORATION_NOTES,
         MAP_CONNECTIONS,
         MAP_EXITS,
+        HOMEWARD_LIGHT_DESTINATIONS,
         MAX_FRIENDSHIP,
         MAX_MAP_MARKERS,
         NPC_BIRTHDAYS,
@@ -14842,6 +14947,7 @@
         MEADOW_BRIDGE_MATERIALS,
         MEADOW_BRIDGE_REPAIR_POSITION,
         MEADOW_RIVERBANK_LANDMARK,
+        MEADOW_WETLAND_VIEWPOINT,
         VILLAGE_BARTER_HISTORY_LIMIT,
         TRAVELING_MERCHANT_VISIT_DAYS,
         VILLAGE_TRAVELING_MERCHANT_STALL,
@@ -14994,6 +15100,7 @@
         getStreamBridgeBlockers,
         getMeadowBridgeBlockers,
         observeMeadowRiverbankLandmark,
+        observeMeadowWetlandViewpoint,
         repairMeadowBridge,
         buildCreatureRefuge,
         upgradeCreatureRefuge,
@@ -18647,7 +18754,7 @@
             const available = rules.getVisibleAmphibians(state).find((amphibian) =>
                 !(state.discoveredAmphibians || []).includes(amphibian.id)
             );
-            ui.prompt.textContent = !state.amphibianPondBuilt
+            ui.prompt.textContent = state.location === 'farm' && !state.amphibianPondBuilt
                 ? 'E · Construir charca · 3 barro + 2 flores silvestres'
                 : available
                     ? `E · Observar ${available.name.toLowerCase()}`
@@ -18887,11 +18994,18 @@
             ui.prompt.textContent = state.meadowRiverbankLandmarkObserved
                 ? `E · Volver a observar ${MEADOW_RIVERBANK_LANDMARK.name.toLowerCase()}`
                 : `E · Observar ${MEADOW_RIVERBANK_LANDMARK.name.toLowerCase()}`;
+        } else if (target.type === 'wetland-viewpoint') {
+            ui.prompt.textContent = state.zoneUnlocks && state.zoneUnlocks.wetland
+                ? 'E · Volver a contemplar el Humedal'
+                : 'E · Observar el nuevo sendero al Humedal';
         } else if (target.type === 'map-exit') {
             ui.prompt.textContent = target.destination === 'meadow-riverbank' && !state.meadowBridgeRepaired
                 ? 'El puente está cerrado · repáralo desde la orilla'
                 : target.destination === 'sheep-hills' && !state.zoneUnlocks.sheepHills
                     ? 'Colinas cerradas · habla con el alcalde para recibir la carta'
+                    : target.destination === 'meadow-wetland' &&
+                        (!state.meadowBridgeRepaired || !state.zoneUnlocks || !state.zoneUnlocks.wetland)
+                        ? 'Humedal cerrado · repara el puente y observa el remanso'
                     : `E · Viajar a ${target.label}`;
         } else if (target.type === 'plot') {
             const plot = state.plots[target.index];
@@ -19096,6 +19210,10 @@
             distanceTo(MEADOW_RIVERBANK_LANDMARK.x, MEADOW_RIVERBANK_LANDMARK.y) < 56) {
             return { type: 'riverbank-landmark' };
         }
+        if (state.location === 'meadow-riverbank' &&
+            distanceTo(MEADOW_WETLAND_VIEWPOINT.centerX, MEADOW_WETLAND_VIEWPOINT.centerY) < 56) {
+            return { type: 'wetland-viewpoint' };
+        }
         if (state.location === 'meadow') {
             const rescuedIds = new Set((state.rabbitHutch && state.rabbitHutch.rabbits || [])
                 .map((rabbit) => rabbit.siteId));
@@ -19222,7 +19340,7 @@
             VILLAGE_TRAVELING_THEATER.interactionRadius) {
             return { type: 'traveling-theater' };
         }
-        if (state.location === 'farm' && distanceTo(AMPHIBIAN_POND_SITE.x, AMPHIBIAN_POND_SITE.y) < AMPHIBIAN_POND_INTERACTION_RADIUS) {
+        if (isNearAmphibianPond(state)) {
             return { type: 'amphibian-pond' };
         }
         if (state.location === 'farm' && distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) < FISH_POND_INTERACTION_RADIUS) {
@@ -19335,8 +19453,10 @@
         if (nearbyInsectVisit) {
             return { type: 'insect-visitor', id: nearbyInsectVisit.id };
         }
-        if (state.location === 'farm' && state.insectHotel &&
-            distanceTo(state.insectHotel.x + 16, state.insectHotel.y + 16) < INSECT_HOTEL_INTERACTION_RANGE) {
+        const insectHotelSite = state.location === 'meadow-wetland' && state.insectHotel
+            ? MEADOW_WETLAND_INSECT_HOTEL
+            : state.location === 'farm' ? state.insectHotel : null;
+        if (insectHotelSite && distanceTo(insectHotelSite.x + 16, insectHotelSite.y + 16) < INSECT_HOTEL_INTERACTION_RANGE) {
             return { type: 'insect-hotel' };
         }
         const nearbyButterfly = rules.getVisibleButterflies(state).find((butterfly) =>
@@ -24284,6 +24404,19 @@
             }
             return;
         }
+        if (target.type === 'wetland-viewpoint') {
+            const result = rules.observeMeadowWetlandViewpoint(state);
+            if (result.ok) {
+                playAudio('reward');
+                showToast('Observaste los juncos y la charca. El camino al Humedal del Remanso ya está abierto.');
+                updateHud();
+                setPrompt();
+                saveGame();
+            } else if (result.code === 'already-unlocked') {
+                showToast('El sendero al Humedal ya está abierto.');
+            }
+            return;
+        }
         if (target.type === 'snail-race-stall') {
             openSnailRacePanel();
             return;
@@ -24387,7 +24520,7 @@
             return;
         }
         if (target.type === 'amphibian-pond') {
-            if (!state.amphibianPondBuilt) {
+            if (state.location === 'farm' && !state.amphibianPondBuilt) {
                 const result = rules.buildAmphibianPond(state);
                 if (!result.ok) {
                     playAudio('error');
@@ -25559,6 +25692,26 @@
             ctx.fillStyle = CANVAS_PALETTE.acentoUi;
             ctx.fillRect(58, 158, 4, 4);
             ctx.fillRect(198, 246, 3, 3);
+        } else if (state.location === 'meadow-wetland') {
+            ctx.fillStyle = CANVAS_PALETTE.aguaProfunda;
+            ctx.fillRect(72, 72, 288, 192);
+            ctx.fillStyle = CANVAS_PALETTE.agua;
+            ctx.fillRect(96, 96, 256, 144);
+            ctx.fillStyle = CANVAS_PALETTE.aguaClara;
+            ctx.fillRect(104, 104, 240, 128);
+            ctx.fillStyle = CANVAS_PALETTE.aguaDestello;
+            ctx.fillRect(120, 116, 35, 3);
+            ctx.fillRect(250, 132, 48, 3);
+            ctx.fillRect(170, 206, 28, 3);
+            ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
+            ctx.fillRect(86, 88, 8, 8);
+            ctx.fillRect(352, 88, 8, 8);
+            ctx.fillRect(344, 224, 8, 8);
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
+            ctx.fillRect(368, 192, 32, 108);
+            ctx.fillRect(0, 300, WORLD.width, 48);
+            drawPathDetails(368, 192, 32, 108, false);
+            drawPathDetails(0, 300, WORLD.width, 48, true);
         } else if (state.location === 'forest') {
             ctx.save();
             ctx.globalAlpha = 0.18;
@@ -25642,6 +25795,106 @@
         ctx.font = 'bold 8px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(name.toUpperCase(), x, y - 20);
+    }
+
+    function drawMeadowWetlandViewpoint() {
+        const { x, y, w, h, centerX } = MEADOW_WETLAND_VIEWPOINT;
+        drawShadowEllipse(centerX, y + h + 4, 22, 4);
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(x + 5, y + 6, w - 10, 17);
+        ctx.fillRect(x + 9, y + 23, 3, 8);
+        ctx.fillRect(x + w - 12, y + 23, 3, 8);
+        ctx.fillStyle = CANVAS_PALETTE.maderaClara;
+        ctx.fillRect(x + 8, y + 8, w - 16, 12);
+        ctx.fillStyle = CANVAS_PALETTE.pastoProfundo;
+        ctx.fillRect(x + 11, y + 10, 4, 7);
+        ctx.fillRect(x + 17, y + 12, 4, 5);
+        ctx.fillStyle = CANVAS_PALETTE.agua;
+        ctx.fillRect(x + 24, y + 11, 13, 6);
+        ctx.fillStyle = CANVAS_PALETTE.aguaClara;
+        ctx.fillRect(x + 26, y + 12, 8, 2);
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+        ctx.font = 'bold 6px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('HUMEDAL', centerX, y + 19);
+        const target = findInteractionTarget();
+        if (target && target.type === 'wetland-viewpoint') {
+            ctx.strokeStyle = CANVAS_PALETTE.acentoUi;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x + 3, y + 4, w - 6, h - 2);
+        }
+    }
+
+    function drawMeadowWetlandReeds(x, y) {
+        ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
+        ctx.fillRect(x + 3, y + 42, 3, 22);
+        ctx.fillRect(x + 9, y + 30, 3, 34);
+        ctx.fillRect(x + 14, y + 38, 2, 26);
+        ctx.fillStyle = CANVAS_PALETTE.pastoProfundo;
+        ctx.fillRect(x + 1, y + 38, 3, 12);
+        ctx.fillRect(x + 6, y + 34, 3, 14);
+        ctx.fillRect(x + 10, y + 26, 3, 13);
+        ctx.fillRect(x + 12, y + 42, 3, 12);
+        ctx.fillStyle = CANVAS_PALETTE.florOtono;
+        ctx.fillRect(x + 9, y + 25, 3, 4);
+    }
+
+    function drawMeadowWetlandHotel() {
+        const { x, y } = MEADOW_WETLAND_INSECT_HOTEL;
+        drawShadowEllipse(x + 32, y + 48, 35, 5);
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(x, y + 11, 64, 37);
+        ctx.fillStyle = CANVAS_PALETTE.madera;
+        ctx.fillRect(x + 4, y + 14, 56, 32);
+        ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
+        ctx.fillRect(x + 8, y + 19, 48, 4);
+        ctx.fillRect(x + 8, y + 26, 48, 4);
+        ctx.fillRect(x + 8, y + 33, 48, 4);
+        ctx.fillStyle = CANVAS_PALETTE.maderaClara;
+        ctx.fillRect(x + 11, y + 19, 9, 4);
+        ctx.fillRect(x + 25, y + 26, 11, 4);
+        ctx.fillRect(x + 39, y + 33, 10, 4);
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(x - 2, y + 7, 68, 7);
+        ctx.fillRect(x + 3, y + 3, 58, 5);
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+        ctx.font = 'bold 6px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('HOTEL DE INSECTOS', x + 32, y - 3);
+    }
+
+    function drawMeadowWetlandAmphibians() {
+        const discovered = new Set(state.discoveredAmphibians || []);
+        for (const [index, amphibian] of rules.getVisibleAmphibians(state).entries()) {
+            const bob = Math.sin(animationTime * 2 + index) * 1.5;
+            ctx.fillStyle = amphibian.color;
+            ctx.beginPath();
+            ctx.ellipse(amphibian.x, amphibian.y + bob, 6, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+            ctx.fillRect(amphibian.x - 3, amphibian.y - 5 + bob, 2, 2);
+            ctx.fillRect(amphibian.x + 1, amphibian.y - 5 + bob, 2, 2);
+            ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
+            ctx.fillRect(amphibian.x - 2, amphibian.y - 5 + bob, 1, 1);
+            ctx.fillRect(amphibian.x + 2, amphibian.y - 5 + bob, 1, 1);
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+            ctx.font = 'bold 7px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(discovered.has(amphibian.id) ? amphibian.name : 'Anfibio', amphibian.x, amphibian.y + 10 + bob);
+        }
+    }
+
+    function drawMeadowWetlandBuildings() {
+        drawMeadowWetlandReeds(352, 120);
+        drawMeadowWetlandReeds(560, 160);
+        drawMeadowWetlandHotel();
+        ctx.fillStyle = CANVAS_PALETTE.pastoProfundo;
+        ctx.fillRect(430, 250, 3, 12);
+        ctx.fillRect(462, 244, 3, 18);
+        ctx.fillStyle = CANVAS_PALETTE.florVerano;
+        ctx.fillRect(428, 248, 3, 3);
+        ctx.fillRect(461, 242, 3, 3);
+        drawMeadowWetlandAmphibians();
     }
 
     function drawValleyTreasureSite() {
@@ -27432,6 +27685,9 @@
             drawMeadowRescueRabbits();
         } else if (state.location === 'meadow-riverbank') {
             drawMeadowRiverbankLandmark();
+            drawMeadowWetlandViewpoint();
+        } else if (state.location === 'meadow-wetland') {
+            drawMeadowWetlandBuildings();
         } else if (state.location === 'forest') {
             drawShadowEllipse(588, 249, 42, 5);
             ctx.fillStyle = CANVAS_PALETTE.bosque;

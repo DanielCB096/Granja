@@ -1858,13 +1858,16 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-188](docs/agentes/PF-188-colinas-del-rebano.md)
 
 ### PF-189 — Humedal del Remanso
-- **Estado:** Disponible
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ampliar el Remanso tras el Puente Viejo con una pasarela de observación, charca de anfibios, hotel de insectos, vegetación acuática, recursos de humedal y avistamientos. No se mueven las carreras ni el refugio.
 - **Listo cuando:** el humedal se recorre y conecta con el Remanso; anfibios e insectos aparecen con condiciones reproducibles; cada especie se registra una vez; el progreso persiste y la suite sigue en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+- **Resultado:** `meadow-wetland` abre desde el nuevo punto de observación tras reparar el puente; reutiliza la fauna y los recursos existentes y no altera estructuras, carreras ni refugio.
+- **Verificación:** `node --check` correcto; suite 569/569; navegador en `http://localhost:8011/juego/` sin errores, ida y vuelta en `{48,302}` / `{700,302}` y bloqueo comprobado sin cada requisito.
+- **Informe:** [PF-189](docs/agentes/PF-189-humedal-del-remanso.md)
 
 ### PF-190 — Barrio del Mercado de Villa Semilla
 - **Estado:** Disponible
