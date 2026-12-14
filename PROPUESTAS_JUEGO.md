@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 532/532.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **183 propuestas cerradas, 3 en curso y 7 disponibles.** Suite final: 532/532; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 535/535.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **184 propuestas cerradas, 2 en curso y 7 disponibles.** Suite final: 535/535; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1729,12 +1729,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-174](docs/agentes/PF-174-carta-celeste.md)
 
 ### PF-175 — Rebaño de ovejas y lana
-- **Estado:** En curso
-- **Responsable:** agente-146
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-128
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir un aprisco, cuidar ovejas y esquilarlas para obtener lana usada en fabricación.
 - **Listo cuando:** el aprisco se construye una sola vez; alimentar y cuidar habilita la esquila tras un ciclo; la lana sirve en al menos una receta; rebaño y ciclos persisten al guardar.
+- **Informe:** [PF-175](docs/agentes/PF-175-rebano-ovejas-lana.md)
 
 ### PF-176 — Herbario de hojas del valle
 - **Estado:** Hecha
