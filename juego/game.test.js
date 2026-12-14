@@ -3138,6 +3138,117 @@ test('los récords de pesca nuevos persisten y los guardados antiguos o inválid
     assert.deepEqual(invalid.fishRecords, {});
 });
 
+test('el torneo de pesca vuelve en la misma fecha anual', () => {
+    assert.equal(rules.FISHING_TOURNAMENT_DAY, 42);
+    assert.equal(rules.FISHING_TOURNAMENT_CYCLE_DAYS, 112);
+    assert.equal(rules.isFishingTournamentDay(42), true);
+    assert.equal(rules.isFishingTournamentDay(154), true);
+    assert.equal(rules.isFishingTournamentDay(41), false);
+    assert.equal(rules.isFishingTournamentDay(43), false);
+    assert.equal(rules.isFishingTournamentDay(0), false);
+    assert.equal(rules.isFishingTournamentDay(null), false);
+});
+
+test('el torneo premia una sola captura por jornada según especie y talla', () => {
+    const state = newState();
+    state.day = 42;
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 16, y: rules.FISHING_SPOT.y - 24 };
+    state.inventory.pescado_trucha = 2;
+    state.fishRecords.pescado_trucha = 70;
+    const coinsBefore = state.coins;
+
+    const progress = rules.getFishingTournamentProgress(state);
+    assert.equal(progress.open, true);
+    assert.equal(progress.claimed, false);
+    assert.equal(progress.entries.find((fish) => fish.id === 'pescado_trucha').inventoryCount, 2);
+
+    const result = rules.submitFishingTournamentCatch(state, 'pescado_trucha');
+    assert.equal(result.ok, true);
+    assert.equal(result.code, 'presented');
+    assert.deepEqual(result.entry, {
+        day: 42,
+        fishId: 'pescado_trucha',
+        lengthCm: 70,
+        score: 152,
+        prizeId: 'copa',
+        reward: 100
+    });
+    assert.equal(state.inventory.pescado_trucha, 1);
+    assert.equal(state.coins, coinsBefore + result.entry.reward);
+    assert.equal(rules.getFishingTournamentProgress(state).claimed, true);
+
+    const duplicate = rules.submitFishingTournamentCatch(state, 'pescado_trucha');
+    assert.deepEqual(duplicate, { ok: false, code: 'already-presented' });
+    assert.equal(state.inventory.pescado_trucha, 1);
+    assert.equal(state.fishingTournamentHistory.length, 1);
+
+    state.day = 154;
+    const nextYear = rules.submitFishingTournamentCatch(state, 'pescado_trucha');
+    assert.equal(nextYear.ok, true);
+    assert.equal(nextYear.entry.day, 154);
+    assert.equal(state.fishingTournamentHistory.length, 2);
+});
+
+test('el torneo rechaza fechas, lugares y capturas no disponibles', () => {
+    const state = newState();
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 16, y: rules.FISHING_SPOT.y - 24 };
+    assert.equal(rules.submitFishingTournamentCatch(state, 'pescado_carpa').code, 'not-tournament-day');
+
+    state.day = 42;
+    state.location = 'farm';
+    assert.equal(rules.submitFishingTournamentCatch(state, 'pescado_carpa').code, 'not-at-river');
+    state.location = 'meadow';
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.submitFishingTournamentCatch(state, 'pescado_carpa').code, 'not-at-river');
+    state.player = { x: rules.FISHING_SPOT.x - 16, y: rules.FISHING_SPOT.y - 24 };
+    assert.equal(rules.submitFishingTournamentCatch(state, 'pescado-inexistente').code, 'invalid-fish');
+    assert.equal(rules.submitFishingTournamentCatch(state, 'pescado_carpa').code, 'no-fish');
+});
+
+test('el historial del torneo persiste y descarta entradas duplicadas o inválidas', () => {
+    const state = newState();
+    state.day = 42;
+    state.location = 'meadow';
+    state.player = { x: rules.FISHING_SPOT.x - 16, y: rules.FISHING_SPOT.y - 24 };
+    state.inventory.pescado_carpa = 1;
+    state.fishRecords.pescado_carpa = 60;
+    const presented = rules.submitFishingTournamentCatch(state, 'pescado_carpa');
+    assert.equal(presented.ok, true);
+
+    const saved = JSON.parse(JSON.stringify(state));
+    saved.day = 154;
+    saved.fishingTournamentHistory.push(
+        { ...presented.entry, day: 43 },
+        { ...presented.entry, day: 154, reward: 999 },
+        { ...presented.entry, day: 154 },
+        { ...presented.entry, day: 154 }
+    );
+    const restored = rules.normalizeState(saved, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.fishingTournamentHistory, [
+        presented.entry,
+        { ...presented.entry, day: 154 }
+    ]);
+
+    const oldSave = { ...saved };
+    delete oldSave.fishingTournamentHistory;
+    assert.deepEqual(
+        rules.normalizeState(oldSave, catalog.crops, evolutions, dialogues).fishingTournamentHistory,
+        []
+    );
+});
+
+test('la guía de peces ofrece la inscripción al torneo y su historial', () => {
+    assert.match(htmlSource, /id="fish-tournament-summary"/);
+    assert.match(htmlSource, /id="fish-tournament-entry"/);
+    assert.match(htmlSource, /id="fish-tournament-submit"/);
+    assert.match(htmlSource, /id="fish-tournament-history"/);
+    assert.match(styleSource, /fish-tournament/);
+    assert.match(gameSource, /rules\.submitFishingTournamentCatch\(state, ui\.fishTournamentEntry\.value\)/);
+    assert.match(gameSource, /fishTournamentSubmitButton\.addEventListener\('click', submitFishTournamentEntry\)/);
+});
+
 test('el arcoíris solo sale tras la lluvia con una probabilidad del treinta por ciento y dura cuatro horas', () => {
     const rainyDay = {
         day: 3,

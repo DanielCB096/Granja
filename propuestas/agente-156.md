@@ -1,0 +1,3 @@
+- **Título:** Encargos semanales del pescador
+- **Qué podrá hacer el jugador:** consultar en Villa Semilla el pez que necesita el pescador del pueblo, capturarlo y entregarlo a cambio de monedas y amistad.
+- **Listo cuando:** la especie solicitada rota de forma reproducible cada semana; solo se puede entregar una captura válida disponible y una vez por semana; inventario, recompensa y registro se conservan al guardar y cargar.
