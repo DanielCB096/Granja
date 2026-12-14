@@ -82,19 +82,22 @@
         lookout: 'Mirador de las constelaciones',
         greenhouse: 'Invernadero comunitario',
         'grandma-house': 'Casa de la anciana',
-        'sheep-hills': 'Colinas del Rebaño'
+        'sheep-hills': 'Colinas del Rebaño',
+        'deep-forest': 'Bosque Profundo'
     };
     const LOCAL_CLIMATE_OFFSETS = Object.freeze({
         farm: 0,
         meadow: 1,
         'meadow-riverbank': 1,
         'meadow-wetland': 1,
-        forest: 2
+        forest: 2,
+        'deep-forest': 2
     });
     const LOCAL_CLIMATE_DESCRIPTIONS = Object.freeze({
         farm: Object.freeze({ sunny: 'El cielo está despejado sobre la granja.', rainy: 'Una lluvia suave cae sobre la granja.' }),
         meadow: Object.freeze({ sunny: 'Una brisa fresca recorre el prado.', rainy: 'Una llovizna humedece la ribera.' }),
-        forest: Object.freeze({ sunny: 'La luz se filtra entre las hojas del bosque.', rainy: 'La humedad cae bajo los árboles.' })
+        forest: Object.freeze({ sunny: 'La luz se filtra entre las hojas del bosque.', rainy: 'La humedad cae bajo los árboles.' }),
+        'deep-forest': Object.freeze({ sunny: 'La espesura atenúa la luz en el Bosque Profundo.', rainy: 'La lluvia resuena entre los árboles más antiguos.' })
     });
     const BUILDING_GUIDE_DEFINITIONS = Object.freeze([
         Object.freeze({ id: 'farm-house', name: 'Casa de Granja Brisa', location: 'farm', service: 'Descansa al anochecer y usa la cocina y los frascos de conserva.', illustration: 'cottage' }),
@@ -126,7 +129,8 @@
         lookout: 'Desde el mirador, las constelaciones dibujan rutas sobre el valle.',
         greenhouse: 'El invernadero comunitario conserva cultivos incluso cuando cambia la estación.',
         'grandma-house': 'La casa de la anciana huele a recuerdos y a té recién hecho.',
-        'sheep-hills': 'Las Colinas del Rebaño se cubren de pastos tranquilos y flores silvestres.'
+        'sheep-hills': 'Las Colinas del Rebaño se cubren de pastos tranquilos y flores silvestres.',
+        'deep-forest': 'El Bosque Profundo guarda hongos luminosos y rastros que solo aparecen de noche.'
     });
     const POSTCARD_DEFINITIONS = Object.freeze([
         { id: 'postal-granja', location: 'farm', name: 'La primera luz', scene: 'Los bancales de Granja Brisa al comenzar el día.', clue: 'Los cultivos que iniciaron tu aventura.' },
@@ -251,10 +255,11 @@
     const CREATURE_REFUGE_MAX_LEVEL = 2;
     const CREATURE_REFUGE_ZONES = Object.freeze({
         meadow: 'Prado del Río',
-        forest: 'Bosque de los Susurros'
+        forest: 'Bosque de los Susurros',
+        'deep-forest': 'Bosque Profundo'
     });
     const CREATURE_REFUGE_SPECIES = Object.freeze([
-        { id: 'brisa', name: 'Brisa', zone: 'meadow', minimumLevel: 1, preferenceItemId: 'fresa', rewardCoins: 12 },
+        { id: 'brisa', name: 'Brisa', zone: 'meadow', additionalZones: ['deep-forest'], minimumLevel: 1, preferenceItemId: 'fresa', rewardCoins: 12 },
         { id: 'marea', name: 'Marea', zone: 'meadow', minimumLevel: 1, preferenceItemId: 'zanahoria', rewardCoins: 14 },
         { id: 'rumi', name: 'Rumi', zone: 'forest', minimumLevel: 1, preferenceItemId: 'lechuga', rewardCoins: 15 },
         { id: 'zumbi', name: 'Zumbi', zone: 'forest', minimumLevel: 1, preferenceItemId: 'fresa', rewardCoins: 16 },
@@ -739,6 +744,20 @@
         { x: 528, y: 208, w: 32, h: 32 },
         { x: 568, y: 272, w: 32, h: 32 }
     ];
+    const DEEP_FOREST_BLOCKERS = [
+        { x: 96, y: 40, w: 32, h: 32 },
+        { x: 224, y: 40, w: 32, h: 32 },
+        { x: 384, y: 40, w: 32, h: 32 },
+        { x: 544, y: 40, w: 32, h: 32 },
+        { x: 64, y: 344, w: 32, h: 32 },
+        { x: 224, y: 344, w: 32, h: 32 },
+        { x: 416, y: 344, w: 32, h: 32 },
+        { x: 624, y: 344, w: 32, h: 32 },
+        { x: 176, y: 208, w: 32, h: 32 },
+        { x: 512, y: 208, w: 32, h: 32 },
+        { x: 352, y: 272, w: 32, h: 32 },
+        { x: 576, y: 248, w: 104, h: 64 }
+    ];
     const LOOKOUT_BLOCKERS = [
         { x: 96, y: 64, w: 128, h: 80 },
         { x: 240, y: 264, w: 36, h: 32 },
@@ -933,7 +952,9 @@
     const NOCTURNAL_TRACK_INTERACTION_RANGE = 48;
     const NOCTURNAL_TRACK_SPECIES = Object.freeze([
         { id: 'zorro_rojo', name: 'Zorro rojo', habitat: 'Prado del Río', location: 'meadow', fromHour: 20, untilHour: 24, weather: 'sunny', condition: 'Prado del Río · 20:00–medianoche · noche despejada', hint: 'Las huellas ligeras bordean los matorrales del Prado cuando el cielo está despejado.', x: 358, y: 286 },
-        { id: 'tejon', name: 'Tejón', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 21, untilHour: 24, weather: 'rainy', condition: 'Bosque de los Susurros · 21:00–medianoche · lluvia', hint: 'Las marcas anchas se dirigen a los robles del bosque durante la lluvia.', x: 448, y: 326 },
+        { id: 'tejon', name: 'Tejón', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 21, untilHour: 24, weather: 'rainy', condition: 'Bosque de los Susurros · 21:00–medianoche · lluvia', hint: 'Las marcas anchas se dirigen a los robles del bosque durante la lluvia.', x: 448, y: 326, sightings: [
+            { location: 'deep-forest', habitat: 'Bosque Profundo', fromHour: 21, untilHour: 24, weather: 'rainy', condition: 'Bosque Profundo · 21:00–medianoche · lluvia', hint: 'Huellas anchas rodean el refugio cuando la lluvia despierta el bosque profundo.', x: 320, y: 232 }
+        ] },
         { id: 'erizo', name: 'Erizo', habitat: 'Granja Brisa', location: 'farm', fromHour: 19, untilHour: 23, weather: 'rainy', condition: 'Granja Brisa · 19:00–23:00 · lluvia', hint: 'Pequeñas pisadas aparecen junto al huerto después de que empieza a llover.', x: 500, y: 350 },
         { id: 'nutria', name: 'Nutria', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 20, untilHour: 24, weather: 'rainy', condition: 'Ribera del Prado del Río · 20:00–medianoche · lluvia', hint: 'Las huellas húmedas siguen la orilla del río en las noches lluviosas.', x: 550, y: 380 }
     ].map((species) => Object.freeze(species)));
@@ -987,6 +1008,7 @@
         { id: 'castana_bosque', name: 'Castaña del bosque', sell: 14, respawnDays: 5, location: 'forest', seasons: ['otono', 'invierno'], weather: 'rainy', hint: 'Bajo los robles del bosque caen frutos de cáscara dura.', art: 'nut', color: '#a96b3d', x: 416, y: 292 },
         { id: 'raiz_dorada', name: 'Raíz dorada', sell: 12, respawnDays: 4, location: 'forest', seasons: ['primavera'], weather: 'sunny', hint: 'Las raíces doradas se ocultan entre los árboles del bosque.', art: 'root', color: '#d7b755', x: 690, y: 232 },
         { id: 'hongo_luminoso', name: 'Hongo luminoso', sell: 18, respawnDays: 6, location: 'forest', seasons: ['invierno'], weather: 'rainy', hint: 'Un brillo tenue anuncia setas cuando el bosque se enfría.', art: 'mushroom', color: '#9cc9bb', x: 336, y: 300 },
+        { id: 'seta_lunar', name: 'Seta lunar', sell: 26, respawnDays: 8, location: 'deep-forest', seasons: ['invierno'], weather: 'rainy', hint: 'Una seta violeta aparece en el suelo del Bosque Profundo durante la lluvia fría.', art: 'mushroom', color: '#b895d6', x: 432, y: 232 },
         { id: 'hoja_de_aliso', name: 'Hoja de aliso', sell: 0, sellable: false, museumable: false, respawnDays: 3, location: 'meadow', seasons: ['primavera'], hint: 'Las hojas nuevas de aliso brotan junto al sendero del prado.', art: 'leaf', leafShape: 'lanceolate', color: '#88b75b', x: 220, y: 350 },
         { id: 'hoja_de_ginkgo', name: 'Hoja de ginkgo', sell: 0, sellable: false, museumable: false, respawnDays: 3, location: 'meadow', seasons: ['verano'], hint: 'Una hoja en abanico resplandece en el prado durante el verano.', art: 'leaf', leafShape: 'fan', color: '#e5c852', x: 210, y: 110 },
         { id: 'hoja_de_arce', name: 'Hoja de arce', sell: 0, sellable: false, museumable: false, respawnDays: 4, location: 'forest', seasons: ['otono'], hint: 'Las hojas rojas del arce cubren el suelo del bosque en otoño.', art: 'leaf', leafShape: 'lobed', color: '#c95b4b', x: 272, y: 320 },
@@ -995,7 +1017,7 @@
         { id: 'flor_de_loto', name: 'Flor de loto', sell: 12, respawnDays: 4, location: 'meadow-wetland', seasons: ['verano'], weather: 'sunny', hint: 'El loto abre sus pétalos en los días soleados del verano.', art: 'flower', color: '#d88eb7', x: 448, y: 264 }
     ];
     const WILD_PLANT_RESOURCE_IDS = Object.freeze([
-        'bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre',
+        'bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'seta_lunar', 'flor_silvestre',
         'hoja_de_aliso', 'hoja_de_ginkgo', 'hoja_de_arce', 'hoja_de_abeto', 'junco_humedo', 'flor_de_loto'
     ]);
     const SPRINKLER_DEFINITION = {
@@ -1496,7 +1518,11 @@
             'meadow-riverbank': { x: 700, y: 302 }
         },
         forest: {
-            meadow: { x: 680, y: 150 }
+            meadow: { x: 680, y: 150 },
+            'deep-forest': { x: 48, y: 142 }
+        },
+        'deep-forest': {
+            forest: { x: 700, y: 142 }
         },
         lookout: {
             meadow: { x: 720, y: 380 }
@@ -1536,7 +1562,11 @@
             { x: 20, y: 324, destination: 'meadow-riverbank', label: 'Remanso' }
         ],
         forest: [
-            { x: 20, y: 164, destination: 'meadow', label: 'Prado' }
+            { x: 20, y: 164, destination: 'meadow', label: 'Prado' },
+            { x: 748, y: 164, destination: 'deep-forest', label: 'Bosque' }
+        ],
+        'deep-forest': [
+            { x: 20, y: 164, destination: 'forest', label: 'Bosque' }
         ],
         lookout: [
             { x: 20, y: 352, destination: 'meadow', label: 'Prado' }
@@ -1559,7 +1589,8 @@
             (location !== 'meadow-riverbank' || state.meadowBridgeRepaired === true) &&
             (location !== 'sheep-hills' || state.zoneUnlocks && state.zoneUnlocks.sheepHills === true) &&
             (location !== 'meadow-wetland' || state.meadowBridgeRepaired === true &&
-                state.zoneUnlocks && state.zoneUnlocks.wetland === true);
+                state.zoneUnlocks && state.zoneUnlocks.wetland === true) &&
+            (location !== 'deep-forest' || state.zoneUnlocks && state.zoneUnlocks.deepForest === true);
         const pending = [[state.location]];
         while (pending.length > 0) {
             const route = pending.shift();
@@ -1633,6 +1664,7 @@
                 (location === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true)) ||
                 (location === 'meadow-wetland' && (state.meadowBridgeRepaired !== true ||
                     !state.zoneUnlocks || state.zoneUnlocks.wetland !== true)) ||
+                (location === 'deep-forest' && (!state.zoneUnlocks || state.zoneUnlocks.deepForest !== true)) ||
                 (previous && !MAP_EXITS[previous].some((exit) => exit.destination === location))) {
                 return [];
             }
@@ -1680,6 +1712,9 @@
             ...MAP_EXITS['meadow-wetland'].find((exit) => exit.destination === 'meadow-riverbank'), range: 40
         }),
         forest: Object.freeze({ ...MAP_EXITS.forest.find((exit) => exit.destination === 'meadow'), range: 40 }),
+        'deep-forest': Object.freeze({
+            ...MAP_EXITS['deep-forest'].find((exit) => exit.destination === 'forest'), range: 40
+        }),
         lookout: Object.freeze({ ...MAP_EXITS.lookout.find((exit) => exit.destination === 'meadow'), range: 40 }),
         'sheep-hills': Object.freeze({
             ...MAP_EXITS['sheep-hills'].find((exit) => exit.destination === 'farm'), range: 40
@@ -3584,29 +3619,47 @@
             return [];
         }
         const localWeather = getLocalWeather(state.day, state.location);
-        return NOCTURNAL_TRACK_SPECIES.filter((species) => species.location === state.location &&
-            state.hour >= species.fromHour && state.hour < species.untilHour && species.weather === localWeather);
+        return NOCTURNAL_TRACK_SPECIES.flatMap((species) => {
+            const sighting = species.location === state.location
+                ? species
+                : (species.sightings || []).find((item) => item.location === state.location);
+            return sighting && state.hour >= sighting.fromHour && state.hour < sighting.untilHour &&
+                sighting.weather === localWeather
+                ? [{ ...species, ...sighting, id: species.id, name: species.name }]
+                : [];
+        });
     }
 
     function examineNocturnalTrack(state, speciesId) {
         if (!state || typeof state !== 'object') {
             return { ok: false, code: 'invalid-state' };
         }
-        const species = NOCTURNAL_TRACK_SPECIES.find((item) => item.id === speciesId);
-        if (!species) {
+        if (!NOCTURNAL_TRACK_SPECIES.some((item) => item.id === speciesId)) {
             return { ok: false, code: 'invalid-species' };
         }
-        if (!getVisibleNocturnalTracks(state).some((item) => item.id === speciesId)) {
+        const species = getVisibleNocturnalTracks(state).find((item) => item.id === speciesId);
+        if (!species) {
             return { ok: false, code: 'not-available' };
         }
         if (!Array.isArray(state.discoveredNocturnalFauna)) {
             state.discoveredNocturnalFauna = [];
         }
-        if (state.discoveredNocturnalFauna.includes(speciesId)) {
+        const alreadyExamined = state.discoveredNocturnalFauna.includes(speciesId);
+        const unlockDeepForest = speciesId === 'tejon' && state.location === 'forest' &&
+            (!state.zoneUnlocks || state.zoneUnlocks.deepForest !== true);
+        if (unlockDeepForest) {
+            if (!state.zoneUnlocks || typeof state.zoneUnlocks !== 'object' || Array.isArray(state.zoneUnlocks)) {
+                state.zoneUnlocks = { sheepHills: false, wetland: false, marketQuarter: false, deepForest: false };
+            }
+            state.zoneUnlocks.deepForest = true;
+        }
+        if (alreadyExamined && !unlockDeepForest) {
             return { ok: false, code: 'already-examined', species };
         }
-        state.discoveredNocturnalFauna.push(speciesId);
-        return { ok: true, code: 'discovered', species };
+        if (!alreadyExamined) {
+            state.discoveredNocturnalFauna.push(speciesId);
+        }
+        return { ok: true, code: unlockDeepForest ? 'zone-unlocked' : 'discovered', species };
     }
 
     function getNocturnalFaunaGuide(state) {
@@ -9218,7 +9271,8 @@
                 : null;
         }
         const candidates = CREATURE_REFUGE_SPECIES.filter((species) =>
-            species.zone === zone && species.minimumLevel <= refuge.level
+            (species.zone === zone || (species.additionalZones || []).includes(zone)) &&
+            species.minimumLevel <= refuge.level
         );
         if (candidates.length === 0) {
             return null;
@@ -12300,7 +12354,8 @@
             (destination === 'meadow-riverbank' && state.meadowBridgeRepaired !== true) ||
             (destination === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true)) ||
             (destination === 'meadow-wetland' && (state.meadowBridgeRepaired !== true ||
-                !state.zoneUnlocks || state.zoneUnlocks.wetland !== true))) {
+                !state.zoneUnlocks || state.zoneUnlocks.wetland !== true)) ||
+            (destination === 'deep-forest' && (!state.zoneUnlocks || state.zoneUnlocks.deepForest !== true))) {
             return { ok: false, code: 'locked' };
         }
         const entry = MAP_CONNECTIONS[state.location] && MAP_CONNECTIONS[state.location][destination];
@@ -12340,6 +12395,9 @@
         if (location === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true) ||
             location === 'meadow-wetland' && (state.meadowBridgeRepaired !== true ||
                 !state.zoneUnlocks || state.zoneUnlocks.wetland !== true)) {
+            return { ok: false, code: 'locked' };
+        }
+        if (location === 'deep-forest' && (!state.zoneUnlocks || state.zoneUnlocks.deepForest !== true)) {
             return { ok: false, code: 'locked' };
         }
         if (!Object.hasOwn(EXPLORATION_NOTES, location) ||
@@ -13471,7 +13529,8 @@
             (raw.location !== 'greenhouse' || state.greenhouseBuilt) &&
             (raw.location !== 'meadow-riverbank' || state.meadowBridgeRepaired) &&
             (raw.location !== 'sheep-hills' || state.zoneUnlocks.sheepHills) &&
-            (raw.location !== 'meadow-wetland' || state.meadowBridgeRepaired && state.zoneUnlocks.wetland)
+            (raw.location !== 'meadow-wetland' || state.meadowBridgeRepaired && state.zoneUnlocks.wetland) &&
+            (raw.location !== 'deep-forest' || state.zoneUnlocks.deepForest)
             ? raw.location
             : 'farm';
         const rawExploredLocations = Array.isArray(raw.exploredLocations) ? raw.exploredLocations : ['farm'];
@@ -13479,7 +13538,8 @@
             Object.hasOwn(EXPLORATION_NOTES, location) && (location !== 'greenhouse' || state.greenhouseBuilt) &&
             (location !== 'meadow-riverbank' || state.meadowBridgeRepaired) &&
             (location !== 'sheep-hills' || state.zoneUnlocks.sheepHills) &&
-            (location !== 'meadow-wetland' || state.meadowBridgeRepaired && state.zoneUnlocks.wetland)
+            (location !== 'meadow-wetland' || state.meadowBridgeRepaired && state.zoneUnlocks.wetland) &&
+            (location !== 'deep-forest' || state.zoneUnlocks.deepForest)
         ))];
         if (!state.exploredLocations.includes(state.location)) {
             state.exploredLocations.push(state.location);
@@ -14549,6 +14609,19 @@
             { id: 'arbusto', x: 528, y: 208 },
             { id: 'roca', x: 568, y: 272 }
         ],
+        'deep-forest': [
+            { id: 'arbol', x: 96, y: 40 },
+            { id: 'arbol', x: 224, y: 40 },
+            { id: 'arbol', x: 384, y: 40 },
+            { id: 'arbol', x: 544, y: 40 },
+            { id: 'arbol', x: 64, y: 344 },
+            { id: 'arbol', x: 224, y: 344 },
+            { id: 'arbol', x: 416, y: 344 },
+            { id: 'arbol', x: 624, y: 344 },
+            { id: 'arbol', x: 176, y: 208 },
+            { id: 'arbol', x: 512, y: 208 },
+            { id: 'arbol', x: 352, y: 272 }
+        ],
         'sheep-hills': [
             { id: 'arbol', x: 48, y: 48 },
             { id: 'arbol', x: 176, y: 48 },
@@ -14610,6 +14683,7 @@
         'meadow-riverbank': [],
         'meadow-wetland': MEADOW_WETLAND_BLOCKERS,
         forest: FOREST_BLOCKERS,
+        'deep-forest': DEEP_FOREST_BLOCKERS,
         lookout: LOOKOUT_BLOCKERS,
         greenhouse: GREENHOUSE_BLOCKERS,
         'sheep-hills': SHEEP_HILLS_BLOCKERS
@@ -14621,7 +14695,8 @@
         meadow: Object.freeze({ kind: 'pradera', density: 44, seed: 847 }),
         'meadow-wetland': Object.freeze({ kind: 'humedal', density: 40, seed: 189 }),
         'sheep-hills': Object.freeze({ kind: 'pradera', density: 48, seed: 188 }),
-        forest: Object.freeze({ kind: 'helecho', density: 42, seed: 1201 })
+        forest: Object.freeze({ kind: 'helecho', density: 42, seed: 1201 }),
+        'deep-forest': Object.freeze({ kind: 'helecho', density: 42, seed: 191 })
     });
     const BIOME_FLORA_PATHS = Object.freeze({
         farm: [
@@ -14659,6 +14734,7 @@
             { x: 224, y: 248, w: 368, h: 28 },
             { x: 544, y: 160, w: 32, h: 104 }
         ],
+        'deep-forest': [{ x: 0, y: 146, w: WORLD.width, h: 32 }],
         'sheep-hills': [{ x: 0, y: 164, w: WORLD.width, h: 32 }]
     });
     const BIOME_FLORA_LAYOUT_CACHE = new Map();
@@ -14923,6 +14999,7 @@
         GREENHOUSE_CROP_IDS,
         GREENHOUSE_PLOT_POSITIONS,
         FOREST_BLOCKERS,
+        DEEP_FOREST_BLOCKERS,
         LOOKOUT_BLOCKERS,
         SHEEP_HILLS_BLOCKERS,
         MEADOW_WETLAND_BLOCKERS,
@@ -24911,7 +24988,9 @@
             const result = rules.examineNocturnalTrack(state, target.id);
             if (result.ok) {
                 playAudio('reward');
-                showToast(`Identificaste rastros de ${result.species.name.toLowerCase()} en ${result.species.habitat}.`);
+                showToast(result.code === 'zone-unlocked'
+                    ? 'Seguiste el rastro del tejón; el sendero al Bosque Profundo ya está abierto.'
+                    : `Identificaste rastros de ${result.species.name.toLowerCase()} en ${result.species.habitat}.`);
                 updateHud();
                 saveGame();
             } else if (result.code === 'already-examined') {
@@ -25727,6 +25806,15 @@
             drawPathDetails(352, 146, 32, 128, false);
             drawPathDetails(224, 248, 368, 28, true);
             drawPathDetails(544, 160, 32, 104, false);
+        } else if (state.location === 'deep-forest') {
+            ctx.save();
+            ctx.globalAlpha = 0.34;
+            ctx.fillStyle = CANVAS_PALETTE.bosque;
+            ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+            ctx.restore();
+            ctx.fillStyle = CANVAS_PALETTE.tierra;
+            ctx.fillRect(0, 146, WORLD.width, 32);
+            drawPathDetails(0, 146, WORLD.width, 32, true);
         } else if (state.location === 'lookout') {
             ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
             ctx.fillRect(0, 0, WORLD.width, 212);
@@ -27703,6 +27791,8 @@
             ctx.font = 'bold 8px sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText('MANANTIAL', 588, 210);
+        } else if (state.location === 'deep-forest') {
+            drawBuilding(576, 248, 104, 64, BUILDING_STYLES.shed, 'REFUGIO');
         } else if (state.location === 'lookout') {
             drawLookoutObservatory();
             drawLookoutNotebook();

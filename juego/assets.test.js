@@ -8,6 +8,7 @@ const rules = require('./game.js');
 
 const root = path.join(__dirname, '..');
 const existe = (relativa) => fs.existsSync(path.join(root, relativa));
+const juego = fs.readFileSync(path.join(root, 'juego', 'game.js'), 'utf8');
 
 const catalogo = JSON.parse(
     fs.readFileSync(path.join(root, 'criaturas_originales', 'catalogo.json'), 'utf8')
@@ -146,4 +147,13 @@ test('cada evolución declara sprites que existen', () => {
         }
     }
     assert.deepEqual(faltan, [], `sprites de evolución ausentes: ${faltan.join(', ')}`);
+});
+
+test('la seta lunar reutiliza el dibujo procedural de hongos', () => {
+    const seta = rules.WILD_RESOURCE_DEFINITIONS.find((resource) => resource.id === 'seta_lunar');
+
+    assert.ok(seta);
+    assert.equal(seta.location, 'deep-forest');
+    assert.equal(seta.art, 'mushroom');
+    assert.match(juego, /resource\.art === 'mushroom'/);
 });

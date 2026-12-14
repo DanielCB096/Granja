@@ -85,6 +85,10 @@ test('el modo fotografía pausa la simulación y el renderizado', () => {
     assert.deepEqual(rules.getPhotoModeFramePolicy(true), { update: false, render: false });
 });
 
+test('la etiqueta accesible del canvas anuncia el Bosque Profundo', () => {
+    assert.match(htmlSource, /aria-label="Aventura de granja 2D[^\"]*Bosque Profundo/);
+});
+
 test('el modo fotografía solo permite salir con Escape', () => {
     assert.equal(rules.isPhotoModeInputAllowed(false, 'KeyW'), true);
     assert.equal(rules.isPhotoModeInputAllowed(true, 'Escape'), true);
@@ -1936,6 +1940,182 @@ test('el mapa de bolsillo incluye Colinas y ambas salidas', () => {
     assert.equal(marker.ok, true);
     assert.deepEqual(rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues)
         .mapMarkers, [{ id: 'marker-1', name: 'Pastos', location: 'sheep-hills' }]);
+});
+
+test('el Bosque Profundo queda cerrado hasta seguir los rastros del tejón', () => {
+    const state = newState();
+    const tejon = rules.NOCTURNAL_TRACK_SPECIES.find((species) => species.id === 'tejon');
+    state.location = 'forest';
+    state.hour = tejon.fromHour;
+    state.day = Array.from({ length: 28 }, (_, index) => index + 1)
+        .find((day) => rules.getLocalWeather(day, 'forest') === tejon.weather);
+    state.discoveredNocturnalFauna = [tejon.id];
+
+    assert.equal(state.zoneUnlocks.deepForest, false);
+    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'zone-unlocked');
+    assert.equal(state.zoneUnlocks.deepForest, true);
+    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'already-examined');
+    assert.equal(rules.normalizeState(state, catalog.crops, evolutions, dialogues).zoneUnlocks.deepForest, true);
+});
+
+test('el viaje al Bosque Profundo exige permiso y lleva de ida y vuelta a sus llegadas', () => {
+    const state = newState();
+    state.location = 'forest';
+
+    assert.equal(rules.travelToLocation(state, 'deep-forest').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'deep-forest').code, 'locked');
+    assert.equal(state.location, 'forest');
+
+    state.zoneUnlocks.deepForest = true;
+    assert.equal(rules.travelToLocation(state, 'deep-forest').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 48, y: 142 });
+    assert.equal(rules.travelToLocation(state, 'forest').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 700, y: 142 });
+    assert.deepEqual(rules.MAP_EXITS.forest.find((exit) => exit.destination === 'deep-forest'), {
+        x: 748, y: 164, destination: 'deep-forest', label: 'Bosque'
+    });
+    assert.deepEqual(rules.MAP_EXITS['deep-forest'].find((exit) => exit.destination === 'forest'), {
+        x: 20, y: 164, destination: 'forest', label: 'Bosque'
+    });
+});
+
+test('las llegadas del Bosque Profundo y el bosque actual quedan libres de árboles y refugio', () => {
+    const deepArrival = { x: 48, y: 142 };
+    const forestArrival = { x: 700, y: 142 };
+
+    assert.deepEqual(rules.DEEP_FOREST_BLOCKERS, [
+        { x: 96, y: 40, w: 32, h: 32 },
+        { x: 224, y: 40, w: 32, h: 32 },
+        { x: 384, y: 40, w: 32, h: 32 },
+        { x: 544, y: 40, w: 32, h: 32 },
+        { x: 64, y: 344, w: 32, h: 32 },
+        { x: 224, y: 344, w: 32, h: 32 },
+        { x: 416, y: 344, w: 32, h: 32 },
+        { x: 624, y: 344, w: 32, h: 32 },
+        { x: 176, y: 208, w: 32, h: 32 },
+        { x: 512, y: 208, w: 32, h: 32 },
+        { x: 352, y: 272, w: 32, h: 32 },
+        { x: 576, y: 248, w: 104, h: 64 }
+    ]);
+    assert.equal(rules.isPlayerBlockedBy(deepArrival.x, deepArrival.y, rules.DEEP_FOREST_BLOCKERS), false);
+    assert.equal(rules.isPlayerBlockedBy(forestArrival.x, forestArrival.y, rules.FOREST_BLOCKERS), false);
+});
+
+test('un guardado antiguo conserva su progreso y mantiene cerrado el Bosque Profundo', () => {
+    const oldState = newState();
+    oldState.location = 'village';
+    oldState.exploredLocations = ['farm', 'village'];
+    oldState.coins = 73;
+    delete oldState.saveVersion;
+    delete oldState.zoneUnlocks;
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.version, 1);
+    assert.equal(restored.saveVersion, 2);
+    assert.equal(restored.location, 'village');
+    assert.deepEqual(restored.exploredLocations, ['farm', 'village']);
+    assert.equal(restored.coins, 73);
+    assert.deepEqual(restored.zoneUnlocks, {
+        sheepHills: false,
+        wetland: false,
+        marketQuarter: false,
+        deepForest: false
+    });
+});
+
+test('una ubicación guardada en el Bosque Profundo sin permiso vuelve a la granja', () => {
+    const oldState = newState();
+    oldState.location = 'deep-forest';
+    oldState.exploredLocations = ['farm', 'forest', 'deep-forest'];
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.location, 'farm');
+    assert.equal(restored.exploredLocations.includes('deep-forest'), false);
+});
+
+test('el mapa de bolsillo incluye el Bosque Profundo y sus dos salidas', () => {
+    const state = newState();
+    const pocketMap = rules.getPocketMap('deep-forest');
+    const deepForest = pocketMap.areas.find((area) => area.id === 'deep-forest');
+    const marker = rules.addMapMarker(state, { name: 'Sendero lunar', location: 'deep-forest' });
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+
+    assert.ok(deepForest);
+    assert.equal(deepForest.name, 'Bosque Profundo');
+    assert.equal(marker.ok, true);
+    assert.deepEqual(deepForest.exits.map((exit) => exit.destination), ['forest']);
+    assert.deepEqual(pocketMap.areas.find((area) => area.id === 'forest').exits
+        .filter((exit) => exit.destination === 'deep-forest').map((exit) => exit.destination), ['deep-forest']);
+    assert.deepEqual(restored.mapMarkers, [{ id: 'marker-1', name: 'Sendero lunar', location: 'deep-forest' }]);
+});
+
+test('las huellas nocturnas del Bosque Profundo se registran una sola vez', () => {
+    const state = newState();
+    const tejon = rules.NOCTURNAL_TRACK_SPECIES.find((species) => species.id === 'tejon');
+    state.zoneUnlocks.deepForest = true;
+    state.location = 'deep-forest';
+    state.hour = tejon.fromHour;
+    state.day = Array.from({ length: 28 }, (_, index) => index + 1)
+        .find((day) => rules.getLocalWeather(day, 'deep-forest') === tejon.weather);
+
+    assert.deepEqual(rules.getVisibleNocturnalTracks(state).map((track) => track.id), [tejon.id]);
+    assert.equal(rules.examineNocturnalTrack(state, tejon.id).ok, true);
+    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'already-examined');
+    assert.deepEqual(state.discoveredNocturnalFauna, [tejon.id]);
+});
+
+test('la seta rara del Bosque Profundo se recoge y conserva su reaparición', () => {
+    const state = newState();
+    const mushroom = rules.WILD_RESOURCE_DEFINITIONS.find((resource) => resource.id === 'seta_lunar');
+    state.zoneUnlocks.deepForest = true;
+    state.location = 'deep-forest';
+    state.exploredLocations.push('forest', 'deep-forest');
+    state.day = Array.from({ length: 365 }, (_, index) => index + 1).find((day) =>
+        rules.getSeasonForDay(day).id === 'invierno' && rules.getLocalWeather(day, 'deep-forest') === 'rainy'
+    );
+    state.player = { x: mushroom.x - 16, y: mushroom.y - 24 };
+
+    const result = rules.gatherWildResource(state, mushroom.id);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(mushroom.location, 'deep-forest');
+    assert.equal(mushroom.art, 'mushroom');
+    assert.equal(result.code, 'gathered');
+    assert.equal(rules.gatherWildResource(state, mushroom.id).code, 'not-ready');
+    assert.deepEqual(state.discoveredWildResources.filter((resourceId) => resourceId === mushroom.id), [mushroom.id]);
+    assert.deepEqual(state.discoveredWildPlants.filter((resourceId) => resourceId === mushroom.id), [mushroom.id]);
+    assert.equal(restored.inventory[mushroom.id], 1);
+    assert.equal(restored.wildResourceReadyDays[mushroom.id], result.nextAvailableDay);
+});
+
+test('el refugio de criaturas admite visitas en el Bosque Profundo sin añadir especies', () => {
+    const state = newState();
+    state.zoneUnlocks.deepForest = true;
+    state.exploredLocations.push('deep-forest');
+    state.creatureRefuge = { ...state.creatureRefuge, built: true, level: 2 };
+
+    assert.equal(rules.setCreatureRefugeZone(state, 'deep-forest').code, 'zone-selected');
+    const visit = rules.getCreatureRefugeVisit(state);
+
+    assert.equal(visit.zone, 'deep-forest');
+    assert.ok(rules.CREATURE_REFUGE_SPECIES.some((species) => species.id === visit.speciesId));
+});
+
+test('el acompañante solo recorre el Bosque Profundo con el permiso guardado', () => {
+    const state = newState();
+    state.exploredLocations.push('meadow', 'forest', 'deep-forest');
+
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'deep-forest').code, 'unreachable');
+    state.zoneUnlocks.deepForest = true;
+    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'deep-forest').route,
+        ['farm', 'meadow', 'forest', 'deep-forest']);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.companion.guidedRoute, ['farm', 'meadow', 'forest', 'deep-forest']);
+    restored.zoneUnlocks.deepForest = false;
+    assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
 });
 
 test('el mapa de bolsillo refleja la ubicación actual y las salidas de cada zona', () => {
@@ -4289,6 +4469,7 @@ test('el herbario oculta los datos hasta recoger cada planta y conserva los desc
         { id: 'bayas_silvestres', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'hierba_aromatica', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'seta_del_prado', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'seta_lunar', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'flor_silvestre', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'hoja_de_aliso', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'hoja_de_ginkgo', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
@@ -4300,10 +4481,16 @@ test('el herbario oculta los datos hasta recoger cada planta y conserva los desc
 
     const seasonDays = { primavera: 1, verano: 8, otono: 15, invierno: 22 };
     const seasonNames = { primavera: 'Primavera', verano: 'Verano', otono: 'Otoño', invierno: 'Invierno' };
-    for (const resourceId of ['bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'flor_silvestre']) {
+    const lunarMushroomDay = Array.from({ length: 365 }, (_, index) => index + 1).find((day) =>
+        rules.getSeasonForDay(day).id === 'invierno' && rules.getLocalWeather(day, 'deep-forest') === 'rainy'
+    );
+    state.zoneUnlocks.deepForest = true;
+    state.exploredLocations.push('deep-forest');
+    for (const resourceId of ['bayas_silvestres', 'hierba_aromatica', 'seta_del_prado', 'seta_lunar', 'flor_silvestre']) {
         const resource = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.id === resourceId);
         state.location = resource.location;
-        state.day = resource.id === 'seta_del_prado' ? 17 : seasonDays[resource.seasons[0]];
+        state.day = resource.id === 'seta_del_prado' ? 17
+            : resource.id === 'seta_lunar' ? lunarMushroomDay : seasonDays[resource.seasons[0]];
         state.player = { x: resource.x - 16, y: resource.y - 24 };
         assert.equal(rules.gatherWildResource(state, resource.id).ok, true);
         assert.deepEqual(rules.getWildPlantHerbarium(state).find((item) => item.id === resource.id), {
@@ -4455,8 +4642,9 @@ test('cada recurso silvestre declara una pista y una estación válida en su zon
     assert.ok(resources.some((resource) => resource.location === 'meadow'));
     assert.ok(resources.some((resource) => resource.location === 'forest'));
     assert.ok(resources.some((resource) => resource.location === 'meadow-wetland'));
+    assert.ok(resources.some((resource) => resource.location === 'deep-forest'));
     for (const resource of resources) {
-        assert.ok(['meadow', 'forest', 'meadow-wetland'].includes(resource.location));
+        assert.ok(['meadow', 'forest', 'meadow-wetland', 'deep-forest'].includes(resource.location));
         assert.ok(resource.seasons.length > 0);
         assert.ok(resource.seasons.every((seasonId) => seasonIds.includes(seasonId)));
         assert.ok(resource.hint.length > 0);
