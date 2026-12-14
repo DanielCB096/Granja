@@ -8,12 +8,14 @@
     const AUDIO_SETTINGS_KEY = 'poke-farm-2d-audio-v1';
     const ENVIRONMENTAL_EFFECTS_SETTINGS_KEY = 'poke-farm-2d-environmental-effects-v1';
     const HIGH_CONTRAST_SETTINGS_KEY = 'poke-farm-2d-high-contrast-v1';
+    const REDUCED_MOTION_SETTINGS_KEY = 'poke-farm-2d-reduced-motion-v1';
     const CONTROL_SPEED_MIN = 70;
     const CONTROL_SPEED_MAX = 180;
     const CONTROL_ACTIONS = ['up', 'down', 'left', 'right', 'interact'];
     const DEFAULT_AUDIO_SETTINGS = Object.freeze({ music: 100, effects: 100, ambience: 55, enabled: true });
     const DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS = Object.freeze({ intensity: 'alta' });
     const DEFAULT_HIGH_CONTRAST_SETTINGS = Object.freeze({ enabled: false });
+    const DEFAULT_REDUCED_MOTION_SETTINGS = Object.freeze({ enabled: false });
     const DEFAULT_CONTROL_SETTINGS = Object.freeze({
         keys: Object.freeze({ up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', interact: 'KeyE' }),
         movementSpeed: 112
@@ -12284,6 +12286,28 @@
         }
     }
 
+    function normalizeReducedMotionSettings(raw) {
+        return { enabled: Boolean(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.enabled === true) };
+    }
+
+    function readReducedMotionSettings(storage) {
+        try {
+            const saved = storage.getItem(REDUCED_MOTION_SETTINGS_KEY);
+            return normalizeReducedMotionSettings(saved ? JSON.parse(saved) : null);
+        } catch (error) {
+            return normalizeReducedMotionSettings();
+        }
+    }
+
+    function writeReducedMotionSettings(storage, rawSettings) {
+        try {
+            storage.setItem(REDUCED_MOTION_SETTINGS_KEY, JSON.stringify(normalizeReducedMotionSettings(rawSettings)));
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
     function normalizeEnvironmentalEffectsSettings(raw) {
         const intensity = raw && typeof raw === 'object' && !Array.isArray(raw) &&
             ['alta', 'baja', 'desactivada'].includes(raw.intensity)
@@ -13020,6 +13044,7 @@
         DEFAULT_CONTROL_SETTINGS,
         DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS,
         DEFAULT_HIGH_CONTRAST_SETTINGS,
+        DEFAULT_REDUCED_MOTION_SETTINGS,
         CONTROL_SPEED_MAX,
         CONTROL_SPEED_MIN,
         DIALOGUE_HISTORY_LIMIT,
@@ -13286,11 +13311,14 @@
         readControlSettings,
         readEnvironmentalEffectsSettings,
         readHighContrastSettings,
+        readReducedMotionSettings,
         writeAudioSettings,
         writeEnvironmentalEffectsSettings,
         writeHighContrastSettings,
+        writeReducedMotionSettings,
         rebindControlKey,
         normalizeHighContrastSettings,
+        normalizeReducedMotionSettings,
         writeControlSettings,
         migrateLegacySave,
         removeMapMarker,
@@ -13396,6 +13424,7 @@
         controlsCloseButton: document.getElementById('controls-close'),
         environmentalEffectsIntensity: document.getElementById('environmental-effects-intensity'),
         highContrastToggle: document.getElementById('high-contrast-toggle'),
+        reducedMotionToggle: document.getElementById('reduced-motion-toggle'),
         controlBindingButtons: [...document.querySelectorAll('[data-control-action]')],
         controlSpeed: document.getElementById('control-speed'),
         controlSpeedValue: document.getElementById('control-speed-value'),
@@ -13898,6 +13927,38 @@
         persistHighContrastSettings();
     }
 
+    function applyReducedMotionSetting() {
+        document.body.classList.toggle('movimiento-reducido', reducedMotionSettings.enabled);
+    }
+
+    function loadReducedMotionSettings() {
+        try {
+            reducedMotionSettings = rules.readReducedMotionSettings(global.localStorage);
+        } catch (error) {
+            reducedMotionSettings = rules.normalizeReducedMotionSettings();
+        }
+        ui.reducedMotionToggle.checked = reducedMotionSettings.enabled;
+        applyReducedMotionSetting();
+    }
+
+    function persistReducedMotionSettings() {
+        let saved = false;
+        try {
+            saved = rules.writeReducedMotionSettings(global.localStorage, reducedMotionSettings);
+        } catch (error) {
+            saved = false;
+        }
+        ui.controlsMessage.textContent = saved
+            ? 'Preferencia de movimiento reducido guardada en este navegador.'
+            : 'No se pudo guardar la preferencia de movimiento reducido en este navegador.';
+    }
+
+    function changeReducedMotionSetting() {
+        reducedMotionSettings = rules.normalizeReducedMotionSettings({ enabled: ui.reducedMotionToggle.checked });
+        applyReducedMotionSetting();
+        persistReducedMotionSettings();
+    }
+
     function changeAudioVolume(channel, input, output, setVolume) {
         audioSettings = rules.normalizeAudioSettings({ ...audioSettings, [channel]: Number(input.value) });
         if (audio) {
@@ -13942,6 +14003,7 @@
     let audioSettings = rules.normalizeAudioSettings();
     let environmentalEffectsSettings = rules.normalizeEnvironmentalEffectsSettings();
     let highContrastSettings = rules.normalizeHighContrastSettings();
+    let reducedMotionSettings = rules.normalizeReducedMotionSettings();
     let controlCaptureAction = null;
     let data;
     let cropsById;
@@ -15474,6 +15536,7 @@
         ui.controlSpeed.value = String(controlSettings.movementSpeed);
         ui.controlSpeedValue.textContent = `${controlSettings.movementSpeed} px/s`;
         ui.highContrastToggle.checked = highContrastSettings.enabled;
+        ui.reducedMotionToggle.checked = reducedMotionSettings.enabled;
         renderEnvironmentalEffectsSettings();
         renderAudioSettings();
         for (const keyHint of document.querySelectorAll('kbd')) {
@@ -25955,6 +26018,7 @@
         ui.controlsOpenButton.addEventListener('click', openControlsPanel);
         ui.controlsCloseButton.addEventListener('click', closeControlsPanel);
         ui.highContrastToggle.addEventListener('change', changeHighContrastSetting);
+        ui.reducedMotionToggle.addEventListener('change', changeReducedMotionSetting);
         ui.environmentalEffectsIntensity.addEventListener('change', changeEnvironmentalEffectsIntensity);
         for (const button of ui.controlBindingButtons) {
             button.addEventListener('click', () => {
@@ -26451,6 +26515,7 @@
 
     async function boot() {
         loadHighContrastSettings();
+        loadReducedMotionSettings();
         try {
             const [catalog, dialogues, evolutions] = await Promise.all([
                 loadJson('../catalogo.json'),
