@@ -6118,6 +6118,75 @@ test('la amistad no supera el máximo y los diálogos de ayuda pueden aumentarla
     assert.equal(state.friendship.herrera, 1);
 });
 
+test('los hitos de amistad entregan notas únicas que se conservan y leerlas no altera el estado', () => {
+    const state = rules.createInitialState(catalog.crops);
+
+    for (let friendship = 1; friendship <= rules.MAX_FRIENDSHIP; friendship += 1) {
+        if (friendship > 1) {
+            state.day += 1;
+        }
+        assert.equal(rules.earnFriendshipByTalking(state, 'granjero').friendship, friendship);
+    }
+    state.day += 1;
+    assert.equal(rules.earnFriendshipByTalking(state, 'granjero').friendship, rules.MAX_FRIENDSHIP);
+
+    const expectedIds = [1, 2, 3].map((milestone) => `amistad:granjero:${milestone}`);
+    assert.deepEqual(rules.getValleyLetters(state).map((letter) => letter.id), expectedIds);
+    const friendshipBeforeReading = { ...state.friendship };
+    const dayBeforeReading = state.day;
+    const viewedLetters = rules.getValleyLetters(state);
+    viewedLetters[0].text = 'texto alterado';
+    assert.notEqual(state.valleyLetters[0].text, 'texto alterado');
+    assert.deepEqual(state.friendship, friendshipBeforeReading);
+    assert.equal(state.day, dayBeforeReading);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getValleyLetters(restored), state.valleyLetters);
+    const legacy = rules.normalizeState({ version: 1, day: 4, friendship: { granjero: 2 } },
+        catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getValleyLetters(legacy).map((letter) => letter.id), expectedIds.slice(0, 2));
+    const corrupted = rules.normalizeState({
+        ...state,
+        valleyLetters: [
+            { ...state.valleyLetters[0], text: 'texto alterado' },
+            { ...state.valleyLetters[0] },
+            { id: 'amistad:npc-inexistente:1', receivedDay: 1 },
+            { id: 'amistad:alcalde:2', receivedDay: 1 },
+            { id: 'amistad:granjero:1', receivedDay: state.day + 1 }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getValleyLetters(corrupted).map((letter) => letter.id), expectedIds);
+    assert.notEqual(rules.getValleyLetters(corrupted)[0].text, 'texto alterado');
+    assert.match(htmlSource, /id="valley-letter-inbox"/);
+});
+
+test('terminar el monumento del valle entrega una nota especial una sola vez', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const finalStage = rules.FARM_MONUMENT_STAGES[rules.FARM_MONUMENT_STAGES.length - 1];
+    state.farmMonumentStage = finalStage.stage - 1;
+    state.coins = finalStage.cost;
+    for (const [itemId, quantity] of Object.entries(finalStage.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+
+    assert.equal(rules.upgradeFarmMonument(state).ok, true);
+    assert.deepEqual(rules.getValleyLetters(state).map((letter) => letter.id), ['momento:monumento-completo']);
+    assert.equal(rules.upgradeFarmMonument(state).code, 'max-stage');
+    assert.equal(rules.getValleyLetters(state).length, 1);
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getValleyLetters(restored), state.valleyLetters);
+});
+
+test('un regalo que alcanza un hito de amistad entrega su carta', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const productId = catalog.crops[0].product.id;
+    state.friendship.granjera = rules.MAX_FRIENDSHIP - 1;
+    state.inventory[productId] = 1;
+
+    assert.equal(rules.giveGift(state, 'granjera', productId, catalog.crops).friendship, rules.MAX_FRIENDSHIP);
+    assert.deepEqual(rules.getValleyLetters(state).map((letter) => letter.id), ['amistad:granjera:3']);
+});
+
 test('los 14 cumpleaños tienen fechas fijas en un calendario recurrente de 28 días', () => {
     assert.deepEqual(
         Object.keys(rules.NPC_BIRTHDAYS).sort(),

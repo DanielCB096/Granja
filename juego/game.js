@@ -1871,6 +1871,30 @@
         { id: 'tasting', name: 'Merienda de la plaza', description: 'Comparte un plato preparado para recibir un premio.' }
     ];
     const MAX_FRIENDSHIP = 3;
+    const VALLEY_FRIENDSHIP_MILESTONES = Object.freeze(
+        Array.from({ length: MAX_FRIENDSHIP }, (_, index) => index + 1)
+    );
+    const VALLEY_FRIENDSHIP_LETTER_TEMPLATES = Object.freeze({
+        1: Object.freeze({
+            title: 'Un rato compartido',
+            text: 'Gracias por escucharme. Me alegra que podamos hablar de las pequeñas cosas del valle.'
+        }),
+        2: Object.freeze({
+            title: 'Un detalle que recuerdo',
+            text: 'Hoy vi algo que me recordó a nuestras charlas. Es bonito sentir que aquí tengo a alguien con quien contar.'
+        }),
+        3: Object.freeze({
+            title: 'Amistad del valle',
+            text: 'Quería dejarte estas líneas: te has vuelto parte de los días buenos de este valle. Gracias por estar cerca.'
+        })
+    });
+    const FARM_MONUMENT_VALLEY_LETTER = Object.freeze({
+        id: 'momento:monumento-completo',
+        npcId: 'alcalde',
+        trigger: 'momento',
+        title: 'Una plaza para todos',
+        text: 'Vi cómo el monumento volvió a reunir al valle. Gracias por cuidar este lugar; ahora tenemos un motivo más para encontrarnos.'
+    });
     const NPC_DAILY_ROUTINES = {
         granjero: [
             { location: 'farm', x: 172, y: 143 },
@@ -3967,6 +3991,119 @@
         return candidates[0] || dialogues.find((entry) => entry.conditions.length === 0);
     }
 
+    function getValleyLetterDefinition(id) {
+        if (id === FARM_MONUMENT_VALLEY_LETTER.id) {
+            return FARM_MONUMENT_VALLEY_LETTER;
+        }
+        if (typeof id !== 'string') {
+            return null;
+        }
+        const [type, npcId, rawMilestone, ...extra] = id.split(':');
+        const milestone = Number(rawMilestone);
+        const template = VALLEY_FRIENDSHIP_LETTER_TEMPLATES[milestone];
+        if (type !== 'amistad' || extra.length > 0 || !NPC_LAYOUT.some((npc) => npc.id === npcId) || !template) {
+            return null;
+        }
+        if (id !== `amistad:${npcId}:${milestone}`) {
+            return null;
+        }
+        return {
+            id,
+            npcId,
+            trigger: 'amistad',
+            milestone,
+            title: template.title,
+            text: template.text
+        };
+    }
+
+    function receiveValleyLetter(state, id, receivedDay = state && state.day) {
+        const definition = getValleyLetterDefinition(id);
+        if (!state || typeof state !== 'object' || !definition) {
+            return false;
+        }
+        if (!Array.isArray(state.valleyLetters)) {
+            state.valleyLetters = [];
+        }
+        if (state.valleyLetters.some((letter) => letter && letter.id === definition.id)) {
+            return false;
+        }
+        state.valleyLetters.push({
+            ...definition,
+            receivedDay: Number.isInteger(receivedDay) && receivedDay > 0 ? receivedDay : 1
+        });
+        return true;
+    }
+
+    function recordFriendshipLetters(state, npcId, previousFriendship, nextFriendship) {
+        for (const milestone of VALLEY_FRIENDSHIP_MILESTONES) {
+            if (previousFriendship < milestone && nextFriendship >= milestone) {
+                receiveValleyLetter(state, `amistad:${npcId}:${milestone}`);
+            }
+        }
+    }
+
+    function isValleyLetterEarned(definition, friendship, farmMonumentStage) {
+        if (definition.trigger === 'amistad') {
+            return Number.isFinite(friendship && friendship[definition.npcId]) &&
+                friendship[definition.npcId] >= definition.milestone;
+        }
+        return definition.id === FARM_MONUMENT_VALLEY_LETTER.id &&
+            farmMonumentStage >= FARM_MONUMENT_STAGES.length;
+    }
+
+    function getValleyLetters(state) {
+        const rawLetters = state && Array.isArray(state.valleyLetters) ? state.valleyLetters : [];
+        return rawLetters.flatMap((letter) => {
+            const definition = letter && getValleyLetterDefinition(letter.id);
+            return definition && isValleyLetterEarned(definition, state.friendship, state.farmMonumentStage) &&
+                Number.isInteger(letter.receivedDay) && letter.receivedDay > 0 &&
+                (!Number.isInteger(state.day) || letter.receivedDay <= state.day)
+                ? [{ ...definition, receivedDay: letter.receivedDay }]
+                : [];
+        });
+    }
+
+    function normalizeValleyLetters(rawLetters, day, friendship, farmMonumentStage) {
+        const savedDays = new Map();
+        for (const letter of Array.isArray(rawLetters) ? rawLetters : []) {
+            const definition = letter && getValleyLetterDefinition(letter.id);
+            if (definition && isValleyLetterEarned(definition, friendship, farmMonumentStage) &&
+                Number.isInteger(letter.receivedDay) && letter.receivedDay > 0 &&
+                letter.receivedDay <= day && !savedDays.has(definition.id)) {
+                savedDays.set(definition.id, letter.receivedDay);
+            }
+        }
+        const letters = [];
+        const addLetter = (id) => {
+            const definition = getValleyLetterDefinition(id);
+            if (!definition || letters.some((letter) => letter.id === definition.id)) {
+                return;
+            }
+            letters.push({
+                ...definition,
+                receivedDay: savedDays.get(definition.id) || day
+            });
+        };
+        for (const id of savedDays.keys()) {
+            addLetter(id);
+        }
+        for (const npc of NPC_LAYOUT) {
+            const level = Number.isFinite(friendship && friendship[npc.id])
+                ? Math.max(0, Math.min(MAX_FRIENDSHIP, Math.floor(friendship[npc.id])))
+                : 0;
+            for (const milestone of VALLEY_FRIENDSHIP_MILESTONES) {
+                if (level >= milestone) {
+                    addLetter(`amistad:${npc.id}:${milestone}`);
+                }
+            }
+        }
+        if (farmMonumentStage >= FARM_MONUMENT_STAGES.length) {
+            addLetter(FARM_MONUMENT_VALLEY_LETTER.id);
+        }
+        return letters;
+    }
+
     function addFriendship(state, npcId, amount) {
         if (!state.friendship || !Object.hasOwn(state.friendship, npcId)) {
             return { ok: false, code: 'invalid-npc', friendship: 0 };
@@ -3974,6 +4111,7 @@
         const points = Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
         const current = state.friendship[npcId];
         state.friendship[npcId] = Math.min(MAX_FRIENDSHIP, current + points);
+        recordFriendshipLetters(state, npcId, current, state.friendship[npcId]);
         return { ok: true, code: state.friendship[npcId] > current ? 'increased' : 'maxed', friendship: state.friendship[npcId] };
     }
 
@@ -4261,6 +4399,7 @@
         consumeCropQualityInventory(state, itemId, 1);
         state.friendshipGiftedDay[npcId] = state.day;
         state.friendship[npcId] = next;
+        recordFriendshipLetters(state, npcId, current, next);
         if (isFruitBasket) {
             state.fruitBasketDeliveries[npcId] = { day: state.day, favoriteFruit: FRUIT_BASKET_PREFERENCES[npcId] };
         }
@@ -5360,6 +5499,7 @@
             seedOrders: [],
             seedOrderDeliveryNotices: [],
             correspondence: { lastSentDay: 0, pending: [], received: [] },
+            valleyLetters: [],
             mapMarkers: [],
             snailRace: createEmptySnailRace(),
             dailyRumors: createDailyRumors(1, cropDefinitions),
@@ -6680,6 +6820,7 @@
                 : 0;
             const friendshipReward = currentFriendship < MAX_FRIENDSHIP ? 1 : 0;
             state.friendship[recipient.id] = currentFriendship + friendshipReward;
+            recordFriendshipLetters(state, recipient.id, currentFriendship, state.friendship[recipient.id]);
             state.correspondence.received.push({
                 recipientId: recipient.id,
                 sentDay: letter.sentDay,
@@ -6786,6 +6927,9 @@
             state.inventory[itemId] -= quantity;
         }
         state.farmMonumentStage = nextStage.stage;
+        if (state.farmMonumentStage === FARM_MONUMENT_STAGES.length) {
+            receiveValleyLetter(state, FARM_MONUMENT_VALLEY_LETTER.id);
+        }
         return {
             ok: true,
             code: 'built',
@@ -11919,6 +12063,9 @@
             state.friendship[npc.id] > 0 || Object.hasOwn(state.friendshipTalkedDay, npc.id) ||
             Object.hasOwn(state.friendshipGiftedDay, npc.id) || Object.hasOwn(state.fruitBasketDeliveries, npc.id))
             .map((npc) => npc.id);
+        state.valleyLetters = normalizeValleyLetters(
+            raw.valleyLetters, state.day, state.friendship, state.farmMonumentStage
+        );
         state.upgrades = {
             wateringCan: Boolean(raw.upgrades && raw.upgrades.wateringCan === true)
         };
@@ -13183,6 +13330,7 @@
         getHarvestShowcaseProgress,
         getGiftItems,
         getNeighborNotebook,
+        getValleyLetters,
         getSellableProducts,
         getInventoryItemsByCategory,
         sortInventoryItems,
@@ -13746,6 +13894,7 @@
         correspondenceMessage: document.getElementById('correspondence-message'),
         correspondencePending: document.getElementById('correspondence-pending'),
         correspondenceReceived: document.getElementById('correspondence-received'),
+        valleyLetterInbox: document.getElementById('valley-letter-inbox'),
         forgePanel: document.getElementById('forge-panel'),
         forgeList: document.getElementById('forge-list'),
         forgeMessage: document.getElementById('forge-message'),
@@ -17242,6 +17391,35 @@
                 card.append(title, text, reward);
                 ui.correspondenceReceived.append(card);
             }
+        }
+        renderValleyLetterInbox();
+    }
+
+    function renderValleyLetterInbox() {
+        const letters = rules.getValleyLetters(state);
+        ui.valleyLetterInbox.replaceChildren();
+        if (letters.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'merchant-summary';
+            empty.textContent = 'Todavía no tienes notas personales de los vecinos.';
+            ui.valleyLetterInbox.append(empty);
+            return;
+        }
+        for (const letter of letters) {
+            const npc = findNpcData(letter.npcId);
+            const author = npc && npc.name && npc.name.es ? npc.name.es : letter.npcId;
+            const card = document.createElement('article');
+            card.className = 'postcard-card';
+            const title = document.createElement('h4');
+            title.textContent = `${letter.title} · ${author}`;
+            const text = document.createElement('p');
+            text.textContent = letter.text;
+            const date = document.createElement('small');
+            date.textContent = `Día ${letter.receivedDay} · ${letter.trigger === 'momento'
+                ? 'momento especial del valle'
+                : `amistad ${letter.milestone}`}`;
+            card.append(title, text, date);
+            ui.valleyLetterInbox.append(card);
         }
     }
 
