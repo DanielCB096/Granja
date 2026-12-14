@@ -305,6 +305,21 @@
     ]);
     const GOAT_STABLE_FEED_ITEM_ID = 'zanahoria';
     const GOAT_STABLE_MILK_PRODUCT = Object.freeze({ id: 'leche_cabra', name: 'Leche de cabra', sell: 22 });
+    const RABBIT_HUTCH_SITE = Object.freeze({ x: 700, y: 160 });
+    const RABBIT_HUTCH_BLOCKER = Object.freeze({ x: 672, y: 128, w: 56, h: 32 });
+    const RABBIT_HUTCH_INTERACTION_RADIUS = 58;
+    const RABBIT_HUTCH_DEFINITION = Object.freeze({
+        cost: 100,
+        materials: Object.freeze({ barro: 2, hierba_aromatica: 2 })
+    });
+    const RABBIT_HUTCH_CAPACITY = 3;
+    const RABBIT_HUTCH_FEED_ITEM_ID = 'zanahoria';
+    const RABBIT_FIBER_PRODUCT = Object.freeze({ id: 'fibra_conejo', name: 'Fibra suave', sell: 18 });
+    const RABBIT_RESCUE_SITES = Object.freeze([
+        Object.freeze({ id: 'prado-1', name: 'Nube', x: 420, y: 130 }),
+        Object.freeze({ id: 'prado-2', name: 'Avellana', x: 520, y: 210 }),
+        Object.freeze({ id: 'prado-3', name: 'Trébol', x: 360, y: 190 })
+    ]);
     const ANIMAL_AFFINITY_MAX = 6;
     const ANIMAL_AFFINITY_REWARD_THRESHOLDS = Object.freeze([3, 6]);
     const PRODUCT_MUSEUM_DOOR = { x: 468, y: 112 };
@@ -4517,7 +4532,8 @@
         const cropProducts = getCropDefinitions(crops).map((crop) => crop.product);
         const products = cropProducts.concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
             COOKING_RECIPES.map((recipe) => recipe.product), getPreservedProductDefinitions(crops),
-            HONEY_PRODUCT, CHICKEN_EGG_PRODUCT, GOAT_STABLE_MILK_PRODUCT, ANIMAL_AFFINITY_REWARD_PRODUCTS);
+            HONEY_PRODUCT, CHICKEN_EGG_PRODUCT, GOAT_STABLE_MILK_PRODUCT, RABBIT_FIBER_PRODUCT,
+            ANIMAL_AFFINITY_REWARD_PRODUCTS);
         const seen = new Set();
         return products.filter((product) => {
             if (!product || !product.id || product.sellable === false || seen.has(product.id)) {
@@ -4617,7 +4633,8 @@
         addItems(cropDefinitions.map((crop) => crop.product), 'crops');
         addItems(FISH_DEFINITIONS, 'fish');
         addItems(MAIL_ITEMS.concat(WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            [GEODE_DEFINITION, HONEY_PRODUCT, GOAT_STABLE_MILK_PRODUCT, SPRINKLER_DEFINITION, FIREFLY_ITEM],
+            [GEODE_DEFINITION, HONEY_PRODUCT, GOAT_STABLE_MILK_PRODUCT, RABBIT_FIBER_PRODUCT,
+                SPRINKLER_DEFINITION, FIREFLY_ITEM],
             ANIMAL_AFFINITY_REWARD_PRODUCTS), 'resources');
         addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable !== false || recipe.kind === 'infusion')
             .map((recipe) => recipe.product), 'dishes');
@@ -5770,6 +5787,7 @@
                 [FIREFLY_NET_ITEM.id]: 1,
                 [CHICKEN_EGG_PRODUCT.id]: 0,
                 [GOAT_STABLE_MILK_PRODUCT.id]: 0,
+                [RABBIT_FIBER_PRODUCT.id]: 0,
                 ...Object.fromEntries(ANIMAL_AFFINITY_REWARD_PRODUCTS.map((item) => [item.id, 0])),
                 ...Object.fromEntries(FISH_DEFINITIONS.map((fish) => [fish.id, 0])),
                 ...Object.fromEntries(MAIL_ITEMS.map((item) => [item.id, 0])),
@@ -5840,6 +5858,7 @@
             beehives: [],
             chickenCoop: emptyChickenCoop(),
             goatStable: emptyGoatStable(),
+            rabbitHutch: emptyRabbitHutch(),
             creatureRefuge: emptyCreatureRefuge(),
             farmMonumentStage: 0,
             farmSpecializationId: null,
@@ -9079,6 +9098,18 @@
         };
     }
 
+    function emptyRabbitHutch() {
+        return {
+            built: false,
+            capacity: RABBIT_HUTCH_CAPACITY,
+            rabbits: [],
+            fedToday: 0,
+            feedDay: null,
+            fiberReady: 0,
+            lastFiberDay: null
+        };
+    }
+
     function getGoatStableCapacity(upgradeLevel) {
         const level = Number.isInteger(upgradeLevel)
             ? Math.max(0, Math.min(GOAT_STABLE_UPGRADES.length, upgradeLevel))
@@ -9704,6 +9735,253 @@
             : 0;
         stable.animals = normalizeFarmAnimalRoster(rawStable.animals, 'goat', stable.goats, day, stable.fedToday);
         return stable;
+    }
+
+    function isNearRabbitHutch(state) {
+        const player = state && state.player;
+        return Boolean(state && state.location === 'farm' && player &&
+            Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - RABBIT_HUTCH_SITE.x, player.y + 24 - RABBIT_HUTCH_SITE.y) <
+                RABBIT_HUTCH_INTERACTION_RADIUS);
+    }
+
+    function buildRabbitHutch(state) {
+        if (!state || typeof state !== 'object' || !Number.isFinite(state.coins) ||
+            !Number.isInteger(state.day) || state.day < 1 || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearRabbitHutch(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.rabbitHutch && state.rabbitHutch.built) {
+            return { ok: false, code: 'already-built' };
+        }
+        if (state.coins < RABBIT_HUTCH_DEFINITION.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: RABBIT_HUTCH_DEFINITION.cost };
+        }
+        const missingMaterials = Object.entries(RABBIT_HUTCH_DEFINITION.materials)
+            .filter(([itemId, quantity]) => !Number.isFinite(state.inventory[itemId]) ||
+                state.inventory[itemId] < quantity)
+            .map(([itemId, quantity]) => ({ itemId, quantity }));
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missing: missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(RABBIT_HUTCH_DEFINITION.materials)) {
+            state.inventory[itemId] = Math.floor(state.inventory[itemId]) - quantity;
+        }
+        state.coins -= RABBIT_HUTCH_DEFINITION.cost;
+        state.rabbitHutch = { ...emptyRabbitHutch(), built: true, feedDay: state.day };
+        return {
+            ok: true,
+            code: 'built',
+            cost: RABBIT_HUTCH_DEFINITION.cost,
+            capacity: RABBIT_HUTCH_CAPACITY
+        };
+    }
+
+    function rescueRabbit(state, rabbitId) {
+        const site = RABBIT_RESCUE_SITES.find((candidate) => candidate.id === rabbitId);
+        if (!site) {
+            return { ok: false, code: 'invalid-rabbit' };
+        }
+        if (!state || typeof state !== 'object' || !Array.isArray(state.rabbitHutch && state.rabbitHutch.rabbits)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'meadow') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            Math.hypot(player.x + 16 - site.x, player.y + 24 - site.y) >= 44) {
+            return { ok: false, code: 'too-far' };
+        }
+        const hutch = state.rabbitHutch;
+        if (!hutch.built) {
+            return { ok: false, code: 'hutch-not-built' };
+        }
+        if (hutch.rabbits.some((rabbit) => rabbit && rabbit.siteId === site.id)) {
+            return { ok: false, code: 'already-rescued' };
+        }
+        if (hutch.rabbits.length >= RABBIT_HUTCH_CAPACITY) {
+            return { ok: false, code: 'hutch-full', capacity: RABBIT_HUTCH_CAPACITY };
+        }
+        const rabbit = {
+            id: site.id,
+            siteId: site.id,
+            name: site.name,
+            affinity: 0,
+            lastPetDay: null,
+            lastFeedDay: null
+        };
+        hutch.rabbits.push(rabbit);
+        return { ok: true, code: 'rescued', rabbit, remaining: RABBIT_HUTCH_CAPACITY - hutch.rabbits.length };
+    }
+
+    function getRescuedRabbitForCare(state, rabbitId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory) || !Number.isInteger(state.day) || state.day < 1) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearRabbitHutch(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const hutch = state.rabbitHutch;
+        if (!hutch || !hutch.built) {
+            return { ok: false, code: 'hutch-not-built' };
+        }
+        const rabbit = Array.isArray(hutch.rabbits)
+            ? hutch.rabbits.find((candidate) => candidate.id === rabbitId)
+            : null;
+        if (!rabbit) {
+            return { ok: false, code: 'invalid-rabbit' };
+        }
+        return { ok: true, hutch, rabbit };
+    }
+
+    function petRescuedRabbit(state, rabbitId) {
+        const target = getRescuedRabbitForCare(state, rabbitId);
+        if (!target.ok) {
+            return target;
+        }
+        if (target.rabbit.lastPetDay === state.day) {
+            return { ok: false, code: 'already-petted', rabbit: target.rabbit };
+        }
+        target.rabbit.lastPetDay = state.day;
+        const previousAffinity = target.rabbit.affinity;
+        target.rabbit.affinity = Math.min(ANIMAL_AFFINITY_MAX, previousAffinity + 1);
+        return {
+            ok: true,
+            code: 'petted',
+            rabbit: target.rabbit,
+            affinity: target.rabbit.affinity,
+            level: getFarmAnimalAffinityLevel(target.rabbit.affinity),
+            gained: target.rabbit.affinity - previousAffinity
+        };
+    }
+
+    function feedRescuedRabbit(state, rabbitId) {
+        const target = getRescuedRabbitForCare(state, rabbitId);
+        if (!target.ok) {
+            return target;
+        }
+        if (target.rabbit.lastFeedDay === state.day) {
+            return { ok: false, code: 'already-fed', rabbit: target.rabbit };
+        }
+        const availableFeed = Number.isFinite(state.inventory[RABBIT_HUTCH_FEED_ITEM_ID])
+            ? Math.max(0, Math.floor(state.inventory[RABBIT_HUTCH_FEED_ITEM_ID]))
+            : 0;
+        if (availableFeed < 1) {
+            return { ok: false, code: 'not-enough-feed', available: availableFeed };
+        }
+        state.inventory[RABBIT_HUTCH_FEED_ITEM_ID] = availableFeed - 1;
+        target.rabbit.lastFeedDay = state.day;
+        target.hutch.feedDay = state.day;
+        target.hutch.fedToday = target.hutch.rabbits.filter((rabbit) => rabbit.lastFeedDay === state.day).length;
+        const previousAffinity = target.rabbit.affinity;
+        target.rabbit.affinity = Math.min(ANIMAL_AFFINITY_MAX, previousAffinity + 1);
+        return {
+            ok: true,
+            code: 'fed',
+            rabbit: target.rabbit,
+            fedToday: target.hutch.fedToday,
+            affinity: target.rabbit.affinity,
+            level: getFarmAnimalAffinityLevel(target.rabbit.affinity),
+            gained: target.rabbit.affinity - previousAffinity
+        };
+    }
+
+    function collectRabbitFiber(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearRabbitHutch(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const hutch = state.rabbitHutch;
+        if (!hutch || !hutch.built) {
+            return { ok: false, code: 'hutch-not-built' };
+        }
+        const quantity = Number.isInteger(hutch.fiberReady) ? Math.max(0, hutch.fiberReady) : 0;
+        if (quantity < 1) {
+            return { ok: false, code: 'not-ready' };
+        }
+        const currentFiber = Number.isFinite(state.inventory[RABBIT_FIBER_PRODUCT.id])
+            ? Math.max(0, Math.floor(state.inventory[RABBIT_FIBER_PRODUCT.id]))
+            : 0;
+        state.inventory[RABBIT_FIBER_PRODUCT.id] = currentFiber + quantity;
+        hutch.fiberReady = 0;
+        return { ok: true, code: 'collected', quantity };
+    }
+
+    function advanceRabbitHutchDay(state, day, events) {
+        const hutch = state && state.rabbitHutch;
+        if (!hutch || !hutch.built || !Array.isArray(hutch.rabbits) || !Array.isArray(events)) {
+            return;
+        }
+        const fedRabbits = hutch.rabbits.filter((rabbit) => rabbit.lastFeedDay === day - 1).length;
+        if (fedRabbits > 0) {
+            const produced = Math.min(fedRabbits, 999 - Math.max(0, hutch.fiberReady));
+            hutch.fiberReady = Math.max(0, hutch.fiberReady) + produced;
+            if (produced > 0) {
+                hutch.lastFiberDay = day;
+                events.push({ type: 'rabbit-hutch-fiber-ready', quantity: produced });
+            }
+        }
+        hutch.feedDay = day;
+        hutch.fedToday = 0;
+    }
+
+    function normalizeRabbitHutch(rawHutch, day) {
+        const hutch = emptyRabbitHutch();
+        if (!rawHutch || typeof rawHutch !== 'object' || Array.isArray(rawHutch) || rawHutch.built !== true) {
+            return hutch;
+        }
+        hutch.built = true;
+        const rawRabbits = Array.isArray(rawHutch.rabbits) ? rawHutch.rabbits : [];
+        const seenRabbitIds = new Set();
+        for (const rawRabbit of rawRabbits) {
+            if (!rawRabbit || typeof rawRabbit !== 'object' || Array.isArray(rawRabbit)) {
+                continue;
+            }
+            const site = RABBIT_RESCUE_SITES.find((candidate) =>
+                candidate.id === rawRabbit.siteId || candidate.id === rawRabbit.id);
+            if (!site || seenRabbitIds.has(site.id) || hutch.rabbits.length >= RABBIT_HUTCH_CAPACITY) {
+                continue;
+            }
+            seenRabbitIds.add(site.id);
+            hutch.rabbits.push({
+                id: site.id,
+                siteId: site.id,
+                name: site.name,
+                affinity: Number.isFinite(rawRabbit.affinity)
+                    ? Math.max(0, Math.min(ANIMAL_AFFINITY_MAX, Math.floor(rawRabbit.affinity)))
+                    : 0,
+                lastPetDay: Number.isInteger(rawRabbit.lastPetDay) && rawRabbit.lastPetDay > 0 &&
+                    rawRabbit.lastPetDay <= day ? rawRabbit.lastPetDay : null,
+                lastFeedDay: Number.isInteger(rawRabbit.lastFeedDay) && rawRabbit.lastFeedDay > 0 &&
+                    rawRabbit.lastFeedDay <= day ? rawRabbit.lastFeedDay : null
+            });
+        }
+        hutch.fiberReady = Number.isFinite(rawHutch.fiberReady)
+            ? Math.min(999, Math.max(0, Math.floor(rawHutch.fiberReady)))
+            : 0;
+        hutch.lastFiberDay = Number.isInteger(rawHutch.lastFiberDay) && rawHutch.lastFiberDay > 0 &&
+            rawHutch.lastFiberDay <= day ? rawHutch.lastFiberDay : null;
+        hutch.feedDay = day;
+        hutch.fedToday = hutch.rabbits.filter((rabbit) => rabbit.lastFeedDay === day).length;
+        return hutch;
     }
 
     function meetRainbowCreature(state) {
@@ -11335,6 +11613,7 @@
                 advanceFishPondDay(state, state.day);
                 advanceChickenCoopDay(state, state.day, events);
                 advanceGoatStableDay(state, state.day, events);
+                advanceRabbitHutchDay(state, state.day, events);
                 state.rainbowDay = rainbowDayAfterRain(
                     previousWeather,
                     state.day,
@@ -12282,6 +12561,7 @@
         inventoryIds.add(HONEY_PRODUCT.id);
         inventoryIds.add(CHICKEN_EGG_PRODUCT.id);
         inventoryIds.add(GOAT_STABLE_MILK_PRODUCT.id);
+        inventoryIds.add(RABBIT_FIBER_PRODUCT.id);
         for (const item of ANIMAL_AFFINITY_REWARD_PRODUCTS) {
             inventoryIds.add(item.id);
         }
@@ -12356,6 +12636,7 @@
         state.amphibianPondBuilt = raw.amphibianPondBuilt === true;
         state.chickenCoop = normalizeChickenCoop(raw.chickenCoop, state.day);
         state.goatStable = normalizeGoatStable(raw.goatStable, state.day);
+        state.rabbitHutch = normalizeRabbitHutch(raw.rabbitHutch, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
         state.dayAlarms = normalizeDayAlarms(raw.dayAlarms);
         state.personalTasks = normalizePersonalTasks(raw.personalTasks);
@@ -13921,6 +14202,17 @@
         GOAT_STABLE_UPGRADES,
         GOAT_STABLE_FEED_ITEM_ID,
         GOAT_STABLE_MILK_PRODUCT,
+        RABBIT_HUTCH_SITE,
+        RABBIT_HUTCH_DEFINITION,
+        RABBIT_HUTCH_CAPACITY,
+        RABBIT_HUTCH_FEED_ITEM_ID,
+        RABBIT_FIBER_PRODUCT,
+        RABBIT_RESCUE_SITES,
+        buildRabbitHutch,
+        rescueRabbit,
+        petRescuedRabbit,
+        feedRescuedRabbit,
+        collectRabbitFiber,
         COOKING_RECIPES,
         INFUSION_PREFERENCES,
         INFUSION_RECIPES,
@@ -14820,6 +15112,11 @@
         goatStableActions: document.getElementById('goat-stable-actions'),
         goatStableMessage: document.getElementById('goat-stable-message'),
         goatStableCloseButton: document.getElementById('goat-stable-close'),
+        rabbitHutchPanel: document.getElementById('rabbit-hutch-panel'),
+        rabbitHutchSummary: document.getElementById('rabbit-hutch-summary'),
+        rabbitHutchActions: document.getElementById('rabbit-hutch-actions'),
+        rabbitHutchMessage: document.getElementById('rabbit-hutch-message'),
+        rabbitHutchCloseButton: document.getElementById('rabbit-hutch-close'),
         snailRacePanel: document.getElementById('snail-race-panel'),
         snailRaceSummary: document.getElementById('snail-race-summary'),
         snailRaceLeagueSummary: document.getElementById('snail-race-league-summary'),
@@ -15193,6 +15490,7 @@
     let fishingChallenge = null;
     let chickenCoopOpen = false;
     let goatStableOpen = false;
+    let rabbitHutchOpen = false;
     let photoModeActive = false;
     let lastTimestamp = 0;
     let saveElapsed = 0;
@@ -16619,7 +16917,7 @@
             achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || butterflyGuideOpen ||
             fireflyGuideOpen || cookingOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || sharedMealOpen ||
             seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen || storageChestOpen || fishPondOpen ||
-            chickenCoopOpen || goatStableOpen || harvestShowcaseOpen || weatherJournalOpen || cropRotationJournalOpen ||
+            chickenCoopOpen || goatStableOpen || rabbitHutchOpen || harvestShowcaseOpen || weatherJournalOpen || cropRotationJournalOpen ||
             explorationJournalOpen || mountainExpeditionOpen || farmLedgerOpen || farmStatisticsOpen || daySummaryOpen ||
             controlsPanelOpen || pocketMapOpen || dialogueHistoryOpen || dayAlarmsOpen || !ui.snailRacePanel.hidden ||
             !ui.savePanel.hidden) {
@@ -16665,7 +16963,7 @@
 
     function openFarmStatisticsPanel() {
         if (farmStatisticsOpen || cropRotationJournalOpen || explorationJournalOpen || dialogueHistoryOpen || daySummaryOpen ||
-            pocketMapOpen || weatherJournalOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || chickenCoopOpen ||
+            pocketMapOpen || weatherJournalOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || rabbitHutchOpen ||
             harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen ||
             decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen ||
             postcardAlbumOpen || birdGuideOpen || fireflyGuideOpen || fishGuideOpen || cookingOpen || preservingOpen ||
@@ -17547,6 +17845,10 @@
             ui.prompt.textContent = 'Establo abierto · alimenta, recoge la leche o amplía el establo, o pulsa Escape para cerrar.';
             return;
         }
+        if (rabbitHutchOpen) {
+            ui.prompt.textContent = 'Conejera abierta · cuida a los conejos rescatados o pulsa Escape para cerrar.';
+            return;
+        }
         if (storageChestOpen) {
             ui.prompt.textContent = 'Cofre abierto · guarda o retira objetos, o pulsa Escape para cerrar.';
             return;
@@ -17755,6 +18057,15 @@
             ui.prompt.textContent = state.goatStable.built
                 ? 'E · Gestionar el establo de cabras'
                 : `E · Construir el establo de cabras · ${GOAT_STABLE_DEFINITION.cost} monedas y materiales`;
+        } else if (target.type === 'rabbit-hutch') {
+            ui.prompt.textContent = state.rabbitHutch.built
+                ? 'E · Gestionar la conejera de rescate'
+                : `E · Construir conejera · ${RABBIT_HUTCH_DEFINITION.cost} monedas + 2 barro + 2 hierbas aromáticas`;
+        } else if (target.type === 'rabbit-rescue') {
+            const site = RABBIT_RESCUE_SITES.find((candidate) => candidate.id === target.id);
+            ui.prompt.textContent = site
+                ? `E · Rescatar a ${site.name} · conejo silvestre del prado`
+                : 'E · Rescatar conejo silvestre';
         } else if (target.type === 'greenhouse-door') {
             ui.prompt.textContent = 'E · Entrar en el invernadero';
         } else if (target.type === 'greenhouse-exit') {
@@ -18156,6 +18467,16 @@
             distanceTo(MEADOW_RIVERBANK_LANDMARK.x, MEADOW_RIVERBANK_LANDMARK.y) < 56) {
             return { type: 'riverbank-landmark' };
         }
+        if (state.location === 'meadow') {
+            const rescuedIds = new Set((state.rabbitHutch && state.rabbitHutch.rabbits || [])
+                .map((rabbit) => rabbit.siteId));
+            const nearbyRabbit = RABBIT_RESCUE_SITES.find((site) =>
+                !rescuedIds.has(site.id) && distanceTo(site.x, site.y) < 44
+            );
+            if (nearbyRabbit) {
+                return { type: 'rabbit-rescue', id: nearbyRabbit.id };
+            }
+        }
         if (state.location === 'house') {
             if (distanceTo(HOUSE_EXIT.x, HOUSE_EXIT.y) < 44) {
                 return { type: 'house-exit' };
@@ -18280,6 +18601,9 @@
         }
         if (state.location === 'farm' && distanceTo(CHICKEN_COOP_SITE.x, CHICKEN_COOP_SITE.y) < CHICKEN_COOP_INTERACTION_RADIUS) {
             return { type: 'chicken-coop' };
+        }
+        if (state.location === 'farm' && distanceTo(RABBIT_HUTCH_SITE.x, RABBIT_HUTCH_SITE.y) < RABBIT_HUTCH_INTERACTION_RADIUS) {
+            return { type: 'rabbit-hutch' };
         }
         if (state.location === 'farm' && distanceTo(GOAT_STABLE_SITE.x, GOAT_STABLE_SITE.y) < GOAT_STABLE_INTERACTION_RADIUS) {
             return { type: 'goat-stable' };
@@ -19610,7 +19934,7 @@
             decorationMenuOpen || decorationPlacementMode || ordersOpen || rumorBoardOpen || almanacOpen ||
             achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen ||
             sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || seedPressOpen ||
-            fishPondOpen || chickenCoopOpen || goatStableOpen || weatherJournalOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
+            fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || weatherJournalOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
             !ui.savePanel.hidden) {
             return;
         }
@@ -20033,7 +20357,7 @@
             travelingMerchantOpen || seedOrderOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
             ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen ||
             fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || sharedMealOpen || harvestShowcaseOpen ||
-            seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen ||
+            seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen ||
             outfitMenuOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || !ui.savePanel.hidden) {
             return;
         }
@@ -20426,7 +20750,7 @@
             distanceTo(FARM_SEED_PRESS_SITE.centerX, FARM_SEED_PRESS_SITE.centerY) >= FARM_SEED_PRESS_SITE.interactionRadius ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
             ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen ||
-            seedPressOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || !ui.savePanel.hidden) {
+            seedPressOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
             return;
         }
         seedPressOpen = true;
@@ -20449,7 +20773,7 @@
         if (!state.fruitNurseryBuilt || !rules.isNearFruitNursery(state) || dialogue || giftMenuOpen || shopOpen ||
             seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen ||
             achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || seedPressOpen || fruitNurseryOpen ||
-            storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || !ui.savePanel.hidden) {
+            storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
             return;
         }
         fruitNurseryOpen = true;
@@ -20656,7 +20980,7 @@
 
     function openFishPond() {
         if (state.location !== 'farm' || distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) >= FISH_POND_INTERACTION_RADIUS ||
-            !state.fishPond.built || dialogue || giftMenuOpen || shopOpen || storageChestOpen || chickenCoopOpen || goatStableOpen || !ui.savePanel.hidden) {
+            !state.fishPond.built || dialogue || giftMenuOpen || shopOpen || storageChestOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
             return;
         }
         fishPondOpen = true;
@@ -20782,7 +21106,7 @@
     function openChickenCoopPanel() {
         if (state.location !== 'farm' || !state.chickenCoop.built ||
             distanceTo(CHICKEN_COOP_SITE.x, CHICKEN_COOP_SITE.y) >= CHICKEN_COOP_INTERACTION_RADIUS ||
-            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen ||
+            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen ||
             !ui.savePanel.hidden) {
             return;
         }
@@ -20887,7 +21211,7 @@
     function openGoatStablePanel() {
         if (state.location !== 'farm' || !state.goatStable.built ||
             distanceTo(GOAT_STABLE_SITE.x, GOAT_STABLE_SITE.y) >= GOAT_STABLE_INTERACTION_RADIUS ||
-            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen ||
+            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen ||
             !ui.savePanel.hidden) {
             return;
         }
@@ -20903,6 +21227,111 @@
         goatStableOpen = false;
         keys.clear();
         ui.goatStablePanel.hidden = true;
+        canvas.focus();
+        setPrompt();
+    }
+
+    function renderRabbitHutchPanel() {
+        const hutch = state.rabbitHutch;
+        const carrots = Number.isFinite(state.inventory[RABBIT_HUTCH_FEED_ITEM_ID])
+            ? Math.max(0, Math.floor(state.inventory[RABBIT_HUTCH_FEED_ITEM_ID]))
+            : 0;
+        const fiberCount = Number.isFinite(state.inventory[RABBIT_FIBER_PRODUCT.id])
+            ? Math.max(0, Math.floor(state.inventory[RABBIT_FIBER_PRODUCT.id]))
+            : 0;
+        const rescuedIds = new Set(hutch.rabbits.map((rabbit) => rabbit.siteId));
+        const fedToday = hutch.feedDay === state.day ? hutch.fedToday : 0;
+        ui.rabbitHutchSummary.textContent =
+            `Rescatados: ${hutch.rabbits.length}/${RABBIT_HUTCH_CAPACITY} · ` +
+            `Alimentados hoy: ${fedToday} · Zanahorias: ${carrots} · ` +
+            `Fibra lista: ${hutch.fiberReady} · Fibra suave en mochila: ${fiberCount} · ` +
+            `${RABBIT_RESCUE_SITES.length - rescuedIds.size} por rescatar.`;
+        ui.rabbitHutchActions.replaceChildren();
+        for (const [index, rabbit] of hutch.rabbits.entries()) {
+            const row = document.createElement('div');
+            row.className = 'farm-animal-care-row';
+            const details = document.createElement('p');
+            details.textContent = `Conejo rescatado ${index + 1} · ${rabbit.name} · ` +
+                `Vínculo ${rabbit.affinity}/${ANIMAL_AFFINITY_MAX} · Nivel ${getFarmAnimalAffinityLevel(rabbit.affinity)}/3`;
+            const actions = document.createElement('div');
+            actions.className = 'farm-animal-care-actions';
+            const petButton = document.createElement('button');
+            petButton.type = 'button';
+            petButton.textContent = 'Acariciar';
+            petButton.setAttribute('aria-label', `Acariciar al conejo rescatado ${rabbit.name}`);
+            petButton.disabled = rabbit.lastPetDay === state.day || rabbit.affinity >= ANIMAL_AFFINITY_MAX;
+            petButton.addEventListener('click', () => handleRabbitHutchAction('pet', rabbit.id));
+            const feedButton = document.createElement('button');
+            feedButton.type = 'button';
+            feedButton.textContent = 'Dar 1 zanahoria';
+            feedButton.setAttribute('aria-label', `Dar una zanahoria al conejo rescatado ${rabbit.name}`);
+            feedButton.disabled = rabbit.lastFeedDay === state.day || carrots < 1;
+            feedButton.addEventListener('click', () => handleRabbitHutchAction('feed', rabbit.id));
+            actions.append(petButton, feedButton);
+            row.append(details, actions);
+            ui.rabbitHutchActions.append(row);
+        }
+        const collectButton = document.createElement('button');
+        collectButton.type = 'button';
+        collectButton.textContent = `Recoger fibra suave · ${hutch.fiberReady} lista`;
+        collectButton.disabled = hutch.fiberReady < 1;
+        collectButton.addEventListener('click', () => handleRabbitHutchAction('collect'));
+        ui.rabbitHutchActions.append(collectButton);
+    }
+
+    function handleRabbitHutchAction(action, rabbitId) {
+        const result = action === 'pet'
+            ? rules.petRescuedRabbit(state, rabbitId)
+            : action === 'feed'
+                ? rules.feedRescuedRabbit(state, rabbitId)
+                : rules.collectRabbitFiber(state);
+        if (!result.ok) {
+            const messages = {
+                'already-petted': 'Ya acariciaste a ese conejo hoy.',
+                'already-fed': 'Ya alimentaste a ese conejo hoy.',
+                'not-enough-feed': 'Necesitas una zanahoria en la mochila para alimentar al conejo.',
+                'not-ready': 'Todavía no hay fibra suave lista para recoger.',
+                'hutch-not-built': 'Primero construye la conejera.',
+                'too-far': 'Acércate a la conejera para cuidar a los conejos.'
+            };
+            ui.rabbitHutchMessage.textContent = messages[result.code] || 'No se pudo completar esa acción.';
+            renderRabbitHutchPanel();
+            return;
+        }
+        if (action === 'collect') {
+            ui.rabbitHutchMessage.textContent = `Recogiste ${result.quantity} ${result.quantity === 1 ? 'fibra suave' : 'fibras suaves'}.`;
+        } else {
+            const affinityMessage = result.gained > 0
+                ? ` El vínculo subió a ${result.affinity}/${ANIMAL_AFFINITY_MAX}.`
+                : ` El vínculo ya está al máximo (${ANIMAL_AFFINITY_MAX}/${ANIMAL_AFFINITY_MAX}).`;
+            ui.rabbitHutchMessage.textContent = action === 'pet'
+                ? `Acariciaste a ${result.rabbit.name}.${affinityMessage}`
+                : `Alimentaste a ${result.rabbit.name}; producirá fibra al amanecer.${affinityMessage}`;
+        }
+        playAudio(action === 'collect' ? 'reward' : 'plant');
+        updateHud();
+        saveGame();
+        renderRabbitHutchPanel();
+    }
+
+    function openRabbitHutchPanel() {
+        if (state.location !== 'farm' || !state.rabbitHutch.built || !isNearRabbitHutch(state) ||
+            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen ||
+            goatStableOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        rabbitHutchOpen = true;
+        keys.clear();
+        ui.rabbitHutchMessage.textContent = '';
+        renderRabbitHutchPanel();
+        ui.rabbitHutchPanel.hidden = false;
+        ui.rabbitHutchCloseButton.focus();
+    }
+
+    function closeRabbitHutchPanel() {
+        rabbitHutchOpen = false;
+        keys.clear();
+        ui.rabbitHutchPanel.hidden = true;
         canvas.focus();
         setPrompt();
     }
@@ -22846,7 +23275,7 @@
         if (!ui.snailRacePanel.hidden) {
             return;
         }
-        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || fishGuideOpen || postcardAlbumOpen || seedOrderOpen || fruitNurseryOpen) {
+        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || fishGuideOpen || postcardAlbumOpen || seedOrderOpen || fruitNurseryOpen) {
             return;
         }
         if (preservingOpen) {
@@ -23214,6 +23643,49 @@
             updateHud();
             saveGame();
             openGoatStablePanel();
+            return;
+        }
+        if (target.type === 'rabbit-hutch') {
+            if (state.rabbitHutch.built) {
+                openRabbitHutchPanel();
+                return;
+            }
+            const result = rules.buildRabbitHutch(state);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'not-enough-coins'
+                    ? `Necesitas ${result.cost} monedas para construir la conejera.`
+                    : result.code === 'not-enough-materials'
+                        ? 'Necesitas 2 de barro y 2 hierbas aromáticas para construir la conejera.'
+                        : 'Acércate al sitio de la conejera para construirla.');
+                return;
+            }
+            playAudio('reward');
+            showToast('Construiste la conejera. Rescata los tres conejos silvestres del prado y cuida solo a los rescatados.');
+            updateHud();
+            saveGame();
+            openRabbitHutchPanel();
+            return;
+        }
+        if (target.type === 'rabbit-rescue') {
+            const site = RABBIT_RESCUE_SITES.find((candidate) => candidate.id === target.id);
+            const result = rules.rescueRabbit(state, target.id);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'hutch-not-built'
+                    ? 'Construye primero la conejera para rescatar animales silvestres.'
+                    : result.code === 'hutch-full'
+                        ? 'La conejera está llena; no caben más conejos rescatados.'
+                        : result.code === 'already-rescued'
+                            ? 'Ese conejo ya vive a salvo en la conejera.'
+                            : 'Acércate al conejo silvestre para rescatarlo.');
+                return;
+            }
+            playAudio('reward');
+            showToast(`Rescataste a ${site ? site.name : result.rabbit.name}. Vuelve a la granja para cuidarlo en la conejera.`);
+            updateHud();
+            setPrompt();
+            saveGame();
             return;
         }
         if (target.type === 'forge') {
@@ -23803,6 +24275,12 @@
                 if (goatStableOpen) {
                     renderGoatStablePanel();
                 }
+            } else if (event.type === 'rabbit-hutch-fiber-ready') {
+                playAudio('reward');
+                showToast(`Los conejos rescatados produjeron ${event.quantity} ${event.quantity === 1 ? 'fibra suave' : 'fibras suaves'}.`);
+                if (rabbitHutchOpen) {
+                    renderRabbitHutchPanel();
+                }
             }
         }
         const alarmEvents = events.filter((event) => event.type === 'day-alarm');
@@ -23832,6 +24310,10 @@
             : [];
         const goatStableBlockers = state.location === 'farm' && state.goatStable.built
             ? [GOAT_STABLE_BLOCKER].filter((blocker) =>
+                !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
+            : [];
+        const rabbitHutchBlockers = state.location === 'farm' && state.rabbitHutch.built
+            ? [RABBIT_HUTCH_BLOCKER].filter((blocker) =>
                 !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
         const fairBlockers = state.location === 'village' &&
@@ -23877,7 +24359,7 @@
             : state.location === 'grandma-house'
                 ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
                 : activeLocationBlockers.concat(fairBlockers, theaterBlockers, merchantBlockers, npcBlockers, decorationBlockers, chickenCoopBlockers,
-                    getStreamBridgeBlockers(state), goatStableBlockers);
+                    getStreamBridgeBlockers(state), goatStableBlockers, rabbitHutchBlockers);
         return isPlayerBlockedBy(x, y, sceneBlockers);
     }
 
@@ -23885,7 +24367,7 @@
         if (seedPressOpen || fruitNurseryOpen) {
             return;
         }
-        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedOrderOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedOrderOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         const movement = moveInput();
@@ -25689,6 +26171,65 @@
         }
     }
 
+    function drawRabbitFigure(x, y, color) {
+        drawShadowEllipse(x, y + 1, 8, 2);
+        ctx.fillStyle = color;
+        ctx.fillRect(x - 5, y - 9, 10, 7);
+        ctx.fillRect(x + 2, y - 12, 7, 6);
+        ctx.fillRect(x + 3, y - 23, 3, 12);
+        ctx.fillRect(x + 7, y - 24, 3, 13);
+        ctx.fillStyle = '#382c27';
+        ctx.fillRect(x + 7, y - 10, 2, 2);
+    }
+
+    function drawFarmRabbitHutch() {
+        const { x, y } = RABBIT_HUTCH_SITE;
+        const hutch = state.rabbitHutch;
+        drawBuilding(x - 32, y - 62, 64, 62, BUILDING_STYLES.stable, '');
+        if (hutch.built) {
+            for (let index = 0; index < hutch.rabbits.length; index += 1) {
+                drawRabbitFigure(x - 20 + index * 19, y - 5, ['#eee3d2', '#b98c67', '#a8a8a0'][index]);
+            }
+        } else {
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${RABBIT_HUTCH_DEFINITION.cost} MONEDAS`, x, y + 18);
+            ctx.fillText('2 BARRO · 2 HIERBAS', x, y + 25);
+        }
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(hutch.built ? `RESCATADOS ${hutch.rabbits.length}/${RABBIT_HUTCH_CAPACITY}` : 'CONEJERA', x, y + 9);
+        const target = findInteractionTarget();
+        if (target && target.type === 'rabbit-hutch') {
+            ctx.strokeStyle = CANVAS_PALETTE.acentoUi;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 36, y - 64, 72, 72);
+        }
+    }
+
+    function drawMeadowRescueRabbits() {
+        const rescuedIds = new Set((state.rabbitHutch && state.rabbitHutch.rabbits || [])
+            .map((rabbit) => rabbit.siteId));
+        for (const [index, site] of RABBIT_RESCUE_SITES.entries()) {
+            if (rescuedIds.has(site.id)) {
+                continue;
+            }
+            drawRabbitFigure(site.x, site.y, ['#eee3d2', '#b98c67', '#a8a8a0'][index]);
+            ctx.fillStyle = '#f8edcc';
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('SILVESTRE', site.x, site.y + 8);
+            const target = findInteractionTarget();
+            if (target && target.type === 'rabbit-rescue' && target.id === site.id) {
+                ctx.strokeStyle = CANVAS_PALETTE.acentoUi;
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(site.x - 13, site.y - 27, 28, 38);
+            }
+        }
+    }
+
     function drawSnailRaceStall() {
         const { centerX: x, centerY: y } = SNAIL_RACE_STALL;
         drawBuildingShadow(x + 6, y + 23, 46, 5);
@@ -25801,6 +26342,7 @@
             drawFarmFruitNursery();
             drawFarmChickenCoop();
             drawFarmGoatStable();
+            drawFarmRabbitHutch();
             drawSnailRaceStall();
             drawGreenhouseBuildSite();
             ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
@@ -25849,6 +26391,7 @@
             ctx.fillRect(383, 174, 3, 130);
             ctx.fillRect(180, 301, 206, 3);
             drawMeadowBridge();
+            drawMeadowRescueRabbits();
         } else if (state.location === 'meadow-riverbank') {
             drawMeadowRiverbankLandmark();
         } else if (state.location === 'forest') {
@@ -27826,7 +28369,7 @@
         if ((rumorBoardOpen || controlsPanelOpen || birdGuideOpen || fishGuideOpen || postcardAlbumOpen) && event.code !== 'Escape') {
             return;
         }
-        if ((weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen) && event.code !== 'Escape') {
+        if ((weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen) && event.code !== 'Escape') {
             return;
         }
         if (storageChestOpen && event.code !== 'Escape') {
@@ -27889,6 +28432,8 @@
                 closeChickenCoopPanel();
             } else if (goatStableOpen) {
                 closeGoatStablePanel();
+            } else if (rabbitHutchOpen) {
+                closeRabbitHutchPanel();
             } else if (storageChestOpen) {
                 closeStorageChest();
             } else if (seedOrderOpen) {
@@ -28520,6 +29065,7 @@
         ui.fishPondFishButton.addEventListener('click', beginFishingChallenge);
         ui.chickenCoopCloseButton.addEventListener('click', closeChickenCoopPanel);
         ui.goatStableCloseButton.addEventListener('click', closeGoatStablePanel);
+        ui.rabbitHutchCloseButton.addEventListener('click', closeRabbitHutchPanel);
         ui.snailRaceCloseButton.addEventListener('click', closeSnailRacePanel);
         ui.snailRaceNicknameForm.addEventListener('submit', handleSnailRaceNickname);
         ui.snailRaceSnail.addEventListener('change', () => {

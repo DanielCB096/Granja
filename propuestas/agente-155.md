@@ -1,0 +1,3 @@
+- **Título:** Paseos en barca por el remanso
+- **Qué podrá hacer el jugador:** reparar una pequeña barca en la ribera y recorrer un circuito corto del río para descubrir rincones tranquilos y puntos de observación.
+- **Listo cuando:** la barca se habilita con materiales una sola vez; la ruta tiene paradas reproducibles; cada rincón se registra una sola vez y el progreso persiste al guardar y cargar.

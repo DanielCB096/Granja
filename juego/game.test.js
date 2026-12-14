@@ -46,6 +46,26 @@ function provideGoatStableMaterials(state, multiplier = 1) {
     }
 }
 
+function placeAtRabbitHutch(state) {
+    state.location = 'farm';
+    state.player = {
+        x: rules.RABBIT_HUTCH_SITE.x - 16,
+        y: rules.RABBIT_HUTCH_SITE.y - 24
+    };
+}
+
+function provideRabbitHutchMaterials(state) {
+    for (const [itemId, quantity] of Object.entries(rules.RABBIT_HUTCH_DEFINITION.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+}
+
+function placeAtRabbitRescueSite(state, rabbitId) {
+    const site = rules.RABBIT_RESCUE_SITES.find((candidate) => candidate.id === rabbitId);
+    state.location = 'meadow';
+    state.player = { x: site.x - 16, y: site.y - 24 };
+}
+
 test('el modo fotografía pausa la simulación y el renderizado', () => {
     assert.deepEqual(rules.getPhotoModeFramePolicy(false), { update: true, render: true });
     assert.deepEqual(rules.getPhotoModeFramePolicy(true), { update: false, render: false });
@@ -8164,6 +8184,127 @@ test('el establo y la leche se normalizan y conservan al restaurar guardados ant
     assert.equal(oldSave.goatStable.built, false);
     assert.equal(oldSave.goatStable.goats, 0);
     assert.equal(oldSave.inventory.leche_cabra, 0);
+});
+
+test('la conejera exige ubicación y materiales, se construye una vez y conserva su capacidad', () => {
+    const state = newState();
+    placeAtRabbitHutch(state);
+    state.coins = rules.RABBIT_HUTCH_DEFINITION.cost - 1;
+    assert.equal(rules.buildRabbitHutch(state).code, 'not-enough-coins');
+
+    state.coins = rules.RABBIT_HUTCH_DEFINITION.cost;
+    assert.equal(rules.buildRabbitHutch(state).code, 'not-enough-materials');
+    provideRabbitHutchMaterials(state);
+    state.location = 'meadow';
+    assert.equal(rules.buildRabbitHutch(state).code, 'wrong-location');
+    state.location = 'farm';
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.buildRabbitHutch(state).code, 'too-far');
+
+    placeAtRabbitHutch(state);
+    const built = rules.buildRabbitHutch(state);
+    assert.equal(built.ok, true);
+    assert.equal(built.capacity, rules.RABBIT_HUTCH_CAPACITY);
+    assert.equal(state.rabbitHutch.built, true);
+    assert.equal(state.rabbitHutch.rabbits.length, 0);
+    assert.equal(state.coins, 0);
+    assert.equal(rules.buildRabbitHutch(state).code, 'already-built');
+});
+
+test('cada conejo del prado se rescata una sola vez y ocupa una plaza de la conejera', () => {
+    const state = newState();
+    const [firstRabbit, secondRabbit, thirdRabbit] = rules.RABBIT_RESCUE_SITES;
+    placeAtRabbitRescueSite(state, firstRabbit.id);
+    assert.equal(rules.rescueRabbit(state, firstRabbit.id).code, 'hutch-not-built');
+
+    placeAtRabbitHutch(state);
+    state.coins = rules.RABBIT_HUTCH_DEFINITION.cost;
+    provideRabbitHutchMaterials(state);
+    assert.equal(rules.buildRabbitHutch(state).ok, true);
+    placeAtRabbitHutch(state);
+    assert.equal(rules.rescueRabbit(state, firstRabbit.id).code, 'wrong-location');
+    placeAtRabbitRescueSite(state, firstRabbit.id);
+    assert.equal(rules.rescueRabbit(state, 'desconocido').code, 'invalid-rabbit');
+    state.player.x = 0;
+    state.player.y = 0;
+    assert.equal(rules.rescueRabbit(state, firstRabbit.id).code, 'too-far');
+
+    placeAtRabbitRescueSite(state, firstRabbit.id);
+    const rescue = rules.rescueRabbit(state, firstRabbit.id);
+    assert.equal(rescue.ok, true);
+    assert.equal(rescue.rabbit.name, firstRabbit.name);
+    assert.equal(rules.rescueRabbit(state, firstRabbit.id).code, 'already-rescued');
+    placeAtRabbitRescueSite(state, secondRabbit.id);
+    assert.equal(rules.rescueRabbit(state, secondRabbit.id).ok, true);
+    placeAtRabbitRescueSite(state, thirdRabbit.id);
+    const finalRescue = rules.rescueRabbit(state, thirdRabbit.id);
+    assert.equal(finalRescue.ok, true);
+    assert.equal(finalRescue.remaining, 0);
+    assert.equal(state.rabbitHutch.rabbits.length, rules.RABBIT_HUTCH_CAPACITY);
+});
+
+test('alimentar y acariciar conejos aumenta su vínculo y produce fibra al amanecer', () => {
+    const state = newState();
+    state.coins = rules.RABBIT_HUTCH_DEFINITION.cost;
+    provideRabbitHutchMaterials(state);
+    placeAtRabbitHutch(state);
+    assert.equal(rules.buildRabbitHutch(state).ok, true);
+    placeAtRabbitRescueSite(state, rules.RABBIT_RESCUE_SITES[0].id);
+    const rescued = rules.rescueRabbit(state, rules.RABBIT_RESCUE_SITES[0].id);
+    placeAtRabbitHutch(state);
+
+    assert.equal(rules.feedRescuedRabbit(state, rescued.rabbit.id).code, 'not-enough-feed');
+    const pet = rules.petRescuedRabbit(state, rescued.rabbit.id);
+    assert.deepEqual({ ok: pet.ok, affinity: pet.affinity }, { ok: true, affinity: 1 });
+    assert.equal(rules.petRescuedRabbit(state, rescued.rabbit.id).code, 'already-petted');
+    state.inventory.zanahoria = 1;
+    assert.equal(rules.feedRescuedRabbit(state, rescued.rabbit.id).ok, true);
+    assert.equal(state.inventory.zanahoria, 0);
+    assert.equal(rules.feedRescuedRabbit(state, rescued.rabbit.id).code, 'already-fed');
+
+    const events = rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.day, 2);
+    assert.equal(state.rabbitHutch.fiberReady, 1);
+    assert.equal(events.filter((event) => event.type === 'rabbit-hutch-fiber-ready').length, 1);
+    const collected = rules.collectRabbitFiber(state);
+    assert.deepEqual({ ok: collected.ok, quantity: collected.quantity }, { ok: true, quantity: 1 });
+    assert.equal(state.inventory[rules.RABBIT_FIBER_PRODUCT.id], 1);
+    assert.equal(rules.collectRabbitFiber(state).code, 'not-ready');
+});
+
+test('los rescates, el cuidado y la fibra se normalizan y persisten sin duplicados', () => {
+    const state = newState();
+    state.coins = rules.RABBIT_HUTCH_DEFINITION.cost;
+    provideRabbitHutchMaterials(state);
+    placeAtRabbitHutch(state);
+    assert.equal(rules.buildRabbitHutch(state).ok, true);
+    for (const site of rules.RABBIT_RESCUE_SITES.slice(0, 2)) {
+        placeAtRabbitRescueSite(state, site.id);
+        assert.equal(rules.rescueRabbit(state, site.id).ok, true);
+    }
+    state.day = 5;
+    state.rabbitHutch.fiberReady = 7;
+    state.rabbitHutch.rabbits[0].affinity = 99;
+    state.rabbitHutch.rabbits[0].lastFeedDay = state.day;
+    state.rabbitHutch.rabbits[0].lastPetDay = state.day + 1;
+    state.rabbitHutch.rabbits.push({ ...state.rabbitHutch.rabbits[0] }, { id: 'silvestre-desconocido' });
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.rabbitHutch.built, true);
+    assert.equal(restored.rabbitHutch.rabbits.length, 2);
+    assert.equal(restored.rabbitHutch.rabbits[0].affinity, 6);
+    assert.equal(restored.rabbitHutch.rabbits[0].lastFeedDay, 5);
+    assert.equal(restored.rabbitHutch.rabbits[0].lastPetDay, null);
+    assert.equal(restored.rabbitHutch.fedToday, 1);
+    assert.equal(restored.rabbitHutch.fiberReady, 7);
+
+    const reloaded = rules.normalizeState(restored, catalog.crops, evolutions, dialogues);
+    assert.equal(reloaded.rabbitHutch.rabbits.length, 2);
+    assert.equal(reloaded.rabbitHutch.fiberReady, 7);
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.rabbitHutch.built, false);
+    assert.deepEqual(oldSave.rabbitHutch.rabbits, []);
+    assert.equal(oldSave.inventory[rules.RABBIT_FIBER_PRODUCT.id], 0);
 });
 
 test('cada mejora del establo añade cabras y capacidad hasta el nivel máximo', () => {
