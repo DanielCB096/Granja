@@ -1441,13 +1441,13 @@
         passerRadius: 120
     });
     const VILLAGE_RUMOR_BOARD = Object.freeze({
-        x: 610,
-        y: 142,
+        x: 218,
+        y: 240,
         width: 32,
         height: 38,
-        centerX: 626,
-        centerY: 161,
-        interactionRadius: 58
+        centerX: 234,
+        centerY: 259,
+        interactionRadius: 42
     });
     const MAX_INVENTORY_SLOTS = 40;
     const VILLAGE_BARTER_HISTORY_LIMIT = 100;
@@ -1521,7 +1521,7 @@
         },
         meadow: {
             farm: { x: 48, y: 270 },
-            village: { x: 352, y: 48 },
+            village: { x: 352, y: 150 },
             forest: { x: 48, y: 150 },
             lookout: { x: 48, y: 352 },
             'meadow-riverbank': { x: 48, y: 320 }
@@ -8547,6 +8547,35 @@
     function isPlayerBlockedBy(x, y, blockers) {
         const feet = { x: x + 8, y: y + 22, w: 16, h: 9 };
         return blockers.some((blocker) => rectanglesOverlap(feet, blocker));
+    }
+
+    // Rescata una partida guardada con el jugador dentro de un obstáculo:
+    // busca el punto libre más cercano hacia fuera.
+    function unstickPlayerIfBlocked() {
+        if (!state || !state.player) {
+            return false;
+        }
+        const blockers = state.location === 'farm'
+            ? FARM_STATIC_BLOCKERS
+            : LOCATION_BLOCKERS[state.location] || [];
+        if (blockers.length === 0 || !isPlayerBlockedBy(state.player.x, state.player.y, blockers)) {
+            return false;
+        }
+        for (let radius = 24; radius <= 240; radius += 24) {
+            for (const [dx, dy] of [[0, radius], [0, -radius], [radius, 0], [-radius, 0]]) {
+                const x = state.player.x + dx;
+                const y = state.player.y + dy;
+                if (x < 16 || y < 16 || x > WORLD.width - 48 || y > WORLD.height - 48) {
+                    continue;
+                }
+                if (!isPlayerBlockedBy(x, y, blockers)) {
+                    state.player.x = x;
+                    state.player.y = y;
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     function decorationPositionError(state, position) {
@@ -15634,6 +15663,7 @@
         soundscapeNotebookOpenButton: document.getElementById('soundscape-notebook-open'),
         soundscapeNotebookPanel: document.getElementById('soundscape-notebook-panel'),
         soundscapeNotebookSummary: document.getElementById('soundscape-notebook-summary'),
+        soundscapeNotebookMusic: document.getElementById('soundscape-notebook-music'),
         soundscapeNotebookList: document.getElementById('soundscape-notebook-list'),
         soundscapeNotebookCloseButton: document.getElementById('soundscape-notebook-close'),
         farmDiaryOpenButton: document.getElementById('farm-diary-open'),
@@ -16036,7 +16066,10 @@
 
     function updateAudioAmbience() {
         if (audio && state) {
-            audio.setMusicTrack(state.location === 'house' ? state.selectedMelodyId : DEFAULT_MELODY_ID);
+            const trackId = state.location === 'house' ? state.selectedMelodyId : audio.getLocationTrack(state.location);
+            if (audio.getMusicTrack() !== trackId) {
+                audio.setMusicTrack(trackId);
+            }
             if (audio.isEnabled()) {
                 const scene = { location: state.location, hour: state.hour, weather: state.weather };
                 if (audio.setAmbience(scene) && audio.isAmbienceAudible() && rules.recordSoundscapeDiscovery(state, scene)) {
@@ -17337,6 +17370,16 @@
             : [];
         const discovered = new Set(rules.getDiscoveredSoundscapeKeys(state));
         const entries = catalog.filter((entry) => discovered.has(entry.key));
+        const musicTrackId = audio && typeof audio.getMusicTrack === 'function' ? audio.getMusicTrack() : null;
+        const melody = MELODY_DEFINITIONS.find((entry) => entry.id === musicTrackId);
+        const zoneTrackNames = {
+            granja: 'Tema de Granja Brisa',
+            invernadero: 'Tema del invernadero comunitario',
+            abuela: 'Tema de la casa de la anciana'
+        };
+        ui.soundscapeNotebookMusic.textContent =
+            `Tema musical actual: ${melody ? melody.name : zoneTrackNames[musicTrackId] || 'No disponible'}. ` +
+            `Zona: ${LOCATION_NAMES[state.location] || 'Valle'}.`;
         ui.soundscapeNotebookSummary.textContent = entries.length === 0
             ? 'Aún no has escuchado ningún paisaje sonoro en esta partida.'
             : `Paisajes descubiertos: ${entries.length} de ${catalog.length}. La preescucha no avanza el reloj ni cambia la música.`;
@@ -26604,6 +26647,22 @@
         drawShadowEllipse(centerX, centerY, radiusX, radiusY, BUILDING_SHADOW_OFFSET.x, BUILDING_SHADOW_OFFSET.y);
     }
 
+    function buildingWindowRects(x, y, width, height) {
+        const metrics = BUILDING_RENDER_METRICS;
+        const roofHeight = Math.round(height * metrics.roofRatio);
+        const wallTop = y + roofHeight - 2;
+        const foundationY = y + height - metrics.foundationHeight;
+        const wallHeight = foundationY - wallTop;
+        const windowInset = width < 82 ? 9 : width < 112 ? 12 : Math.max(16, Math.round(width * 0.13));
+        const windowY = wallTop + Math.min(5, Math.max(2, Math.floor((wallHeight - 30) / 2)));
+        return [x + windowInset, x + width - windowInset - metrics.windowWidth].map((windowX) => ({
+            x: windowX,
+            y: windowY,
+            width: metrics.windowWidth,
+            height: metrics.windowHeight
+        }));
+    }
+
     function drawBuilding(x, y, width, height, colors, label) {
         const metrics = BUILDING_RENDER_METRICS;
         const roofHeight = Math.round(height * metrics.roofRatio);
@@ -26678,10 +26737,8 @@
             ctx.fillRect(stoneX, foundationY + 5, stoneWidth, 1);
         }
 
-        const windowInset = width < 82 ? 9 : width < 112 ? 12 : Math.max(16, Math.round(width * 0.13));
-        const windowY = wallTop + Math.min(5, Math.max(2, Math.floor((wallHeight - 30) / 2)));
-        const windowXs = [x + windowInset, x + width - windowInset - metrics.windowWidth];
-        for (const windowX of windowXs) {
+        const windows = buildingWindowRects(x, y, width, height);
+        for (const { x: windowX, y: windowY } of windows) {
             ctx.fillStyle = colors.trim;
             ctx.fillRect(windowX - 2, windowY - 2, metrics.windowWidth + 4, metrics.windowHeight + 4);
             ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
@@ -28963,23 +29020,26 @@
         }
     }
 
+    // Edificios con ventanas encendidas de noche: mismas medidas que drawBuildings.
+    const BUILDING_LIGHT_SOURCES = Object.freeze({
+        farm: [[31, 31, 132, 110], [521, 44, 136, 104]],
+        village: [[29, 40, 150, 118], [184, 40, 92, 114], [280, 40, 150, 118],
+            [540, 40, 165, 118], [440, 40, 110, 114], [29, 286, 150, 108]],
+        meadow: [[32, 40, 128, 116]]
+    });
+
     function drawNightLights() {
         if (!isNighttime(state.hour) || state.location === 'house' ||
             state.location === 'grandma-house' || state.location === 'lookout') {
             return;
         }
 
-        const windows = state.location === 'farm'
-            ? [[53, 69, 18, 14], [123, 69, 18, 14], [543, 82, 18, 14], [617, 82, 18, 14]]
-            : state.location === 'village'
-                ? [[51, 78, 18, 14], [139, 78, 18, 14], [200, 78, 12, 14], [248, 78, 12, 14],
-                    [302, 78, 18, 14], [390, 78, 18, 14], [456, 78, 18, 14], [510, 78, 18, 14],
-                    [562, 78, 18, 14], [665, 78, 18, 14], [51, 324, 18, 14], [139, 324, 18, 14],
-                    [645, 301, 14, 11], [685, 301, 14, 11]]
-                : state.location === 'meadow'
-                    ? [[54, 78, 18, 14], [120, 78, 18, 14]]
-                    : [];
-        for (const [x, y, width, height] of windows) {
+        const fuentes = BUILDING_LIGHT_SOURCES[state.location] || [];
+        const ventanasExtra = state.location === 'village' ? [[645, 301, 14, 11], [685, 301, 14, 11]] : [];
+        const windows = fuentes
+            .flatMap(([bx, by, bw, bh]) => buildingWindowRects(bx, by, bw, bh))
+            .concat(ventanasExtra.map(([ex, ey, ew, eh]) => ({ x: ex, y: ey, width: ew, height: eh })));
+        for (const { x, y, width, height } of windows) {
             ctx.save();
             ctx.globalAlpha = 0.18;
             ctx.fillStyle = CANVAS_PALETTE.acentoUi;
@@ -30714,6 +30774,7 @@
             data = { ...catalog, crops: getCropDefinitions(catalog.crops), dialogues, evolutions };
             cropsById = Object.fromEntries(data.crops.map((crop) => [crop.id, crop]));
             state = loadGame();
+            unstickPlayerIfBlocked();
             assets = await loadAssets();
             follower = { x: state.player.x - 28, y: state.player.y + 5 };
             initialized = true;

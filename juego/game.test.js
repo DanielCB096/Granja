@@ -11809,7 +11809,7 @@ test('el selector de melodías solo aparece en casa y ofrece pistas pendientes',
     assert.match(htmlSource, /<section id="house-melody-panel"[^>]*hidden>/);
     assert.match(htmlSource, /id="house-melody-select"/);
     assert.match(gameSource, /ui\.houseMelodyPanel\.hidden = state\.location !== 'house'/);
-    assert.match(gameSource, /state\.location === 'house' \? state\.selectedMelodyId : DEFAULT_MELODY_ID/);
+    assert.match(gameSource, /state\.location === 'house' \? state\.selectedMelodyId : audio\.getLocationTrack\(state\.location\)/);
 });
 test('el hotel de insectos exige recursos y una posición libre, y se construye una sola vez', () => {
     const state = newState();
@@ -12302,4 +12302,28 @@ test('el acompañante solo recorre el Bosque Profundo con el permiso guardado', 
     assert.deepEqual(restored.companion.guidedRoute, ['farm', 'meadow', 'forest', 'deep-forest']);
     restored.zoneUnlocks.deepForest = false;
     assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+});
+
+test('cada punto de llegada entre mapas queda libre de obstaculos', () => {
+    const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    const blockersFor = (location) => location === 'farm'
+        ? rules.FARM_STATIC_BLOCKERS
+        : (rules.LOCATION_BLOCKERS[location] || []);
+    const bloqueados = [];
+    for (const [from, targets] of Object.entries(rules.MAP_CONNECTIONS)) {
+        for (const [to, position] of Object.entries(targets)) {
+            const feet = { x: position.x + 8, y: position.y + 22, w: 16, h: 9 };
+            if (blockersFor(to).some((blocker) => overlap(feet, blocker))) {
+                bloqueados.push(`${from}->${to} (${position.x},${position.y})`);
+            }
+        }
+    }
+    assert.deepEqual(bloqueados, []);
+});
+
+test('el tablon de avisos no tapa la tienda ni se queda la interaccion del tendero', () => {
+    const tablon = rules.VILLAGE_RUMOR_BOARD;
+    const tendero = rules.NPC_LAYOUT.find((npc) => npc.id === 'tendero');
+    const distancia = Math.hypot(tendero.x + 16 - tablon.centerX, tendero.y + 24 - tablon.centerY);
+    assert.ok(distancia > tablon.interactionRadius, `el tablon queda a ${distancia.toFixed(1)} px del tendero`);
 });

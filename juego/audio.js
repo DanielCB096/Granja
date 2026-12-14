@@ -1,36 +1,153 @@
 (function (global) {
     'use strict';
 
-    const MELODY = [
-        72, 76, 79, 84, 79, 76, 72, 76,
-        77, 81, 84, 89, 84, 81, 77, null,
-        76, 79, 84, 88, 84, 79, 76, 79,
-        74, 79, 83, 86, 83, 79, 74, null
-    ];
-    const ARPEGGIOS = [
-        [48, 55, 60, 64, 67, 64, 60, 55],
-        [41, 48, 53, 57, 60, 57, 53, 48],
-        [45, 52, 57, 60, 64, 60, 57, 52],
-        [43, 50, 55, 59, 62, 59, 55, 50]
-    ];
-    const BASS_NOTES = [48, 41, 45, 43];
-    const STEP_DURATION = 60 / 112 / 2;
-    function createMusicTrack(transpose, phraseOffset) {
-        const melody = MELODY.slice(phraseOffset).concat(MELODY.slice(0, phraseOffset))
-            .map((note) => note === null ? null : note + transpose);
-        return {
-            melody,
-            arpeggios: ARPEGGIOS.map((chord) => chord.map((note) => note + transpose)),
-            bassNotes: BASS_NOTES.map((note) => note + transpose)
-        };
-    }
+    // Cada zona tiene su propio tema: melodía, acordes, bajo y tempo.
+    // Los tempos son lentos a propósito (58-84 ppm) para no fatigar.
     const MUSIC_TRACKS = {
-        brisa: { melody: MELODY, arpeggios: ARPEGGIOS, bassNotes: BASS_NOTES },
-        ronda: createMusicTrack(2, 8),
-        sendero: createMusicTrack(-5, 16),
-        orilla: createMusicTrack(-2, 24),
-        cielo: createMusicTrack(5, 4)
+        granja: {
+            bpm: 78,
+            melody: [
+                72, 76, 79, 76, 74, 76, 72, null,
+                67, 72, 76, 79, 76, 74, 72, null,
+                79, 81, 79, 76, 74, 72, 74, 76,
+                72, 74, 76, 72, 67, 69, 72, null
+            ],
+            arpeggios: [
+                [48, 55, 60, 64, 67, 64, 60, 55],
+                [43, 50, 55, 59, 62, 59, 55, 50],
+                [45, 52, 57, 60, 64, 60, 57, 52],
+                [41, 48, 53, 57, 60, 57, 53, 48]
+            ],
+            bassNotes: [48, 43, 45, 41]
+        },
+        brisa: {
+            bpm: 60,
+            melody: [
+                69, 72, 74, null, 76, 74, 72, 69,
+                67, 69, 72, 74, 72, null, 69, 67,
+                65, 69, 72, 77, 76, 72, 69, null,
+                67, 65, 62, 65, 69, 67, 65, null
+            ],
+            arpeggios: [
+                [45, 57, 52, 60, 64, 60, 57, 52],
+                [41, 53, 48, 57, 60, 57, 53, 48],
+                [43, 55, 50, 58, 62, 58, 55, 50],
+                [40, 52, 47, 56, 59, 56, 52, 47]
+            ],
+            bassNotes: [45, 41, 43, 40]
+        },
+        ronda: {
+            bpm: 84,
+            melody: [
+                79, 79, 81, 83, 84, 83, 81, 79,
+                76, 79, 81, 84, 83, 81, 79, null,
+                74, 76, 79, 81, 79, 76, 74, 76,
+                79, 81, 83, 79, 76, 74, 76, null
+            ],
+            arpeggios: [
+                [50, 57, 65, 62, 69, 65, 62, 57],
+                [45, 57, 60, 52, 64, 60, 57, 52],
+                [48, 60, 64, 55, 67, 64, 60, 55],
+                [43, 55, 59, 50, 62, 59, 55, 50]
+            ],
+            bassNotes: [50, 45, 48, 43]
+        },
+        sendero: {
+            bpm: 76,
+            melody: [
+                74, 78, 81, 83, 86, null, 83, 81,
+                78, 81, 83, 86, 88, 86, 83, null,
+                81, 78, 74, 76, 78, 81, 78, null,
+                74, 69, 71, 74, 78, 76, 74, null
+            ],
+            arpeggios: [
+                [50, 66, 57, 62, 69, 62, 66, 57],
+                [45, 61, 52, 57, 64, 57, 61, 52],
+                [47, 62, 54, 59, 66, 59, 62, 54],
+                [43, 59, 50, 55, 62, 55, 59, 50]
+            ],
+            bassNotes: [50, 45, 47, 43]
+        },
+        orilla: {
+            bpm: 66,
+            melody: [
+                69, 71, 72, 76, 72, 71, null, 69,
+                64, 69, 72, 74, 76, 74, 72, null,
+                67, 71, 74, 76, 79, null, 76, 74,
+                72, 69, 64, 67, 69, 64, null, 60
+            ],
+            arpeggios: [
+                [45, 60, 57, 64, 60, 57, 52, 57],
+                [41, 57, 53, 60, 57, 53, 48, 53],
+                [50, 65, 62, 69, 65, 62, 57, 62],
+                [40, 56, 52, 59, 56, 52, 47, 52]
+            ],
+            bassNotes: [45, 41, 50, 40]
+        },
+        cielo: {
+            bpm: 60,
+            melody: [
+                84, 83, 79, 76, null, 79, 83, 84,
+                88, 86, 83, 79, 81, 83, null, 86,
+                84, 88, 91, 88, 86, 84, 81, null,
+                79, 76, 79, 81, 76, 72, 76, null
+            ],
+            arpeggios: [
+                [48, 64, 60, 67, 72, 67, 64, 60],
+                [45, 60, 57, 64, 69, 64, 60, 57],
+                [41, 57, 53, 60, 65, 60, 57, 53],
+                [43, 59, 55, 62, 67, 62, 59, 55]
+            ],
+            bassNotes: [48, 45, 41, 43]
+        },
+        invernadero: {
+            bpm: 72,
+            melody: [
+                76, 79, 81, 84, 81, 79, 76, 72,
+                74, 77, 81, 83, 81, null, 77, 74,
+                76, 79, 84, 88, 86, 84, 79, null,
+                81, 79, 76, 74, 72, 76, 79, null
+            ],
+            arpeggios: [
+                [48, 64, 55, 60, 67, 60, 64, 55],
+                [41, 57, 48, 53, 60, 53, 57, 48],
+                [43, 59, 50, 55, 62, 55, 59, 50],
+                [45, 60, 52, 57, 64, 57, 60, 52]
+            ],
+            bassNotes: [48, 41, 43, 45]
+        },
+        abuela: {
+            bpm: 63,
+            melody: [
+                69, 72, 71, 67, 69, null, 64, 67,
+                69, 74, 72, 71, 69, 64, null, 62,
+                64, 67, 69, 72, 71, 69, 67, null,
+                62, 64, 67, 64, 62, 57, 62, null
+            ],
+            arpeggios: [
+                [45, 60, 57, 52, 64, 57, 52, 60],
+                [41, 53, 60, 57, 48, 53, 57, 60],
+                [48, 64, 60, 55, 67, 60, 55, 64],
+                [50, 62, 57, 65, 69, 65, 57, 62]
+            ],
+            bassNotes: [45, 41, 48, 50]
+        }
     };
+    const MUSIC_TRACK_CROSSFADE_SECONDS = 0.4;
+    const LOCATION_TRACKS = {
+        farm: 'granja',
+        village: 'ronda',
+        meadow: 'sendero',
+        forest: 'orilla',
+        lookout: 'cielo',
+        greenhouse: 'invernadero',
+        'grandma-house': 'abuela',
+        house: 'brisa'
+    };
+
+    function getLocationTrack(location) {
+        return LOCATION_TRACKS[location] || LOCATION_TRACKS.farm;
+    }
     const EFFECTS = {
         confirm: { notes: [79, 84], interval: 0.07, duration: 0.09, wave: 'square', volume: 0.07 },
         dialogue: { notes: [76, 81], interval: 0.08, duration: 0.1, wave: 'square', volume: 0.055 },
@@ -175,6 +292,7 @@
         let context = null;
         let masterGain = null;
         let musicGain = null;
+        let musicTrackGain = null;
         let effectsGain = null;
         let ambienceGain = null;
         let airGain = null;
@@ -192,6 +310,7 @@
         let started = false;
         let musicStep = 0;
         let musicTrackId = 'brisa';
+        let musicTrackRamp = null;
         let nextNoteTime = 0;
         let ambienceKey = null;
         let ambienceUnavailable = false;
@@ -265,10 +384,13 @@
                 masterGain.gain.value = 0;
                 musicGain.gain.value = 0.18 * musicVolume / 100;
                 effectsGain.gain.value = 0.8 * effectsVolume / 100;
-                musicGain.connect(masterGain);
                 effectsGain.connect(masterGain);
                 masterGain.connect(context.destination);
                 createAmbienceGraph();
+                musicTrackGain = context.createGain();
+                musicTrackGain.gain.value = 1;
+                musicGain.connect(musicTrackGain);
+                musicTrackGain.connect(masterGain);
                 return true;
             } catch (error) {
                 context = null;
@@ -280,6 +402,30 @@
         function rampGain(parameter, value, time, timeConstant = 0.045) {
             parameter.cancelScheduledValues(time);
             parameter.setTargetAtTime(value, time, timeConstant);
+        }
+
+        function getMusicTrackLevelAt(time) {
+            if (!musicTrackRamp || time >= musicTrackRamp.endTime) {
+                return 1;
+            }
+            if (time <= musicTrackRamp.fadeOutEnd) {
+                const progress = (time - musicTrackRamp.startTime) / (musicTrackRamp.fadeOutEnd - musicTrackRamp.startTime);
+                return musicTrackRamp.startValue * (1 - progress);
+            }
+            return (time - musicTrackRamp.fadeOutEnd) / (musicTrackRamp.endTime - musicTrackRamp.fadeOutEnd);
+        }
+
+        function crossfadeMusicTrack(time) {
+            const fadeOutDuration = MUSIC_TRACK_CROSSFADE_SECONDS / 2;
+            const fadeOutEnd = time + fadeOutDuration;
+            const endTime = time + MUSIC_TRACK_CROSSFADE_SECONDS;
+            const startValue = Math.max(0, Math.min(1, getMusicTrackLevelAt(time)));
+            const parameter = musicTrackGain.gain;
+            parameter.cancelScheduledValues(time);
+            parameter.setValueAtTime(startValue, time);
+            parameter.linearRampToValueAtTime(0, fadeOutEnd);
+            parameter.linearRampToValueAtTime(1, endTime);
+            musicTrackRamp = { startTime: time, fadeOutEnd, endTime, startValue };
         }
 
         function stopAmbiencePreview() {
@@ -407,17 +553,22 @@
             oscillator.stop(endTime + 0.015);
         }
 
+        function stepDurationFor(track) {
+            return 60 / track.bpm / 2;
+        }
+
         function scheduleMusicStep(index, time) {
-            const track = MUSIC_TRACKS[musicTrackId];
+            const track = MUSIC_TRACKS[musicTrackId] || MUSIC_TRACKS.granja;
+            const step = stepDurationFor(track);
             const bar = Math.floor(index / 8);
             const beat = index % 8;
             const melodyNote = track.melody[index];
             if (melodyNote !== null) {
-                playTone(melodyNote, time, STEP_DURATION * 0.72, 'square', 0.12, musicGain);
+                playTone(melodyNote, time, step * 0.85, 'square', 0.1, musicGain);
             }
-            playTone(track.arpeggios[bar][beat], time, STEP_DURATION * 0.62, 'triangle', 0.045, musicGain);
+            playTone(track.arpeggios[bar][beat], time, step * 0.75, 'triangle', 0.035, musicGain);
             if (beat === 0 || beat === 4) {
-                playTone(track.bassNotes[bar] - 12, time, STEP_DURATION * 1.65, 'triangle', 0.11, musicGain);
+                playTone(track.bassNotes[bar] - 12, time, step * 1.9, 'triangle', 0.085, musicGain);
             }
         }
 
@@ -428,9 +579,10 @@
             }
             const horizon = context.currentTime + 0.12;
             while (nextNoteTime < horizon) {
+                const track = MUSIC_TRACKS[musicTrackId] || MUSIC_TRACKS.granja;
                 scheduleMusicStep(musicStep, nextNoteTime);
-                nextNoteTime += STEP_DURATION;
-                musicStep = (musicStep + 1) % MUSIC_TRACKS[musicTrackId].melody.length;
+                nextNoteTime += stepDurationFor(track);
+                musicStep = (musicStep + 1) % track.melody.length;
             }
             timer = global.setTimeout(scheduleMusic, 25);
         }
@@ -443,7 +595,13 @@
                 musicTrackId = trackId;
                 musicStep = 0;
                 if (context) {
-                    nextNoteTime = context.currentTime + 0.03;
+                    const time = context.currentTime;
+                    if (started) {
+                        crossfadeMusicTrack(time);
+                        nextNoteTime = time + MUSIC_TRACK_CROSSFADE_SECONDS / 2;
+                    } else {
+                        nextNoteTime = time + 0.03;
+                    }
                 }
             }
             return true;
@@ -556,6 +714,7 @@
             getEffectsVolume: () => effectsVolume,
             getMusicVolume: () => musicVolume,
             getMusicTrack: () => musicTrackId,
+            getLocationTrack,
             isEnabled: () => enabled,
             isAmbienceAudible: () => Boolean(enabled && started && ambienceVolume > 0 && context && context.state === 'running'),
             pause,

@@ -4,6 +4,17 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createAudioManager, getAmbienceCatalog, resolveAmbienceProfile, createFootstepPlayer } = require('./audio.js');
 
+const MUSIC_ZONES = [
+    { location: 'farm', track: 'granja' },
+    { location: 'village', track: 'ronda' },
+    { location: 'meadow', track: 'sendero' },
+    { location: 'forest', track: 'orilla' },
+    { location: 'lookout', track: 'cielo' },
+    { location: 'greenhouse', track: 'invernadero' },
+    { location: 'grandma-house', track: 'abuela' },
+    { location: 'house', track: 'brisa' }
+];
+
 class FakeAudioParam {
     cancelScheduledValues() {
         this.cancelled = true;
@@ -15,7 +26,10 @@ class FakeAudioParam {
         this.target = value;
         this.timeConstant = timeConstant;
     }
-    setValueAtTime() {}
+    setValueAtTime(value, time) {
+        this.value = value;
+        this.time = time;
+    }
 }
 
 class FakeAudioContext {
@@ -76,6 +90,60 @@ class FakeAudioContext {
     suspend() {
         this.state = 'suspended';
         return Promise.resolve();
+    }
+}
+
+function captureMusicTrack(trackId) {
+    let context;
+    const callbacks = [];
+    const originalSetTimeout = global.setTimeout;
+    const originalClearTimeout = global.clearTimeout;
+    let timerId = 0;
+    class RecordingAudioContext extends FakeAudioContext {
+        constructor() {
+            super();
+            context = this;
+        }
+    }
+
+    const manager = createAudioManager(RecordingAudioContext);
+    global.setTimeout = (callback) => {
+        callbacks.push(callback);
+        timerId += 1;
+        return timerId;
+    };
+    global.clearTimeout = () => {};
+
+    try {
+        assert.equal(manager.setMusicTrack(trackId), true);
+        assert.equal(manager.start(), true);
+        const getStepTimes = () => [...new Set(context.oscillators
+            .filter((oscillator) => Number.isFinite(oscillator.frequency.time))
+            .map((oscillator) => oscillator.frequency.time))].sort((a, b) => a - b);
+        let attempts = 0;
+        while (getStepTimes().length < 32 && attempts < 200) {
+            const callback = callbacks.shift();
+            if (typeof callback !== 'function') {
+                break;
+            }
+            context.currentTime += 0.2;
+            callback();
+            attempts += 1;
+        }
+
+        const stepTimes = getStepTimes().slice(0, 32);
+        assert.equal(stepTimes.length, 32);
+        const melody = stepTimes.map((time) => {
+            const oscillator = context.oscillators.find((item) => item.type === 'square' && item.frequency.time === time);
+            return oscillator
+                ? Math.round(69 + 12 * Math.log2(oscillator.frequency.value / 440))
+                : null;
+        });
+        return { melody, bpm: 30 / (stepTimes[1] - stepTimes[0]) };
+    } finally {
+        manager.destroy();
+        global.setTimeout = originalSetTimeout;
+        global.clearTimeout = originalClearTimeout;
     }
 }
 
@@ -349,4 +417,26 @@ test('la preescucha ambiental no inicia música y respeta el silencio', () => {
     } finally {
         manager.destroy();
     }
+});
+
+test('asigna una pista distinta y disponible a cada zona', () => {
+    const manager = createAudioManager(FakeAudioContext);
+    const tracks = MUSIC_ZONES.map(({ location }) => manager.getLocationTrack(location));
+
+    assert.deepEqual(tracks, MUSIC_ZONES.map(({ track }) => track));
+    assert.equal(new Set(tracks).size, MUSIC_ZONES.length);
+    assert.ok(tracks.every((track) => manager.setMusicTrack(track)));
+    manager.destroy();
+});
+
+test('las melodías de las ocho zonas son distintas', () => {
+    const melodies = MUSIC_ZONES.map(({ track }) => captureMusicTrack(track).melody);
+
+    assert.equal(new Set(melodies.map((melody) => JSON.stringify(melody))).size, MUSIC_ZONES.length);
+});
+
+test('el tempo de cada tema está entre 58 y 84 bpm', () => {
+    const tempos = MUSIC_ZONES.map(({ track }) => captureMusicTrack(track).bpm);
+
+    assert.ok(tempos.every((bpm) => bpm >= 58 && bpm <= 84));
 });

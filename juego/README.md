@@ -96,6 +96,8 @@ El progreso se guarda en hasta tres ranuras independientes de `localStorage`. Ab
 
 La banda sonora chiptune y los efectos se sintetizan en el navegador con Web Audio: empiezan tras la primera interacción, no requieren archivos ni descargas y tienen controles de volumen independientes en «Controles». El botón de la cabecera silencia ambos canales y las preferencias de volumen y silencio se conservan en este navegador. La melodía y los sonidos son originales, con inspiración en la energía melódica de las aventuras portátiles clásicas.
 
+Cada zona tiene su propio tema: **Granja** (`granja`), **Villa Semilla** (`ronda`), **Prado del Río** (`sendero`), **Bosque de los Susurros** (`orilla`), **Mirador de las constelaciones** (`cielo`), **Invernadero** (`invernadero`), **Casa de la abuela** (`abuela`) y **Casa** (`brisa`). Son ocho melodías distintas, con tempos de 60 a 84 bpm.
+
 ## Alcance del prototipo
 
 - Bucle 2D con actualización y render separados, movimiento con delta de tiempo, colisiones y mapas conectados para la granja, el pueblo, el prado y el bosque.
