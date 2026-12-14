@@ -1249,7 +1249,10 @@ test('el hito del remanso y el puente reparado persisten solo en su ranura', () 
         x: rules.MEADOW_RIVERBANK_LANDMARK.x - 16,
         y: rules.MEADOW_RIVERBANK_LANDMARK.y - 24
     };
-    assert.equal(rules.observeMeadowRiverbankLandmark(state).code, 'observed');
+    const firstObservation = rules.observeMeadowRiverbankLandmark(state);
+    assert.equal(firstObservation.code, 'observed');
+    assert.equal(firstObservation.melody.code, 'discovered');
+    assert.ok(state.discoveredMelodies.includes('orilla'));
     assert.equal(rules.observeMeadowRiverbankLandmark(state).code, 'already-observed');
 
     const firstSlot = rules.createSaveSlot([], state);
@@ -10274,4 +10277,58 @@ test('la migración conserva pistas ordenadas y descarta progreso inconsistente'
         cluesFound: ['hoja-del-prado', 'agua-del-bosque'],
         rewardClaimed: false
     });
+});
+
+test('las partituras de vecinos solo se descubren una vez y las bloqueadas no se pueden elegir', () => {
+    const state = newState();
+
+    assert.deepEqual(state.discoveredMelodies, ['brisa']);
+    assert.equal(state.selectedMelodyId, 'brisa');
+    assert.equal(rules.discoverMelodyFromNeighbor(state, 'maestro').code, 'discovered');
+    assert.equal(rules.discoverMelodyFromNeighbor(state, 'maestro').code, 'already-discovered');
+    assert.equal(state.discoveredMelodies.filter((id) => id === 'ronda').length, 1);
+    assert.equal(rules.selectMelody(state, 'sendero').code, 'locked');
+    assert.equal(rules.discoverMelodyFromNeighbor(state, 'guia_bosque').code, 'discovered');
+    assert.equal(rules.discoverMelodyFromNeighbor(state, 'guia_bosque').code, 'already-discovered');
+    assert.equal(state.selectedMelodyId, 'brisa');
+    assert.equal(rules.selectMelody(state, 'ronda').code, 'selected');
+    assert.equal(state.selectedMelodyId, 'ronda');
+    assert.equal(rules.getMelodyCollection(state).discoveredCount, 3);
+});
+
+test('la colección musical se sanea y persiste al guardar y cargar', () => {
+    const state = newState();
+    state.discoveredMelodies = ['ronda', 'ronda', 'inventada'];
+    state.selectedMelodyId = 'ronda';
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.discoveredMelodies, ['brisa', 'ronda']);
+    assert.equal(restored.selectedMelodyId, 'ronda');
+    assert.equal(rules.selectMelody(restored, 'inventada').code, 'invalid-melody');
+    assert.equal(rules.selectMelody(restored, 'orilla').code, 'locked');
+    assert.equal(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).selectedMelodyId, 'brisa');
+});
+
+test('observar rincones del valle desbloquea partituras sin duplicarlas', () => {
+    const state = newState();
+    state.location = 'lookout';
+    state.hour = 19;
+    state.player = {
+        x: rules.CONSTELLATION_VIEWPOINT.x - 16,
+        y: rules.CONSTELLATION_VIEWPOINT.y - 24
+    };
+    const firstConstellation = rules.observeConstellation(state, 'semilla-del-norte');
+
+    assert.equal(firstConstellation.ok, true);
+    assert.ok(state.discoveredMelodies.includes('cielo'));
+    assert.equal(rules.observeConstellation(state, 'semilla-del-norte').code, 'already-observed');
+    assert.equal(state.discoveredMelodies.filter((id) => id === 'cielo').length, 1);
+});
+
+test('el selector de melodías solo aparece en casa y ofrece pistas pendientes', () => {
+    assert.match(htmlSource, /<section id="house-melody-panel"[^>]*hidden>/);
+    assert.match(htmlSource, /id="house-melody-select"/);
+    assert.match(gameSource, /ui\.houseMelodyPanel\.hidden = state\.location !== 'house'/);
+    assert.match(gameSource, /state\.location === 'house' \? state\.selectedMelodyId : DEFAULT_MELODY_ID/);
 });
