@@ -16400,7 +16400,8 @@
     let initialized = false;
 
     function loadJson(path) {
-        return fetch(path).then((response) => {
+        // no-cache: revalida siempre con el servidor para no quedarse con un catálogo viejo tras actualizar.
+        return fetch(path, { cache: 'no-cache' }).then((response) => {
             if (!response.ok) {
                 throw new Error(`No se pudo cargar ${path} (${response.status})`);
             }
@@ -19693,7 +19694,10 @@
                 return { type: 'bird-feeder', index: feederIndex };
             }
         }
-        if (state.location === 'village' && distanceTo(VILLAGE_SHOP_DOOR.x, VILLAGE_SHOP_DOOR.y) < 44 &&
+        // Zona amplia delante de la tienda: entrar no depende de un punto exacto.
+        const piesJugador = { x: state.player.x + 8, y: state.player.y + 22, w: 16, h: 9 };
+        if (state.location === 'village' &&
+            piesJugador.x >= 520 && piesJugador.x <= 716 && piesJugador.y >= 118 && piesJugador.y <= 200 &&
             (!nearestNpc || nearestNpc.id === 'tendero')) {
             return { type: 'shop-door' };
         }

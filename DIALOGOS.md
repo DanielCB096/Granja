@@ -36,12 +36,12 @@ Fuente editable: `dialogos.json` (ES/EN). Generado por `generar_dialogos.py`.
 
 ### `primer_dia` (prioridad 10)
 - Condiciones: flag primera_charla=false
-- Acciones: set_flag primera_charla=true
+- Acciones: give_item semilla_lechuga x3, set_flag primera_charla=true
 
 | ES | EN |
 |---|---|
 | ¡Hola! Soy el granjero. | Hi! I'm the farmer. |
-| Planta una semilla en la parcela y riégala cada día. | Plant a seed in the plot and water it every day. |
+| Toma estas tres semillas de lechuga. Planta una en la parcela y riégala cada día. | Take these three lettuce seeds. Plant one in the plot and water it every day. |
 
 ### `entrega_granjero` (prioridad 12)
 - Condiciones: quest correo_granjero=active, item carta_granjero>=1
