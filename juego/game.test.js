@@ -5394,6 +5394,58 @@ test('la guía muestra el hábitat del origen observado sin duplicar la especie'
     assert.deepEqual(corrupted.discoveredBirdHabitats, { carbonero: 'Comedero del jardín' });
 });
 
+test('el primer avistamiento guarda fecha, hora, clima y origen sin duplicarse', () => {
+    const state = newState();
+    state.day = 12;
+    state.hour = 7.5;
+    state.weather = 'sunny';
+
+    const observed = rules.observeBird(state, 'gorrion');
+    const firstObservation = { day: 12, hour: 7.5, weather: 'sunny', origin: 'farm' };
+
+    assert.equal(observed.ok, true);
+    assert.deepEqual(state.birdObservations, { gorrion: firstObservation });
+
+    state.day = 13;
+    state.hour = 8.5;
+    assert.equal(rules.observeBird(state, 'gorrion').code, 'already-observed');
+    assert.deepEqual(state.birdObservations, { gorrion: firstObservation });
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    const guide = rules.getBirdGuide(restored);
+    assert.deepEqual(guide.find((bird) => bird.id === 'gorrion').observation, firstObservation);
+    assert.equal(guide.find((bird) => bird.id === 'gorrion').habitat, 'Granja Brisa');
+    assert.equal(guide.find((bird) => bird.id === 'buho').observation, null);
+});
+
+test('el historial de aves antiguo y corrupto se sanea sin inventar avistamientos', () => {
+    const legacy = rules.normalizeState({
+        version: 1,
+        day: 7,
+        discoveredBirds: ['gorrion', 'gorrion', 'ave-falsa']
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(legacy.discoveredBirds, ['gorrion']);
+    assert.deepEqual(legacy.birdObservations, {});
+    assert.equal(rules.getBirdGuide(legacy).find((bird) => bird.id === 'gorrion').observation, null);
+
+    const corrupted = rules.normalizeState({
+        version: 1,
+        day: 7,
+        discoveredBirds: ['gorrion', 'buho', 'martin_pescador'],
+        birdObservations: {
+            gorrion: { day: 4, hour: 7.25, weather: 'sunny', origin: 'farm' },
+            buho: { day: 8, hour: 21, weather: 'sunny', origin: 'forest' },
+            martin_pescador: { day: 5, hour: 9, weather: 'tormenta', origin: 'meadow' },
+            'ave-falsa': { day: 3, hour: 7, weather: 'sunny', origin: 'farm' }
+        }
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(corrupted.birdObservations, {
+        gorrion: { day: 4, hour: 7.25, weather: 'sunny', origin: 'farm' }
+    });
+});
+
 test('observar aves de nido exige una caja y las condiciones correctas', () => {
     const state = newState();
     state.day = 1;

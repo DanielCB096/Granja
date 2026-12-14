@@ -1,0 +1,3 @@
+- **Título:** PF-170 — Herbario de hojas del valle
+- **Qué podrá hacer el jugador:** recoger hojas de distintas formas y colores en las zonas del valle y consultar su procedencia y estación en un herbario.
+- **Listo cuando:** las hojas aparecen bajo condiciones reproducibles de zona y estación; cada tipo se registra una sola vez; el herbario distingue especies conocidas y pendientes; los descubrimientos persisten al guardar y cargar y se sanea el progreso antiguo o corrupto.
