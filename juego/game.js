@@ -639,6 +639,42 @@
         name: 'Piedra del Remanso',
         story: 'Las marcas del agua cuentan cómo el río cambió de curso antes de que el puente quedara abandonado.'
     });
+    const VALLEY_TREASURE_CLUES = Object.freeze([
+        Object.freeze({
+            id: 'hoja-del-prado',
+            location: 'meadow',
+            x: 410,
+            y: 350,
+            minimumDay: 1,
+            text: 'Una hoja grabada señala el manantial escondido entre los árboles.'
+        }),
+        Object.freeze({
+            id: 'agua-del-bosque',
+            location: 'forest',
+            x: 400,
+            y: 300,
+            minimumDay: 2,
+            text: 'La corriente dibuja una estrella; la siguiente marca mira al cielo.'
+        }),
+        Object.freeze({
+            id: 'estrella-del-mirador',
+            location: 'lookout',
+            x: 420,
+            y: 326,
+            minimumDay: 3,
+            text: 'Tres líneas apuntan al Remanso del Prado, donde el río descansa.'
+        })
+    ]);
+    const VALLEY_TREASURE_CHEST = Object.freeze({
+        location: 'meadow-riverbank',
+        x: 400,
+        y: 320,
+        minimumDay: 3
+    });
+    const VALLEY_TREASURE_REWARD_COINS = 120;
+    const VALLEY_TREASURE_INTERACTION_RANGE = 48;
+    const VALLEY_TREASURE_START_HOUR = 6;
+    const VALLEY_TREASURE_END_HOUR = 20;
     const RAINBOW_FISH = {
         id: 'pescado_arcoiris',
         name: 'Pez arcoíris',
@@ -4477,6 +4513,110 @@
         return '\uFEFF' + rows.map((row) => row.map(escapeCsvValue).join(',')).join('\r\n');
     }
 
+    function normalizeValleyTreasureHunt(raw) {
+        const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+        const cluesFound = [];
+        if (Array.isArray(source.cluesFound)) {
+            for (let index = 0; index < VALLEY_TREASURE_CLUES.length; index += 1) {
+                if (source.cluesFound[index] !== VALLEY_TREASURE_CLUES[index].id) {
+                    break;
+                }
+                cluesFound.push(VALLEY_TREASURE_CLUES[index].id);
+            }
+        }
+        return {
+            cluesFound,
+            rewardClaimed: cluesFound.length === VALLEY_TREASURE_CLUES.length && source.rewardClaimed === true
+        };
+    }
+
+    function getValleyTreasureHuntProgress(state) {
+        const hunt = normalizeValleyTreasureHunt(state && state.valleyTreasureHunt);
+        const nextClue = VALLEY_TREASURE_CLUES[hunt.cluesFound.length] || null;
+        const isTreasure = !nextClue;
+        const site = nextClue || VALLEY_TREASURE_CHEST;
+        const minimumDay = site.minimumDay;
+        const day = Number.isInteger(state && state.day) ? state.day : 0;
+        const hour = Number.isFinite(state && state.hour) ? state.hour : -1;
+
+        return {
+            cluesFound: hunt.cluesFound,
+            clueCount: VALLEY_TREASURE_CLUES.length,
+            nextClue,
+            site: { ...site, kind: isTreasure ? 'chest' : 'clue' },
+            available: day >= minimumDay && hour >= VALLEY_TREASURE_START_HOUR && hour < VALLEY_TREASURE_END_HOUR,
+            rewardClaimed: hunt.rewardClaimed,
+            rewardCoins: VALLEY_TREASURE_REWARD_COINS
+        };
+    }
+
+    function getValleyTreasureInteractionTarget(state) {
+        const progress = getValleyTreasureHuntProgress(state);
+        const site = progress.site;
+        const player = state && state.player;
+        if (!progress.available || !site || state.location !== site.location ||
+            !player || !Number.isFinite(player.x) || !Number.isFinite(player.y)) {
+            return null;
+        }
+        const distance = Math.hypot(player.x + 16 - site.x, player.y + 24 - site.y);
+        if (distance >= VALLEY_TREASURE_INTERACTION_RANGE) {
+            return null;
+        }
+        return {
+            type: site.kind === 'clue' ? 'valley-treasure-clue' : 'valley-treasure-chest',
+            id: progress.nextClue ? progress.nextClue.id : 'valley-treasure-chest'
+        };
+    }
+
+    function searchValleyTreasure(state) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const progress = getValleyTreasureHuntProgress(state);
+        const site = progress.site;
+        if (state.location !== site.location) {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Number.isInteger(state.day) || state.day < site.minimumDay) {
+            return { ok: false, code: 'too-early' };
+        }
+        if (!Number.isFinite(state.hour) || state.hour < VALLEY_TREASURE_START_HOUR ||
+            state.hour >= VALLEY_TREASURE_END_HOUR) {
+            return { ok: false, code: 'wrong-time' };
+        }
+        const player = state.player;
+        if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (Math.hypot(player.x + 16 - site.x, player.y + 24 - site.y) >= VALLEY_TREASURE_INTERACTION_RANGE) {
+            return { ok: false, code: 'too-far' };
+        }
+
+        state.valleyTreasureHunt = normalizeValleyTreasureHunt(state.valleyTreasureHunt);
+        if (progress.nextClue) {
+            state.valleyTreasureHunt.cluesFound.push(progress.nextClue.id);
+            return {
+                ok: true,
+                code: 'clue-found',
+                clue: progress.nextClue,
+                cluesFound: [...state.valleyTreasureHunt.cluesFound]
+            };
+        }
+        if (state.valleyTreasureHunt.rewardClaimed) {
+            return { ok: false, code: 'already-claimed' };
+        }
+        if (!recordCoinChange(state, VALLEY_TREASURE_REWARD_COINS, 'Tesoro oculto del valle')) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        state.valleyTreasureHunt.rewardClaimed = true;
+        recordDayActivity(state, 'coinsEarned', VALLEY_TREASURE_REWARD_COINS);
+        return {
+            ok: true,
+            code: 'treasure-claimed',
+            rewardCoins: VALLEY_TREASURE_REWARD_COINS
+        };
+    }
+
     function createInitialState(crops) {
         const cropDefinitions = getCropDefinitions(crops);
         return {
@@ -4605,6 +4745,7 @@
             exploredLocations: ['farm'],
             exploredLocationDays: { farm: 1 },
             mountainExpedition: { completedRouteIds: [], discoveredFindings: [], active: null, history: [] },
+            valleyTreasureHunt: { cluesFound: [], rewardClaimed: false },
             barterCompletedDay: 0,
             barterHistory: [],
             travelingMerchantPurchases: [],
@@ -10201,6 +10342,7 @@
             raw.theaterJournal, state.watchedTheaterShows, state.day
         );
         state.mountainExpedition = normalizeMountainExpedition(raw.mountainExpedition, state.day);
+        state.valleyTreasureHunt = normalizeValleyTreasureHunt(raw.valleyTreasureHunt);
         state.snailRace = normalizeSnailRace(raw.snailRace, state.day, crops);
         const fireflyIds = new Set(FIREFLY_LOCATIONS.map((item) => item.id));
         const rawCapturedFireflies = raw.capturedFireflies && typeof raw.capturedFireflies === 'object' &&
@@ -11312,6 +11454,9 @@
         SPRINKLER_DEFINITION,
         CONSTELLATION_DEFINITIONS,
         CONSTELLATION_VIEWPOINT,
+        VALLEY_TREASURE_CLUES,
+        VALLEY_TREASURE_CHEST,
+        VALLEY_TREASURE_REWARD_COINS,
         DECORATION_DEFINITIONS,
         DYE_RECIPE_DEFINITIONS,
         HOUSE_FURNITURE_DEFINITIONS,
@@ -11666,6 +11811,10 @@
         isReadyToHarvest,
         leaveHouse,
         normalizeState,
+        normalizeValleyTreasureHunt,
+        getValleyTreasureHuntProgress,
+        getValleyTreasureInteractionTarget,
+        searchValleyTreasure,
         normalizeAudioSettings,
         normalizeControlSettings,
         observeConstellation,
@@ -14226,7 +14375,15 @@
                         : `Explora ${LOCATION_NAMES[state.location] || 'la zona'} y acércate a una parcela, salida, vecino u orilla.`;
             return;
         }
-        if (target.type === 'rest-spot') {
+        if (target.type === 'valley-treasure-clue') {
+            const progress = rules.getValleyTreasureHuntProgress(state);
+            ui.prompt.textContent = `E · Leer pista del valle (${progress.cluesFound.length + 1}/${progress.clueCount})`;
+        } else if (target.type === 'valley-treasure-chest') {
+            const progress = rules.getValleyTreasureHuntProgress(state);
+            ui.prompt.textContent = progress.rewardClaimed
+                ? 'E · Revisar el cofre vacío del valle'
+                : `E · Abrir el cofre del valle · ${progress.rewardCoins} monedas`;
+        } else if (target.type === 'rest-spot') {
             ui.prompt.textContent = state.hour + REST_DURATION_HOURS >= 24
                 ? 'Ya es tarde para descansar sin pasar al día siguiente.'
                 : `E · Descansar en ${target.spot.type === 'bench' ? 'la banca' : 'la fogata'} · ${REST_DURATION_HOURS} horas`;
@@ -14587,6 +14744,10 @@
                 ]);
             }
             return { type: 'meadow-bridge' };
+        }
+        const treasureTarget = rules.getValleyTreasureInteractionTarget(state);
+        if (treasureTarget) {
+            return treasureTarget;
         }
         if (state.location === 'meadow-riverbank' &&
             distanceTo(MEADOW_RIVERBANK_LANDMARK.x, MEADOW_RIVERBANK_LANDMARK.y) < 56) {
@@ -18777,6 +18938,28 @@
                 : 'Acércate a una parcela, a un vecino, a la casa o a la orilla del río.');
             return;
         }
+        if (target.type === 'valley-treasure-clue' || target.type === 'valley-treasure-chest') {
+            const result = rules.searchValleyTreasure(state);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'already-claimed'
+                    ? 'El cofre del valle ya está vacío.'
+                    : result.code === 'too-early'
+                        ? 'La siguiente pista todavía no ha aparecido.'
+                        : result.code === 'wrong-time'
+                            ? 'Las marcas del tesoro solo se distinguen entre las 06:00 y las 20:00.'
+                            : 'Acércate a la marca del tesoro para examinarla.');
+                return;
+            }
+            playAudio('reward');
+            showToast(result.code === 'clue-found'
+                ? `Pista ${result.cluesFound.length}/${VALLEY_TREASURE_CLUES.length}: ${result.clue.text}`
+                : `¡Tesoro del valle encontrado! Recibiste ${result.rewardCoins} monedas.`);
+            updateHud();
+            setPrompt();
+            saveGame();
+            return;
+        }
         if (target.type === 'meadow-bridge') {
             const result = rules.repairMeadowBridge(state);
             if (result.ok) {
@@ -19958,6 +20141,45 @@
         ctx.font = 'bold 8px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(name.toUpperCase(), x, y - 20);
+    }
+
+    function drawValleyTreasureSite() {
+        const progress = rules.getValleyTreasureHuntProgress(state);
+        const site = progress.site;
+        if (!progress.available || site.location !== state.location) {
+            return;
+        }
+        const { x, y } = site;
+        drawShadowEllipse(x, y + 10, 14, 4);
+        if (site.kind === 'chest') {
+            ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+            ctx.fillRect(x - 12, y - 1, 24, 13);
+            ctx.fillStyle = CANVAS_PALETTE.maderaClara;
+            ctx.fillRect(x - 10, y + 1, 20, 8);
+            ctx.fillStyle = CANVAS_PALETTE.acentoUi;
+            ctx.fillRect(x - 2, y + 3, 4, 5);
+            if (progress.rewardClaimed) {
+                ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
+                ctx.fillRect(x - 13, y - 8, 26, 4);
+                ctx.fillRect(x - 10, y - 13, 20, 5);
+            } else {
+                ctx.fillStyle = CANVAS_PALETTE.madera;
+                ctx.fillRect(x - 12, y - 7, 24, 6);
+                ctx.fillStyle = CANVAS_PALETTE.maderaClara;
+                ctx.fillRect(x - 9, y - 5, 18, 2);
+            }
+            return;
+        }
+
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(x - 9, y - 9, 18, 18);
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+        ctx.fillRect(x - 7, y - 8, 14, 14);
+        ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
+        ctx.fillRect(x - 4, y - 4, 8, 2);
+        ctx.fillRect(x - 4, y, 6, 2);
+        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
+        ctx.fillRect(x + 5, y - 13, 3, 3);
     }
 
     function drawRiverbankDetails() {
@@ -22642,6 +22864,7 @@
         drawNightLights();
         drawFireflyLanternGlows();
         drawAmbientDetails();
+        drawValleyTreasureSite();
         drawBirds();
         drawButterflies();
         drawFireflies();

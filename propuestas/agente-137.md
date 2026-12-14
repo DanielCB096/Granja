@@ -1,0 +1,3 @@
+- **Título:** Recopilatorio de melodías del valle
+- **Qué podrá hacer el jugador:** descubrir partituras repartidas entre vecinos y rincones del valle para desbloquear melodías y elegir cuál suena en casa.
+- **Listo cuando:** cada partitura se descubre una sola vez; la colección y la melodía elegida persisten al guardar y cargar; cambiar la música no altera efectos ni ambientes.
