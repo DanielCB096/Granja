@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-13): 485/485.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **168 propuestas cerradas, 18 en curso y 1 disponible.** Suite final: 485/485; el juego arranca sin errores de consola ni 404 de assets.
+- **168 propuestas cerradas, 18 en curso y 7 disponibles.** Suite final: 485/485; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1826,6 +1826,60 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** añadir un color a la etiqueta de cada bancal para organizar zonas de cultivo por familias o tareas pendientes, sin cambiar el nombre ni el cultivo.
 - **Listo cuando:** las etiquetas validan nombre y color, se muestran sin tapar cultivos ni interacciones; cambiar o quitar el color no modifica el cultivo; persiste al guardar y cargar.
+
+### PF-188 — Pastizal: zona animal completa
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** coordinador
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** mover la producción animal de Granja Brisa a una zona nueva al norte y añadir la conexión de ida y vuelta.
+- **Listo cuando:** el Pastizal es una zona transitable con mapa, minimapa, bloqueos y salida a la granja; establo de cabras, gallinero, colmenas, refugio, aprisco, conejera, charca y hotel de insectos viven allí; las partidas antiguas migran sin perder estructuras; suite en verde y revisión en navegador.
+- **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+
+### PF-189 — Obrador: zona de producción
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** coordinador
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** mover prensa de semillas, conservas, tintes, estantería de semillas e historial de tandas a un interior accesible desde la granja.
+- **Listo cuando:** el Obrador es un interior transitable con salida a la granja; las estaciones funcionan allí; los estados construidos migran; la granja queda libre de esos puestos; suite en verde.
+- **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+
+### PF-190 — Afueras de Villa Semilla
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** coordinador
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** mover teatro, mercader, feria de temporada y torneo de pesca a una zona nueva al este del pueblo.
+- **Listo cuando:** las Afueras son transitables y conectan con Villa Semilla; los eventos aparecen allí en sus fechas; la plaza queda para servicios; guardados antiguos migran; suite en verde.
+- **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+
+### PF-191 — Bosque Profundo
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** coordinador
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** añadir una zona de bosque profundo al este del Bosque de los Susurros para rastros, fauna nocturna, setas raras y recursos escasos.
+- **Listo cuando:** la zona conecta con el bosque; los rastros y recursos aparecen bajo condiciones reproducibles; el progreso persiste; el mapa y los bloqueos la reconocen; suite en verde.
+- **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+
+### PF-192 — Mirador ampliado
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** coordinador
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** ampliar el Mirador con observatorio meteorológico, carta celeste, cuaderno de luciérnagas y un punto de descanso.
+- **Listo cuando:** el observatorio y la carta celeste se consultan en el Mirador; las luciérnagas siguen su horario y clima; la zona conecta con el Prado; guardados antiguos migran; suite en verde.
+- **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+
+### PF-193 — Remanso ampliado
+- **Estado:** Disponible
+- **Responsable:** —
+- **Sugerida por:** coordinador
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** ampliar el Remanso con estanque, pesca de orilla, anfibios y el torneo de pesca.
+- **Listo cuando:** el estanque y la pesca funcionan en el Remanso; los anfibios aparecen bajo condiciones reproducibles; el torneo se celebra allí; guardados antiguos migran; suite en verde.
+- **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
 ## Plantilla para nuevas propuestas
 
