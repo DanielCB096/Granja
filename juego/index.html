@@ -25,6 +25,7 @@
         <button id="weather-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="weather-journal-panel">Cuaderno del clima</button>
         <button id="soundscape-notebook-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="soundscape-notebook-panel">Cuaderno sonoro</button>
         <button id="farm-diary-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-diary-panel">Diario de la granja</button>
+        <button id="personal-tasks-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="personal-tasks-panel">Mis tareas</button>
         <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
         <button id="farm-ledger-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-ledger-panel">Libro de cuentas <kbd>L</kbd></button>
         <button id="exploration-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="exploration-journal-panel">Álbum de paseos</button>
@@ -131,6 +132,29 @@
           </div>
           <p id="farm-diary-summary" class="farm-diary-summary" aria-live="polite"></p>
           <ol id="farm-diary-list" class="farm-diary-list" aria-label="Jornadas anteriores, de la más reciente a la más antigua"></ol>
+        </dialog>
+
+        <dialog id="personal-tasks-panel" class="dialogue-history-panel personal-tasks-panel" aria-labelledby="personal-tasks-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">ORGANIZA LA GRANJA</p>
+              <h2 id="personal-tasks-title">Mis tareas</h2>
+            </div>
+            <button id="personal-tasks-close" class="quiet-button" type="button" aria-label="Cerrar lista de tareas">Cerrar</button>
+          </div>
+          <p id="personal-tasks-summary" class="personal-tasks-summary" aria-live="polite"></p>
+          <form id="personal-task-form" class="personal-task-form">
+            <label for="personal-task-text">Recordatorio breve
+              <input id="personal-task-text" type="text" maxlength="80" required autocomplete="off" aria-describedby="personal-task-help personal-task-message">
+            </label>
+            <p id="personal-task-help" class="personal-task-help">Hasta 80 caracteres. Las tareas se guardan en esta partida.</p>
+            <div class="personal-task-form-actions">
+              <button id="personal-task-save" class="action-button" type="submit">Añadir tarea</button>
+              <button id="personal-task-cancel" class="quiet-button" type="button" hidden>Cancelar edición</button>
+            </div>
+            <p id="personal-task-message" class="personal-task-message" aria-live="polite"></p>
+          </form>
+          <ul id="personal-task-list" class="personal-task-list" aria-label="Tareas personales de esta partida"></ul>
         </dialog>
 
         <dialog id="exploration-journal-panel" class="dialogue-history-panel exploration-journal-panel" aria-labelledby="exploration-journal-title">
