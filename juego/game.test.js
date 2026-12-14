@@ -9186,3 +9186,38 @@ test('el selector ignora candidatos fuera de rango y conserva un desempate indep
     assert.deepEqual(rules.selectDirectionalInteractionTarget(candidates, 100, 100, 3), { type: 'alfa' });
     assert.equal(rules.selectDirectionalInteractionTarget([candidates[2]], 100, 100, 3), null);
 });
+
+test('los seis edificios comparten la receta de tejado y detalles pixelados', () => {
+    assert.deepEqual(rules.BUILDING_RENDER_METRICS, {
+        roofRatio: 0.38,
+        tileSpacing: 7,
+        eaveOverhang: 10,
+        beamWidth: 4,
+        windowWidth: 16,
+        windowHeight: 18,
+        foundationHeight: 10
+    });
+
+    const styles = rules.BUILDING_STYLES;
+    const buildingTypes = ['house', 'shop', 'chickenCoop', 'stable', 'greenhouse', 'smithy'];
+    const roofColors = buildingTypes.map((type) => styles[type].roof);
+    assert.ok(roofColors.every((color) => Object.values(rules.CANVAS_PALETTE).includes(color)));
+    assert.equal(new Set(roofColors).size, buildingTypes.length);
+
+    const buildingSources = [
+        ['function drawBuildings()', 'function drawSprite('],
+        ['function drawFarmChickenCoop()', 'function drawFarmGoatStable()'],
+        ['function drawFarmGoatStable()', 'function drawSnailRaceStall()']
+    ].map(([startMarker, endMarker]) => {
+        const start = gameSource.indexOf(startMarker);
+        const end = gameSource.indexOf(endMarker, start);
+        assert.ok(start >= 0, `No se encontró ${startMarker}`);
+        assert.ok(end > start, `No se encontró ${endMarker}`);
+        return gameSource.slice(start, end);
+    });
+
+    for (const type of buildingTypes) {
+        assert.ok(buildingSources.some((source) => source.includes(`BUILDING_STYLES.${type}`)),
+            `El edificio ${type} debe utilizar su estilo en el dibujo común.`);
+    }
+});

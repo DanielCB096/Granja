@@ -1506,6 +1506,27 @@
         bosque: '#62794f',
         acentoUi: '#f0d98a'
     });
+    const BUILDING_RENDER_METRICS = Object.freeze({
+        roofRatio: 0.38,
+        tileSpacing: 7,
+        eaveOverhang: 10,
+        beamWidth: 4,
+        windowWidth: 16,
+        windowHeight: 18,
+        foundationHeight: 10
+    });
+    const BUILDING_STYLES = Object.freeze({
+        house: Object.freeze({ roof: CANVAS_PALETTE.teja, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.florPrimavera }),
+        shop: Object.freeze({ roof: CANVAS_PALETTE.florVerano, trim: CANVAS_PALETTE.maderaSombra, accent: CANVAS_PALETTE.florOtono }),
+        chickenCoop: Object.freeze({ roof: CANVAS_PALETTE.florOtono, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.florVerano }),
+        stable: Object.freeze({ roof: CANVAS_PALETTE.maderaSombra, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.pastoClaro }),
+        greenhouse: Object.freeze({ roof: CANVAS_PALETTE.aguaSombra, trim: CANVAS_PALETTE.bosque, accent: CANVAS_PALETTE.aguaClara }),
+        smithy: Object.freeze({ roof: CANVAS_PALETTE.piedra, trim: CANVAS_PALETTE.piedraOscura, accent: CANVAS_PALETTE.florVerano }),
+        townHall: Object.freeze({ roof: CANVAS_PALETTE.teja, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.florVerano }),
+        museum: Object.freeze({ roof: CANVAS_PALETTE.tierraOscura, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.florOtono }),
+        inn: Object.freeze({ roof: CANVAS_PALETTE.aguaSombra, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.aguaClara }),
+        shed: Object.freeze({ roof: CANVAS_PALETTE.tierraOscura, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.pastoClaro })
+    });
     const SEASON_GROUND_PALETTES = Object.freeze({
         primavera: Object.freeze({
             tiles: Object.freeze([CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro,
@@ -11300,6 +11321,8 @@
         CORRESPONDENCE_RECIPIENTS,
         WORLD,
         CANVAS_PALETTE,
+        BUILDING_RENDER_METRICS,
+        BUILDING_STYLES,
         SEASON_GROUND_PALETTES,
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
@@ -20152,61 +20175,154 @@
         ctx.fillText('CASA DE LA ABUELA', 384, 58);
     }
 
-    function drawBuilding(x, y, width, bodyHeight, roofColor, wallColor, label) {
-        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
-        ctx.fillRect(x + 9, y + 18, width - 18, bodyHeight);
-        ctx.fillStyle = wallColor;
-        ctx.fillRect(x + 12, y + 22, width - 24, bodyHeight - 4);
-        ctx.fillStyle = CANVAS_PALETTE.pared;
-        ctx.fillRect(x + 15, y + bodyHeight + 13, width - 30, 3);
-        ctx.fillStyle = roofColor;
-        ctx.beginPath();
-        ctx.moveTo(x, y + 28);
-        ctx.lineTo(x + width / 2, y);
-        ctx.lineTo(x + width, y + 28);
-        ctx.closePath();
-        ctx.fill();
+    function drawBuilding(x, y, width, height, colors, label) {
+        const metrics = BUILDING_RENDER_METRICS;
+        const roofHeight = Math.round(height * metrics.roofRatio);
+        const roofBaseY = y + roofHeight;
+        const wallTop = roofBaseY - 2;
+        const foundationY = y + height - metrics.foundationHeight;
+        const wallHeight = foundationY - wallTop;
+        const centerX = x + Math.floor(width / 2);
+        const roofHalfWidth = Math.floor(width / 2) + metrics.eaveOverhang;
+
         ctx.save();
-        ctx.globalAlpha = 0.18;
-        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
-        for (let offset = 8; offset < 25; offset += 8) {
-            ctx.fillRect(x + offset, y + offset, width - offset * 2, 2);
-        }
+        ctx.globalAlpha = 0.24;
+        ctx.fillStyle = CANVAS_PALETTE.pastoProfundo;
+        ctx.fillRect(x + 8, y + height - 3, width - 8, 3);
+        ctx.fillRect(x + 13, y + height, width - 3, 3);
+        ctx.fillRect(x + 19, y + height + 3, width - 10, 2);
         ctx.restore();
 
-        const windowY = y + 38;
-        const windowWidth = width >= 110 ? 18 : 12;
-        const windowXs = width >= 110
-            ? [x + 22, x + width - 40]
-            : [x + 16, x + width - 28];
-        for (const windowX of windowXs) {
-            ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
-            ctx.fillRect(windowX - 2, windowY - 2, windowWidth + 4, 20);
-            ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
-            ctx.fillRect(windowX, windowY, windowWidth, 14);
-            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
-            ctx.fillRect(windowX + 2, windowY + 2, Math.max(4, windowWidth / 3), 4);
-            ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
-            ctx.fillRect(windowX + Math.floor(windowWidth / 2), windowY, 2, 14);
-            ctx.fillRect(windowX, windowY + 6, windowWidth, 2);
-            ctx.fillStyle = CANVAS_PALETTE.madera;
-            ctx.fillRect(windowX - 2, windowY + 15, windowWidth + 4, 3);
+        const chimneyX = x + 12;
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(chimneyX, y - 10, 10, roofHeight + 10);
+        ctx.fillStyle = colors.roof;
+        ctx.fillRect(chimneyX + 2, y - 8, 6, roofHeight + 6);
+        ctx.fillStyle = colors.trim;
+        ctx.fillRect(chimneyX - 2, y - 11, 14, 3);
+
+        for (let roofRow = 0; roofRow < roofHeight; roofRow += 2) {
+            const halfWidth = Math.floor(roofHalfWidth * Math.min(1, (roofRow + 2) / roofHeight));
+            const left = Math.max(x - metrics.eaveOverhang, centerX - halfWidth);
+            const right = Math.min(x + width + metrics.eaveOverhang, centerX + halfWidth);
+            const rowHeight = Math.min(2, roofHeight - roofRow);
+            ctx.fillStyle = colors.roof;
+            ctx.fillRect(left, y + roofRow, right - left, rowHeight);
+            ctx.fillStyle = colors.trim;
+            ctx.fillRect(left, y + roofRow, 2, rowHeight);
+            ctx.fillRect(right - 2, y + roofRow, 2, rowHeight);
+        }
+        for (let tileY = 5; tileY < roofHeight; tileY += metrics.tileSpacing) {
+            const halfWidth = Math.floor(roofHalfWidth * tileY / roofHeight);
+            const left = Math.max(x - metrics.eaveOverhang, centerX - halfWidth);
+            const right = Math.min(x + width + metrics.eaveOverhang, centerX + halfWidth);
+            ctx.fillStyle = colors.trim;
+            ctx.fillRect(left, y + tileY, right - left, 1);
+            const tileOffset = Math.floor(tileY / metrics.tileSpacing) % 2 === 0 ? 6 : 0;
+            for (let tileX = left + 10 + tileOffset; tileX < right - 4; tileX += 14) {
+                ctx.fillRect(tileX, y + tileY + 1, 1, Math.min(5, roofHeight - tileY - 1));
+            }
         }
 
-        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
-        ctx.fillRect(x + width / 2 - 11, y + bodyHeight - 5, 22, 38);
-        ctx.fillStyle = CANVAS_PALETTE.madera;
-        ctx.fillRect(x + width / 2 - 7, y + bodyHeight - 1, 14, 29);
-        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
-        ctx.fillRect(x + width / 2 - 5, y + bodyHeight + 10, 3, 3);
+        ctx.fillStyle = colors.trim;
+        ctx.fillRect(x - metrics.eaveOverhang, roofBaseY - 4, width + metrics.eaveOverhang * 2, 4);
+        ctx.fillStyle = colors.roof;
+        ctx.fillRect(x - metrics.eaveOverhang, roofBaseY - 4, width + metrics.eaveOverhang * 2, 2);
+
+        ctx.fillStyle = colors.trim;
+        ctx.fillRect(x + 4, wallTop, width - 8, wallHeight);
+        ctx.fillStyle = CANVAS_PALETTE.pared;
+        ctx.fillRect(x + 8, wallTop + metrics.beamWidth, width - 16, wallHeight - metrics.beamWidth);
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+        ctx.fillRect(x + 8, wallTop + metrics.beamWidth, width - 16, 3);
+        ctx.fillStyle = colors.trim;
+        ctx.fillRect(x + 8, wallTop, metrics.beamWidth, wallHeight);
+        ctx.fillRect(x + width - 12, wallTop, metrics.beamWidth, wallHeight);
+        ctx.fillRect(x + 8, wallTop, width - 16, metrics.beamWidth);
+
         ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
-        ctx.fillRect(x + width / 2 + 15, y + bodyHeight + 3, 4, 12);
+        ctx.fillRect(x + 4, foundationY, width - 8, metrics.foundationHeight);
+        for (let stoneX = x + 5, stoneIndex = 0; stoneX < x + width - 5; stoneX += 16, stoneIndex += 1) {
+            const stoneWidth = Math.min(15, x + width - 5 - stoneX);
+            ctx.fillStyle = stoneIndex % 2 === 0 ? CANVAS_PALETTE.piedraClara : CANVAS_PALETTE.piedra;
+            ctx.fillRect(stoneX, foundationY + 1, stoneWidth, metrics.foundationHeight - 2);
+            ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
+            ctx.fillRect(stoneX, foundationY + 5, stoneWidth, 1);
+        }
+
+        const windowInset = width < 82 ? 9 : width < 112 ? 12 : Math.max(16, Math.round(width * 0.13));
+        const windowY = wallTop + Math.min(5, Math.max(2, Math.floor((wallHeight - 30) / 2)));
+        const windowXs = [x + windowInset, x + width - windowInset - metrics.windowWidth];
+        for (const windowX of windowXs) {
+            ctx.fillStyle = colors.trim;
+            ctx.fillRect(windowX - 2, windowY - 2, metrics.windowWidth + 4, metrics.windowHeight + 4);
+            ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
+            ctx.fillRect(windowX, windowY, metrics.windowWidth, metrics.windowHeight);
+            ctx.fillStyle = CANVAS_PALETTE.aguaClara;
+            ctx.fillRect(windowX + 2, windowY + 2, 5, 4);
+            ctx.fillStyle = colors.trim;
+            ctx.fillRect(windowX + 7, windowY, 2, metrics.windowHeight);
+            ctx.fillRect(windowX, windowY + 8, metrics.windowWidth, 2);
+            ctx.fillRect(windowX - 5, windowY, 4, metrics.windowHeight);
+            ctx.fillRect(windowX + metrics.windowWidth + 1, windowY, 4, metrics.windowHeight);
+            ctx.fillStyle = CANVAS_PALETTE.madera;
+            ctx.fillRect(windowX - 5, windowY + 5, 4, 2);
+            ctx.fillRect(windowX + metrics.windowWidth + 1, windowY + 5, 4, 2);
+
+            const planterY = windowY + metrics.windowHeight + 2;
+            ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+            ctx.fillRect(windowX - 3, planterY, metrics.windowWidth + 6, 5);
+            ctx.fillStyle = CANVAS_PALETTE.tierraOscura;
+            ctx.fillRect(windowX - 2, planterY + 1, metrics.windowWidth + 4, 2);
+            for (let flowerX = windowX + 2; flowerX < windowX + metrics.windowWidth - 1; flowerX += 6) {
+                ctx.fillStyle = CANVAS_PALETTE.bosque;
+                ctx.fillRect(flowerX + 1, planterY - 3, 2, 4);
+                ctx.fillStyle = colors.accent;
+                ctx.fillRect(flowerX, planterY - 5, 4, 3);
+            }
+        }
+
+        const doorWidth = width < 82 ? 16 : 20;
+        const doorHeight = Math.min(30, Math.max(20, wallHeight - 6));
+        const doorX = centerX - Math.floor(doorWidth / 2);
+        const doorY = foundationY - doorHeight;
+        const archRise = Math.floor(doorWidth / 4);
+        ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
+        ctx.fillRect(doorX, doorY + archRise, doorWidth, doorHeight - archRise);
+        for (let archRow = 0; archRow < archRise; archRow += 2) {
+            const inset = archRise - archRow;
+            ctx.fillRect(doorX + inset, doorY + archRow, doorWidth - inset * 2, 2);
+        }
+        ctx.fillStyle = CANVAS_PALETTE.madera;
+        ctx.fillRect(doorX + 2, doorY + archRise + 2, doorWidth - 4, doorHeight - archRise - 2);
+        for (let archRow = 0; archRow < archRise - 2; archRow += 2) {
+            const inset = archRise - archRow;
+            ctx.fillRect(doorX + inset, doorY + archRow + 2, doorWidth - inset * 2, 2);
+        }
+        ctx.fillStyle = colors.trim;
+        ctx.fillRect(doorX + 4, doorY + Math.floor(doorHeight / 2), doorWidth - 8, 2);
         ctx.fillStyle = CANVAS_PALETTE.acentoUi;
-        ctx.fillRect(x + width / 2 + 14, y + bodyHeight + 2, 6, 4);
-        ctx.fillStyle = CANVAS_PALETTE.bosque;
-        ctx.font = 'bold 10px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(label, x + width / 2, y - 5);
+        ctx.fillRect(doorX + doorWidth - 5, doorY + Math.floor(doorHeight / 2) - 2, 3, 3);
+
+        const lampX = doorX + doorWidth + 2;
+        const lampY = doorY + 5;
+        ctx.fillStyle = colors.trim;
+        ctx.fillRect(lampX, lampY, 8, 11);
+        ctx.fillStyle = colors.accent;
+        ctx.fillRect(lampX + 2, lampY + 2, 4, 6);
+        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
+        ctx.fillRect(lampX + 3, lampY + 3, 2, 3);
+        ctx.fillStyle = CANVAS_PALETTE.piedraClara;
+        ctx.fillRect(centerX - 13, y + height - 4, 26, 4);
+        ctx.fillStyle = CANVAS_PALETTE.piedraOscura;
+        ctx.fillRect(centerX - 13, y + height - 1, 26, 1);
+
+        if (label) {
+            ctx.fillStyle = colors.trim;
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, centerX, y - 5);
+        }
     }
 
     function drawFarmMonument() {
@@ -20771,103 +20887,69 @@
     function drawFarmChickenCoop() {
         const { x, y } = CHICKEN_COOP_SITE;
         const coop = state.chickenCoop;
-        ctx.fillStyle = '#6e4c34';
-        ctx.beginPath();
-        ctx.ellipse(x, y + 3, 37, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = coop.built ? '#d9bc83' : '#b99b63';
-        ctx.fillRect(x - 28, y - 31, 56, 32);
-        ctx.fillStyle = coop.built ? '#9a4935' : '#795b3b';
-        ctx.beginPath();
-        ctx.moveTo(x - 34, y - 29);
-        ctx.lineTo(x, y - 49);
-        ctx.lineTo(x + 34, y - 29);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#f2dfb6';
-        ctx.fillRect(x - 19, y - 24, 10, 10);
-        ctx.fillRect(x + 9, y - 24, 10, 10);
-        ctx.fillStyle = '#674a35';
-        ctx.fillRect(x - 7, y - 19, 14, 20);
+        drawBuilding(x - 36, y - 62, 72, 62, BUILDING_STYLES.chickenCoop, '');
         if (coop.built) {
             for (let index = 0; index < coop.chickens; index += 1) {
                 const chickenX = x - 24 + index * 10;
-                ctx.fillStyle = '#fff3d4';
+                ctx.fillStyle = CANVAS_PALETTE.paredLuz;
                 ctx.fillRect(chickenX, y - 12, 8, 6);
-                ctx.fillStyle = '#e28d45';
+                ctx.fillStyle = CANVAS_PALETTE.florOtono;
                 ctx.fillRect(chickenX + 6, y - 10, 3, 2);
             }
         } else {
-            ctx.fillStyle = '#f6e8c1';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.font = 'bold 6px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(`${CHICKEN_COOP_COST} MONEDAS`, x, y - 10);
+            ctx.fillText(`${CHICKEN_COOP_COST} MONEDAS`, x, y + 19);
         }
-        ctx.fillStyle = '#fff0c8';
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
         ctx.font = 'bold 7px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(coop.built
             ? `GALLINERO ${coop.chickens}/${CHICKEN_COOP_MAX_CHICKENS}`
-            : 'GALLINERO', x, y - 54);
+            : 'GALLINERO', x, y + 10);
         const target = findInteractionTarget();
         if (target && target.type === 'chicken-coop') {
-            ctx.strokeStyle = '#ffed91';
+            ctx.strokeStyle = CANVAS_PALETTE.acentoUi;
             ctx.lineWidth = 2;
-            ctx.strokeRect(x - 38, y - 51, 76, 57);
+            ctx.strokeRect(x - 40, y - 64, 80, 72);
         }
     }
 
     function drawFarmGoatStable() {
         const { x, y } = GOAT_STABLE_SITE;
         const stable = state.goatStable;
-        ctx.fillStyle = '#6e4c34';
-        ctx.beginPath();
-        ctx.ellipse(x, y + 3, 37, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = stable.built ? '#d9bc83' : '#b99b63';
-        ctx.fillRect(x - 29, y - 32, 58, 33);
-        ctx.fillStyle = stable.built ? '#765744' : '#795b3b';
-        ctx.beginPath();
-        ctx.moveTo(x - 35, y - 30);
-        ctx.lineTo(x, y - 50);
-        ctx.lineTo(x + 35, y - 30);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#f2dfb6';
-        ctx.fillRect(x - 20, y - 24, 11, 10);
-        ctx.fillRect(x + 9, y - 24, 11, 10);
-        ctx.fillStyle = '#674a35';
-        ctx.fillRect(x - 7, y - 20, 14, 21);
+        drawBuilding(x - 39, y - 62, 78, 62, BUILDING_STYLES.stable, '');
         if (stable.built) {
             for (let index = 0; index < stable.goats; index += 1) {
                 const goatX = x - 24 + index * 18;
-                ctx.fillStyle = '#f8f2df';
+                ctx.fillStyle = CANVAS_PALETTE.paredLuz;
                 ctx.fillRect(goatX, y - 10, 12, 8);
                 ctx.fillRect(goatX + 2, y - 15, 7, 6);
-                ctx.fillStyle = '#725e49';
+                ctx.fillStyle = CANVAS_PALETTE.tierraOscura;
                 ctx.fillRect(goatX + 3, y - 5, 2, 4);
                 ctx.fillRect(goatX + 9, y - 5, 2, 4);
-                ctx.fillStyle = '#d8a391';
+                ctx.fillStyle = CANVAS_PALETTE.florPrimavera;
                 ctx.fillRect(goatX + 3, y - 14, 1, 1);
                 ctx.fillRect(goatX + 8, y - 14, 1, 1);
             }
         } else {
-            ctx.fillStyle = '#f6e8c1';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.font = 'bold 6px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(`${GOAT_STABLE_DEFINITION.cost} MONEDAS`, x, y - 10);
+            ctx.fillText(`${GOAT_STABLE_DEFINITION.cost} MONEDAS`, x, y + 19);
         }
-        ctx.fillStyle = '#fff0c8';
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
         ctx.font = 'bold 7px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(stable.built
             ? `CABRAS ${stable.goats}/${stable.capacity}`
-            : 'ESTABLO DE CABRAS', x, y - 55);
+            : 'ESTABLO DE CABRAS', x, y + 10);
         const target = findInteractionTarget();
         if (target && target.type === 'goat-stable') {
-            ctx.strokeStyle = '#ffed91';
+            ctx.strokeStyle = CANVAS_PALETTE.acentoUi;
             ctx.lineWidth = 2;
-            ctx.strokeRect(x - 39, y - 52, 78, 59);
+            ctx.strokeRect(x - 42, y - 64, 84, 72);
         }
     }
 
@@ -20966,10 +21048,9 @@
 
     function drawBuildings() {
         if (state.location === 'farm') {
-            drawBuilding(31, 31, 132, 82, CANVAS_PALETTE.teja, CANVAS_PALETTE.pared, 'CASA');
-            drawBuilding(521, 44, 136, 76,
-                state.greenhouseBuilt ? CANVAS_PALETTE.aguaSombra : CANVAS_PALETTE.maderaClara,
-                state.greenhouseBuilt ? CANVAS_PALETTE.aguaClara : CANVAS_PALETTE.pared,
+            drawBuilding(31, 31, 132, 110, BUILDING_STYLES.house, 'CASA');
+            drawBuilding(521, 44, 136, 104,
+                state.greenhouseBuilt ? BUILDING_STYLES.greenhouse : BUILDING_STYLES.shop,
                 state.greenhouseBuilt ? 'INVERNADERO' : 'TIENDA');
             drawFarmMonument();
             drawFarmStorageChest();
@@ -20986,12 +21067,12 @@
             ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
             ctx.fillRect(92, 113, 28, 12);
         } else if (state.location === 'village') {
-            drawBuilding(29, 40, 150, 90, CANVAS_PALETTE.piedra, CANVAS_PALETTE.pared, 'HERRERÍA');
-            drawBuilding(184, 40, 92, 86, CANVAS_PALETTE.madera, CANVAS_PALETTE.paredLuz, 'CASA');
-            drawBuilding(280, 40, 150, 90, CANVAS_PALETTE.teja, CANVAS_PALETTE.pared, 'AYUNTAMIENTO');
-            drawBuilding(540, 40, 165, 90, CANVAS_PALETTE.florVerano, CANVAS_PALETTE.pared, 'TIENDA');
-            drawBuilding(440, 40, 110, 86, CANVAS_PALETTE.tierraOscura, CANVAS_PALETTE.paredLuz, 'MUSEO');
-            drawBuilding(29, 286, 150, 80, CANVAS_PALETTE.aguaSombra, CANVAS_PALETTE.paredLuz, 'POSADA');
+            drawBuilding(29, 40, 150, 118, BUILDING_STYLES.smithy, 'HERRERÍA');
+            drawBuilding(184, 40, 92, 114, BUILDING_STYLES.house, 'CASA');
+            drawBuilding(280, 40, 150, 118, BUILDING_STYLES.townHall, 'AYUNTAMIENTO');
+            drawBuilding(540, 40, 165, 118, BUILDING_STYLES.shop, 'TIENDA');
+            drawBuilding(440, 40, 110, 114, BUILDING_STYLES.museum, 'MUSEO');
+            drawBuilding(29, 286, 150, 108, BUILDING_STYLES.inn, 'POSADA');
             ctx.fillStyle = CANVAS_PALETTE.pared;
             ctx.fillRect(626, 277, 92, 54);
             ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
@@ -21020,7 +21101,7 @@
             drawSeasonalFairStall();
             drawVillageTravelingTheater();
         } else if (state.location === 'meadow') {
-            drawBuilding(32, 40, 128, 88, CANVAS_PALETTE.tierraOscura, CANVAS_PALETTE.pared, 'COBERTIZO');
+            drawBuilding(32, 40, 128, 116, BUILDING_STYLES.shed, 'COBERTIZO');
             ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(46, 135, 100, 8);
             ctx.fillStyle = CANVAS_PALETTE.madera;
