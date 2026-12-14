@@ -8695,6 +8695,65 @@ test('los avistamientos de mariposas sobreviven al guardado y se sanea el progre
     assert.deepEqual(legacy.discoveredButterflies, []);
 });
 
+test('las huellas nocturnas aparecen de forma reproducible por zona, hora y clima', () => {
+    for (const species of rules.NOCTURNAL_TRACK_SPECIES) {
+        const state = newState();
+        state.location = species.location;
+        state.hour = species.fromHour;
+        state.weather = species.weather;
+
+        assert.deepEqual(rules.getVisibleNocturnalTracks(state).map((track) => track.id), [species.id]);
+        state.hour = species.untilHour;
+        assert.equal(rules.getVisibleNocturnalTracks(state).some((track) => track.id === species.id), false);
+        state.hour = species.fromHour;
+        state.weather = species.weather === 'sunny' ? 'rainy' : 'sunny';
+        assert.equal(rules.getVisibleNocturnalTracks(state).some((track) => track.id === species.id), false);
+        state.weather = species.weather;
+        state.location = species.location === 'forest' ? 'farm' : 'forest';
+        assert.equal(rules.getVisibleNocturnalTracks(state).some((track) => track.id === species.id), false);
+    }
+
+    assert.deepEqual(rules.getVisibleNocturnalTracks({ location: 'house', hour: 21, weather: 'sunny' }), []);
+    assert.deepEqual(rules.getVisibleNocturnalTracks({ location: 'meadow', hour: 24, weather: 'rainy' }), []);
+});
+
+test('examinar huellas registra cada especie una sola vez y la guía conserva pistas pendientes', () => {
+    const species = rules.NOCTURNAL_TRACK_SPECIES[0];
+    const state = newState();
+    state.location = species.location;
+    state.hour = species.fromHour;
+    state.weather = species.weather;
+
+    assert.equal(rules.examineNocturnalTrack(state, 'fauna-inexistente').code, 'invalid-species');
+    assert.equal(rules.examineNocturnalTrack(state, species.id).ok, true);
+    assert.equal(rules.examineNocturnalTrack(state, species.id).code, 'already-examined');
+    assert.deepEqual(state.discoveredNocturnalFauna, [species.id]);
+
+    const guide = rules.getNocturnalFaunaGuide(state);
+    const known = guide.find((entry) => entry.id === species.id);
+    const pending = guide.find((entry) => entry.id !== species.id);
+    assert.equal(known.discovered, true);
+    assert.equal(known.name, species.name);
+    assert.equal(pending.discovered, false);
+    assert.equal(pending.name, '???');
+    assert.equal(typeof pending.hint, 'string');
+
+    state.weather = species.weather === 'sunny' ? 'rainy' : 'sunny';
+    assert.equal(rules.examineNocturnalTrack(state, species.id).code, 'not-available');
+});
+
+test('el registro de huellas nocturnas persiste y sanea guardados antiguos o corruptos', () => {
+    const speciesId = rules.NOCTURNAL_TRACK_SPECIES[0].id;
+    const state = newState();
+    state.discoveredNocturnalFauna = [speciesId, speciesId, 'fauna-inexistente'];
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.discoveredNocturnalFauna, [speciesId]);
+
+    const legacy = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(legacy.discoveredNocturnalFauna, []);
+});
+
 test('las estadísticas empiezan en cero y consultarlas no altera la partida', () => {
     const state = newState();
     const originalStatistics = structuredClone(state.farmStatistics);
