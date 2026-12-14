@@ -19992,9 +19992,9 @@
         keys.clear();
         ui.travelingMerchantPanel.hidden = true;
         ui.shopPanel.hidden = false;
-        ui.shopPanel.scrollTop = 0;
         ui.shopMessage.textContent = 'Compra semillas o vende lo que has cosechado.';
         renderShop();
+        ui.shopPanel.scrollTop = 0;
     }
 
     function closeShop() {

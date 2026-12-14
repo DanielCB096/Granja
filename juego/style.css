@@ -718,7 +718,8 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .seed-choice-name small { color: #899184; font-size: 0.72rem; }
 .seed-choice-count { flex: 0 0 auto; border-radius: 999px; padding: 4px 7px; background: #e4ecdf; font-size: 0.78rem; font-weight: 800; }
 .panel-heading, .shop-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.shop-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; overflow-y: auto; margin: 8px 0; padding: 2px; }
+.shop-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; overflow-y: auto; margin: 8px 0; padding: 2px; flex: 0 0 auto; }
+.shop-list > * { flex: 0 0 auto; }
 .decoration-shop-section { flex: 0 0 auto; margin: 0 0 8px; }
 .decoration-shop-section h3 { margin: 0 0 6px; color: #536857; font-size: 0.82rem; }
 .shop-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #e2e8db; border-radius: 9px; padding: 7px 9px; background: #fbfcf5; font-size: 0.82rem; }
