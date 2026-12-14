@@ -80,6 +80,15 @@ test('el modo fotografía ofrece controles propios y descarga el canvas como PNG
     assert.match(gameSource, /rules\.getPhotoModeFramePolicy\(photoModeActive\)/);
 });
 
+test('la escala de texto tiene un selector accesible y permite desplazar paneles ampliados', () => {
+    assert.match(htmlSource, /<label[^>]*for="text-scale"/);
+    assert.match(htmlSource, /<select id="text-scale"[^>]*>[\s\S]*?<option value="normal">Normal<\/option>[\s\S]*?<option value="ampliada">Ampliada \(120 %\)<\/option>[\s\S]*?<\/select>/);
+    assert.doesNotMatch(htmlSource, /<select id="text-scale"[^>]*(?:disabled|tabindex="-1")/);
+    assert.match(styleSource, /font-size:\s*calc\(100% \* var\(--text-scale, 1\)\)/);
+    assert.match(styleSource, /\.overlay-panel\s*\{[^}]*overflow-x:\s*hidden[^}]*overflow-y:\s*auto/s);
+    assert.match(gameSource, /ui\.textScale\.addEventListener\('change', changeTextScaleSetting\)/);
+});
+
 function prepareGoatStableUpgradeResources(state) {
     state.coins = rules.GOAT_STABLE_DEFINITION.cost + rules.GOAT_STABLE_UPGRADES
         .reduce((total, upgrade) => total + upgrade.cost, 0);
@@ -427,6 +436,27 @@ test('las preferencias de controles persisten fuera del guardado de las partidas
     assert.equal(rules.writeControlSettings(storage, rebound.settings), true);
     assert.deepEqual(rules.readControlSettings(storage), rebound.settings);
     assert.equal(rules.readControlSettings({ getItem: () => '{' }).keys.interact, 'KeyE');
+});
+
+test('la escala de texto se normaliza y persiste fuera del guardado de las partidas', () => {
+    const defaults = { scale: 'normal' };
+    const values = new Map();
+    const storage = {
+        getItem: (key) => values.get(key) || null,
+        setItem: (key, value) => values.set(key, value)
+    };
+
+    assert.deepEqual(rules.normalizeTextScaleSettings(), defaults);
+    assert.deepEqual(rules.normalizeTextScaleSettings({ scale: 'ampliada' }), { scale: 'ampliada' });
+    assert.deepEqual(rules.normalizeTextScaleSettings({ scale: 'gigante' }), defaults);
+    assert.deepEqual(rules.normalizeTextScaleSettings({ scale: 1.2 }), defaults);
+    assert.equal(rules.getTextScaleFactor({ scale: 'normal' }), 1);
+    assert.equal(rules.getTextScaleFactor({ scale: 'ampliada' }), 1.2);
+
+    assert.equal(rules.writeTextScaleSettings(storage, { scale: 'ampliada' }), true);
+    assert.deepEqual(rules.readTextScaleSettings(storage), { scale: 'ampliada' });
+    assert.deepEqual(rules.readTextScaleSettings({ getItem: () => '{' }), defaults);
+    assert.equal(rules.writeTextScaleSettings({ setItem() { throw new Error('almacenamiento no disponible'); } }, defaults), false);
 });
 
 test('los volúmenes de música, efectos y ambiente se normalizan y persisten por separado', () => {
