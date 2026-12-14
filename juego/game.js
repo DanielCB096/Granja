@@ -29639,7 +29639,7 @@
         ctx.fillStyle = CANVAS_PALETTE.paredLuz;
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('TIENDA DE VILLA SEMILLA', WORLD.width / 2, 30);
+        ctx.fillText('TIENDA DE VILLA SEMILLA', WORLD.width / 2, 22);
     }
 
     function render(includeHud = true) {
