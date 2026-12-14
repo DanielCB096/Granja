@@ -1870,13 +1870,16 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-189](docs/agentes/PF-189-humedal-del-remanso.md)
 
 ### PF-190 — Barrio del Mercado de Villa Semilla
-- **Estado:** En curso
-- **Responsable:** —
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** abrir un barrio de mercado al este/sur de Villa Semilla con puestos rotativos, mercader, feria, exhibición, trueque, teatro y mesa comunitaria. La plaza conserva tienda, herrería, ayuntamiento, museo, posada, panadería y tablón.
 - **Listo cuando:** el barrio conecta con Villa Semilla; los eventos nuevos ocurren allí sin solaparse con los edificios fijos; no se fuerza ninguna mudanza; hay prueba de guardado antiguo y suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+- **Resultado:** `market-quarter` abre con la carta del alcalde; reúne los siete puestos de actividad y conserva intactos los edificios y PNJ de la plaza. Los eventos de plaza se consultan en el barrio, sin duplicarse.
+- **Verificación:** `node --check` correcto; suite 565/565; prueba visual con `Probar-Juego.mjs` y semilla de partida en el barrio: consola y HTTP limpios, puestos y salida VILLA visibles.
+- **Informe:** [PF-190](docs/agentes/PF-190-barrio-del-mercado.md)
 
 ### PF-191 — Bosque Profundo
 - **Estado:** Hecha

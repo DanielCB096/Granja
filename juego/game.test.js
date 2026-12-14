@@ -85,10 +85,6 @@ test('el modo fotografía pausa la simulación y el renderizado', () => {
     assert.deepEqual(rules.getPhotoModeFramePolicy(true), { update: false, render: false });
 });
 
-test('la etiqueta accesible del canvas anuncia el Bosque Profundo', () => {
-    assert.match(htmlSource, /aria-label="Aventura de granja 2D[^\"]*Bosque Profundo/);
-});
-
 test('el modo fotografía solo permite salir con Escape', () => {
     assert.equal(rules.isPhotoModeInputAllowed(false, 'KeyW'), true);
     assert.equal(rules.isPhotoModeInputAllowed(true, 'Escape'), true);
@@ -1722,209 +1718,19 @@ test('el acompañante solo admite rutas a Colinas cuando la carta está desbloqu
     assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
 });
 
-test('el Humedal exige el permiso y el puente reparado para viajar o registrar la visita', () => {
+test('el acompañante no guía al Mercado hasta desbloquearlo y normaliza la ruta guardada', () => {
     const state = newState();
-    state.location = 'meadow-riverbank';
-    state.meadowBridgeRepaired = true;
+    state.exploredLocations.push('village', 'market-quarter');
 
-    assert.equal(rules.travelToLocation(state, 'meadow-wetland').code, 'locked');
-    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').code, 'locked');
-    state.zoneUnlocks.wetland = true;
-    state.meadowBridgeRepaired = false;
-    assert.equal(rules.travelToLocation(state, 'meadow-wetland').code, 'locked');
-    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').code, 'locked');
-    state.meadowBridgeRepaired = true;
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'market-quarter').code, 'unreachable');
+    state.zoneUnlocks.marketQuarter = true;
+    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'market-quarter').route,
+        ['farm', 'village', 'market-quarter']);
 
-    assert.equal(rules.travelToLocation(state, 'meadow-wetland').ok, true);
-    assert.equal(state.location, 'meadow-wetland');
-    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').ok, true);
-});
-
-test('el Humedal enlaza ida y vuelta con sus llegadas y letrero previstos', () => {
-    const state = newState();
-    state.location = 'meadow-riverbank';
-    state.meadowBridgeRepaired = true;
-    state.zoneUnlocks.wetland = true;
-
-    assert.deepEqual(rules.MAP_CONNECTIONS['meadow-riverbank']['meadow-wetland'], { x: 48, y: 302 });
-    assert.deepEqual(rules.MAP_CONNECTIONS['meadow-wetland']['meadow-riverbank'], { x: 700, y: 302 });
-    assert.deepEqual(rules.MAP_EXITS['meadow-riverbank'].find((exit) => exit.destination === 'meadow-wetland'), {
-        x: 748, y: 324, destination: 'meadow-wetland', label: 'Humedal'
-    });
-    assert.deepEqual(rules.MAP_EXITS['meadow-wetland'].find((exit) => exit.destination === 'meadow-riverbank'), {
-        x: 20, y: 324, destination: 'meadow-riverbank', label: 'Remanso'
-    });
-    assert.deepEqual(rules.HOMEWARD_LIGHT_DESTINATIONS['meadow-wetland'], {
-        x: 20, y: 324, destination: 'meadow-riverbank', label: 'Remanso', range: 40
-    });
-
-    assert.equal(rules.travelToLocation(state, 'meadow-wetland').ok, true);
-    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 48, y: 302 });
-    assert.equal(rules.travelToLocation(state, 'meadow-riverbank').ok, true);
-    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 700, y: 302 });
-});
-
-test('las llegadas al Humedal quedan libres y el Remanso conserva su lista vacía de bloqueadores', () => {
-    const wetlandArrival = rules.MAP_CONNECTIONS['meadow-riverbank']['meadow-wetland'];
-    const riverbankArrival = rules.MAP_CONNECTIONS['meadow-wetland']['meadow-riverbank'];
-
-    assert.deepEqual(rules.MEADOW_WETLAND_BLOCKERS, [
-        { x: 96, y: 96, w: 256, h: 144 },
-        { x: 480, y: 80, w: 64, h: 48 },
-        { x: 352, y: 120, w: 16, h: 64 },
-        { x: 560, y: 160, w: 16, h: 64 }
-    ]);
-    assert.equal(rules.isPlayerBlockedBy(wetlandArrival.x, wetlandArrival.y, rules.MEADOW_WETLAND_BLOCKERS), false);
-    assert.equal(rules.isPlayerBlockedBy(riverbankArrival.x, riverbankArrival.y, rules.LOCATION_BLOCKERS['meadow-riverbank']), false);
-    assert.equal(rules.isPlayerBlockedBy(372, 220, rules.MEADOW_WETLAND_BLOCKERS), false);
-    assert.equal(rules.isPlayerBlockedBy(372, 260, rules.MEADOW_WETLAND_BLOCKERS), false);
-    assert.deepEqual(rules.LOCATION_BLOCKERS['meadow-riverbank'], []);
-});
-
-test('un guardado antiguo conserva los datos y deja el Humedal bloqueado', () => {
-    const oldState = newState();
-    oldState.location = 'village';
-    oldState.coins = 73;
-    oldState.exploredLocations = ['farm', 'village'];
-    delete oldState.saveVersion;
-    delete oldState.zoneUnlocks;
-
-    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
-
-    assert.equal(restored.version, 1);
-    assert.equal(restored.saveVersion, 2);
-    assert.equal(restored.location, 'village');
-    assert.equal(restored.coins, 73);
-    assert.deepEqual(restored.exploredLocations, ['farm', 'village']);
-    assert.deepEqual(restored.zoneUnlocks, {
-        sheepHills: false,
-        wetland: false,
-        marketQuarter: false,
-        deepForest: false
-    });
-});
-
-test('la ubicación guardada en el Humedal requiere tanto permiso como puente reparado', () => {
-    for (const requirements of [
-        { wetland: false, bridge: true },
-        { wetland: true, bridge: false }
-    ]) {
-        const raw = newState();
-        raw.location = 'meadow-wetland';
-        raw.exploredLocations = ['farm', 'meadow-wetland'];
-        raw.zoneUnlocks.wetland = requirements.wetland;
-        raw.meadowBridgeRepaired = requirements.bridge;
-
-        const restored = rules.normalizeState(raw, catalog.crops, evolutions, dialogues);
-
-        assert.equal(restored.location, 'farm');
-        assert.equal(restored.exploredLocations.includes('meadow-wetland'), false);
-    }
-
-    const unlocked = newState();
-    unlocked.location = 'meadow-wetland';
-    unlocked.exploredLocations = ['farm', 'meadow-wetland'];
-    unlocked.zoneUnlocks.wetland = true;
-    unlocked.meadowBridgeRepaired = true;
-    const restored = rules.normalizeState(unlocked, catalog.crops, evolutions, dialogues);
-    assert.equal(restored.location, 'meadow-wetland');
-    assert.equal(restored.exploredLocations.includes('meadow-wetland'), true);
-});
-
-test('el mapa de bolsillo incluye el Humedal, las dos salidas y sus marcadores', () => {
-    const pocketMap = rules.getPocketMap('meadow-wetland');
-    const state = newState();
-    const marker = rules.addMapMarker(state, { name: 'Charca', location: 'meadow-wetland' });
-
-    assert.deepEqual(pocketMap.areas.find((area) => area.id === 'meadow-wetland').exits.map((exit) => exit.destination), [
-        'meadow-riverbank'
-    ]);
-    assert.ok(pocketMap.areas.find((area) => area.id === 'meadow-riverbank').exits
-        .some((exit) => exit.destination === 'meadow-wetland'));
-    assert.equal(marker.ok, true);
-    assert.deepEqual(rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues)
-        .mapMarkers, [{ id: 'marker-1', name: 'Charca', location: 'meadow-wetland' }]);
-});
-
-test('las rutas de Brota solo atraviesan el Humedal con ambos requisitos y se sanean al cargar', () => {
-    const state = newState();
-    state.exploredLocations.push('meadow', 'meadow-riverbank', 'meadow-wetland');
-    state.zoneUnlocks.wetland = true;
-
-    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'meadow-wetland').code, 'unreachable');
-    state.meadowBridgeRepaired = true;
-    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'meadow-wetland').route, [
-        'farm', 'meadow', 'meadow-riverbank', 'meadow-wetland'
-    ]);
-
-    const saved = JSON.parse(JSON.stringify(state));
-    saved.zoneUnlocks.wetland = false;
-    assert.deepEqual(rules.normalizeState(saved, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
-    saved.zoneUnlocks.wetland = true;
-    saved.meadowBridgeRepaired = false;
-    assert.deepEqual(rules.normalizeState(saved, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
-});
-
-test('observar el nuevo punto del Remanso abre el Humedal una sola vez', () => {
-    const state = newState();
-    state.location = 'meadow-riverbank';
-    state.player = { x: 488, y: 200 };
-
-    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'locked');
-    state.meadowBridgeRepaired = true;
-    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'unlocked');
-    assert.equal(state.zoneUnlocks.wetland, true);
-    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'already-unlocked');
-});
-
-test('los anfibios del Humedal siguen sus condiciones y se registran una sola vez', () => {
-    const state = newState();
-    state.location = 'meadow-wetland';
-    state.day = 1;
-    state.hour = 8;
-    state.weather = 'sunny';
-    state.player = { x: 130, y: 130 };
-    const visible = rules.getVisibleAmphibians(state);
-
-    assert.ok(visible.length > 0);
-    assert.equal(visible[0].habitat, 'Charca del Humedal del Remanso');
-    assert.equal(rules.observeAmphibian(state, visible[0].id).code, 'observed');
-    assert.equal(rules.observeAmphibian(state, visible[0].id).code, 'already-observed');
-});
-
-test('el hotel existente ofrece avistamientos de insectos en el Humedal con registro único', () => {
-    const state = newState();
-    state.location = 'meadow-wetland';
-    state.day = 1;
-    state.hour = 8;
-    state.weather = 'sunny';
-    state.insectHotel = { x: 480, y: 192 };
-    state.player = { x: 448, y: 106 };
-    const [visit] = rules.getVisibleInsectVisits(state);
-
-    assert.equal(visit.id, 'abeja_alba');
-    assert.equal(visit.habitat, 'Hotel de insectos del Humedal del Remanso');
-    assert.equal(rules.observeInsectVisitor(state, visit.id).code, 'observed');
-    assert.equal(rules.observeInsectVisitor(state, visit.id).code, 'already-observed');
-    assert.deepEqual(state.discoveredInsectVisitors, [visit.id]);
-
-    state.hour = 16;
-    assert.deepEqual(rules.getVisibleInsectVisits(state), []);
-    state.insectHotel = null;
-    state.hour = 8;
-    assert.deepEqual(rules.getVisibleInsectVisits(state), []);
-});
-
-test('los recursos silvestres del Humedal se recogen con el sistema existente', () => {
-    const state = newState();
-    const resource = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.location === 'meadow-wetland');
-    assert.ok(resource);
-    state.location = 'meadow-wetland';
-    state.player = { x: resource.x - 16, y: resource.y - 24 };
-
-    assert.equal(rules.gatherWildResource(state, resource.id).code, 'gathered');
-    assert.equal(state.inventory[resource.id], 1);
-    assert.equal(state.discoveredWildResources.filter((resourceId) => resourceId === resource.id).length, 1);
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.companion.guidedRoute, ['farm', 'village', 'market-quarter']);
+    restored.zoneUnlocks.marketQuarter = false;
+    assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
 });
 
 test('el mapa de bolsillo incluye Colinas y ambas salidas', () => {
@@ -1942,70 +1748,72 @@ test('el mapa de bolsillo incluye Colinas y ambas salidas', () => {
         .mapMarkers, [{ id: 'marker-1', name: 'Pastos', location: 'sheep-hills' }]);
 });
 
-test('el Bosque Profundo queda cerrado hasta seguir los rastros del tejón', () => {
+test('el Barrio del Mercado se abre con una carta del alcalde y permite el viaje de ida y vuelta', () => {
     const state = newState();
-    const tejon = rules.NOCTURNAL_TRACK_SPECIES.find((species) => species.id === 'tejon');
-    state.location = 'forest';
-    state.hour = tejon.fromHour;
-    state.day = Array.from({ length: 28 }, (_, index) => index + 1)
-        .find((day) => rules.getLocalWeather(day, 'forest') === tejon.weather);
-    state.discoveredNocturnalFauna = [tejon.id];
 
-    assert.equal(state.zoneUnlocks.deepForest, false);
-    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'zone-unlocked');
-    assert.equal(state.zoneUnlocks.deepForest, true);
-    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'already-examined');
-    assert.equal(rules.normalizeState(state, catalog.crops, evolutions, dialogues).zoneUnlocks.deepForest, true);
+    assert.equal(state.zoneUnlocks.marketQuarter, false);
+    assert.equal(rules.travelToLocation(state, 'market-quarter').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'market-quarter').code, 'locked');
+    assert.equal(rules.acceptMarketQuarterLetter(state, 'alcalde').code, 'wrong-location');
+
+    state.location = 'village';
+    assert.equal(rules.acceptMarketQuarterLetter(state, 'posadera').code, 'invalid-sender');
+    assert.equal(rules.acceptMarketQuarterLetter(state, 'alcalde').code, 'unlocked');
+    assert.equal(rules.acceptMarketQuarterLetter(state, 'alcalde').code, 'already-unlocked');
+    assert.equal(rules.travelToLocation(state, 'market-quarter').ok, true);
+    assert.equal(state.location, 'market-quarter');
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(state.location, 'village');
 });
 
-test('el viaje al Bosque Profundo exige permiso y lleva de ida y vuelta a sus llegadas', () => {
-    const state = newState();
-    state.location = 'forest';
+test('las conexiones del Mercado usan las llegadas previstas y sus pies no pisan bloqueadores ni vecinos', () => {
+    const villageArrival = rules.MAP_CONNECTIONS['market-quarter'].village;
+    const marketArrival = rules.MAP_CONNECTIONS.village['market-quarter'];
+    const overlaps = (left, right) => left.x < right.x + right.w && left.x + left.w > right.x &&
+        left.y < right.y + right.h && left.y + left.h > right.y;
+    const feet = (position) => ({ x: position.x + 8, y: position.y + 22, w: 16, h: 9 });
 
-    assert.equal(rules.travelToLocation(state, 'deep-forest').code, 'locked');
-    assert.equal(rules.recordLocationVisit(state, 'deep-forest').code, 'locked');
-    assert.equal(state.location, 'forest');
-
-    state.zoneUnlocks.deepForest = true;
-    assert.equal(rules.travelToLocation(state, 'deep-forest').ok, true);
-    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 48, y: 142 });
-    assert.equal(rules.travelToLocation(state, 'forest').ok, true);
-    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 700, y: 142 });
-    assert.deepEqual(rules.MAP_EXITS.forest.find((exit) => exit.destination === 'deep-forest'), {
-        x: 748, y: 164, destination: 'deep-forest', label: 'Bosque'
+    assert.deepEqual(marketArrival, { x: 48, y: 198 });
+    assert.deepEqual(villageArrival, { x: 700, y: 198 });
+    assert.deepEqual(rules.MAP_EXITS.village.find((exit) => exit.destination === 'market-quarter'), {
+        x: 748, y: 220, destination: 'market-quarter', label: 'Mercado'
     });
-    assert.deepEqual(rules.MAP_EXITS['deep-forest'].find((exit) => exit.destination === 'forest'), {
-        x: 20, y: 164, destination: 'forest', label: 'Bosque'
+    assert.deepEqual(rules.MAP_EXITS['market-quarter'].find((exit) => exit.destination === 'village'), {
+        x: 20, y: 220, destination: 'village', label: 'Villa'
     });
-});
-
-test('las llegadas del Bosque Profundo y el bosque actual quedan libres de árboles y refugio', () => {
-    const deepArrival = { x: 48, y: 142 };
-    const forestArrival = { x: 700, y: 142 };
-
-    assert.deepEqual(rules.DEEP_FOREST_BLOCKERS, [
-        { x: 96, y: 40, w: 32, h: 32 },
-        { x: 224, y: 40, w: 32, h: 32 },
-        { x: 384, y: 40, w: 32, h: 32 },
-        { x: 544, y: 40, w: 32, h: 32 },
-        { x: 64, y: 344, w: 32, h: 32 },
-        { x: 224, y: 344, w: 32, h: 32 },
-        { x: 416, y: 344, w: 32, h: 32 },
-        { x: 624, y: 344, w: 32, h: 32 },
-        { x: 176, y: 208, w: 32, h: 32 },
-        { x: 512, y: 208, w: 32, h: 32 },
-        { x: 352, y: 272, w: 32, h: 32 },
-        { x: 576, y: 248, w: 104, h: 64 }
+    assert.equal(rules.HOMEWARD_LIGHT_DESTINATIONS['market-quarter'].x, 20);
+    assert.equal(rules.HOMEWARD_LIGHT_DESTINATIONS['market-quarter'].y, 220);
+    assert.deepEqual(rules.MARKET_QUARTER_BLOCKERS, [
+        { x: 80, y: 64, w: 96, h: 48 },
+        { x: 224, y: 64, w: 96, h: 48 },
+        { x: 368, y: 64, w: 96, h: 48 },
+        { x: 512, y: 64, w: 96, h: 48 },
+        { x: 112, y: 320, w: 96, h: 48 },
+        { x: 400, y: 320, w: 96, h: 48 },
+        { x: 592, y: 320, w: 96, h: 48 }
     ]);
-    assert.equal(rules.isPlayerBlockedBy(deepArrival.x, deepArrival.y, rules.DEEP_FOREST_BLOCKERS), false);
-    assert.equal(rules.isPlayerBlockedBy(forestArrival.x, forestArrival.y, rules.FOREST_BLOCKERS), false);
+    assert.deepEqual(rules.LOCATION_BLOCKERS['market-quarter'], rules.MARKET_QUARTER_BLOCKERS);
+    assert.equal(rules.MARKET_QUARTER_BLOCKERS.some((blocker) =>
+        overlaps({ x: 0, y: 196, w: 768, h: 48 }, blocker)), false);
+
+    for (const [location, position, blockers] of [
+        ['village', villageArrival, rules.LOCATION_BLOCKERS.village],
+        ['market-quarter', marketArrival, rules.MARKET_QUARTER_BLOCKERS]
+    ]) {
+        const playerFeet = feet(position);
+        assert.equal(blockers.some((blocker) => overlaps(playerFeet, blocker)), false, `${location}: bloqueadores`);
+        const npcFeet = rules.getNpcLayout(12).filter((npc) => npc.location === location)
+            .map((npc) => ({ x: npc.x + 8, y: npc.y + 18, w: 16, h: 10 }));
+        assert.equal(npcFeet.some((npc) => overlaps(playerFeet, npc)), false, `${location}: vecinos`);
+    }
 });
 
-test('un guardado antiguo conserva su progreso y mantiene cerrado el Bosque Profundo', () => {
+test('un guardado de versión uno conserva el progreso y mantiene cerrado el Mercado', () => {
     const oldState = newState();
     oldState.location = 'village';
     oldState.exploredLocations = ['farm', 'village'];
-    oldState.coins = 73;
+    oldState.coins = 321;
+    oldState.day = 9;
     delete oldState.saveVersion;
     delete oldState.zoneUnlocks;
 
@@ -2013,109 +1821,51 @@ test('un guardado antiguo conserva su progreso y mantiene cerrado el Bosque Prof
 
     assert.equal(restored.version, 1);
     assert.equal(restored.saveVersion, 2);
+    assert.equal(restored.coins, 321);
+    assert.equal(restored.day, 9);
     assert.equal(restored.location, 'village');
     assert.deepEqual(restored.exploredLocations, ['farm', 'village']);
-    assert.equal(restored.coins, 73);
-    assert.deepEqual(restored.zoneUnlocks, {
-        sheepHills: false,
-        wetland: false,
-        marketQuarter: false,
-        deepForest: false
-    });
+    assert.equal(restored.zoneUnlocks.marketQuarter, false);
 });
 
-test('una ubicación guardada en el Bosque Profundo sin permiso vuelve a la granja', () => {
-    const oldState = newState();
-    oldState.location = 'deep-forest';
-    oldState.exploredLocations = ['farm', 'forest', 'deep-forest'];
+test('una ubicación guardada en el Mercado sin desbloquear vuelve a la granja', () => {
+    const raw = newState();
+    raw.location = 'market-quarter';
+    raw.exploredLocations = ['farm', 'market-quarter'];
 
-    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+    const restored = rules.normalizeState(raw, catalog.crops, evolutions, dialogues);
 
     assert.equal(restored.location, 'farm');
-    assert.equal(restored.exploredLocations.includes('deep-forest'), false);
+    assert.equal(restored.exploredLocations.includes('market-quarter'), false);
 });
 
-test('el mapa de bolsillo incluye el Bosque Profundo y sus dos salidas', () => {
-    const state = newState();
-    const pocketMap = rules.getPocketMap('deep-forest');
-    const deepForest = pocketMap.areas.find((area) => area.id === 'deep-forest');
-    const marker = rules.addMapMarker(state, { name: 'Sendero lunar', location: 'deep-forest' });
-    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+test('el mapa de bolsillo muestra el Mercado y sus dos salidas', () => {
+    const pocketMap = rules.getPocketMap('market-quarter');
+    const market = pocketMap.areas.find((area) => area.id === 'market-quarter');
+    const village = pocketMap.areas.find((area) => area.id === 'village');
 
-    assert.ok(deepForest);
-    assert.equal(deepForest.name, 'Bosque Profundo');
-    assert.equal(marker.ok, true);
-    assert.deepEqual(deepForest.exits.map((exit) => exit.destination), ['forest']);
-    assert.deepEqual(pocketMap.areas.find((area) => area.id === 'forest').exits
-        .filter((exit) => exit.destination === 'deep-forest').map((exit) => exit.destination), ['deep-forest']);
-    assert.deepEqual(restored.mapMarkers, [{ id: 'marker-1', name: 'Sendero lunar', location: 'deep-forest' }]);
+    assert.ok(market);
+    assert.deepEqual(market.exits.map((exit) => exit.destination), ['village']);
+    assert.deepEqual(village.exits.filter((exit) => exit.destination === 'market-quarter')
+        .map((exit) => exit.destination), ['market-quarter']);
 });
 
-test('las huellas nocturnas del Bosque Profundo se registran una sola vez', () => {
+test('las ofertas semanales y los siete puestos de actividad pertenecen solo al Barrio del Mercado', () => {
     const state = newState();
-    const tejon = rules.NOCTURNAL_TRACK_SPECIES.find((species) => species.id === 'tejon');
-    state.zoneUnlocks.deepForest = true;
-    state.location = 'deep-forest';
-    state.hour = tejon.fromHour;
-    state.day = Array.from({ length: 28 }, (_, index) => index + 1)
-        .find((day) => rules.getLocalWeather(day, 'deep-forest') === tejon.weather);
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
+    const stalls = rules.MARKET_QUARTER_STALLS;
 
-    assert.deepEqual(rules.getVisibleNocturnalTracks(state).map((track) => track.id), [tejon.id]);
-    assert.equal(rules.examineNocturnalTrack(state, tejon.id).ok, true);
-    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'already-examined');
-    assert.deepEqual(state.discoveredNocturnalFauna, [tejon.id]);
-});
+    assert.deepEqual(stalls.map((stall) => stall.id), [
+        'weekly-offers', 'traveling-merchant', 'seasonal-fair', 'harvest-showcase', 'barter', 'theater', 'community-meal'
+    ]);
+    assert.ok(stalls.every((stall) => stall.location === 'market-quarter'));
+    assert.deepEqual(rules.getMarketQuarterWeeklyOffers(state, catalog.crops),
+        rules.getWeeklyMarket(state.day, catalog.crops));
+    assert.equal(htmlSource.includes('weekly-market-list'), false);
 
-test('la seta rara del Bosque Profundo se recoge y conserva su reaparición', () => {
-    const state = newState();
-    const mushroom = rules.WILD_RESOURCE_DEFINITIONS.find((resource) => resource.id === 'seta_lunar');
-    state.zoneUnlocks.deepForest = true;
-    state.location = 'deep-forest';
-    state.exploredLocations.push('forest', 'deep-forest');
-    state.day = Array.from({ length: 365 }, (_, index) => index + 1).find((day) =>
-        rules.getSeasonForDay(day).id === 'invierno' && rules.getLocalWeather(day, 'deep-forest') === 'rainy'
-    );
-    state.player = { x: mushroom.x - 16, y: mushroom.y - 24 };
-
-    const result = rules.gatherWildResource(state, mushroom.id);
-    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
-
-    assert.equal(mushroom.location, 'deep-forest');
-    assert.equal(mushroom.art, 'mushroom');
-    assert.equal(result.code, 'gathered');
-    assert.equal(rules.gatherWildResource(state, mushroom.id).code, 'not-ready');
-    assert.deepEqual(state.discoveredWildResources.filter((resourceId) => resourceId === mushroom.id), [mushroom.id]);
-    assert.deepEqual(state.discoveredWildPlants.filter((resourceId) => resourceId === mushroom.id), [mushroom.id]);
-    assert.equal(restored.inventory[mushroom.id], 1);
-    assert.equal(restored.wildResourceReadyDays[mushroom.id], result.nextAvailableDay);
-});
-
-test('el refugio de criaturas admite visitas en el Bosque Profundo sin añadir especies', () => {
-    const state = newState();
-    state.zoneUnlocks.deepForest = true;
-    state.exploredLocations.push('deep-forest');
-    state.creatureRefuge = { ...state.creatureRefuge, built: true, level: 2 };
-
-    assert.equal(rules.setCreatureRefugeZone(state, 'deep-forest').code, 'zone-selected');
-    const visit = rules.getCreatureRefugeVisit(state);
-
-    assert.equal(visit.zone, 'deep-forest');
-    assert.ok(rules.CREATURE_REFUGE_SPECIES.some((species) => species.id === visit.speciesId));
-});
-
-test('el acompañante solo recorre el Bosque Profundo con el permiso guardado', () => {
-    const state = newState();
-    state.exploredLocations.push('meadow', 'forest', 'deep-forest');
-
-    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'deep-forest').code, 'unreachable');
-    state.zoneUnlocks.deepForest = true;
-    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'deep-forest').route,
-        ['farm', 'meadow', 'forest', 'deep-forest']);
-
-    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
-    assert.deepEqual(restored.companion.guidedRoute, ['farm', 'meadow', 'forest', 'deep-forest']);
-    restored.zoneUnlocks.deepForest = false;
-    assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+    state.location = 'village';
+    assert.equal(rules.getMarketQuarterWeeklyOffers(state, catalog.crops), null);
 });
 
 test('el mapa de bolsillo refleja la ubicación actual y las salidas de cada zona', () => {
@@ -5270,8 +5020,11 @@ test('el mercader ambulante visita días fijos y rota su inventario de forma rep
 test('el mercader cobra una compra una vez y agota las existencias del producto', () => {
     const state = newState();
     state.day = 4;
-    state.location = 'village';
-    state.player = { x: 168, y: 160 };
+    state.location = 'market-quarter';
+    state.player = {
+        x: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerX - 16,
+        y: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerY - 24
+    };
     state.coins = 100;
     const offer = rules.getTravelingMerchantVisit(state.day, catalog.crops).products[0];
     const startingCoins = state.coins;
@@ -5301,11 +5054,14 @@ test('el mercader ambulante rechaza compras fuera de fecha, lejos o sin monedas'
 
     state.day = 4;
     assert.equal(rules.buyTravelingMerchantProduct(state, itemId, catalog.crops).code, 'wrong-location');
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = { x: 0, y: 0 };
     assert.equal(rules.buyTravelingMerchantProduct(state, itemId, catalog.crops).code, 'too-far');
 
-    state.player = { x: 168, y: 160 };
+    state.player = {
+        x: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerX - 16,
+        y: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerY - 24
+    };
     state.coins = 0;
     const purchase = rules.buyTravelingMerchantProduct(state, itemId, catalog.crops);
     assert.equal(purchase.code, 'not-enough-coins');
@@ -5316,8 +5072,12 @@ test('el mercader ambulante rechaza compras fuera de fecha, lejos o sin monedas'
 test('las compras del mercader persisten y se normalizan al cargar la partida', () => {
     const state = newState();
     state.day = 4;
-    state.location = 'village';
-    state.player = { x: 168, y: 160 };
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
+    state.player = {
+        x: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerX - 16,
+        y: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerY - 24
+    };
     const offer = rules.getTravelingMerchantVisit(state.day, catalog.crops).products[0];
     assert.equal(rules.buyTravelingMerchantProduct(state, offer.itemId, catalog.crops).ok, true);
 
@@ -6034,11 +5794,11 @@ test('la prensa consume tres cosechas y entrega dos semillas al día siguiente t
 
 test('compartir un plato reserva el más cercano, lo consume y provoca una reacción al llegar', () => {
     const state = newState();
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.inventory.ensalada_campesina = 1;
     const npcs = [
-        { id: 'posadera', location: 'village', x: 100, y: 300 },
-        { id: 'medica', location: 'village', x: 320, y: 260 }
+        { id: 'posadera', location: 'market-quarter', x: 600, y: 320 },
+        { id: 'medica', location: 'market-quarter', x: 620, y: 322 }
     ];
 
     const placed = rules.placeSharedMeal(state, 'ensalada_campesina', npcs);
@@ -6067,11 +5827,11 @@ test('compartir un plato reserva el más cercano, lo consume y provoca una reacc
 
 test('compartir platos rechaza recetas, lugares, vecinos o cantidades inválidas sin consumirlos', () => {
     const state = newState();
-    const npcs = [{ id: 'medica', location: 'village', x: 320, y: 260 }];
+    const npcs = [{ id: 'medica', location: 'market-quarter', x: 620, y: 322 }];
     state.inventory.ensalada_campesina = 1;
 
-    assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).code, 'not-in-village');
-    state.location = 'village';
+    assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).code, 'not-in-market-quarter');
+    state.location = 'market-quarter';
     assert.equal(rules.placeSharedMeal(state, 'compost_basico', npcs).code, 'invalid-recipe');
     assert.equal(rules.placeSharedMeal(state, 'sopa_del_huerto', npcs).code, 'not-enough-meals');
     assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', []).code, 'no-neighbor');
@@ -6115,8 +5875,9 @@ test('las infusiones se descubren conversando y se preparan en casa con ingredie
 test('compartir una infusión revela el gusto y da amistad una vez al día', () => {
     const state = newState();
     const teaId = 'te_montana';
-    const npc = { id: 'medica', location: 'village', x: 320, y: 260 };
-    state.location = 'village';
+    const npc = { id: 'medica', location: 'market-quarter', x: 620, y: 322 };
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
     state.inventory[teaId] = 2;
 
     assert.equal(rules.placeSharedMeal(state, teaId, []).code, 'no-neighbor');
@@ -6158,8 +5919,8 @@ test('compartir una infusión revela el gusto y da amistad una vez al día', () 
 
 test('compartir una infusión que no es la favorita también revela la preferencia sin alterar el efecto diario', () => {
     const state = newState();
-    const npc = { id: 'nino', location: 'village', x: 320, y: 260 };
-    state.location = 'village';
+    const npc = { id: 'nino', location: 'market-quarter', x: 620, y: 322 };
+    state.location = 'market-quarter';
     state.inventory.infusion_bosque = 1;
 
     assert.equal(rules.placeSharedMeal(state, 'infusion_bosque', [npc]).ok, true);
@@ -6207,7 +5968,8 @@ test('el rincón de trueque rota vecinos y pide el objeto exacto una sola vez al
     assert.ok(offers.every((offer, index) => offer.day === index + 1 && offer.requestedItemId && offer.rewardItemId));
 
     const offer = offers[0];
-    state.location = 'village';
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
     state.hour = 12;
     state.inventory[offer.requestedItemId] = 1;
     const wrongItemId = offer.requestedItemId === 'ensalada_campesina' ? 'pescado_carpa' : 'ensalada_campesina';
@@ -6227,7 +5989,7 @@ test('el rincón de trueque rota vecinos y pide el objeto exacto una sola vez al
     assert.equal(rules.completeVillageBarter(restored, rules.getDailyBarterOffer(restored.day).requestedItemId).code, 'not-enough-items');
 });
 
-test('el trueque solo abre en Villa Semilla durante la tarde', () => {
+test('el trueque solo abre en el Barrio del Mercado durante la tarde', () => {
     const state = newState();
     const offer = rules.getDailyBarterOffer(state.day);
     state.inventory[offer.requestedItemId] = 1;
@@ -6235,7 +5997,7 @@ test('el trueque solo abre en Villa Semilla durante la tarde', () => {
     state.location = 'farm';
     state.hour = 14;
     assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'wrong-location');
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.hour = 11;
     assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'closed');
     assert.equal(state.inventory[offer.requestedItemId], 1);
@@ -6261,7 +6023,7 @@ test('el trueque ofrece cosechas y semillas de la familia de cada vecino', () =>
 test('el trueque exige existencias y espacio, y registra las cantidades intercambiadas', () => {
     const state = rules.createInitialState(catalog.crops);
     const offer = rules.getDailyBarterOffer(state.day);
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.hour = 12;
     assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'not-enough-items');
 
@@ -6299,7 +6061,7 @@ test('el trueque exige existencias y espacio, y registra las cantidades intercam
 test('el historial de trueques se conserva y sanea al cargar partidas antiguas o inválidas', () => {
     const state = rules.createInitialState(catalog.crops);
     const offer = rules.getDailyBarterOffer(state.day);
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.hour = 12;
     state.inventory[offer.requestedItemId] = 1;
     assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).ok, true);
@@ -8408,7 +8170,7 @@ test('la feria aparece cada siete días del calendario de 28 días', () => {
 test('el concurso de cosecha paga según el cultivo y solo admite una participación por feria', () => {
     const state = rules.createInitialState(catalog.crops);
     state.day = 7;
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = {
         x: rules.SEASONAL_FAIR_STALL.centerX - 16,
         y: rules.SEASONAL_FAIR_STALL.centerY - 24
@@ -8438,7 +8200,7 @@ test('el concurso de cosecha paga según el cultivo y solo admite una participac
 test('la merienda de la feria acepta platos, no cultivos, y limita su premio al día del evento', () => {
     const state = rules.createInitialState(catalog.crops);
     state.day = 7;
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = {
         x: rules.SEASONAL_FAIR_STALL.centerX - 16,
         y: rules.SEASONAL_FAIR_STALL.centerY - 24
@@ -8458,14 +8220,14 @@ test('la merienda de la feria acepta platos, no cultivos, y limita su premio al 
     assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'not-fair-day');
 });
 
-test('la feria exige estar junto al puesto y conserva solo participaciones válidas al cargar', () => {
+test('la feria del Mercado exige estar junto al puesto y conserva participaciones válidas al cargar', () => {
     const state = rules.createInitialState(catalog.crops);
     state.day = 7;
     state.inventory.lechuga = 1;
     state.location = 'farm';
     assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'wrong-location');
 
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = { x: 0, y: 0 };
     assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'too-far');
     state.player = {
@@ -8505,7 +8267,7 @@ test('el concurso consume la calidad presentada y calcula premio por calidad y t
     const state = rules.createInitialState(catalog.crops);
     const pumpkin = cropsById.calabaza.product;
     state.day = 18;
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = {
         x: rules.SEASONAL_FAIR_STALL.centerX - 16,
         y: rules.SEASONAL_FAIR_STALL.centerY - 24
@@ -8529,7 +8291,7 @@ test('el concurso consume la calidad presentada y calcula premio por calidad y t
     assert.equal(state.inventory[pumpkin.id], 1);
 });
 
-test('el concurso rechaza fechas, lugar, distancia y calidades sin existencias', () => {
+test('el concurso del Mercado rechaza fechas, lugar, distancia y calidades sin existencias', () => {
     const state = rules.createInitialState(catalog.crops);
     const pumpkinId = cropsById.calabaza.product.id;
     state.day = 17;
@@ -8540,7 +8302,7 @@ test('el concurso rechaza fechas, lugar, distancia y calidades sin existencias',
     state.location = 'farm';
     assert.equal(rules.submitPumpkinContestEntry(state, 'normal', catalog.crops).code, 'wrong-location');
 
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = { x: 0, y: 0 };
     assert.equal(rules.submitPumpkinContestEntry(state, 'normal', catalog.crops).code, 'too-far');
 
@@ -8587,10 +8349,10 @@ test('el historial de premios del concurso persiste y sanea entradas duplicadas 
 
 test('la vitrina acepta cultivos y platos, consume uno y conserva la calidad de cosecha', () => {
     const state = newState();
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = {
-        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
-        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+        x: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerY - 24
     };
     state.inventory.lechuga = 2;
     state.cropQualityInventory.lechuga = { normal: 1, buena: 1, excepcional: 0 };
@@ -8611,21 +8373,21 @@ test('la vitrina acepta cultivos y platos, consume uno y conserva la calidad de 
     assert.equal(state.inventory.ensalada_campesina, 1);
 });
 
-test('la vitrina exige Villa Semilla, proximidad y un cultivo o plato disponible', () => {
+test('la vitrina exige el Mercado, proximidad y un cultivo o plato disponible', () => {
     const state = newState();
     state.inventory.lechuga = 1;
     state.player = {
-        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
-        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+        x: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerY - 24
     };
 
     assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).code, 'wrong-location');
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = { x: 0, y: 0 };
     assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).code, 'too-far');
     state.player = {
-        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
-        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+        x: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerY - 24
     };
     assert.equal(rules.placeHarvestShowcase(state, 'compost', catalog.crops).code, 'invalid-item');
     state.inventory.lechuga = 0;
@@ -8634,11 +8396,12 @@ test('la vitrina exige Villa Semilla, proximidad y un cultivo o plato disponible
 
 test('los visitantes reaccionan según su gusto y la propina se cobra una vez al día siguiente', () => {
     const state = rules.createInitialState(catalog.crops);
-    state.location = 'village';
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
     state.hour = 7;
     state.player = {
-        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
-        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+        x: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerY - 24
     };
     state.inventory.lechuga = 1;
     assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).ok, true);
@@ -8660,7 +8423,7 @@ test('los visitantes reaccionan según su gusto y la propina se cobra una vez al
 
     restoredReady.location = 'farm';
     assert.equal(rules.collectHarvestShowcaseTip(restoredReady).code, 'wrong-location');
-    restoredReady.location = 'village';
+    restoredReady.location = 'market-quarter';
     const playerPosition = { ...restoredReady.player };
     restoredReady.player = { x: 0, y: 0 };
     assert.equal(rules.collectHarvestShowcaseTip(restoredReady).code, 'too-far');
@@ -10613,7 +10376,7 @@ test('el teatro ambulante vuelve en fechas fijas y adapta la escena a los hitos 
 
 test('ver la función del teatro paga una vez y permite volver a consultar el guion', () => {
     const state = rules.createInitialState(catalog.crops);
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.day = 5;
     const startingCoins = state.coins;
 
@@ -10633,12 +10396,12 @@ test('ver la función del teatro paga una vez y permite volver a consultar el gu
     assert.equal(state.coins, startingCoins + rules.THEATER_ATTENDANCE_REWARD);
 });
 
-test('el teatro no se puede ver fuera de Villa Semilla ni en un día sin función', () => {
+test('el teatro no se puede ver fuera del Mercado ni en un día sin función', () => {
     const state = rules.createInitialState(catalog.crops);
     state.day = 5;
     assert.equal(rules.attendTravelingTheater(state).code, 'wrong-location');
 
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.day = 6;
     assert.equal(rules.attendTravelingTheater(state).code, 'no-performance');
     assert.deepEqual(state.watchedTheaterShows, []);
@@ -10659,7 +10422,7 @@ test('las funciones vistas del teatro se guardan y descartan fechas duplicadas o
 
 test('el cuaderno conserva el guion visto aunque cambie el progreso y se restaure la partida', () => {
     const state = rules.createInitialState(catalog.crops);
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.day = 5;
     const startingCoins = state.coins;
     const performance = rules.attendTravelingTheater(state);
@@ -12154,4 +11917,389 @@ test('la tienda y la guía de campo ofrecen controles para el hotel de insectos'
     assert.match(htmlSource, /id="insect-hotel-guide-open"/);
     assert.match(gameSource, /function drawInsectVisits\(/);
     assert.match(styleSource, /assets\/insectos-valle\.svg/);
+});
+
+test('la etiqueta accesible del canvas anuncia el Bosque Profundo', () => {
+    assert.match(htmlSource, /aria-label="Aventura de granja 2D[^\"]*Bosque Profundo/);
+});
+
+test('el Humedal exige el permiso y el puente reparado para viajar o registrar la visita', () => {
+    const state = newState();
+    state.location = 'meadow-riverbank';
+    state.meadowBridgeRepaired = true;
+
+    assert.equal(rules.travelToLocation(state, 'meadow-wetland').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').code, 'locked');
+    state.zoneUnlocks.wetland = true;
+    state.meadowBridgeRepaired = false;
+    assert.equal(rules.travelToLocation(state, 'meadow-wetland').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').code, 'locked');
+    state.meadowBridgeRepaired = true;
+
+    assert.equal(rules.travelToLocation(state, 'meadow-wetland').ok, true);
+    assert.equal(state.location, 'meadow-wetland');
+    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').ok, true);
+});
+
+test('el Humedal enlaza ida y vuelta con sus llegadas y letrero previstos', () => {
+    const state = newState();
+    state.location = 'meadow-riverbank';
+    state.meadowBridgeRepaired = true;
+    state.zoneUnlocks.wetland = true;
+
+    assert.deepEqual(rules.MAP_CONNECTIONS['meadow-riverbank']['meadow-wetland'], { x: 48, y: 302 });
+    assert.deepEqual(rules.MAP_CONNECTIONS['meadow-wetland']['meadow-riverbank'], { x: 700, y: 302 });
+    assert.deepEqual(rules.MAP_EXITS['meadow-riverbank'].find((exit) => exit.destination === 'meadow-wetland'), {
+        x: 748, y: 324, destination: 'meadow-wetland', label: 'Humedal'
+    });
+    assert.deepEqual(rules.MAP_EXITS['meadow-wetland'].find((exit) => exit.destination === 'meadow-riverbank'), {
+        x: 20, y: 324, destination: 'meadow-riverbank', label: 'Remanso'
+    });
+    assert.deepEqual(rules.HOMEWARD_LIGHT_DESTINATIONS['meadow-wetland'], {
+        x: 20, y: 324, destination: 'meadow-riverbank', label: 'Remanso', range: 40
+    });
+
+    assert.equal(rules.travelToLocation(state, 'meadow-wetland').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 48, y: 302 });
+    assert.equal(rules.travelToLocation(state, 'meadow-riverbank').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 700, y: 302 });
+});
+
+test('las llegadas al Humedal quedan libres y el Remanso conserva su lista vacía de bloqueadores', () => {
+    const wetlandArrival = rules.MAP_CONNECTIONS['meadow-riverbank']['meadow-wetland'];
+    const riverbankArrival = rules.MAP_CONNECTIONS['meadow-wetland']['meadow-riverbank'];
+
+    assert.deepEqual(rules.MEADOW_WETLAND_BLOCKERS, [
+        { x: 96, y: 96, w: 256, h: 144 },
+        { x: 480, y: 80, w: 64, h: 48 },
+        { x: 352, y: 120, w: 16, h: 64 },
+        { x: 560, y: 160, w: 16, h: 64 }
+    ]);
+    assert.equal(rules.isPlayerBlockedBy(wetlandArrival.x, wetlandArrival.y, rules.MEADOW_WETLAND_BLOCKERS), false);
+    assert.equal(rules.isPlayerBlockedBy(riverbankArrival.x, riverbankArrival.y, rules.LOCATION_BLOCKERS['meadow-riverbank']), false);
+    assert.equal(rules.isPlayerBlockedBy(372, 220, rules.MEADOW_WETLAND_BLOCKERS), false);
+    assert.equal(rules.isPlayerBlockedBy(372, 260, rules.MEADOW_WETLAND_BLOCKERS), false);
+    assert.deepEqual(rules.LOCATION_BLOCKERS['meadow-riverbank'], []);
+});
+
+test('un guardado antiguo conserva los datos y deja el Humedal bloqueado', () => {
+    const oldState = newState();
+    oldState.location = 'village';
+    oldState.coins = 73;
+    oldState.exploredLocations = ['farm', 'village'];
+    delete oldState.saveVersion;
+    delete oldState.zoneUnlocks;
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.version, 1);
+    assert.equal(restored.saveVersion, 2);
+    assert.equal(restored.location, 'village');
+    assert.equal(restored.coins, 73);
+    assert.deepEqual(restored.exploredLocations, ['farm', 'village']);
+    assert.deepEqual(restored.zoneUnlocks, {
+        sheepHills: false,
+        wetland: false,
+        marketQuarter: false,
+        deepForest: false
+    });
+});
+
+test('la ubicación guardada en el Humedal requiere tanto permiso como puente reparado', () => {
+    for (const requirements of [
+        { wetland: false, bridge: true },
+        { wetland: true, bridge: false }
+    ]) {
+        const raw = newState();
+        raw.location = 'meadow-wetland';
+        raw.exploredLocations = ['farm', 'meadow-wetland'];
+        raw.zoneUnlocks.wetland = requirements.wetland;
+        raw.meadowBridgeRepaired = requirements.bridge;
+
+        const restored = rules.normalizeState(raw, catalog.crops, evolutions, dialogues);
+
+        assert.equal(restored.location, 'farm');
+        assert.equal(restored.exploredLocations.includes('meadow-wetland'), false);
+    }
+
+    const unlocked = newState();
+    unlocked.location = 'meadow-wetland';
+    unlocked.exploredLocations = ['farm', 'meadow-wetland'];
+    unlocked.zoneUnlocks.wetland = true;
+    unlocked.meadowBridgeRepaired = true;
+    const restored = rules.normalizeState(unlocked, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.location, 'meadow-wetland');
+    assert.equal(restored.exploredLocations.includes('meadow-wetland'), true);
+});
+
+test('el mapa de bolsillo incluye el Humedal, las dos salidas y sus marcadores', () => {
+    const pocketMap = rules.getPocketMap('meadow-wetland');
+    const state = newState();
+    const marker = rules.addMapMarker(state, { name: 'Charca', location: 'meadow-wetland' });
+
+    assert.deepEqual(pocketMap.areas.find((area) => area.id === 'meadow-wetland').exits.map((exit) => exit.destination), [
+        'meadow-riverbank'
+    ]);
+    assert.ok(pocketMap.areas.find((area) => area.id === 'meadow-riverbank').exits
+        .some((exit) => exit.destination === 'meadow-wetland'));
+    assert.equal(marker.ok, true);
+    assert.deepEqual(rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues)
+        .mapMarkers, [{ id: 'marker-1', name: 'Charca', location: 'meadow-wetland' }]);
+});
+
+test('las rutas de Brota solo atraviesan el Humedal con ambos requisitos y se sanean al cargar', () => {
+    const state = newState();
+    state.exploredLocations.push('meadow', 'meadow-riverbank', 'meadow-wetland');
+    state.zoneUnlocks.wetland = true;
+
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'meadow-wetland').code, 'unreachable');
+    state.meadowBridgeRepaired = true;
+    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'meadow-wetland').route, [
+        'farm', 'meadow', 'meadow-riverbank', 'meadow-wetland'
+    ]);
+
+    const saved = JSON.parse(JSON.stringify(state));
+    saved.zoneUnlocks.wetland = false;
+    assert.deepEqual(rules.normalizeState(saved, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+    saved.zoneUnlocks.wetland = true;
+    saved.meadowBridgeRepaired = false;
+    assert.deepEqual(rules.normalizeState(saved, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+});
+
+test('observar el nuevo punto del Remanso abre el Humedal una sola vez', () => {
+    const state = newState();
+    state.location = 'meadow-riverbank';
+    state.player = { x: 488, y: 200 };
+
+    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'locked');
+    state.meadowBridgeRepaired = true;
+    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'unlocked');
+    assert.equal(state.zoneUnlocks.wetland, true);
+    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'already-unlocked');
+});
+
+test('los anfibios del Humedal siguen sus condiciones y se registran una sola vez', () => {
+    const state = newState();
+    state.location = 'meadow-wetland';
+    state.day = 1;
+    state.hour = 8;
+    state.weather = 'sunny';
+    state.player = { x: 130, y: 130 };
+    const visible = rules.getVisibleAmphibians(state);
+
+    assert.ok(visible.length > 0);
+    assert.equal(visible[0].habitat, 'Charca del Humedal del Remanso');
+    assert.equal(rules.observeAmphibian(state, visible[0].id).code, 'observed');
+    assert.equal(rules.observeAmphibian(state, visible[0].id).code, 'already-observed');
+});
+
+test('el hotel existente ofrece avistamientos de insectos en el Humedal con registro único', () => {
+    const state = newState();
+    state.location = 'meadow-wetland';
+    state.day = 1;
+    state.hour = 8;
+    state.weather = 'sunny';
+    state.insectHotel = { x: 480, y: 192 };
+    state.player = { x: 448, y: 106 };
+    const [visit] = rules.getVisibleInsectVisits(state);
+
+    assert.equal(visit.id, 'abeja_alba');
+    assert.equal(visit.habitat, 'Hotel de insectos del Humedal del Remanso');
+    assert.equal(rules.observeInsectVisitor(state, visit.id).code, 'observed');
+    assert.equal(rules.observeInsectVisitor(state, visit.id).code, 'already-observed');
+    assert.deepEqual(state.discoveredInsectVisitors, [visit.id]);
+
+    state.hour = 16;
+    assert.deepEqual(rules.getVisibleInsectVisits(state), []);
+    state.insectHotel = null;
+    state.hour = 8;
+    assert.deepEqual(rules.getVisibleInsectVisits(state), []);
+});
+
+test('los recursos silvestres del Humedal se recogen con el sistema existente', () => {
+    const state = newState();
+    const resource = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.location === 'meadow-wetland');
+    assert.ok(resource);
+    state.location = 'meadow-wetland';
+    state.player = { x: resource.x - 16, y: resource.y - 24 };
+
+    assert.equal(rules.gatherWildResource(state, resource.id).code, 'gathered');
+    assert.equal(state.inventory[resource.id], 1);
+    assert.equal(state.discoveredWildResources.filter((resourceId) => resourceId === resource.id).length, 1);
+});
+
+test('el Bosque Profundo queda cerrado hasta seguir los rastros del tejón', () => {
+    const state = newState();
+    const tejon = rules.NOCTURNAL_TRACK_SPECIES.find((species) => species.id === 'tejon');
+    state.location = 'forest';
+    state.hour = tejon.fromHour;
+    state.day = Array.from({ length: 28 }, (_, index) => index + 1)
+        .find((day) => rules.getLocalWeather(day, 'forest') === tejon.weather);
+    state.discoveredNocturnalFauna = [tejon.id];
+
+    assert.equal(state.zoneUnlocks.deepForest, false);
+    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'zone-unlocked');
+    assert.equal(state.zoneUnlocks.deepForest, true);
+    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'already-examined');
+    assert.equal(rules.normalizeState(state, catalog.crops, evolutions, dialogues).zoneUnlocks.deepForest, true);
+});
+
+test('el viaje al Bosque Profundo exige permiso y lleva de ida y vuelta a sus llegadas', () => {
+    const state = newState();
+    state.location = 'forest';
+
+    assert.equal(rules.travelToLocation(state, 'deep-forest').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'deep-forest').code, 'locked');
+    assert.equal(state.location, 'forest');
+
+    state.zoneUnlocks.deepForest = true;
+    assert.equal(rules.travelToLocation(state, 'deep-forest').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 48, y: 142 });
+    assert.equal(rules.travelToLocation(state, 'forest').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 700, y: 142 });
+    assert.deepEqual(rules.MAP_EXITS.forest.find((exit) => exit.destination === 'deep-forest'), {
+        x: 748, y: 164, destination: 'deep-forest', label: 'Bosque'
+    });
+    assert.deepEqual(rules.MAP_EXITS['deep-forest'].find((exit) => exit.destination === 'forest'), {
+        x: 20, y: 164, destination: 'forest', label: 'Bosque'
+    });
+});
+
+test('las llegadas del Bosque Profundo y el bosque actual quedan libres de árboles y refugio', () => {
+    const deepArrival = { x: 48, y: 142 };
+    const forestArrival = { x: 700, y: 142 };
+
+    assert.deepEqual(rules.DEEP_FOREST_BLOCKERS, [
+        { x: 96, y: 40, w: 32, h: 32 },
+        { x: 224, y: 40, w: 32, h: 32 },
+        { x: 384, y: 40, w: 32, h: 32 },
+        { x: 544, y: 40, w: 32, h: 32 },
+        { x: 64, y: 344, w: 32, h: 32 },
+        { x: 224, y: 344, w: 32, h: 32 },
+        { x: 416, y: 344, w: 32, h: 32 },
+        { x: 624, y: 344, w: 32, h: 32 },
+        { x: 176, y: 208, w: 32, h: 32 },
+        { x: 512, y: 208, w: 32, h: 32 },
+        { x: 352, y: 272, w: 32, h: 32 },
+        { x: 576, y: 248, w: 104, h: 64 }
+    ]);
+    assert.equal(rules.isPlayerBlockedBy(deepArrival.x, deepArrival.y, rules.DEEP_FOREST_BLOCKERS), false);
+    assert.equal(rules.isPlayerBlockedBy(forestArrival.x, forestArrival.y, rules.FOREST_BLOCKERS), false);
+});
+
+test('un guardado antiguo conserva su progreso y mantiene cerrado el Bosque Profundo', () => {
+    const oldState = newState();
+    oldState.location = 'village';
+    oldState.exploredLocations = ['farm', 'village'];
+    oldState.coins = 73;
+    delete oldState.saveVersion;
+    delete oldState.zoneUnlocks;
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.version, 1);
+    assert.equal(restored.saveVersion, 2);
+    assert.equal(restored.location, 'village');
+    assert.deepEqual(restored.exploredLocations, ['farm', 'village']);
+    assert.equal(restored.coins, 73);
+    assert.deepEqual(restored.zoneUnlocks, {
+        sheepHills: false,
+        wetland: false,
+        marketQuarter: false,
+        deepForest: false
+    });
+});
+
+test('una ubicación guardada en el Bosque Profundo sin permiso vuelve a la granja', () => {
+    const oldState = newState();
+    oldState.location = 'deep-forest';
+    oldState.exploredLocations = ['farm', 'forest', 'deep-forest'];
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.location, 'farm');
+    assert.equal(restored.exploredLocations.includes('deep-forest'), false);
+});
+
+test('el mapa de bolsillo incluye el Bosque Profundo y sus dos salidas', () => {
+    const state = newState();
+    const pocketMap = rules.getPocketMap('deep-forest');
+    const deepForest = pocketMap.areas.find((area) => area.id === 'deep-forest');
+    const marker = rules.addMapMarker(state, { name: 'Sendero lunar', location: 'deep-forest' });
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+
+    assert.ok(deepForest);
+    assert.equal(deepForest.name, 'Bosque Profundo');
+    assert.equal(marker.ok, true);
+    assert.deepEqual(deepForest.exits.map((exit) => exit.destination), ['forest']);
+    assert.deepEqual(pocketMap.areas.find((area) => area.id === 'forest').exits
+        .filter((exit) => exit.destination === 'deep-forest').map((exit) => exit.destination), ['deep-forest']);
+    assert.deepEqual(restored.mapMarkers, [{ id: 'marker-1', name: 'Sendero lunar', location: 'deep-forest' }]);
+});
+
+test('las huellas nocturnas del Bosque Profundo se registran una sola vez', () => {
+    const state = newState();
+    const tejon = rules.NOCTURNAL_TRACK_SPECIES.find((species) => species.id === 'tejon');
+    state.zoneUnlocks.deepForest = true;
+    state.location = 'deep-forest';
+    state.hour = tejon.fromHour;
+    state.day = Array.from({ length: 28 }, (_, index) => index + 1)
+        .find((day) => rules.getLocalWeather(day, 'deep-forest') === tejon.weather);
+
+    assert.deepEqual(rules.getVisibleNocturnalTracks(state).map((track) => track.id), [tejon.id]);
+    assert.equal(rules.examineNocturnalTrack(state, tejon.id).ok, true);
+    assert.equal(rules.examineNocturnalTrack(state, tejon.id).code, 'already-examined');
+    assert.deepEqual(state.discoveredNocturnalFauna, [tejon.id]);
+});
+
+test('la seta rara del Bosque Profundo se recoge y conserva su reaparición', () => {
+    const state = newState();
+    const mushroom = rules.WILD_RESOURCE_DEFINITIONS.find((resource) => resource.id === 'seta_lunar');
+    state.zoneUnlocks.deepForest = true;
+    state.location = 'deep-forest';
+    state.exploredLocations.push('forest', 'deep-forest');
+    state.day = Array.from({ length: 365 }, (_, index) => index + 1).find((day) =>
+        rules.getSeasonForDay(day).id === 'invierno' && rules.getLocalWeather(day, 'deep-forest') === 'rainy'
+    );
+    state.player = { x: mushroom.x - 16, y: mushroom.y - 24 };
+
+    const result = rules.gatherWildResource(state, mushroom.id);
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.equal(mushroom.location, 'deep-forest');
+    assert.equal(mushroom.art, 'mushroom');
+    assert.equal(result.code, 'gathered');
+    assert.equal(rules.gatherWildResource(state, mushroom.id).code, 'not-ready');
+    assert.deepEqual(state.discoveredWildResources.filter((resourceId) => resourceId === mushroom.id), [mushroom.id]);
+    assert.deepEqual(state.discoveredWildPlants.filter((resourceId) => resourceId === mushroom.id), [mushroom.id]);
+    assert.equal(restored.inventory[mushroom.id], 1);
+    assert.equal(restored.wildResourceReadyDays[mushroom.id], result.nextAvailableDay);
+});
+
+test('el refugio de criaturas admite visitas en el Bosque Profundo sin añadir especies', () => {
+    const state = newState();
+    state.zoneUnlocks.deepForest = true;
+    state.exploredLocations.push('deep-forest');
+    state.creatureRefuge = { ...state.creatureRefuge, built: true, level: 2 };
+
+    assert.equal(rules.setCreatureRefugeZone(state, 'deep-forest').code, 'zone-selected');
+    const visit = rules.getCreatureRefugeVisit(state);
+
+    assert.equal(visit.zone, 'deep-forest');
+    assert.ok(rules.CREATURE_REFUGE_SPECIES.some((species) => species.id === visit.speciesId));
+});
+
+test('el acompañante solo recorre el Bosque Profundo con el permiso guardado', () => {
+    const state = newState();
+    state.exploredLocations.push('meadow', 'forest', 'deep-forest');
+
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'deep-forest').code, 'unreachable');
+    state.zoneUnlocks.deepForest = true;
+    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'deep-forest').route,
+        ['farm', 'meadow', 'forest', 'deep-forest']);
+
+    const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.companion.guidedRoute, ['farm', 'meadow', 'forest', 'deep-forest']);
+    restored.zoneUnlocks.deepForest = false;
+    assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
 });
