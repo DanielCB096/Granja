@@ -2347,10 +2347,30 @@ test('el calendario semanal muestra el crecimiento y las cosechas listas sin alt
     assert.equal(calendar.weekNumber, 1);
     assert.equal(calendar.weekStartDay, 1);
     assert.equal(calendar.weekEndDay, 7);
-    assert.deepEqual(calendar.crops.map((crop) => crop.status), ['growing', 'ready']);
-    assert.equal(calendar.crops[0].remainingHours, 4);
-    assert.equal(calendar.crops[1].remainingHours, 0);
-    assert.equal(calendar.crops[1].productName, cropsById.zanahoria.product.name);
+    assert.deepEqual(calendar.crops.map((crop) => crop.status), ['ready', 'growing']);
+    assert.equal(calendar.crops[0].remainingHours, 0);
+    assert.equal(calendar.crops[1].remainingHours, 4);
+    assert.equal(calendar.crops[0].productName, cropsById.zanahoria.product.name);
+    assert.deepEqual(state, originalState);
+});
+
+test('la agenda ordena las cosechas próximas, señala el riego y distingue parcelas vacías', () => {
+    const state = newState();
+    const lettuce = cropsById.lechuga;
+    state.plots[0] = { cropId: lettuce.id, growthHours: lettuce.growth.hours - 8, wateredDay: -1 };
+    state.plots[1] = { cropId: lettuce.id, growthHours: lettuce.growth.hours - 3, wateredDay: state.day };
+    state.plots[2] = { cropId: lettuce.id, growthHours: lettuce.growth.hours, wateredDay: -1 };
+    const originalState = structuredClone(state);
+
+    const calendar = rules.getCropCalendar(state, cropsById);
+
+    assert.deepEqual(calendar.crops.map((crop) => crop.plotIndex), [2, 1, 0]);
+    assert.equal(calendar.crops[0].status, 'ready');
+    assert.equal(calendar.crops[0].needsWater, false);
+    assert.equal(calendar.crops[1].needsWater, false);
+    assert.equal(calendar.crops[2].needsWater, true);
+    assert.equal(calendar.entries.find((plot) => plot.plotIndex === 3).status, 'empty');
+    assert.equal(calendar.entries.find((plot) => plot.plotIndex === 3).location, 'farm');
     assert.deepEqual(state, originalState);
 });
 
