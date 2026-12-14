@@ -7,6 +7,8 @@ const test = require('node:test');
 const rules = require('./game.js');
 
 const gameSource = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8');
+const htmlSource = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const styleSource = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalogo.json'), 'utf8'));
 const dialogues = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dialogos.json'), 'utf8'));
 const evolutions = JSON.parse(fs.readFileSync(
@@ -43,6 +45,40 @@ function provideGoatStableMaterials(state, multiplier = 1) {
         state.inventory[itemId] = quantity * multiplier;
     }
 }
+
+test('el modo fotografía pausa la simulación y el renderizado', () => {
+    assert.deepEqual(rules.getPhotoModeFramePolicy(false), { update: true, render: true });
+    assert.deepEqual(rules.getPhotoModeFramePolicy(true), { update: false, render: false });
+});
+
+test('el modo fotografía solo permite salir con Escape', () => {
+    assert.equal(rules.isPhotoModeInputAllowed(false, 'KeyW'), true);
+    assert.equal(rules.isPhotoModeInputAllowed(true, 'Escape'), true);
+    assert.equal(rules.isPhotoModeInputAllowed(true, 'Enter', true), true);
+    assert.equal(rules.isPhotoModeInputAllowed(true, 'Space', true), true);
+    assert.equal(rules.isPhotoModeInputAllowed(true, 'KeyW'), false);
+    assert.equal(rules.isPhotoModeInputAllowed(true, 'Space'), false);
+});
+
+test('el nombre de la captura identifica una zona y limpia valores no válidos', () => {
+    assert.equal(rules.getPhotoFilename('forest'), 'granja-forest.png');
+    assert.equal(rules.getPhotoFilename('mirador de las constelaciones'), 'granja-mirador-de-las-constelaciones.png');
+    assert.equal(rules.getPhotoFilename('prado del Río'), 'granja-prado-del-rio.png');
+    assert.equal(rules.getPhotoFilename(null), 'granja-foto.png');
+});
+
+test('el modo fotografía ofrece controles propios y descarga el canvas como PNG', () => {
+    assert.match(htmlSource, /id="photo-mode-open"/);
+    assert.match(htmlSource, /id="photo-mode-controls"[^>]*hidden/);
+    assert.match(htmlSource, /id="photo-mode-capture"/);
+    assert.match(htmlSource, /id="photo-mode-exit"/);
+    assert.match(styleSource, /body\.photo-mode \.toast/);
+    assert.match(styleSource, /body\.photo-mode \.sidebar/);
+    assert.match(gameSource, /canvas\.toDataURL\('image\/png'\)/);
+    assert.match(gameSource, /document\.body\.classList\.toggle\('photo-mode', photoModeActive\)/);
+    assert.match(gameSource, /render\(false\)/);
+    assert.match(gameSource, /rules\.getPhotoModeFramePolicy\(photoModeActive\)/);
+});
 
 function prepareGoatStableUpgradeResources(state) {
     state.coins = rules.GOAT_STABLE_DEFINITION.cost + rules.GOAT_STABLE_UPGRADES
