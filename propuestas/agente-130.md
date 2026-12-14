@@ -1,0 +1,3 @@
+- **Título:** Modo de movimiento reducido
+- **Qué podrá hacer el jugador:** activar una preferencia que atenúe las animaciones no esenciales de la interfaz y las transiciones entre paneles, sin ocultar información ni pausar el mundo.
+- **Listo cuando:** la preferencia se conserva entre sesiones; las animaciones informativas esenciales siguen siendo legibles; el modo no altera el tiempo, las reglas ni las interacciones de la partida.

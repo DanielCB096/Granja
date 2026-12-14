@@ -422,6 +422,35 @@ test('los volúmenes de música, efectos y ambiente se normalizan y persisten po
     assert.equal(rules.writeAudioSettings({ setItem() { throw new Error('almacenamiento no disponible'); } }, defaults), false);
 });
 
+test('la intensidad ambiental se normaliza y persiste fuera de las partidas', () => {
+    const defaults = { intensity: 'alta' };
+    const values = new Map();
+    const storage = {
+        getItem: (key) => values.get(key) || null,
+        setItem: (key, value) => values.set(key, value)
+    };
+
+    assert.deepEqual(rules.normalizeEnvironmentalEffectsSettings(), defaults);
+    assert.deepEqual(rules.normalizeEnvironmentalEffectsSettings({ intensity: 'baja' }), { intensity: 'baja' });
+    assert.deepEqual(rules.normalizeEnvironmentalEffectsSettings({ intensity: 'desactivada' }), { intensity: 'desactivada' });
+    assert.deepEqual(rules.normalizeEnvironmentalEffectsSettings({ intensity: 'media' }), defaults);
+    assert.deepEqual(rules.normalizeEnvironmentalEffectsSettings({ intensity: 0 }), defaults);
+
+    assert.equal(rules.writeAudioSettings(storage, { music: 42 }), true);
+    assert.equal(rules.writeEnvironmentalEffectsSettings(storage, { intensity: 'baja' }), true);
+    assert.deepEqual(rules.readEnvironmentalEffectsSettings(storage), { intensity: 'baja' });
+    assert.deepEqual(rules.readAudioSettings(storage), { music: 42, effects: 100, ambience: 55, enabled: true });
+    assert.deepEqual(rules.readEnvironmentalEffectsSettings({ getItem: () => '{' }), defaults);
+    assert.equal(rules.writeEnvironmentalEffectsSettings({ setItem() { throw new Error('almacenamiento no disponible'); } }, defaults), false);
+});
+
+test('la intensidad ambiental mantiene el nivel actual y escala las partículas hasta desactivarlas', () => {
+    assert.equal(rules.getEnvironmentalEffectsMultiplier({ intensity: 'alta' }), 1);
+    assert.equal(rules.getEnvironmentalEffectsMultiplier({ intensity: 'baja' }), 0.45);
+    assert.equal(rules.getEnvironmentalEffectsMultiplier({ intensity: 'desactivada' }), 0);
+    assert.equal(rules.getEnvironmentalEffectsMultiplier({ intensity: 'desconocida' }), 1);
+});
+
 test('el modo de alto contraste se normaliza y persiste fuera de las partidas', () => {
     const values = new Map();
     const storage = {
