@@ -46,6 +46,7 @@
     ));
     const MAX_SNAIL_NICKNAME_LENGTH = 12;
     const MAX_DECORATION_NAME_LENGTH = 24;
+    const MAX_HOUSE_POT_LABEL_LENGTH = 16;
     const DECORATION_NAME_INTERACTION_RANGE = 56;
     const MAX_MAP_MARKERS = 3;
     const MAX_COMPANION_GUIDED_WALK_AREAS = 4;
@@ -627,6 +628,12 @@
         { id: 'mesa_auxiliar', inventoryId: 'mueble_mesa_auxiliar', name: 'Mesa auxiliar', cost: 22, style: 'table' },
         { id: HOUSE_POT_ID, inventoryId: 'mueble_maceta', name: 'Maceta de interior', materials: { barro: 2 }, style: 'plant' }
     ];
+    const HOUSE_POT_LABEL_DEFINITION = {
+        id: 'etiqueta_botanica',
+        inventoryId: 'etiqueta_botanica',
+        name: 'Etiqueta botánica',
+        materials: { barro: 1 }
+    };
     const FARM_STATIC_DECORATIONS = [
         { id: 'arbol', x: 189, y: 35 },
         { id: 'arbol', x: 684, y: 314 },
@@ -2537,6 +2544,14 @@
         return typeof name === 'string' ? name.trim() : '';
     }
 
+    function normalizeHousePotLabel(name) {
+        const normalized = typeof name === 'string' ? name.trim() : '';
+        return normalized.length > 0 && normalized.length <= MAX_HOUSE_POT_LABEL_LENGTH &&
+            /^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[ '-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*$/u.test(normalized)
+            ? normalized
+            : '';
+    }
+
     function getNearbyActionHint(promptText) {
         const prefix = 'E · ';
         if (typeof promptText !== 'string' || !promptText.startsWith(prefix)) {
@@ -4231,6 +4246,7 @@
         addItems(getPreservedProductDefinitions(crops), 'resources');
         addItems(PLACEABLE_DECORATION_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name })), 'resources');
         addItems(HOUSE_FURNITURE_DEFINITIONS.map((item) => ({ id: item.inventoryId, name: item.name })), 'resources');
+        addItems([HOUSE_POT_LABEL_DEFINITION], 'resources');
 
         return category === 'all' ? items : items.filter((item) => item.category === category);
     }
@@ -5328,6 +5344,7 @@
                 ...Object.fromEntries(PLACEABLE_DECORATION_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(DYE_RECIPE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
                 ...Object.fromEntries(HOUSE_FURNITURE_DEFINITIONS.map((item) => [item.inventoryId, 0])),
+                [HOUSE_POT_LABEL_DEFINITION.inventoryId]: 0,
                 [HONEY_PRODUCT.id]: 0,
                 [SPRINKLER_DEFINITION.id]: 0,
                 [STONE_PATH_DEFINITION.inventoryId]: 0
@@ -7407,6 +7424,31 @@
         return { ok: true, code: 'crafted', furniture };
     }
 
+    function craftHousePotLabel(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const missingMaterials = Object.entries(HOUSE_POT_LABEL_DEFINITION.materials)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(state.inventory[itemId]) ? Math.max(0, Math.floor(state.inventory[itemId])) : 0
+            }))
+            .filter((material) => material.available < material.quantity);
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(HOUSE_POT_LABEL_DEFINITION.materials)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        state.inventory[HOUSE_POT_LABEL_DEFINITION.inventoryId] =
+            (Number.isFinite(state.inventory[HOUSE_POT_LABEL_DEFINITION.inventoryId])
+                ? Math.max(0, Math.floor(state.inventory[HOUSE_POT_LABEL_DEFINITION.inventoryId]))
+                : 0) + 1;
+        return { ok: true, code: 'crafted', item: HOUSE_POT_LABEL_DEFINITION, quantity: 1 };
+    }
+
     function buyHouseFurniture(state, furnitureId) {
         const furniture = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furnitureId);
         if (!furniture) {
@@ -7521,8 +7563,53 @@
         pot.cropId = crop.id;
         pot.growthHours = 0;
         pot.wateredDay = -1;
+        pot.plantedDay = Number.isInteger(state.day) && state.day > 0 ? state.day : null;
+        pot.label = null;
         discoverCrop(state, crop.id);
         return { ok: true, code: 'planted', crop };
+    }
+
+    function setHousePotLabel(state, potIndex, name, cropsById) {
+        if (!state || typeof state !== 'object' || !state.inventory || !Array.isArray(state.houseFurniture)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'house') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!Number.isInteger(potIndex) || potIndex < 0 || !state.houseFurniture[potIndex]) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        const pot = state.houseFurniture[potIndex];
+        if (pot.id !== HOUSE_POT_ID) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        const crop = pot.cropId && cropsById && cropsById[pot.cropId];
+        if (!isHousePotCropCompatible(crop)) {
+            return { ok: false, code: 'empty' };
+        }
+        const normalizedName = typeof name === 'string' ? name.trim() : '';
+        if (!normalizedName) {
+            return { ok: false, code: 'invalid-name' };
+        }
+        if (normalizedName.length > MAX_HOUSE_POT_LABEL_LENGTH) {
+            return { ok: false, code: 'name-too-long' };
+        }
+        if (!normalizeHousePotLabel(normalizedName)) {
+            return { ok: false, code: 'invalid-name' };
+        }
+        const inventoryId = HOUSE_POT_LABEL_DEFINITION.inventoryId;
+        const labelCount = Number.isFinite(state.inventory[inventoryId])
+            ? Math.max(0, Math.floor(state.inventory[inventoryId]))
+            : 0;
+        const hadLabel = Boolean(normalizeHousePotLabel(pot.label));
+        if (!hadLabel && labelCount < 1) {
+            return { ok: false, code: 'no-label' };
+        }
+        if (!hadLabel) {
+            state.inventory[inventoryId] = labelCount - 1;
+        }
+        pot.label = normalizedName;
+        return { ok: true, code: hadLabel ? 'renamed' : 'labeled', name: normalizedName, plantedDay: pot.plantedDay ?? null };
     }
 
     function waterHousePot(state, potIndex, cropsById) {
@@ -7581,6 +7668,8 @@
             pot.cropId = null;
             pot.growthHours = 0;
             pot.wateredDay = -1;
+            pot.plantedDay = null;
+            pot.label = null;
         } else {
             pot.growthHours = Math.max(0, crop.growth.hours - crop.growth.regrow_hours);
             pot.wateredDay = -1;
@@ -11517,6 +11606,7 @@
         for (const furniture of HOUSE_FURNITURE_DEFINITIONS) {
             inventoryIds.add(furniture.inventoryId);
         }
+        inventoryIds.add(HOUSE_POT_LABEL_DEFINITION.inventoryId);
         for (const npc of dialogues ? dialogues.npcs : []) {
             for (const entry of npc.dialogues) {
                 for (const condition of entry.conditions) {
@@ -12054,7 +12144,12 @@
                         growthHours: plantedCrop && Number.isFinite(furniture.growthHours)
                             ? Math.max(0, Math.min(plantedCrop.growth.hours, furniture.growthHours))
                             : 0,
-                        wateredDay: plantedCrop && furniture.wateredDay === state.day ? state.day : -1
+                        wateredDay: plantedCrop && furniture.wateredDay === state.day ? state.day : -1,
+                        plantedDay: plantedCrop && Number.isInteger(furniture.plantedDay) &&
+                            furniture.plantedDay > 0 && furniture.plantedDay <= state.day
+                            ? furniture.plantedDay
+                            : null,
+                        label: plantedCrop ? normalizeHousePotLabel(furniture.label) || null : null
                     });
                 } else {
                     state.houseFurniture.push({ id: furniture.id, x: furniture.x, y: furniture.y });
@@ -13063,6 +13158,7 @@
         PLOT_LABEL_COLORS,
         MAX_SNAIL_NICKNAME_LENGTH,
         MAX_DECORATION_NAME_LENGTH,
+        MAX_HOUSE_POT_LABEL_LENGTH,
         DECORATION_NAME_INTERACTION_RANGE,
         ACHIEVEMENT_DEFINITIONS,
         DEFAULT_FARM_NAME,
@@ -13114,6 +13210,7 @@
         DECORATION_DEFINITIONS,
         DYE_RECIPE_DEFINITIONS,
         HOUSE_FURNITURE_DEFINITIONS,
+        HOUSE_POT_LABEL_DEFINITION,
         FISH_DEFINITIONS,
         FISHING_TOURNAMENT_DAY,
         FISHING_TOURNAMENT_CYCLE_DAYS,
@@ -13552,6 +13649,8 @@
         getFootstepSurface,
         placeHouseFurniture,
         craftHouseFurniture,
+        craftHousePotLabel,
+        setHousePotLabel,
         harvestHousePot,
         interactHousePot,
         isHousePotReadyToHarvest,
@@ -16766,6 +16865,10 @@
         const nearbyPlotTarget = findNearbyPlotTarget();
         if (decorationTarget) {
             ui.prompt.textContent += ' · N · Nombrar decoración';
+        } else if (target.type === 'house-pot' && state.houseFurniture[target.index].cropId) {
+            ui.prompt.textContent += state.houseFurniture[target.index].label
+                ? ' · N · Cambiar etiqueta'
+                : ' · N · Etiquetar cultivo';
         } else if (target.type === 'plot' && rules.isFarmPlotUnlocked(state, target.index)) {
             ui.prompt.textContent += ' · N · Nombrar';
         }
@@ -21053,6 +21156,37 @@
             row.append(details, button);
             ui.houseFurnitureShopList.append(row);
         }
+        const labelRow = document.createElement('div');
+        labelRow.className = 'shop-item';
+        const labelDetails = document.createElement('span');
+        labelDetails.textContent = HOUSE_POT_LABEL_DEFINITION.name;
+        const labelNote = document.createElement('small');
+        const labelMaterials = Object.entries(HOUSE_POT_LABEL_DEFINITION.materials).map(([itemId, quantity]) =>
+            `${decorationMaterialNames[itemId] || itemId} ${state.inventory[itemId] || 0}/${quantity}`
+        ).join(' · ');
+        labelNote.textContent = `Materiales: ${labelMaterials} · En mochila: ${state.inventory[HOUSE_POT_LABEL_DEFINITION.inventoryId] || 0}`;
+        labelDetails.append(labelNote);
+        const labelButton = document.createElement('button');
+        labelButton.type = 'button';
+        labelButton.textContent = 'Fabricar';
+        labelButton.disabled = Object.entries(HOUSE_POT_LABEL_DEFINITION.materials)
+            .some(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity);
+        labelButton.addEventListener('click', () => {
+            const result = rules.craftHousePotLabel(state);
+            if (result.ok) {
+                playAudio('buy');
+            }
+            ui.shopMessage.textContent = result.ok
+                ? 'Fabricaste una etiqueta botánica.'
+                : 'No tienes los materiales necesarios.';
+            if (result.ok) {
+                updateHud();
+                saveGame();
+                renderShop();
+            }
+        });
+        labelRow.append(labelDetails, labelButton);
+        ui.houseFurnitureShopList.append(labelRow);
         ui.upgradeList.replaceChildren();
         for (const [upgradeId, upgrade] of Object.entries(UPGRADE_DEFINITIONS)) {
             const owned = state.upgrades[upgradeId];
@@ -24679,6 +24813,30 @@
         }
     }
 
+    function drawHousePotLabel(pot) {
+        if (!pot.label) {
+            return;
+        }
+        const x = pot.x + 16;
+        const y = pot.y - 12;
+        ctx.save();
+        ctx.fillStyle = '#735334';
+        ctx.fillRect(x + 5, y + 13, 2, 8);
+        ctx.fillStyle = '#f1dfaa';
+        ctx.fillRect(x, y, 46, 16);
+        ctx.strokeStyle = '#735334';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, 46, 16);
+        ctx.fillStyle = '#573e2d';
+        ctx.font = 'bold 6px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pot.label, x + 23, y + 5, 42);
+        ctx.font = '5px sans-serif';
+        ctx.fillText(Number.isInteger(pot.plantedDay) ? `Día ${pot.plantedDay}` : 'Día ?', x + 23, y + 12, 42);
+        ctx.restore();
+    }
+
     function drawHouseFurnitureItem(furniture, position) {
         const { x, y } = position;
         if (furniture.style === 'seat') {
@@ -24733,6 +24891,9 @@
                     ctx.fillRect(x + 8, y + 17 - leafHeight, 7, 5);
                     ctx.fillRect(x + 17, y + 14 - leafHeight, 8, 6);
                 }
+            }
+            if (crop && furniture.label) {
+                drawHousePotLabel(furniture);
             }
         }
     }
@@ -25887,6 +26048,43 @@
         return true;
     }
 
+    function renameNearbyHousePot() {
+        const target = findInteractionTarget();
+        if (!target || target.type !== 'house-pot') {
+            return false;
+        }
+        const pot = state.houseFurniture[target.index];
+        const crop = pot.cropId && cropById(pot.cropId);
+        if (!crop) {
+            showToast('Planta una flor o hierba antes de ponerle una etiqueta botánica.');
+            return true;
+        }
+        if (!pot.label && (state.inventory[HOUSE_POT_LABEL_DEFINITION.inventoryId] || 0) < 1) {
+            showToast('Fabrica una etiqueta botánica con 1 barro en la tienda.');
+            return true;
+        }
+        const name = global.prompt(
+            `Nombre botánico (máximo ${rules.MAX_HOUSE_POT_LABEL_LENGTH} caracteres):`,
+            pot.label || crop.name
+        );
+        if (name === null) {
+            return true;
+        }
+        const result = rules.setHousePotLabel(state, target.index, name, cropsById);
+        if (!result.ok) {
+            playAudio('error');
+            showToast(result.code === 'name-too-long'
+                ? `La etiqueta no puede superar ${rules.MAX_HOUSE_POT_LABEL_LENGTH} caracteres.`
+                : 'Usa letras o números y separa las palabras con espacios, guiones o apóstrofos.');
+            return true;
+        }
+        saveGame();
+        setPrompt();
+        playAudio('reward');
+        showToast(`La maceta ahora identifica «${result.name}», sembrada el día ${result.plantedDay || 'desconocido'}.`);
+        return true;
+    }
+
     function renameNearbyPlot() {
         const target = findNearbyPlotTarget();
         if (!target) {
@@ -26158,7 +26356,7 @@
             colorNearbyPlot();
         } else if (event.code === 'KeyN') {
             event.preventDefault();
-            if (!renameNearbyDecoration()) {
+            if (!renameNearbyDecoration() && !renameNearbyHousePot()) {
                 renameNearbyPlot();
             }
         } else if (event.code === 'Escape') {

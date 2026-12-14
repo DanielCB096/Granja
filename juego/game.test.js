@@ -80,6 +80,14 @@ test('el modo fotografía ofrece controles propios y descarga el canvas como PNG
     assert.match(gameSource, /rules\.getPhotoModeFramePolicy\(photoModeActive\)/);
 });
 
+test('las etiquetas botánicas se pueden fabricar, aplicar y mostrar junto a la maceta', () => {
+    assert.match(gameSource, /function craftHousePotLabel\(state\)/);
+    assert.match(gameSource, /function renameNearbyHousePot\(\)/);
+    assert.match(gameSource, /rules\.setHousePotLabel\(state, target\.index, name, cropsById\)/);
+    assert.match(gameSource, /function drawHousePotLabel\(pot\)/);
+    assert.match(gameSource, /drawHousePotLabel\(furniture\)/);
+});
+
 function prepareGoatStableUpgradeResources(state) {
     state.coins = rules.GOAT_STABLE_DEFINITION.cost + rules.GOAT_STABLE_UPGRADES
         .reduce((total, upgrade) => total + upgrade.cost, 0);

@@ -38,6 +38,7 @@ Abre `http://localhost:8000/juego/` en el navegador. El servidor es necesario pa
 - En el Bosque de los Susurros sigue el sendero hasta el manantial y habla con Lira, la guía del bosque.
 - `Q`: abrir el menú de semillas con el planificador de siembras; cada semilla muestra su tiempo de crecimiento, temporadas y margen para madurar con riego diario. Revisarlo no consume semillas ni cambia las parcelas; las variedades del invernadero se distinguen aunque todavía no esté construido.
 - En la tienda compra decoraciones; fabrica una caja-nido con una hierba aromática, un barro y una flor silvestre. En la granja pulsa `P` para elegir una y `E` para colocarla delante de ti. `Escape` cancela; los edificios, parcelas, vecinos y objetos ocupados no se pueden tapar. En el mismo menú fabrica tintes con bayas, hierbas aromáticas o setas y aplícalos a las decoraciones colocadas.
+- En la tienda fabrica etiquetas botánicas con 1 barro; planta una flor o hierba en una maceta de casa y pulsa `N` para ponerle un nombre de hasta 16 caracteres. La placa muestra también el día de siembra y cambiar el nombre no consume otra etiqueta.
 - Pulsa `O` para abrir el armario y cambiar entre los atuendos desbloqueados al cosechar, completar encargos o cultivar variedades; la selección se guarda.
 - `1`–`4`: seleccionar rápidamente una de las cuatro semillas comunes disponibles.
 - Acércate al tablón junto al huerto y pulsa `E` para consultar los encargos; entrégalos desde tu mochila a cambio de monedas.
