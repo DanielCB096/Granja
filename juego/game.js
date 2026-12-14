@@ -286,6 +286,16 @@
     const GOAT_STABLE_SITE = Object.freeze({ x: 95, y: 260 });
     const GOAT_STABLE_BLOCKER = Object.freeze({ x: 66, y: 227, w: 58, h: 35 });
     const GOAT_STABLE_INTERACTION_RADIUS = 58;
+    const SHEEP_PEN_SITE = Object.freeze({ x: 340, y: 140 });
+    const SHEEP_PEN_BLOCKER = Object.freeze({ x: 311, y: 107, w: 58, h: 35 });
+    const SHEEP_PEN_INTERACTION_RADIUS = 58;
+    const SHEEP_PEN_DEFINITION = Object.freeze({
+        cost: 85,
+        materials: Object.freeze({ barro: 2, hierba_aromatica: 2 })
+    });
+    const SHEEP_PEN_CAPACITY = 2;
+    const SHEEP_PEN_STARTING_SHEEP = 2;
+    const SHEEP_PEN_FEED_ITEM_ID = 'zanahoria';
     const GOAT_STABLE_DEFINITION = Object.freeze({
         cost: 70,
         materials: Object.freeze({ barro: 2, hierba_aromatica: 1 })
@@ -659,6 +669,7 @@
         { id: 'sillon', inventoryId: 'mueble_sillon', name: 'Sillón de lino', cost: 28, style: 'seat' },
         { id: 'estanteria', inventoryId: 'mueble_estanteria', name: 'Estantería', cost: 34, style: 'shelf' },
         { id: 'mesa_auxiliar', inventoryId: 'mueble_mesa_auxiliar', name: 'Mesa auxiliar', cost: 22, style: 'table' },
+        { id: 'manta_lana', inventoryId: 'mueble_manta_lana', name: 'Manta de lana', materials: { lana: 2, hierba_aromatica: 1 }, style: 'blanket' },
         { id: HOUSE_POT_ID, inventoryId: 'mueble_maceta', name: 'Maceta de interior', materials: { barro: 2 }, style: 'plant' }
     ];
     const HOUSE_POT_LABEL_DEFINITION = {
@@ -1092,6 +1103,7 @@
     const GOLDEN_FEATHER_PRODUCT = Object.freeze({ id: 'pluma_dorada', name: 'Pluma dorada', sell: 30 });
     const GOLDEN_EGG_PRODUCT = Object.freeze({ id: 'huevo_dorado', name: 'Huevo dorado', sell: 42 });
     const GOAT_CHEESE_PRODUCT = Object.freeze({ id: 'queso_cabra', name: 'Queso de cabra', sell: 34 });
+    const SHEEP_WOOL_PRODUCT = Object.freeze({ id: 'lana', name: 'Lana', sell: 18 });
     const CREAMY_MILK_PRODUCT = Object.freeze({ id: 'leche_cremosa', name: 'Leche cremosa', sell: 38 });
     const ANIMAL_AFFINITY_REWARDS = Object.freeze({
         chicken: Object.freeze([
@@ -1101,7 +1113,8 @@
         goat: Object.freeze([
             Object.freeze({ level: 3, item: GOAT_CHEESE_PRODUCT }),
             Object.freeze({ level: 6, item: CREAMY_MILK_PRODUCT })
-        ])
+        ]),
+        sheep: Object.freeze([])
     });
     const ANIMAL_AFFINITY_REWARD_PRODUCTS = Object.freeze([
         GOLDEN_FEATHER_PRODUCT,
@@ -2769,7 +2782,7 @@
         return cropItems.concat(FISH_DEFINITIONS, MAIL_ITEMS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
             cookedItems, preservedItems, decorationItems, dyeItems,
             [GEODE_DEFINITION, SPRINKLER_DEFINITION, STONE_PATH_DEFINITION, HONEY_PRODUCT, CHICKEN_EGG_PRODUCT,
-                GOAT_STABLE_MILK_PRODUCT], ANIMAL_AFFINITY_REWARD_PRODUCTS)
+                GOAT_STABLE_MILK_PRODUCT, SHEEP_WOOL_PRODUCT], ANIMAL_AFFINITY_REWARD_PRODUCTS)
             .filter((item) => item && item.id && !seen.has(item.id) && seen.add(item.id));
     }
 
@@ -4535,8 +4548,7 @@
         const cropProducts = getCropDefinitions(crops).map((crop) => crop.product);
         const products = cropProducts.concat(FISH_DEFINITIONS, WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
             COOKING_RECIPES.map((recipe) => recipe.product), getPreservedProductDefinitions(crops),
-            HONEY_PRODUCT, CHICKEN_EGG_PRODUCT, GOAT_STABLE_MILK_PRODUCT, RABBIT_FIBER_PRODUCT,
-            ANIMAL_AFFINITY_REWARD_PRODUCTS);
+            HONEY_PRODUCT, CHICKEN_EGG_PRODUCT, GOAT_STABLE_MILK_PRODUCT, RABBIT_FIBER_PRODUCT,             HONEY_PRODUCT, CHICKEN_EGG_PRODUCT, GOAT_STABLE_MILK_PRODUCT, SHEEP_WOOL_PRODUCT,            ANIMAL_AFFINITY_REWARD_PRODUCTS);
         const seen = new Set();
         return products.filter((product) => {
             if (!product || !product.id || product.sellable === false || seen.has(product.id)) {
@@ -4636,7 +4648,7 @@
         addItems(cropDefinitions.map((crop) => crop.product), 'crops');
         addItems(FISH_DEFINITIONS, 'fish');
         addItems(MAIL_ITEMS.concat(WILD_RESOURCE_DEFINITIONS, MINERAL_DEFINITIONS,
-            [GEODE_DEFINITION, HONEY_PRODUCT, GOAT_STABLE_MILK_PRODUCT, RABBIT_FIBER_PRODUCT,
+            [GEODE_DEFINITION, HONEY_PRODUCT, GOAT_STABLE_MILK_PRODUCT, RABBIT_FIBER_PRODUCT, SHEEP_WOOL_PRODUCT,
                 SPRINKLER_DEFINITION, FIREFLY_ITEM],
             ANIMAL_AFFINITY_REWARD_PRODUCTS), 'resources');
         addItems(COOKING_RECIPES.filter((recipe) => recipe.product.sellable !== false || recipe.kind === 'infusion')
@@ -5790,8 +5802,7 @@
                 [FIREFLY_NET_ITEM.id]: 1,
                 [CHICKEN_EGG_PRODUCT.id]: 0,
                 [GOAT_STABLE_MILK_PRODUCT.id]: 0,
-                [RABBIT_FIBER_PRODUCT.id]: 0,
-                ...Object.fromEntries(ANIMAL_AFFINITY_REWARD_PRODUCTS.map((item) => [item.id, 0])),
+                [RABBIT_FIBER_PRODUCT.id]: 0,                 [SHEEP_WOOL_PRODUCT.id]: 0,                ...Object.fromEntries(ANIMAL_AFFINITY_REWARD_PRODUCTS.map((item) => [item.id, 0])),
                 ...Object.fromEntries(FISH_DEFINITIONS.map((fish) => [fish.id, 0])),
                 ...Object.fromEntries(MAIL_ITEMS.map((item) => [item.id, 0])),
                 ...Object.fromEntries(WILD_RESOURCE_DEFINITIONS.map((resource) => [resource.id, 0])),
@@ -5861,8 +5872,7 @@
             beehives: [],
             chickenCoop: emptyChickenCoop(),
             goatStable: emptyGoatStable(),
-            rabbitHutch: emptyRabbitHutch(),
-            creatureRefuge: emptyCreatureRefuge(),
+            rabbitHutch: emptyRabbitHutch(),             sheepPen: emptySheepPen(),            creatureRefuge: emptyCreatureRefuge(),
             farmMonumentStage: 0,
             farmSpecializationId: null,
             greenhouseBuilt: false,
@@ -9113,6 +9123,19 @@
         };
     }
 
+    function emptySheepPen() {
+        return {
+            built: false,
+            capacity: SHEEP_PEN_CAPACITY,
+            sheep: 0,
+            animals: [],
+            fedToday: 0,
+            feedDay: null,
+            woolReady: 0,
+            lastWoolDay: null
+        };
+    }
+
     function getGoatStableCapacity(upgradeLevel) {
         const level = Number.isInteger(upgradeLevel)
             ? Math.max(0, Math.min(GOAT_STABLE_UPGRADES.length, upgradeLevel))
@@ -9432,6 +9455,14 @@
                 GOAT_STABLE_INTERACTION_RADIUS);
     }
 
+    function isNearSheepPen(state) {
+        const player = state && state.player;
+        return Boolean(state && state.location === 'farm' && player &&
+            Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - SHEEP_PEN_SITE.x, player.y + 24 - SHEEP_PEN_SITE.y) <
+                SHEEP_PEN_INTERACTION_RADIUS);
+    }
+
     function getFarmAnimalGroupForCare(state, species) {
         if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
             Array.isArray(state.inventory) || !Number.isInteger(state.day) || state.day < 1) {
@@ -9441,18 +9472,26 @@
             ? state.chickenCoop
             : species === 'goat'
                 ? state.goatStable
-                : null;
+                : species === 'sheep'
+                    ? state.sheepPen
+                    : null;
         if (!group) {
             return { ok: false, code: 'invalid-animal-type' };
         }
         if (state.location !== 'farm') {
             return { ok: false, code: 'wrong-location' };
         }
-        if (!(species === 'chicken' ? isNearChickenCoop(state) : isNearGoatStable(state))) {
+        const isNearGroup = species === 'chicken'
+            ? isNearChickenCoop(state)
+            : species === 'goat'
+                ? isNearGoatStable(state)
+                : isNearSheepPen(state);
+        if (!isNearGroup) {
             return { ok: false, code: 'too-far' };
         }
         if (!group.built) {
-            return { ok: false, code: species === 'chicken' ? 'coop-not-built' : 'stable-not-built' };
+            const code = species === 'chicken' ? 'coop-not-built' : species === 'goat' ? 'stable-not-built' : 'pen-not-built';
+            return { ok: false, code };
         }
         return { ok: true, group };
     }
@@ -9501,7 +9540,9 @@
             return { ok: false, code: 'invalid-quantity' };
         }
         const group = target.group;
-        const animalCount = species === 'chicken' ? group.chickens : group.goats;
+        const animalCount = species === 'chicken'
+            ? group.chickens
+            : species === 'goat' ? group.goats : group.sheep;
         const fedToday = group.feedDay === state.day
             ? Math.max(0, Math.min(animalCount, Number.isFinite(group.fedToday) ? Math.floor(group.fedToday) : 0))
             : 0;
@@ -9532,7 +9573,9 @@
             }
         }
 
-        const feedItemId = species === 'chicken' ? 'maiz' : GOAT_STABLE_FEED_ITEM_ID;
+        const feedItemId = species === 'chicken'
+            ? 'maiz'
+            : species === 'sheep' ? SHEEP_PEN_FEED_ITEM_ID : GOAT_STABLE_FEED_ITEM_ID;
         const availableFeed = Number.isFinite(state.inventory[feedItemId])
             ? Math.max(0, Math.floor(state.inventory[feedItemId]))
             : 0;
@@ -9609,6 +9652,56 @@
 
     function feedGoatStable(state, quantity = 1, animalId) {
         return feedFarmAnimalGroup(state, 'goat', quantity, animalId);
+    }
+
+    function buildSheepPen(state) {
+        if (!state || typeof state !== 'object' || !Number.isFinite(state.coins) ||
+            !Number.isInteger(state.day) || state.day < 1 || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearSheepPen(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.sheepPen && state.sheepPen.built) {
+            return { ok: false, code: 'already-built' };
+        }
+        if (state.coins < SHEEP_PEN_DEFINITION.cost) {
+            return { ok: false, code: 'not-enough-coins', cost: SHEEP_PEN_DEFINITION.cost };
+        }
+        const missingMaterials = Object.entries(SHEEP_PEN_DEFINITION.materials)
+            .filter(([itemId, quantity]) => !Number.isFinite(state.inventory[itemId]) ||
+                Math.floor(state.inventory[itemId]) < quantity)
+            .map(([itemId, quantity]) => ({ itemId, quantity }));
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missing: missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(SHEEP_PEN_DEFINITION.materials)) {
+            state.inventory[itemId] = Math.floor(state.inventory[itemId]) - quantity;
+        }
+        state.coins -= SHEEP_PEN_DEFINITION.cost;
+        state.sheepPen = {
+            ...emptySheepPen(),
+            built: true,
+            sheep: SHEEP_PEN_STARTING_SHEEP,
+            animals: createFarmAnimalRoster('sheep', SHEEP_PEN_STARTING_SHEEP),
+            feedDay: state.day
+        };
+        return {
+            ok: true,
+            code: 'built',
+            cost: SHEEP_PEN_DEFINITION.cost,
+            sheep: SHEEP_PEN_STARTING_SHEEP,
+            capacity: SHEEP_PEN_CAPACITY
+        };
+    }
+
+    function feedSheepPen(state, quantity = 1, animalId) {
+        return feedFarmAnimalGroup(state, 'sheep', quantity, animalId);
     }
 
     function upgradeGoatStable(state) {
@@ -9695,6 +9788,49 @@
         state.inventory[GOAT_STABLE_MILK_PRODUCT.id] = availableMilk + quantity;
         stable.milkReady = 0;
         return { ok: true, code: 'collected', quantity };
+    }
+
+    function collectSheepWool(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearSheepPen(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const pen = state.sheepPen;
+        if (!pen || !pen.built) {
+            return { ok: false, code: 'pen-not-built' };
+        }
+        const quantity = Number.isFinite(pen.woolReady) ? Math.max(0, Math.floor(pen.woolReady)) : 0;
+        if (quantity < 1) {
+            return { ok: false, code: 'not-ready' };
+        }
+        const availableWool = Number.isFinite(state.inventory[SHEEP_WOOL_PRODUCT.id])
+            ? Math.max(0, Math.floor(state.inventory[SHEEP_WOOL_PRODUCT.id]))
+            : 0;
+        state.inventory[SHEEP_WOOL_PRODUCT.id] = availableWool + quantity;
+        pen.woolReady = 0;
+        return { ok: true, code: 'collected', quantity };
+    }
+
+    function advanceSheepPenDay(state, day, events) {
+        const pen = state && state.sheepPen;
+        if (!pen || !pen.built || !Array.isArray(pen.animals) || !Array.isArray(events)) {
+            return;
+        }
+        const caredSheep = pen.animals.filter((animal) => animal.lastFeedDay === day - 1 &&
+            animal.lastPetDay === day - 1).length;
+        if (caredSheep > 0) {
+            pen.woolReady = Math.min(999, Math.max(0, pen.woolReady) + caredSheep);
+            pen.lastWoolDay = day;
+            events.push({ type: 'sheep-pen-wool-ready', quantity: caredSheep });
+        }
+        pen.feedDay = day;
+        pen.fedToday = 0;
     }
 
     function advanceGoatStableDay(state, day, events) {
@@ -9985,6 +10121,28 @@
         hutch.feedDay = day;
         hutch.fedToday = hutch.rabbits.filter((rabbit) => rabbit.lastFeedDay === day).length;
         return hutch;
+    }
+
+    function normalizeSheepPen(rawPen, day) {
+        const pen = emptySheepPen();
+        if (!rawPen || typeof rawPen !== 'object' || Array.isArray(rawPen) || rawPen.built !== true) {
+            return pen;
+        }
+        pen.built = true;
+        pen.sheep = Number.isFinite(rawPen.sheep)
+            ? Math.max(1, Math.min(SHEEP_PEN_CAPACITY, Math.floor(rawPen.sheep)))
+            : SHEEP_PEN_STARTING_SHEEP;
+        pen.woolReady = Number.isFinite(rawPen.woolReady)
+            ? Math.min(999, Math.max(0, Math.floor(rawPen.woolReady)))
+            : 0;
+        pen.lastWoolDay = Number.isInteger(rawPen.lastWoolDay) && rawPen.lastWoolDay > 0 &&
+            rawPen.lastWoolDay <= day ? rawPen.lastWoolDay : null;
+        pen.feedDay = day;
+        pen.fedToday = rawPen.feedDay === day && Number.isFinite(rawPen.fedToday)
+            ? Math.max(0, Math.min(pen.sheep, Math.floor(rawPen.fedToday)))
+            : 0;
+        pen.animals = normalizeFarmAnimalRoster(rawPen.animals, 'sheep', pen.sheep, day, pen.fedToday);
+        return pen;
     }
 
     function meetRainbowCreature(state) {
@@ -11617,6 +11775,7 @@
                 advanceChickenCoopDay(state, state.day, events);
                 advanceGoatStableDay(state, state.day, events);
                 advanceRabbitHutchDay(state, state.day, events);
+                advanceSheepPenDay(state, state.day, events);
                 state.rainbowDay = rainbowDayAfterRain(
                     previousWeather,
                     state.day,
@@ -12565,6 +12724,7 @@
         inventoryIds.add(CHICKEN_EGG_PRODUCT.id);
         inventoryIds.add(GOAT_STABLE_MILK_PRODUCT.id);
         inventoryIds.add(RABBIT_FIBER_PRODUCT.id);
+        inventoryIds.add(SHEEP_WOOL_PRODUCT.id);
         for (const item of ANIMAL_AFFINITY_REWARD_PRODUCTS) {
             inventoryIds.add(item.id);
         }
@@ -12640,6 +12800,7 @@
         state.chickenCoop = normalizeChickenCoop(raw.chickenCoop, state.day);
         state.goatStable = normalizeGoatStable(raw.goatStable, state.day);
         state.rabbitHutch = normalizeRabbitHutch(raw.rabbitHutch, state.day);
+        state.sheepPen = normalizeSheepPen(raw.sheepPen, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
         state.dayAlarms = normalizeDayAlarms(raw.dayAlarms);
         state.personalTasks = normalizePersonalTasks(raw.personalTasks);
@@ -14230,6 +14391,10 @@
         CHICKEN_EGG_INCUBATION_DAYS,
         GOAT_STABLE_SITE,
         GOAT_STABLE_DEFINITION,
+        SHEEP_PEN_SITE,
+        SHEEP_PEN_DEFINITION,
+        SHEEP_PEN_CAPACITY,
+        SHEEP_PEN_STARTING_SHEEP,
         GOAT_STABLE_CAPACITY,
         GOAT_STABLE_STARTING_GOATS,
         GOAT_STABLE_UPGRADES,
@@ -14442,6 +14607,7 @@
         buildAmphibianPond,
         buildChickenCoop,
         buildGoatStable,
+        buildSheepPen,
         petFarmAnimal,
         upgradeGoatStable,
         catchFish,
@@ -14455,7 +14621,9 @@
         collectChickenCoopEggs,
         incubateChickenEgg,
         feedGoatStable,
+        feedSheepPen,
         collectGoatMilk,
+        collectSheepWool,
         collectFishPondOutput,
         isRainbowActive,
         isNighttime,
@@ -15157,6 +15325,11 @@
         rabbitHutchActions: document.getElementById('rabbit-hutch-actions'),
         rabbitHutchMessage: document.getElementById('rabbit-hutch-message'),
         rabbitHutchCloseButton: document.getElementById('rabbit-hutch-close'),
+        sheepPenPanel: document.getElementById('sheep-pen-panel'),
+        sheepPenSummary: document.getElementById('sheep-pen-summary'),
+        sheepPenActions: document.getElementById('sheep-pen-actions'),
+        sheepPenMessage: document.getElementById('sheep-pen-message'),
+        sheepPenCloseButton: document.getElementById('sheep-pen-close'),
         snailRacePanel: document.getElementById('snail-race-panel'),
         snailRaceSummary: document.getElementById('snail-race-summary'),
         snailRaceLeagueSummary: document.getElementById('snail-race-league-summary'),
@@ -15565,6 +15738,7 @@
     let chickenCoopOpen = false;
     let goatStableOpen = false;
     let rabbitHutchOpen = false;
+    let sheepPenOpen = false;
     let photoModeActive = false;
     let lastTimestamp = 0;
     let saveElapsed = 0;
@@ -16991,8 +17165,7 @@
             achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || butterflyGuideOpen ||
             fireflyGuideOpen || cookingOpen || preservingOpen || seedPressOpen || fruitNurseryOpen || sharedMealOpen ||
             seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen || storageChestOpen || fishPondOpen ||
-            chickenCoopOpen || goatStableOpen || rabbitHutchOpen || harvestShowcaseOpen || weatherJournalOpen || cropRotationJournalOpen ||
-            explorationJournalOpen || mountainExpeditionOpen || farmLedgerOpen || farmStatisticsOpen || daySummaryOpen ||
+            chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen || harvestShowcaseOpen || weatherJournalOpen || cropRotationJournalOpen ||            explorationJournalOpen || mountainExpeditionOpen || farmLedgerOpen || farmStatisticsOpen || daySummaryOpen ||
             controlsPanelOpen || pocketMapOpen || dialogueHistoryOpen || dayAlarmsOpen || !ui.snailRacePanel.hidden ||
             !ui.savePanel.hidden) {
             return;
@@ -17037,8 +17210,7 @@
 
     function openFarmStatisticsPanel() {
         if (farmStatisticsOpen || cropRotationJournalOpen || explorationJournalOpen || dialogueHistoryOpen || daySummaryOpen ||
-            pocketMapOpen || weatherJournalOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || rabbitHutchOpen ||
-            harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen ||
+            pocketMapOpen || weatherJournalOpen || controlsPanelOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || rabbitHutchOpen || sheepPenOpen ||            harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || forgeOpen || travelingMerchantOpen || seedMenuOpen ||
             decorationMenuOpen || ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen ||
             postcardAlbumOpen || birdGuideOpen || fireflyGuideOpen || fishGuideOpen || cookingOpen || preservingOpen ||
             seedPressOpen || fruitNurseryOpen || sharedMealOpen || seasonalFairOpen || museumOpen || barterOpen || outfitMenuOpen ||
@@ -17924,6 +18096,10 @@
             ui.prompt.textContent = 'Conejera abierta · cuida a los conejos rescatados o pulsa Escape para cerrar.';
             return;
         }
+        if (sheepPenOpen) {
+            ui.prompt.textContent = 'Aprisco abierto · cuida a las ovejas o pulsa Escape para cerrar.';
+            return;
+        }
         if (storageChestOpen) {
             ui.prompt.textContent = 'Cofre abierto · guarda o retira objetos, o pulsa Escape para cerrar.';
             return;
@@ -18141,7 +18317,10 @@
             ui.prompt.textContent = site
                 ? `E · Rescatar a ${site.name} · conejo silvestre del prado`
                 : 'E · Rescatar conejo silvestre';
-        } else if (target.type === 'greenhouse-door') {
+        } else if (target.type === 'sheep-pen') {
+            ui.prompt.textContent = state.sheepPen.built
+                ? 'E · Gestionar el aprisco de ovejas'
+                : `E · Construir el aprisco · ${SHEEP_PEN_DEFINITION.cost} monedas, 2 barro y 2 hierbas aromáticas`;        } else if (target.type === 'greenhouse-door') {
             ui.prompt.textContent = 'E · Entrar en el invernadero';
         } else if (target.type === 'greenhouse-exit') {
             ui.prompt.textContent = 'E · Salir a la granja';
@@ -18682,6 +18861,9 @@
         }
         if (state.location === 'farm' && distanceTo(GOAT_STABLE_SITE.x, GOAT_STABLE_SITE.y) < GOAT_STABLE_INTERACTION_RADIUS) {
             return { type: 'goat-stable' };
+        }
+        if (state.location === 'farm' && distanceTo(SHEEP_PEN_SITE.x, SHEEP_PEN_SITE.y) < SHEEP_PEN_INTERACTION_RADIUS) {
+            return { type: 'sheep-pen' };
         }
         if (state.location === 'village' &&
             distanceTo(VILLAGE_BARTER_STALL.centerX, VILLAGE_BARTER_STALL.centerY) < VILLAGE_BARTER_STALL.interactionRadius) {
@@ -20009,8 +20191,7 @@
             decorationMenuOpen || decorationPlacementMode || ordersOpen || rumorBoardOpen || almanacOpen ||
             achievementOpen || creatureAlbumOpen || postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen ||
             sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || seedPressOpen ||
-            fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || weatherJournalOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
-            !ui.savePanel.hidden) {
+            fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen || weatherJournalOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||            !ui.savePanel.hidden) {
             return;
         }
         fishGuideOpen = true;
@@ -20432,8 +20613,7 @@
             travelingMerchantOpen || seedOrderOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
             ordersOpen || rumorBoardOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen ||
             fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || sharedMealOpen || harvestShowcaseOpen ||
-            seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen ||
-            outfitMenuOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || !ui.savePanel.hidden) {
+            seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen ||            outfitMenuOpen || pocketMapOpen || weatherJournalOpen || controlsPanelOpen || !ui.savePanel.hidden) {
             return;
         }
         postcardAlbumOpen = true;
@@ -20825,8 +21005,7 @@
             distanceTo(FARM_SEED_PRESS_SITE.centerX, FARM_SEED_PRESS_SITE.centerY) >= FARM_SEED_PRESS_SITE.interactionRadius ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
             ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen ||
-            seedPressOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
-            return;
+            seedPressOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen || !ui.savePanel.hidden) {            return;
         }
         seedPressOpen = true;
         playAudio('menu');
@@ -20848,8 +21027,7 @@
         if (!state.fruitNurseryBuilt || !rules.isNearFruitNursery(state) || dialogue || giftMenuOpen || shopOpen ||
             seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen ||
             achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || seedPressOpen || fruitNurseryOpen ||
-            storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
-            return;
+            storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen || !ui.savePanel.hidden) {            return;
         }
         fruitNurseryOpen = true;
         playAudio('menu');
@@ -20869,7 +21047,7 @@
     }
 
     function openCooking() {
-        if (harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || seedPressOpen || storageChestOpen || fishPondOpen || outfitMenuOpen || !ui.savePanel.hidden) {
+        if (harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || preservingOpen || seedPressOpen || storageChestOpen || fishPondOpen || sheepPenOpen || outfitMenuOpen || !ui.savePanel.hidden) {
             return;
         }
         cookingOpen = true;
@@ -21055,8 +21233,7 @@
 
     function openFishPond() {
         if (state.location !== 'farm' || distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) >= FISH_POND_INTERACTION_RADIUS ||
-            !state.fishPond.built || dialogue || giftMenuOpen || shopOpen || storageChestOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
-            return;
+            !state.fishPond.built || dialogue || giftMenuOpen || shopOpen || storageChestOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen || !ui.savePanel.hidden) {            return;
         }
         fishPondOpen = true;
         keys.clear();
@@ -21075,7 +21252,7 @@
     }
 
     function appendFarmAnimalCareRows(container, species, animals, feedCount, handleAction) {
-        const animalLabel = species === 'chicken' ? 'Gallina' : 'Cabra';
+        const animalLabel = species === 'chicken' ? 'Gallina' : species === 'sheep' ? 'Oveja' : 'Cabra';
         const feedLabel = species === 'chicken' ? 'Dar 1 maíz' : 'Dar 1 zanahoria';
         for (const [index, animal] of animals.entries()) {
             const row = document.createElement('div');
@@ -21089,7 +21266,8 @@
             petButton.type = 'button';
             petButton.textContent = 'Acariciar';
             petButton.setAttribute('aria-label', `Acariciar a ${animalLabel.toLowerCase()} ${index + 1}`);
-            petButton.disabled = animal.lastPetDay === state.day || animal.affinity >= ANIMAL_AFFINITY_MAX;
+            petButton.disabled = animal.lastPetDay === state.day ||
+                (species !== 'sheep' && animal.affinity >= ANIMAL_AFFINITY_MAX);
             petButton.addEventListener('click', () => handleAction('pet', animal.id));
             const feedButton = document.createElement('button');
             feedButton.type = 'button';
@@ -21181,8 +21359,7 @@
     function openChickenCoopPanel() {
         if (state.location !== 'farm' || !state.chickenCoop.built ||
             distanceTo(CHICKEN_COOP_SITE.x, CHICKEN_COOP_SITE.y) >= CHICKEN_COOP_INTERACTION_RADIUS ||
-            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen ||
-            !ui.savePanel.hidden) {
+            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen ||            !ui.savePanel.hidden) {
             return;
         }
         chickenCoopOpen = true;
@@ -21286,8 +21463,7 @@
     function openGoatStablePanel() {
         if (state.location !== 'farm' || !state.goatStable.built ||
             distanceTo(GOAT_STABLE_SITE.x, GOAT_STABLE_SITE.y) >= GOAT_STABLE_INTERACTION_RADIUS ||
-            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen ||
-            !ui.savePanel.hidden) {
+            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen ||            !ui.savePanel.hidden) {
             return;
         }
         goatStableOpen = true;
@@ -21392,7 +21568,7 @@
     function openRabbitHutchPanel() {
         if (state.location !== 'farm' || !state.rabbitHutch.built || !isNearRabbitHutch(state) ||
             dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen ||
-            goatStableOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
+            goatStableOpen || rabbitHutchOpen || sheepPenOpen || !ui.savePanel.hidden) {
             return;
         }
         rabbitHutchOpen = true;
@@ -21408,6 +21584,86 @@
         keys.clear();
         ui.rabbitHutchPanel.hidden = true;
         canvas.focus();
+        setPrompt();
+    }
+
+    function renderSheepPenPanel() {
+        const pen = state.sheepPen;
+        const fedToday = pen.feedDay === state.day ? pen.fedToday : 0;
+        const carrots = state.inventory[SHEEP_PEN_FEED_ITEM_ID] || 0;
+        const woolInBag = state.inventory[SHEEP_WOOL_PRODUCT.id] || 0;
+        ui.sheepPenSummary.textContent =
+            `Ovejas: ${pen.sheep}/${pen.capacity} · Alimentadas hoy: ${fedToday}/${pen.sheep} · ` +
+            `Zanahorias: ${carrots} · Lana lista: ${pen.woolReady} · En mochila: ${woolInBag}.`;
+        ui.sheepPenActions.replaceChildren();
+        appendFarmAnimalCareRows(ui.sheepPenActions, 'sheep', pen.animals, carrots, handleSheepPenAction);
+
+        const collectButton = document.createElement('button');
+        collectButton.type = 'button';
+        collectButton.textContent = `Esquilar lana · ${pen.woolReady} ${pen.woolReady === 1 ? 'lista' : 'listas'}`;
+        collectButton.disabled = pen.woolReady < 1;
+        collectButton.addEventListener('click', () => handleSheepPenAction('collect'));
+        ui.sheepPenActions.append(collectButton);
+    }
+
+    function handleSheepPenAction(action, animalId) {
+        const result = action === 'pet'
+            ? rules.petFarmAnimal(state, 'sheep', animalId)
+            : action === 'feed'
+                ? rules.feedSheepPen(state, 1, animalId)
+                : rules.collectSheepWool(state);
+        if (!result.ok) {
+            const messages = {
+                'already-petted': 'Ya acariciaste a esa oveja hoy.',
+                'already-fed': 'Ya alimentaste a esa oveja hoy.',
+                'all-fed': 'Ya alimentaste a todas las ovejas por hoy.',
+                'not-enough-feed': 'Necesitas una zanahoria en la mochila para alimentar a una oveja.',
+                'not-ready': 'Todavía no hay lana lista para esquilar.'
+            };
+            ui.sheepPenMessage.textContent = messages[result.code] || 'Acércate al aprisco de la granja.';
+            renderSheepPenPanel();
+            return;
+        }
+        if (action === 'collect') {
+            ui.sheepPenMessage.textContent = `Esquilaste ${result.quantity} ${result.quantity === 1 ? 'vellón' : 'vellones'} de lana.`;
+        } else {
+            const sheepIndex = state.sheepPen.animals.findIndex((animal) => animal.id === animalId);
+            const sheepName = `Oveja ${sheepIndex + 1}`;
+            const affinityMessage = result.gained > 0
+                ? ` La confianza subió a ${result.affinity}/${ANIMAL_AFFINITY_MAX} (nivel ${result.level}/3).`
+                : ` Su confianza ya está al máximo (${ANIMAL_AFFINITY_MAX}/${ANIMAL_AFFINITY_MAX}).`;
+            ui.sheepPenMessage.textContent = action === 'pet'
+                ? `Acariciaste a ${sheepName}.${affinityMessage}`
+                : `Alimentaste a ${sheepName}. La lana estará lista mañana si también la cuidas.${affinityMessage}`;
+            if (result.reward) {
+                ui.sheepPenMessage.textContent += ` Objeto especial: ${result.reward.name}.`;
+            }
+        }
+        playAudio(action === 'collect' || result.reward ? 'reward' : 'plant');
+        updateHud();
+        saveGame();
+        renderSheepPenPanel();
+    }
+
+    function openSheepPenPanel() {
+        if (state.location !== 'farm' || !state.sheepPen.built ||
+            distanceTo(SHEEP_PEN_SITE.x, SHEEP_PEN_SITE.y) >= SHEEP_PEN_INTERACTION_RADIUS ||
+            dialogue || giftMenuOpen || shopOpen || storageChestOpen || fishPondOpen || chickenCoopOpen ||
+            goatStableOpen || sheepPenOpen || rabbitHutchOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        sheepPenOpen = true;
+        keys.clear();
+        ui.sheepPenMessage.textContent = '';
+        renderSheepPenPanel();
+        ui.sheepPenPanel.hidden = false;
+        ui.sheepPenCloseButton.focus();
+    }
+
+    function closeSheepPenPanel() {
+        sheepPenOpen = false;
+        keys.clear();
+        ui.sheepPenPanel.hidden = true;        canvas.focus();
         setPrompt();
     }
 
@@ -23350,8 +23606,7 @@
         if (!ui.snailRacePanel.hidden) {
             return;
         }
-        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || fishGuideOpen || postcardAlbumOpen || seedOrderOpen || fruitNurseryOpen) {
-            return;
+        if (storageChestOpen || weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen || fishGuideOpen || postcardAlbumOpen || seedOrderOpen || fruitNurseryOpen) {            return;
         }
         if (preservingOpen) {
             return;
@@ -23762,6 +24017,27 @@
             setPrompt();
             saveGame();
             return;
+        }
+        if (target.type === 'sheep-pen') {
+            if (state.sheepPen.built) {
+                openSheepPenPanel();
+                return;
+            }
+            const result = rules.buildSheepPen(state);
+            if (!result.ok) {
+                playAudio('error');
+                showToast(result.code === 'not-enough-coins'
+                    ? `Necesitas ${result.cost} monedas para construir el aprisco.`
+                    : result.code === 'not-enough-materials'
+                        ? 'Necesitas 2 de barro y 2 hierbas aromáticas para construir el aprisco.'
+                        : 'Acércate al sitio del aprisco en la granja para construirlo.');
+                return;
+            }
+            playAudio('reward');
+            showToast('Construiste el aprisco con dos ovejas.');
+            updateHud();
+            saveGame();
+            openSheepPenPanel();            return;
         }
         if (target.type === 'forge') {
             openForge();
@@ -24246,18 +24522,18 @@
             return;
         }
 
-        const result = rules.sleep(state, cropsById, data.evolutions.evolutions);
-        if (!result.ok) {
+        const sleepResult = rules.sleep(state, cropsById, data.evolutions.evolutions);
+        if (!sleepResult.ok) {
             playAudio('error');
-            showToast(result.code === 'expedition-choice-pending'
+            showToast(sleepResult.code === 'expedition-choice-pending'
                 ? 'Resuelve la decisión de tu expedición antes de dormir.'
                 : 'Todavía hay luz. Vuelve cuando sean las 20:00.');
             return;
         }
         playAudio('sleep');
-        processEvents(result.events);
-        openDaySummary(result.summary);
-        const sprinklerEvent = result.events.find((event) => event.type === 'sprinklers-watered');
+        processEvents(sleepResult.events);
+        openDaySummary(sleepResult.summary);
+        const sprinklerEvent = sleepResult.events.find((event) => event.type === 'sprinklers-watered');
         showToast(sprinklerEvent
             ? `Comienza el día ${state.day}. Los aspersores regaron ${sprinklerEvent.count} ${sprinklerEvent.count === 1 ? 'parcela' : 'parcelas'}.`
             : `Comienza el día ${state.day}.`);
@@ -24353,9 +24629,8 @@
             } else if (event.type === 'rabbit-hutch-fiber-ready') {
                 playAudio('reward');
                 showToast(`Los conejos rescatados produjeron ${event.quantity} ${event.quantity === 1 ? 'fibra suave' : 'fibras suaves'}.`);
-                if (rabbitHutchOpen) {
-                    renderRabbitHutchPanel();
-                }
+                if (rabbitHutchOpen || sheepPenOpen) {
+                    renderRabbitHutchPanel();                }
             }
         }
         const alarmEvents = events.filter((event) => event.type === 'day-alarm');
@@ -24389,6 +24664,10 @@
             : [];
         const rabbitHutchBlockers = state.location === 'farm' && state.rabbitHutch.built
             ? [RABBIT_HUTCH_BLOCKER].filter((blocker) =>
+                !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
+            : [];
+        const sheepPenBlockers = state.location === 'farm' && state.sheepPen.built
+            ? [SHEEP_PEN_BLOCKER].filter((blocker) =>
                 !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
         const fairBlockers = state.location === 'village' &&
@@ -24434,7 +24713,7 @@
             : state.location === 'grandma-house'
                 ? GRANDMA_HOUSE_BLOCKERS.concat(npcBlockers)
                 : activeLocationBlockers.concat(fairBlockers, theaterBlockers, merchantBlockers, npcBlockers, decorationBlockers, chickenCoopBlockers,
-                    getStreamBridgeBlockers(state), goatStableBlockers, rabbitHutchBlockers);
+                    getStreamBridgeBlockers(state), goatStableBlockers, rabbitHutchBlockers, sheepPenBlockers);
         return isPlayerBlockedBy(x, y, sceneBlockers);
     }
 
@@ -24442,8 +24721,7 @@
         if (seedPressOpen || fruitNurseryOpen) {
             return;
         }
-        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedOrderOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || outfitMenuOpen || !ui.savePanel.hidden) {
-            return;
+        if (daySummaryOpen || dialogue || giftMenuOpen || shopOpen || seedOrderOpen || forgeOpen || seedMenuOpen || decorationMenuOpen || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || preservingOpen || controlsPanelOpen || weatherJournalOpen || sharedMealOpen || harvestShowcaseOpen || seasonalFairOpen || storageChestOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen || outfitMenuOpen || !ui.savePanel.hidden) {            return;
         }
         const movement = moveInput();
         const player = state.player;
@@ -26305,6 +26583,40 @@
         }
     }
 
+    function drawFarmSheepPen() {
+        const { x, y } = SHEEP_PEN_SITE;
+        const pen = state.sheepPen;
+        drawBuilding(x - 39, y - 62, 78, 62, BUILDING_STYLES.stable, '');
+        if (pen.built) {
+            for (let index = 0; index < pen.sheep; index += 1) {
+                const sheepX = x - 20 + index * 24;
+                ctx.fillStyle = '#f0ead8';
+                ctx.fillRect(sheepX, y - 11, 14, 8);
+                ctx.fillRect(sheepX + 2, y - 15, 7, 5);
+                ctx.fillRect(sheepX + 1, y - 17, 3, 3);
+                ctx.fillStyle = CANVAS_PALETTE.tierraOscura;
+                ctx.fillRect(sheepX + 3, y - 4, 2, 4);
+                ctx.fillRect(sheepX + 10, y - 4, 2, 4);
+                ctx.fillRect(sheepX + 8, y - 14, 1, 1);
+            }
+        } else {
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${SHEEP_PEN_DEFINITION.cost} MONEDAS`, x, y + 19);
+        }
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(pen.built ? `OVEJAS ${pen.sheep}/${pen.capacity}` : 'APRISCO', x, y + 10);
+        const target = findInteractionTarget();
+        if (target && target.type === 'sheep-pen') {
+            ctx.strokeStyle = CANVAS_PALETTE.acentoUi;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - 42, y - 64, 84, 72);
+        }
+    }
+
     function drawSnailRaceStall() {
         const { centerX: x, centerY: y } = SNAIL_RACE_STALL;
         drawBuildingShadow(x + 6, y + 23, 46, 5);
@@ -26418,6 +26730,7 @@
             drawFarmChickenCoop();
             drawFarmGoatStable();
             drawFarmRabbitHutch();
+            drawFarmSheepPen();
             drawSnailRaceStall();
             drawGreenhouseBuildSite();
             ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
@@ -28444,8 +28757,7 @@
         if ((rumorBoardOpen || controlsPanelOpen || birdGuideOpen || fishGuideOpen || postcardAlbumOpen) && event.code !== 'Escape') {
             return;
         }
-        if ((weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen) && event.code !== 'Escape') {
-            return;
+        if ((weatherJournalOpen || fishPondOpen || chickenCoopOpen || goatStableOpen || rabbitHutchOpen || sheepPenOpen) && event.code !== 'Escape') {            return;
         }
         if (storageChestOpen && event.code !== 'Escape') {
             return;
@@ -28507,9 +28819,8 @@
                 closeChickenCoopPanel();
             } else if (goatStableOpen) {
                 closeGoatStablePanel();
-            } else if (rabbitHutchOpen) {
-                closeRabbitHutchPanel();
-            } else if (storageChestOpen) {
+            } else if (rabbitHutchOpen || sheepPenOpen) {
+                closeRabbitHutchPanel();            } else if (storageChestOpen) {
                 closeStorageChest();
             } else if (seedOrderOpen) {
                 closeSeedOrderPanel();
@@ -29142,6 +29453,7 @@
         ui.chickenCoopCloseButton.addEventListener('click', closeChickenCoopPanel);
         ui.goatStableCloseButton.addEventListener('click', closeGoatStablePanel);
         ui.rabbitHutchCloseButton.addEventListener('click', closeRabbitHutchPanel);
+        ui.sheepPenCloseButton.addEventListener('click', closeSheepPenPanel);
         ui.snailRaceCloseButton.addEventListener('click', closeSnailRacePanel);
         ui.snailRaceNicknameForm.addEventListener('submit', handleSnailRaceNickname);
         ui.snailRaceSnail.addEventListener('change', () => {

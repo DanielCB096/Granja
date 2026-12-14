@@ -326,7 +326,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .personal-task-entry-actions { flex: 0 0 auto; }
 .personal-task-empty { margin: 0; padding: 8px; color: #657766; font-size: 0.84rem; }
 .dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .postcard-album-panel[hidden], .bird-guide-panel[hidden], .fish-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .chicken-coop-panel[hidden], .goat-stable-panel[hidden], .snail-race-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }
-.pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.dialogue-panel[hidden], .gift-panel[hidden], .shop-panel[hidden], .seed-panel[hidden], .decoration-panel[hidden], .outfit-panel[hidden], .orders-panel[hidden], .rumor-panel[hidden], .almanac-panel[hidden], .achievement-panel[hidden], .creature-album-panel[hidden], .postcard-album-panel[hidden], .bird-guide-panel[hidden], .fish-guide-panel[hidden], .cooking-panel[hidden], .preserving-panel[hidden], .museum-panel[hidden], .barter-panel[hidden], .storage-chest-panel[hidden], .fish-pond-panel[hidden], .chicken-coop-panel[hidden], .goat-stable-panel[hidden], .sheep-pen-panel[hidden], .snail-race-panel[hidden], .save-panel[hidden], .pocket-map-panel[hidden], .controls-panel[hidden] { display: none; }.pocket-map-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .controls-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .weather-journal-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 .weather-journal-panel[hidden] { display: none; }
@@ -788,7 +788,7 @@ body.photo-mode .canvas-frame { border: 0; border-radius: 0; box-shadow: none; }
   .fish-guide-panel { top: 8px; bottom: 8px; }
   .cooking-panel { top: 8px; bottom: 8px; }
   .storage-chest-panel { top: 8px; bottom: 8px; }
-  .fish-pond-panel, .goat-stable-panel { top: 8px; bottom: 8px; }
+  .fish-pond-panel, .goat-stable-panel, .sheep-pen-panel { top: 8px; bottom: 8px; }
   .snail-race-panel { top: 8px; bottom: 8px; }
   .shared-meal-panel { top: 8px; bottom: 8px; max-height: none; }
   .traveling-merchant-panel { top: 8px; bottom: 8px; max-height: none; }

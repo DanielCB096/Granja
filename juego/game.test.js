@@ -60,6 +60,20 @@ function provideRabbitHutchMaterials(state) {
     }
 }
 
+function placeAtSheepPen(state) {
+    state.location = 'farm';
+    state.player = {
+        x: rules.SHEEP_PEN_SITE.x - 16,
+        y: rules.SHEEP_PEN_SITE.y - 24
+    };
+}
+
+function provideSheepPenMaterials(state) {
+    for (const [itemId, quantity] of Object.entries(rules.SHEEP_PEN_DEFINITION.materials)) {
+        state.inventory[itemId] = quantity;
+    }
+}
+
 function placeAtRabbitRescueSite(state, rabbitId) {
     const site = rules.RABBIT_RESCUE_SITES.find((candidate) => candidate.id === rabbitId);
     state.location = 'meadow';
@@ -8336,6 +8350,98 @@ test('los rescates, el cuidado y la fibra se normalizan y persisten sin duplicad
     assert.deepEqual(oldSave.rabbitHutch.rabbits, []);
     assert.equal(oldSave.inventory[rules.RABBIT_FIBER_PRODUCT.id], 0);
 });
+
+test('el aprisco se construye una sola vez y la lana llega tras alimentar y cuidar el rebaño', () => {
+    const state = newState();
+    placeAtSheepPen(state);
+    state.coins = rules.SHEEP_PEN_DEFINITION.cost - 1;
+    assert.equal(rules.buildSheepPen(state).code, 'not-enough-coins');
+    state.coins = rules.SHEEP_PEN_DEFINITION.cost;
+    assert.equal(rules.buildSheepPen(state).code, 'not-enough-materials');
+
+    provideSheepPenMaterials(state);
+    state.location = 'village';
+    assert.equal(rules.buildSheepPen(state).code, 'wrong-location');
+    placeAtSheepPen(state);
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.buildSheepPen(state).code, 'too-far');
+    placeAtSheepPen(state);
+
+    const built = rules.buildSheepPen(state);
+    assert.equal(built.ok, true);
+    assert.equal(state.sheepPen.sheep, rules.SHEEP_PEN_STARTING_SHEEP);
+    assert.equal(rules.buildSheepPen(state).code, 'already-built');
+    assert.equal(rules.feedSheepPen(state, 1).code, 'not-enough-feed');
+
+    const [firstSheep, secondSheep] = state.sheepPen.animals;
+    state.inventory.zanahoria = 2;
+    assert.equal(rules.petFarmAnimal(state, 'sheep', firstSheep.id).ok, true);
+    assert.equal(rules.feedSheepPen(state, 1, firstSheep.id).ok, true);
+    assert.equal(rules.petFarmAnimal(state, 'sheep', secondSheep.id).ok, true);
+    assert.equal(rules.feedSheepPen(state, 1, secondSheep.id).ok, true);
+
+    const morning = rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.sheepPen.woolReady, rules.SHEEP_PEN_STARTING_SHEEP);
+    assert.equal(morning.find((event) => event.type === 'sheep-pen-wool-ready').quantity,
+        rules.SHEEP_PEN_STARTING_SHEEP);
+    const collected = rules.collectSheepWool(state);
+    assert.equal(collected.quantity, rules.SHEEP_PEN_STARTING_SHEEP);
+    assert.equal(state.inventory.lana, rules.SHEEP_PEN_STARTING_SHEEP);
+    assert.equal(rules.collectSheepWool(state).code, 'not-ready');
+});
+
+test('la lana y el ciclo del aprisco se sanea al cargar y permiten fabricar una manta', () => {
+    const state = newState();
+    state.day = 4;
+    state.inventory.lana = 2;
+    state.inventory.hierba_aromatica = 1;
+    state.sheepPen = {
+        built: true,
+        sheep: rules.SHEEP_PEN_CAPACITY + 4,
+        feedDay: state.day,
+        fedToday: 99,
+        woolReady: 2,
+        lastWoolDay: state.day,
+        animals: [
+            { id: 'oveja-falsa', affinity: 2, lastPetDay: state.day, lastFeedDay: state.day },
+            { id: 'duplicada', affinity: -5, lastPetDay: 9, lastFeedDay: -1 },
+            { id: 'extra', affinity: 6 }
+        ]
+    };
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.sheepPen.built, true);
+    assert.equal(restored.sheepPen.sheep, rules.SHEEP_PEN_CAPACITY);
+    assert.equal(restored.sheepPen.fedToday, rules.SHEEP_PEN_CAPACITY);
+    assert.equal(restored.sheepPen.woolReady, rules.SHEEP_PEN_CAPACITY);
+    assert.deepEqual(restored.sheepPen.animals.map((animal) => animal.id), ['sheep-1', 'sheep-2']);
+    assert.equal(restored.sheepPen.animals[0].lastPetDay, state.day);
+    assert.equal(restored.sheepPen.animals[1].lastFeedDay, null);
+    assert.equal(restored.inventory.lana, 2);
+    assert.equal(rules.getStorageItems(restored, catalog.crops)
+        .some((item) => item.id === 'lana' && item.inventoryCount === 2), true);
+
+    assert.equal(rules.craftHouseFurniture(restored, 'manta_lana').ok, true);
+    assert.equal(restored.inventory.lana, 0);
+    assert.equal(restored.inventory.mueble_manta_lana, 1);
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.sheepPen.built, false);
+    assert.equal(oldSave.sheepPen.sheep, 0);
+    assert.equal(oldSave.inventory.lana, 0);
+});
+
+test('las ovejas alimentadas pero no cuidadas no producen lana al amanecer', () => {
+    const state = newState();
+    placeAtSheepPen(state);
+    state.coins = rules.SHEEP_PEN_DEFINITION.cost;
+    provideSheepPenMaterials(state);
+    assert.equal(rules.buildSheepPen(state).ok, true);
+    state.inventory.zanahoria = 1;
+    assert.equal(rules.feedSheepPen(state, 1, state.sheepPen.animals[0].id).ok, true);
+
+    rules.advanceHours(state, 24 - state.hour, cropsById, evolutions, () => 0.99);
+    assert.equal(state.sheepPen.woolReady, 0);});
 
 test('cada mejora del establo añade cabras y capacidad hasta el nivel máximo', () => {
     const state = newState();
