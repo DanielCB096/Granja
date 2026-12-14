@@ -795,6 +795,13 @@
         { id: 'rastro_brisa', creatureId: 'brisa', name: 'Brisa', location: 'forest', habitat: 'Sendero alto del Bosque de los Susurros', fromHour: 14, untilHour: 16, hint: 'Las plumas ligeras pertenecen a Brisa: recorre el sendero alto del Bosque de los Susurros entre las 14:00 y las 16:00.', x: 622, y: 250, color: '#91d6cc' },
         { id: 'rastro_voltin', creatureId: 'voltin', name: 'Voltín', location: 'meadow', habitat: 'Piedras del Prado del Río', fromHour: 14, untilHour: 16, hint: 'Las pequeñas marcas chispeantes anuncian a Voltín, cerca de las piedras del Prado del Río entre las 14:00 y las 16:00.', x: 414, y: 160, color: '#8fd5c9' }
     ].map((track) => Object.freeze(track)));
+    const NOCTURNAL_TRACK_INTERACTION_RANGE = 48;
+    const NOCTURNAL_TRACK_SPECIES = Object.freeze([
+        { id: 'zorro_rojo', name: 'Zorro rojo', habitat: 'Prado del Río', location: 'meadow', fromHour: 20, untilHour: 24, weather: 'sunny', condition: 'Prado del Río · 20:00–medianoche · noche despejada', hint: 'Las huellas ligeras bordean los matorrales del Prado cuando el cielo está despejado.', x: 358, y: 286 },
+        { id: 'tejon', name: 'Tejón', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 21, untilHour: 24, weather: 'rainy', condition: 'Bosque de los Susurros · 21:00–medianoche · lluvia', hint: 'Las marcas anchas se dirigen a los robles del bosque durante la lluvia.', x: 448, y: 326 },
+        { id: 'erizo', name: 'Erizo', habitat: 'Granja Brisa', location: 'farm', fromHour: 19, untilHour: 23, weather: 'rainy', condition: 'Granja Brisa · 19:00–23:00 · lluvia', hint: 'Pequeñas pisadas aparecen junto al huerto después de que empieza a llover.', x: 500, y: 350 },
+        { id: 'nutria', name: 'Nutria', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 20, untilHour: 24, weather: 'rainy', condition: 'Ribera del Prado del Río · 20:00–medianoche · lluvia', hint: 'Las huellas húmedas siguen la orilla del río en las noches lluviosas.', x: 550, y: 380 }
+    ].map((species) => Object.freeze(species)));
     const OBSERVATORY_FIREFLIES = [
         { id: 'luciernaga_dorada', name: 'Luciérnaga dorada', habitat: 'Prado del Río', location: 'meadow', fromHour: 20, untilHour: 23, weather: 'sunny', condition: 'Noches despejadas · 20:00–23:00', x: 688, y: 149, color: 'rgba(255, 220, 92, ' },
         { id: 'luciernaga_azul', name: 'Luciérnaga azul', habitat: 'Bosque de los Susurros', location: 'forest', fromHour: 21, untilHour: 24, weather: 'sunny', condition: 'Bosque despejado · 21:00–medianoche', x: 612, y: 222, color: 'rgba(121, 204, 255, ' },
@@ -3165,6 +3172,54 @@
             state.hour >= track.fromHour && state.hour < track.untilHour);
     }
 
+    function getVisibleNocturnalTracks(state) {
+        if (!state || typeof state !== 'object' || !Object.hasOwn(LOCATION_NAMES, state.location) ||
+            !Number.isFinite(state.hour) || state.hour < 0 || state.hour >= 24) {
+            return [];
+        }
+        return NOCTURNAL_TRACK_SPECIES.filter((species) => species.location === state.location &&
+            state.hour >= species.fromHour && state.hour < species.untilHour && species.weather === state.weather);
+    }
+
+    function examineNocturnalTrack(state, speciesId) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const species = NOCTURNAL_TRACK_SPECIES.find((item) => item.id === speciesId);
+        if (!species) {
+            return { ok: false, code: 'invalid-species' };
+        }
+        if (!getVisibleNocturnalTracks(state).some((item) => item.id === speciesId)) {
+            return { ok: false, code: 'not-available' };
+        }
+        if (!Array.isArray(state.discoveredNocturnalFauna)) {
+            state.discoveredNocturnalFauna = [];
+        }
+        if (state.discoveredNocturnalFauna.includes(speciesId)) {
+            return { ok: false, code: 'already-examined', species };
+        }
+        state.discoveredNocturnalFauna.push(speciesId);
+        return { ok: true, code: 'discovered', species };
+    }
+
+    function getNocturnalFaunaGuide(state) {
+        const discovered = new Set(Array.isArray(state && state.discoveredNocturnalFauna)
+            ? state.discoveredNocturnalFauna
+            : []);
+        return NOCTURNAL_TRACK_SPECIES.map((species) => {
+            const isDiscovered = discovered.has(species.id);
+            return {
+                id: species.id,
+                name: isDiscovered ? species.name : '???',
+                habitat: isDiscovered ? species.habitat : 'Por descubrir',
+                condition: isDiscovered ? species.condition : null,
+                hint: species.hint,
+                discovered: isDiscovered
+            };
+        });
+    }
+
+
     function examineCreatureTrack(state, trackId) {
         if (!state || typeof state !== 'object') {
             return { ok: false, code: 'invalid-state' };
@@ -5253,6 +5308,7 @@
             discoveredBirdHabitats: {},
             birdObservations: {},
             discoveredButterflies: [],
+            discoveredNocturnalFauna: [],
             discoveredObservatoryFireflies: [],
             discoveredCreatureTracks: [],
             capturedFireflies: { day: 1, ids: [] },
@@ -11959,6 +12015,10 @@
         state.discoveredButterflies = Array.isArray(raw.discoveredButterflies)
             ? [...new Set(raw.discoveredButterflies.filter((butterflyId) => butterflyIds.has(butterflyId)))]
             : [];
+        const nocturnalSpeciesIds = new Set(NOCTURNAL_TRACK_SPECIES.map((species) => species.id));
+        state.discoveredNocturnalFauna = Array.isArray(raw.discoveredNocturnalFauna)
+            ? [...new Set(raw.discoveredNocturnalFauna.filter((speciesId) => nocturnalSpeciesIds.has(speciesId)))]
+            : [];
         const observatoryFireflyIds = new Set(OBSERVATORY_FIREFLIES.map((firefly) => firefly.id));
         state.discoveredObservatoryFireflies = Array.isArray(raw.discoveredObservatoryFireflies)
             ? [...new Set(raw.discoveredObservatoryFireflies.filter((fireflyId) => observatoryFireflyIds.has(fireflyId)))]
@@ -12769,6 +12829,8 @@
         MAX_FARM_NAME_LENGTH,
         BIRD_FEEDER_DEFINITION,
         BIRD_SPECIES,
+        NOCTURNAL_TRACK_SPECIES,
+        NOCTURNAL_TRACK_INTERACTION_RANGE,
         FIREFLY_ITEM,
         FIREFLY_NET_ITEM,
         FIREFLY_LOCATIONS,
@@ -13066,6 +13128,9 @@
         CREATURE_TRACK_INTERACTION_RANGE,
         getVisibleCreatureTracks,
         examineCreatureTrack,
+        getVisibleNocturnalTracks,
+        examineNocturnalTrack,
+        getNocturnalFaunaGuide,
         getFishGuide,
         getFarmStatistics,
         getWildPlantHerbarium,
@@ -13512,6 +13577,11 @@
         butterflyGuideList: document.getElementById('butterfly-guide-list'),
         butterflyGuideOpenButton: document.getElementById('butterfly-guide-open'),
         butterflyGuideCloseButton: document.getElementById('butterfly-guide-close'),
+        nocturnalFaunaGuidePanel: document.getElementById('nocturnal-fauna-guide-panel'),
+        nocturnalFaunaGuideSummary: document.getElementById('nocturnal-fauna-guide-summary'),
+        nocturnalFaunaGuideList: document.getElementById('nocturnal-fauna-guide-list'),
+        nocturnalFaunaGuideOpenButton: document.getElementById('nocturnal-fauna-guide-open'),
+        nocturnalFaunaGuideCloseButton: document.getElementById('nocturnal-fauna-guide-close'),
         cookingOpenButton: document.getElementById('cooking-open'),
         fireflyGuidePanel: document.getElementById('firefly-guide-panel'),
         fireflyGuideSummary: document.getElementById('firefly-guide-summary'),
@@ -13891,6 +13961,7 @@
     let fishGuideOpen = false;
     let birdGuideOpen = false;
     let butterflyGuideOpen = false;
+    let nocturnalFaunaGuideOpen = false;
     let fireflyGuideOpen = false;
     let cookingOpen = false;
     let cookingFavoritesOnly = false;
@@ -14220,6 +14291,9 @@
         }
         if (butterflyGuideOpen) {
             closeButterflyGuide();
+        }
+        if (nocturnalFaunaGuideOpen) {
+            closeNocturnalFaunaGuide();
         }
         if (fireflyGuideOpen) {
             closeFireflyGuide();
@@ -15939,6 +16013,10 @@
             ui.prompt.textContent = 'Cuaderno de luciérnagas abierto · pulsa Escape para cerrar.';
             return;
         }
+        if (nocturnalFaunaGuideOpen) {
+            ui.prompt.textContent = 'Guía de fauna nocturna abierta · pulsa Escape para cerrar.';
+            return;
+        }
         if (forgeOpen) {
             ui.prompt.textContent = 'Herrería abierta · pulsa Escape para cerrar.';
             return;
@@ -16252,6 +16330,11 @@
             ui.prompt.textContent = state.discoveredBirds.includes(target.id)
                 ? `E · Volver a observar ${bird.name.toLowerCase()}`
                 : 'E · Observar ave';
+        } else if (target.type === 'nocturnal-track') {
+            const species = NOCTURNAL_TRACK_SPECIES.find((item) => item.id === target.id);
+            ui.prompt.textContent = state.discoveredNocturnalFauna.includes(target.id)
+                ? `E · Revisar rastros de ${species.name.toLowerCase()}`
+                : 'E · Examinar huellas nocturnas';
         } else if (target.type === 'butterfly') {
             const butterfly = BUTTERFLY_SPECIES.find((item) => item.id === target.id);
             ui.prompt.textContent = state.discoveredButterflies.includes(target.id)
@@ -16732,6 +16815,12 @@
         );
         if (nearbyBird) {
             return { type: 'bird', id: nearbyBird.id };
+        }
+        const nearbyNocturnalTrack = rules.getVisibleNocturnalTracks(state).find((species) =>
+            distanceTo(species.x, species.y) < NOCTURNAL_TRACK_INTERACTION_RANGE
+        );
+        if (nearbyNocturnalTrack) {
+            return { type: 'nocturnal-track', id: nearbyNocturnalTrack.id };
         }
         if (state.location === 'farm') {
             const feederIndex = state.decorations.findIndex((decoration) =>
@@ -17916,6 +18005,54 @@
             ui.butterflyGuidePanel.close();
         }
         ui.butterflyGuideOpenButton.focus();
+    }
+
+    function renderNocturnalFaunaGuide() {
+        const species = rules.getNocturnalFaunaGuide(state);
+        const discoveredCount = species.filter((item) => item.discovered).length;
+        ui.nocturnalFaunaGuideSummary.textContent = `${discoveredCount} de ${species.length} especies identificadas. Busca huellas por la noche según la zona y el clima.`;
+        ui.nocturnalFaunaGuideList.replaceChildren();
+
+        for (const item of species) {
+            const card = document.createElement('article');
+            card.className = `nocturnal-fauna-guide-card${item.discovered ? '' : ' undiscovered'}`;
+            const title = document.createElement('h3');
+            title.textContent = item.name;
+            const details = document.createElement('p');
+            details.textContent = item.discovered
+                ? `Hábitat: ${item.habitat}. Rastro: ${item.condition}.`
+                : `Hábitat por descubrir. Pista: ${item.hint}`;
+            card.append(title, details);
+            ui.nocturnalFaunaGuideList.append(card);
+        }
+    }
+
+    function openNocturnalFaunaGuide() {
+        if (nocturnalFaunaGuideOpen || fireflyGuideOpen || butterflyGuideOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen ||
+            decorationMenuOpen || decorationPlacementMode || ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen ||
+            postcardAlbumOpen || fishGuideOpen || birdGuideOpen || cookingOpen || sharedMealOpen || harvestShowcaseOpen ||
+            seasonalFairOpen || museumOpen || barterOpen || storageChestOpen || outfitMenuOpen || pocketMapOpen || controlsPanelOpen ||
+            !ui.savePanel.hidden) {
+            return;
+        }
+        nocturnalFaunaGuideOpen = true;
+        playAudio('menu');
+        keys.clear();
+        renderNocturnalFaunaGuide();
+        ui.nocturnalFaunaGuidePanel.showModal();
+        ui.nocturnalFaunaGuideCloseButton.focus();
+    }
+
+    function closeNocturnalFaunaGuide() {
+        if (!nocturnalFaunaGuideOpen) {
+            return;
+        }
+        nocturnalFaunaGuideOpen = false;
+        keys.clear();
+        if (ui.nocturnalFaunaGuidePanel.open) {
+            ui.nocturnalFaunaGuidePanel.close();
+        }
+        ui.nocturnalFaunaGuideOpenButton.focus();
     }
 
     function renderFireflyGuide() {
@@ -21378,6 +21515,18 @@
                 saveGame();
             } else if (result.code === 'already-observed') {
                 showToast(`Ya anotaste a ${result.bird.name} en la guía.`);
+            }
+            return;
+        }
+        if (target.type === 'nocturnal-track') {
+            const result = rules.examineNocturnalTrack(state, target.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Identificaste rastros de ${result.species.name.toLowerCase()} en ${result.species.habitat}.`);
+                updateHud();
+                saveGame();
+            } else if (result.code === 'already-examined') {
+                showToast(`Ya identificaste las huellas de ${result.species.name.toLowerCase()}.`);
             }
             return;
         }
@@ -24974,6 +25123,36 @@
         }
     }
 
+    function drawNocturnalTracks() {
+        const discovered = new Set(state.discoveredNocturnalFauna);
+        const target = findInteractionTarget();
+        for (const species of rules.getVisibleNocturnalTracks(state)) {
+            ctx.save();
+            ctx.translate(species.x, species.y);
+            ctx.fillStyle = 'rgba(58, 46, 34, 0.72)';
+            for (let step = 0; step < 2; step += 1) {
+                const offset = step * 12;
+                const lean = step === 0 ? -2 : 2;
+                ctx.beginPath();
+                ctx.ellipse(lean, offset, 4, 3, 0, 0, Math.PI * 2);
+                ctx.ellipse(lean - 4, offset - 4, 2, 2, 0, 0, Math.PI * 2);
+                ctx.ellipse(lean, offset - 5, 2, 2, 0, 0, Math.PI * 2);
+                ctx.ellipse(lean + 4, offset - 4, 2, 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+            ctx.fillStyle = '#f8f2d8';
+            ctx.font = 'bold 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(discovered.has(species.id) ? species.name : 'Huellas', species.x, species.y - 12);
+            if (target && target.type === 'nocturnal-track' && target.id === species.id) {
+                ctx.strokeStyle = '#fff4b0';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(species.x - 12, species.y - 10, 24, 30);
+            }
+        }
+    }
+
     function drawButterflies() {
         const discovered = new Set(state.discoveredButterflies);
         const target = findInteractionTarget();
@@ -25187,6 +25366,7 @@
         drawCreatureTracks();
         drawValleyTreasureSite();
         drawBirds();
+        drawNocturnalTracks();
         drawButterflies();
         drawFireflies();
         drawObservatoryFireflies();
@@ -25466,6 +25646,13 @@
             if (event.code === 'Escape') {
                 event.preventDefault();
                 closeFireflyGuide();
+            }
+            return;
+        }
+        if (nocturnalFaunaGuideOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeNocturnalFaunaGuide();
             }
             return;
         }
@@ -26085,6 +26272,12 @@
         ui.birdGuideCloseButton.addEventListener('click', closeBirdGuide);
         ui.butterflyGuideOpenButton.addEventListener('click', openButterflyGuide);
         ui.butterflyGuideCloseButton.addEventListener('click', closeButterflyGuide);
+        ui.nocturnalFaunaGuideOpenButton.addEventListener('click', openNocturnalFaunaGuide);
+        ui.nocturnalFaunaGuideCloseButton.addEventListener('click', closeNocturnalFaunaGuide);
+        ui.nocturnalFaunaGuidePanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeNocturnalFaunaGuide();
+        });
         ui.butterflyGuidePanel.addEventListener('cancel', (event) => {
             event.preventDefault();
             closeButterflyGuide();
