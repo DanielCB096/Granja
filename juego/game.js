@@ -19693,11 +19693,12 @@
                 return { type: 'bird-feeder', index: feederIndex };
             }
         }
+        if (state.location === 'village' && distanceTo(VILLAGE_SHOP_DOOR.x, VILLAGE_SHOP_DOOR.y) < 44 &&
+            (!nearestNpc || nearestNpc.id === 'tendero')) {
+            return { type: 'shop-door' };
+        }
         if (nearestNpc) {
             return { type: 'npc', id: nearestNpc.id };
-        }
-        if (state.location === 'village' && distanceTo(VILLAGE_SHOP_DOOR.x, VILLAGE_SHOP_DOOR.y) < 44) {
-            return { type: 'shop-door' };
         }
         const nearbyRestSpot = rules.findNearbyRestSpot(state);
         if (nearbyRestSpot) {
