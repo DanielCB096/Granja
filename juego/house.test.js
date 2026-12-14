@@ -133,11 +133,81 @@ const indoorFlower = {
 function createHousePotState(crop = indoorFlower) {
     const state = rules.createInitialState([crop]);
     state.location = 'house';
-    state.houseFurniture = [{ id: 'maceta', x: 224, y: 224, cropId: null, growthHours: 0, wateredDay: -1 }];
+    state.houseFurniture = [{
+        id: 'maceta', x: 224, y: 224, cropId: null, growthHours: 0, wateredDay: -1, plantedDay: null, label: null
+    }];
     state.selectedSeed = crop.id;
     state.inventory[crop.seed.id] = 1;
     return state;
 }
+
+test('las etiquetas botánicas se fabrican y solo nombran macetas plantadas', () => {
+    const state = createHousePotState();
+    const label = rules.HOUSE_POT_LABEL_DEFINITION;
+    const cropsById = { [indoorFlower.id]: indoorFlower };
+
+    assert.equal(rules.craftHousePotLabel(state).code, 'not-enough-materials');
+    state.inventory.barro = 1;
+    assert.equal(rules.craftHousePotLabel(state).ok, true);
+    assert.equal(state.inventory.barro, 0);
+    assert.equal(state.inventory[label.inventoryId], 1);
+    assert.equal(rules.setHousePotLabel(state, 0, 'Menta', cropsById).code, 'empty');
+
+    state.day = 4;
+    assert.equal(rules.interactHousePot(state, 0, cropsById).code, 'planted');
+    const pot = state.houseFurniture[0];
+    pot.growthHours = 1.5;
+    pot.wateredDay = state.day;
+    const tagged = rules.setHousePotLabel(state, 0, '  Menta del valle  ', cropsById);
+    assert.equal(tagged.code, 'labeled');
+    assert.equal(pot.label, 'Menta del valle');
+    assert.equal(pot.plantedDay, 4);
+    assert.equal(state.inventory[label.inventoryId], 0);
+    assert.equal(pot.growthHours, 1.5);
+    assert.equal(pot.wateredDay, 4);
+
+    assert.equal(rules.setHousePotLabel(state, 0, 'Una etiqueta demasiado larga', cropsById).code, 'name-too-long');
+    assert.equal(rules.setHousePotLabel(state, 0, '<Menta>', cropsById).code, 'invalid-name');
+    assert.equal(rules.setHousePotLabel(state, 0, 'Menta azul', cropsById).code, 'renamed');
+    assert.equal(state.inventory[label.inventoryId], 0);
+
+    state.location = 'farm';
+    assert.equal(rules.setHousePotLabel(state, 0, 'Menta', cropsById).code, 'wrong-location');
+});
+
+test('la etiqueta y el día de siembra se conservan y sanea sin tocar el crecimiento', () => {
+    const state = createHousePotState();
+    state.day = 6;
+    const cropsById = { [indoorFlower.id]: indoorFlower };
+    rules.interactHousePot(state, 0, cropsById);
+    state.houseFurniture[0].growthHours = 1.5;
+    state.inventory[rules.HOUSE_POT_LABEL_DEFINITION.inventoryId] = 1;
+    assert.equal(rules.setHousePotLabel(state, 0, 'Flor de casa', cropsById).ok, true);
+
+    const restored = rules.normalizeState(state, [indoorFlower]);
+    assert.equal(restored.inventory[rules.HOUSE_POT_LABEL_DEFINITION.inventoryId], 0);
+    assert.equal(restored.houseFurniture[0].label, 'Flor de casa');
+    assert.equal(restored.houseFurniture[0].plantedDay, 6);
+    assert.equal(restored.houseFurniture[0].growthHours, 1.5);
+
+    const corrupted = rules.normalizeState({
+        ...state,
+        inventory: { ...state.inventory, [rules.HOUSE_POT_LABEL_DEFINITION.inventoryId]: -3 },
+        houseFurniture: [{ ...state.houseFurniture[0], label: '<dato>', plantedDay: 99 }]
+    }, [indoorFlower]);
+    assert.equal(corrupted.inventory[rules.HOUSE_POT_LABEL_DEFINITION.inventoryId], 0);
+    assert.equal(corrupted.houseFurniture[0].label, null);
+    assert.equal(corrupted.houseFurniture[0].plantedDay, null);
+    assert.equal(corrupted.houseFurniture[0].growthHours, 1.5);
+
+    const legacy = rules.normalizeState({
+        ...state,
+        houseFurniture: [{ id: 'maceta', x: 224, y: 224, cropId: indoorFlower.id, growthHours: 0.5 }]
+    }, [indoorFlower]);
+    assert.equal(legacy.houseFurniture[0].label, null);
+    assert.equal(legacy.houseFurniture[0].plantedDay, null);
+    assert.equal(legacy.houseFurniture[0].growthHours, 0.5);
+});
 
 test('la maceta de interior se fabrica con barro y conserva la compra de otros muebles', () => {
     const state = rules.createInitialState();
@@ -214,7 +284,7 @@ test('el cultivo y el riego de las macetas sobreviven al guardado y se sanea el 
     const state = createHousePotState();
     state.houseFurniture[0] = {
         id: 'maceta', x: 224, y: 224, cropId: indoorFlower.id,
-        growthHours: 1.5, wateredDay: state.day
+        growthHours: 1.5, wateredDay: state.day, plantedDay: null, label: null
     };
 
     const restored = rules.normalizeState(state, [indoorFlower]);
