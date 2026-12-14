@@ -13,6 +13,15 @@
     const CONTROL_SPEED_MAX = 180;
     const CONTROL_ACTIONS = ['up', 'down', 'left', 'right', 'interact'];
     const DEFAULT_AUDIO_SETTINGS = Object.freeze({ music: 100, effects: 100, ambience: 55, enabled: true });
+    const DEFAULT_MELODY_ID = 'brisa';
+    const MELODY_DEFINITIONS = Object.freeze([
+        Object.freeze({ id: DEFAULT_MELODY_ID, name: 'Brisa de casa' }),
+        Object.freeze({ id: 'ronda', name: 'Ronda de Villa Semilla' }),
+        Object.freeze({ id: 'sendero', name: 'Susurro del bosque' }),
+        Object.freeze({ id: 'orilla', name: 'Vals de la Piedra del Remanso' }),
+        Object.freeze({ id: 'cielo', name: 'Estrellas del valle' })
+    ]);
+    const NEIGHBOR_MELODIES = Object.freeze({ maestro: 'ronda', guia_bosque: 'sendero' });
     const DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS = Object.freeze({ intensity: 'alta' });
     const DEFAULT_HIGH_CONTRAST_SETTINGS = Object.freeze({ enabled: false });
     const DEFAULT_REDUCED_MOTION_SETTINGS = Object.freeze({ enabled: false });
@@ -4296,6 +4305,67 @@
         return addFriendship(state, npcId, 1);
     }
 
+    function normalizeDiscoveredMelodies(rawMelodies) {
+        const validIds = new Set(MELODY_DEFINITIONS.map((melody) => melody.id));
+        const discovered = new Set(Array.isArray(rawMelodies)
+            ? rawMelodies.filter((id) => validIds.has(id))
+            : []);
+        discovered.add(DEFAULT_MELODY_ID);
+        return MELODY_DEFINITIONS.filter((melody) => discovered.has(melody.id)).map((melody) => melody.id);
+    }
+
+    function discoverMelody(state, melodyId) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const melody = MELODY_DEFINITIONS.find((item) => item.id === melodyId);
+        if (!melody) {
+            return { ok: false, code: 'invalid-melody' };
+        }
+        state.discoveredMelodies = normalizeDiscoveredMelodies(state.discoveredMelodies);
+        if (state.discoveredMelodies.includes(melodyId)) {
+            return { ok: true, code: 'already-discovered', melody };
+        }
+        state.discoveredMelodies = normalizeDiscoveredMelodies([...state.discoveredMelodies, melodyId]);
+        return { ok: true, code: 'discovered', melody };
+    }
+
+    function discoverMelodyFromNeighbor(state, npcId) {
+        const melodyId = NEIGHBOR_MELODIES[npcId];
+        return melodyId ? discoverMelody(state, melodyId) : { ok: false, code: 'no-melody' };
+    }
+
+    function selectMelody(state, melodyId) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const melody = MELODY_DEFINITIONS.find((item) => item.id === melodyId);
+        if (!melody) {
+            return { ok: false, code: 'invalid-melody' };
+        }
+        state.discoveredMelodies = normalizeDiscoveredMelodies(state.discoveredMelodies);
+        if (!state.discoveredMelodies.includes(melodyId)) {
+            return { ok: false, code: 'locked', melody };
+        }
+        const changed = state.selectedMelodyId !== melodyId;
+        state.selectedMelodyId = melodyId;
+        return { ok: true, code: changed ? 'selected' : 'already-selected', melody };
+    }
+
+    function getMelodyCollection(state) {
+        const discovered = new Set(normalizeDiscoveredMelodies(state && state.discoveredMelodies));
+        const entries = MELODY_DEFINITIONS.map((melody) => ({
+            ...melody,
+            discovered: discovered.has(melody.id),
+            selected: Boolean(state && state.selectedMelodyId === melody.id)
+        }));
+        return {
+            entries,
+            discoveredCount: entries.filter((melody) => melody.discovered).length,
+            totalCount: entries.length
+        };
+    }
+
     function getGiftItems(crops) {
         const cropProducts = (Array.isArray(crops) ? crops : []).map((crop) => crop.product);
         const cookedProducts = COOKING_RECIPES
@@ -5676,6 +5746,8 @@
             favoriteCookingRecipes: [],
             cookingBatchHistory: [],
             favoriteSeeds: [],
+            discoveredMelodies: [DEFAULT_MELODY_ID],
+            selectedMelodyId: DEFAULT_MELODY_ID,
             discoveredFish: [],
             fishRecords: {},
             fishingTournamentHistory: [],
@@ -11398,7 +11470,7 @@
             return { ok: false, code: 'already-observed', constellation };
         }
         state.observedConstellations.push(constellation.id);
-        return { ok: true, code: 'observed', constellation };
+        return { ok: true, code: 'observed', constellation, melody: discoverMelody(state, 'cielo') };
     }
 
     function getVisibleConstellation(state) {
@@ -11539,7 +11611,12 @@
             return { ok: false, code: 'already-observed', landmark: MEADOW_RIVERBANK_LANDMARK };
         }
         state.meadowRiverbankLandmarkObserved = true;
-        return { ok: true, code: 'observed', landmark: MEADOW_RIVERBANK_LANDMARK };
+        return {
+            ok: true,
+            code: 'observed',
+            landmark: MEADOW_RIVERBANK_LANDMARK,
+            melody: discoverMelody(state, 'orilla')
+        };
     }
 
     function getExplorationJournal(state) {
@@ -12172,6 +12249,10 @@
         }
 
         const state = createInitialState(crops);
+        state.discoveredMelodies = normalizeDiscoveredMelodies(raw.discoveredMelodies);
+        state.selectedMelodyId = state.discoveredMelodies.includes(raw.selectedMelodyId)
+            ? raw.selectedMelodyId
+            : DEFAULT_MELODY_ID;
         const cropIds = new Set(crops.map((crop) => crop.id));
         const cookingRecipeIds = new Set(COOKING_RECIPES.map((recipe) => recipe.id));
         state.favoriteCookingRecipes = Array.isArray(raw.favoriteCookingRecipes)
@@ -13992,6 +14073,8 @@
         isBiomeFloraPositionClear,
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
+        DEFAULT_MELODY_ID,
+        MELODY_DEFINITIONS,
         DEFAULT_CONTROL_SETTINGS,
         DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS,
         DEFAULT_HIGH_CONTRAST_SETTINGS,
@@ -14121,6 +14204,10 @@
         deliverOrder,
         enterHouse,
         earnFriendshipByTalking,
+        discoverMelody,
+        discoverMelodyFromNeighbor,
+        getMelodyCollection,
+        selectMelody,
         registerKnownNeighbor,
         getCreatureWeatherAffinity,
         getVisibleBirds,
@@ -14536,6 +14623,9 @@
         creatureRefugeUpgradeButton: document.getElementById('creature-refuge-upgrade'),
         creatureRefugeCareButton: document.getElementById('creature-refuge-care'),
         creatureRefugeDiscoveries: document.getElementById('creature-refuge-discoveries'),
+        houseMelodyPanel: document.getElementById('house-melody-panel'),
+        houseMelodySelect: document.getElementById('house-melody-select'),
+        houseMelodySummary: document.getElementById('house-melody-summary'),
         locationName: document.getElementById('location-name'),
         prompt: document.getElementById('interaction-prompt'),
         objective: document.getElementById('objective'),
@@ -14825,12 +14915,15 @@
     }
 
     function updateAudioAmbience() {
-        if (audio && audio.isEnabled() && state) {
-            const scene = { location: state.location, hour: state.hour, weather: state.weather };
-            if (audio.setAmbience(scene) && audio.isAmbienceAudible() && rules.recordSoundscapeDiscovery(state, scene)) {
-                saveGame();
-                if (soundscapeNotebookOpen) {
-                    renderSoundscapeNotebook();
+        if (audio && state) {
+            audio.setMusicTrack(state.location === 'house' ? state.selectedMelodyId : DEFAULT_MELODY_ID);
+            if (audio.isEnabled()) {
+                const scene = { location: state.location, hour: state.hour, weather: state.weather };
+                if (audio.setAmbience(scene) && audio.isAmbienceAudible() && rules.recordSoundscapeDiscovery(state, scene)) {
+                    saveGame();
+                    if (soundscapeNotebookOpen) {
+                        renderSoundscapeNotebook();
+                    }
                 }
             }
         }
@@ -17224,6 +17317,21 @@
             : 'Aún no has descubierto especies en el refugio.';
     }
 
+    function renderHouseMelodyPanel() {
+        const collection = rules.getMelodyCollection(state);
+        ui.houseMelodySelect.replaceChildren();
+        for (const melody of collection.entries) {
+            const option = document.createElement('option');
+            option.value = melody.id;
+            option.textContent = melody.discovered ? melody.name : 'Partitura por descubrir';
+            option.disabled = !melody.discovered;
+            ui.houseMelodySelect.append(option);
+        }
+        ui.houseMelodySelect.value = state.selectedMelodyId;
+        ui.houseMelodySummary.textContent =
+            `${collection.discoveredCount} de ${collection.totalCount} melodías descubiertas. Habla con vecinos, explora la ribera y observa el cielo para encontrar partituras.`;
+    }
+
     function updateHud() {
         if (!initialized) {
             return;
@@ -17241,6 +17349,10 @@
         ui.weather.dataset.weather = rainbowActive ? 'rainbow' : state.weather;
         ui.coins.textContent = `${state.coins} monedas`;
         ui.locationName.textContent = LOCATION_NAMES[state.location] || LOCATION_NAMES.farm;
+        ui.houseMelodyPanel.hidden = state.location !== 'house';
+        if (state.location === 'house') {
+            renderHouseMelodyPanel();
+        }
         const companionEvolution = data.evolutions.evolutions.find((item) => item.to === state.companion.species);
         ui.companionName.textContent = state.companion.species === 'brota'
             ? 'Brota'
@@ -18384,11 +18496,19 @@
         }
         registerBuildingDiscovery(BUILDING_DISCOVERY_BY_NPC[npcId]);
         rules.earnFriendshipByTalking(state, npcId);
+        const notices = [];
+        const melodyDiscovery = rules.discoverMelodyFromNeighbor(state, npcId);
+        if (melodyDiscovery.code === 'discovered') {
+            notices.push(`Descubriste la partitura «${melodyDiscovery.melody.name}».`);
+        }
         const greenhouseContribution = rules.contributeToGreenhouse(state, npcId);
         if (greenhouseContribution.ok) {
-            showToast(greenhouseContribution.code === 'built'
+            notices.push(greenhouseContribution.code === 'built'
                 ? '¡La comunidad terminó el invernadero! Ya puedes entrar desde la granja.'
                 : `${npc.name.es} aportó a la obra (${greenhouseContribution.contributions}/${greenhouseContribution.total}).`);
+        }
+        if (notices.length > 0) {
+            showToast(notices.join(' '));
             saveGame();
         }
         const selected = rules.selectDialogue(npc, state);
@@ -22894,7 +23014,9 @@
             const result = rules.observeMeadowRiverbankLandmark(state);
             if (result.ok) {
                 playAudio('reward');
-                showToast(result.landmark.story);
+                showToast(result.melody.code === 'discovered'
+                    ? `${result.landmark.story} Descubriste «${result.melody.melody.name}».`
+                    : result.landmark.story);
                 updateHud();
                 saveGame();
             } else if (result.code === 'already-observed') {
@@ -23209,7 +23331,9 @@
             const result = rules.observeConstellation(state, visible.id);
             if (result.ok) {
                 playAudio('reward');
-                showToast(`${result.constellation.name}: ${result.constellation.story}`);
+                showToast(result.melody.code === 'discovered'
+                    ? `${result.constellation.name}: ${result.constellation.story} Descubriste «${result.melody.melody.name}».`
+                    : `${result.constellation.name}: ${result.constellation.story}`);
                 updateHud();
                 saveGame();
             } else if (result.code === 'already-observed') {
@@ -27935,6 +28059,21 @@
             ui.audioToggle.addEventListener('click', toggleAudio);
             updateAudioToggle();
         }
+        ui.houseMelodySelect.addEventListener('change', () => {
+            if (state.location !== 'house') {
+                updateHud();
+                return;
+            }
+            const result = rules.selectMelody(state, ui.houseMelodySelect.value);
+            if (!result.ok) {
+                updateHud();
+                return;
+            }
+            updateAudioAmbience();
+            showToast(`En casa suena «${result.melody.name}».`);
+            updateHud();
+            saveGame();
+        });
         ui.photoModeOpenButton.addEventListener('click', () => setPhotoMode(true));
         ui.photoModeCaptureButton.addEventListener('click', downloadPhoto);
         ui.photoModeExitButton.addEventListener('click', () => setPhotoMode(false));

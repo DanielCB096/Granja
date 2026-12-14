@@ -15,6 +15,22 @@
     ];
     const BASS_NOTES = [48, 41, 45, 43];
     const STEP_DURATION = 60 / 112 / 2;
+    function createMusicTrack(transpose, phraseOffset) {
+        const melody = MELODY.slice(phraseOffset).concat(MELODY.slice(0, phraseOffset))
+            .map((note) => note === null ? null : note + transpose);
+        return {
+            melody,
+            arpeggios: ARPEGGIOS.map((chord) => chord.map((note) => note + transpose)),
+            bassNotes: BASS_NOTES.map((note) => note + transpose)
+        };
+    }
+    const MUSIC_TRACKS = {
+        brisa: { melody: MELODY, arpeggios: ARPEGGIOS, bassNotes: BASS_NOTES },
+        ronda: createMusicTrack(2, 8),
+        sendero: createMusicTrack(-5, 16),
+        orilla: createMusicTrack(-2, 24),
+        cielo: createMusicTrack(5, 4)
+    };
     const EFFECTS = {
         confirm: { notes: [79, 84], interval: 0.07, duration: 0.09, wave: 'square', volume: 0.07 },
         dialogue: { notes: [76, 81], interval: 0.08, duration: 0.1, wave: 'square', volume: 0.055 },
@@ -175,6 +191,7 @@
         let ambienceVolume = 55;
         let started = false;
         let musicStep = 0;
+        let musicTrackId = 'brisa';
         let nextNoteTime = 0;
         let ambienceKey = null;
         let ambienceUnavailable = false;
@@ -391,15 +408,16 @@
         }
 
         function scheduleMusicStep(index, time) {
+            const track = MUSIC_TRACKS[musicTrackId];
             const bar = Math.floor(index / 8);
             const beat = index % 8;
-            const melodyNote = MELODY[index];
+            const melodyNote = track.melody[index];
             if (melodyNote !== null) {
                 playTone(melodyNote, time, STEP_DURATION * 0.72, 'square', 0.12, musicGain);
             }
-            playTone(ARPEGGIOS[bar][beat], time, STEP_DURATION * 0.62, 'triangle', 0.045, musicGain);
+            playTone(track.arpeggios[bar][beat], time, STEP_DURATION * 0.62, 'triangle', 0.045, musicGain);
             if (beat === 0 || beat === 4) {
-                playTone(BASS_NOTES[bar] - 12, time, STEP_DURATION * 1.65, 'triangle', 0.11, musicGain);
+                playTone(track.bassNotes[bar] - 12, time, STEP_DURATION * 1.65, 'triangle', 0.11, musicGain);
             }
         }
 
@@ -412,9 +430,23 @@
             while (nextNoteTime < horizon) {
                 scheduleMusicStep(musicStep, nextNoteTime);
                 nextNoteTime += STEP_DURATION;
-                musicStep = (musicStep + 1) % MELODY.length;
+                musicStep = (musicStep + 1) % MUSIC_TRACKS[musicTrackId].melody.length;
             }
             timer = global.setTimeout(scheduleMusic, 25);
+        }
+
+        function setMusicTrack(trackId) {
+            if (!Object.hasOwn(MUSIC_TRACKS, trackId)) {
+                return false;
+            }
+            if (musicTrackId !== trackId) {
+                musicTrackId = trackId;
+                musicStep = 0;
+                if (context) {
+                    nextNoteTime = context.currentTime + 0.03;
+                }
+            }
+            return true;
         }
 
         function start() {
@@ -523,6 +555,7 @@
             getAmbienceVolume: () => ambienceVolume,
             getEffectsVolume: () => effectsVolume,
             getMusicVolume: () => musicVolume,
+            getMusicTrack: () => musicTrackId,
             isEnabled: () => enabled,
             isAmbienceAudible: () => Boolean(enabled && started && ambienceVolume > 0 && context && context.state === 'running'),
             pause,
@@ -532,6 +565,7 @@
             setAmbienceVolume,
             setEffectsVolume,
             setEnabled,
+            setMusicTrack,
             setMusicVolume,
             start
         };

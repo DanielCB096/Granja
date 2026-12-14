@@ -328,5 +328,25 @@ test('la preescucha ambiental no inicia música y respeta el silencio', () => {
     assert.equal(manager.setEnabled(false), false);
     assert.equal(manager.previewAmbience({ location: 'farm', hour: 12, weather: 'sunny' }, 0.02), false);
 
-    manager.destroy();
+    manager.setEnabled(true);
+    manager.setEffectsVolume(65);
+    manager.setAmbienceVolume(40);
+    try {
+        manager.setAmbience({ location: 'house', hour: 12, weather: 'sunny' });
+        assert.equal(manager.start(), true);
+        const effectsGain = context.gains[2].gain.target;
+        const ambienceGain = context.gains[3].gain.target;
+
+        assert.equal(manager.getMusicTrack(), 'brisa');
+        assert.equal(manager.setMusicTrack('ronda'), true);
+        assert.equal(manager.getMusicTrack(), 'ronda');
+        assert.equal(manager.setMusicTrack('inventada'), false);
+        assert.equal(manager.getMusicTrack(), 'ronda');
+        assert.equal(context.gains[2].gain.target, effectsGain);
+        assert.equal(context.gains[3].gain.target, ambienceGain);
+        assert.equal(manager.play('confirm'), true);
+        assert.equal(context.gains[2].gain.target, effectsGain);
+    } finally {
+        manager.destroy();
+    }
 });
