@@ -2457,6 +2457,75 @@ test('las luces nocturnas se encienden desde las 19:00 hasta antes de las 06:00'
     assert.equal(rules.isNighttime(Number.NaN), false);
 });
 
+test('el sendero nocturno hasta casa evita los obstáculos del exterior', () => {
+    const state = newState();
+    state.location = 'farm';
+    state.hour = 20;
+    state.player = { x: 448, y: 384 };
+    const blockers = [{ x: 208, y: 160, w: 64, h: 160 }];
+    const isWalkable = (x, y) => !rules.isPlayerBlockedBy(x, y, blockers);
+    const before = JSON.parse(JSON.stringify(state));
+
+    const trail = rules.getHomewardLightTrail(state, isWalkable);
+
+    assert.ok(trail.length > 1);
+    assert.ok(trail.every((point) => isWalkable(point.x, point.y)));
+    assert.ok(Math.hypot(trail[0].x - state.player.x, trail[0].y - state.player.y) <= 16);
+    for (let index = 1; index < trail.length; index += 1) {
+        const previous = trail[index - 1];
+        const current = trail[index];
+        assert.equal(Math.abs(current.x - previous.x) + Math.abs(current.y - previous.y), 16);
+        for (let sample = 1; sample <= 4; sample += 1) {
+            const progress = sample / 4;
+            assert.equal(isWalkable(
+                previous.x + (current.x - previous.x) * progress,
+                previous.y + (current.y - previous.y) * progress
+            ), true);
+        }
+    }
+    const destination = trail.at(-1);
+    assert.ok(Math.hypot(destination.x + 16 - 97, destination.y + 24 - 150) < 44);
+    assert.deepEqual(state, before);
+});
+
+test('el sendero nocturno guía desde exteriores y se oculta de día o en interiores', () => {
+    const state = newState();
+    state.hour = 19;
+    state.player = { x: 384, y: 256 };
+    const destinations = [
+        ['farm', { x: 97, y: 150 }, 44],
+        ['village', { x: 32, y: 420 }, 40],
+        ['meadow', { x: 748, y: 284 }, 40],
+        ['meadow-riverbank', { x: 20, y: 320 }, 40],
+        ['forest', { x: 20, y: 164 }, 40],
+        ['lookout', { x: 20, y: 352 }, 40]
+    ];
+    for (const [location, destination, range] of destinations) {
+        state.location = location;
+        const trail = rules.getHomewardLightTrail(state, () => true);
+        assert.ok(trail.length > 0, location);
+        const endpoint = trail.at(-1);
+        assert.ok(Math.hypot(endpoint.x + 16 - destination.x, endpoint.y + 24 - destination.y) < range, location);
+    }
+
+    for (const [location, hour] of [
+        ['farm', 18.99],
+        ['farm', 6],
+        ['house', 22],
+        ['grandma-house', 22],
+        ['greenhouse', 22]
+    ]) {
+        state.location = location;
+        state.hour = hour;
+        assert.deepEqual(rules.getHomewardLightTrail(state, () => true), []);
+    }
+
+    state.location = 'farm';
+    state.hour = 5.99;
+    assert.ok(rules.getHomewardLightTrail(state, () => true).length > 0);
+    assert.deepEqual(rules.getHomewardLightTrail(state, () => false), []);
+});
+
 test('los detalles animados avanzan en pasos deterministas de 600 ms', () => {
     assert.equal(rules.getAmbientAnimationFrame(0), 0);
     assert.equal(rules.getAmbientAnimationFrame(0.599), 0);

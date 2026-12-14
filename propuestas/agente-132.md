@@ -1,0 +1,3 @@
+- **Título:** Cartas del valle
+- **Qué podrá hacer el jugador:** leer en el buzón notas personales de sus vecinos al alcanzar hitos de amistad o completar momentos importantes de su historia.
+- **Listo cuando:** cada hito entrega una carta una sola vez; los mensajes se conservan al guardar y cargar; abrir el buzón no avanza el tiempo ni altera la amistad.
