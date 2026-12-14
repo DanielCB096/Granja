@@ -515,6 +515,7 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .crop-calendar-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 2px 0; padding: 2px; }
 .crop-calendar-card.ready { border-color: #e2bb62; background: #fff7df; }
 .crop-calendar-card.paused { border-style: dashed; background: #f3f4ed; }
+.crop-calendar-card.empty { border-style: dashed; background: #f6f7f1; }
 .crop-calendar-empty { margin: 4px 0; color: #899184; font-size: 0.82rem; }
 .crop-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
 .wild-resource-section { flex: 0 0 auto; margin-top: 8px; }

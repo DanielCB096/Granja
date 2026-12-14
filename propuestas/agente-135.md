@@ -1,0 +1,3 @@
+- **Título:** Diario de regalos descubiertos
+- **Qué podrá hacer el jugador:** consultar por vecino qué regalos le han gustado o disgustado según reacciones que ya haya visto, sin revelar preferencias aún desconocidas.
+- **Listo cuando:** las reacciones observadas se registran una sola vez por vecino y regalo; solo se muestran datos descubiertos; el historial queda aislado por partida y los guardados antiguos se cargan sin errores.

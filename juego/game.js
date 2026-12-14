@@ -5298,47 +5298,70 @@
     function getCropCalendar(state, cropsById) {
         const calendarDay = getCalendarDay(state && state.day);
         if (!state || !Array.isArray(state.plots) || !cropsById || typeof cropsById !== 'object' || !calendarDay) {
-            return { day: state && state.day, calendarDay, weekNumber: null, weekStartDay: null, weekEndDay: null, crops: [] };
+            return { day: state && state.day, calendarDay, weekNumber: null, weekStartDay: null, weekEndDay: null, crops: [], entries: [] };
         }
 
         const weekNumber = Math.floor((calendarDay - 1) / 7) + 1;
         const weekStartDay = (weekNumber - 1) * 7 + 1;
-        const crops = ALL_PLOT_POSITIONS.reduce((entries, position, index) => {
+        const pollinatedPlots = new Set(getPollinatedPlotIndices(state));
+        const entries = ALL_PLOT_POSITIONS.reduce((agenda, position, index) => {
             const plot = state.plots[index];
-            const crop = plot && plot.cropId && cropsById[plot.cropId];
-            if (!plot || !crop || !crop.product || !crop.growth || !isFarmPlotUnlocked(state, index)) {
-                return entries;
+            if (!plot || !isFarmPlotUnlocked(state, index)) {
+                return agenda;
             }
 
+            const plotName = plot.name || `Parcela ${index + 1}`;
+            if (!plot.cropId) {
+                agenda.push({ plotIndex: index, plotName, location: position.location, cropId: null, status: 'empty' });
+                return agenda;
+            }
+
+            const crop = cropsById[plot.cropId];
+            if (!crop || !crop.product || !crop.growth) {
+                return agenda;
+            }
             const isReady = isPlotReadyToHarvest(state, index, cropsById);
             const isPaused = !crop.fruitTree && !isCropInSeason(crop, state.day);
-            const remainingHours = crop.fruitTree
+            const remainingGrowthHours = crop.fruitTree
                 ? null
                 : Math.max(0, crop.growth.hours - getEffectiveGrowthHours(state, index, plot));
+            const remainingHours = remainingGrowthHours === null
+                ? null
+                : remainingGrowthHours / (pollinatedPlots.has(index) ? 1.5 : 1);
             const requiredTreeDays = crop.fruitTree
                 ? plot.fruitTreeHarvested ? crop.fruitTree.regrowDays : crop.fruitTree.maturationDays
                 : null;
             const weedDelayDays = crop.fruitTree && hasAdjacentWeed(state, index) ? 1 : 0;
             const fruitTreeDays = Number.isInteger(plot.fruitTreeDays) ? Math.max(0, plot.fruitTreeDays) : 0;
 
-            entries.push({
+            agenda.push({
                 plotIndex: index,
-                plotName: plot.name || `Parcela ${index + 1}`,
+                plotName,
                 location: position.location,
                 cropId: crop.id,
                 cropName: crop.name,
                 productId: crop.product.id,
                 productName: crop.product.name,
+                fruitTree: Boolean(crop.fruitTree),
                 status: isReady ? 'ready' : isPaused ? 'paused' : 'growing',
                 remainingHours,
+                needsWater: !crop.fruitTree && !isReady && !isPaused && plot.wateredDay !== state.day,
                 remainingDays: crop.fruitTree
                     ? Math.max(0, requiredTreeDays + weedDelayDays - fruitTreeDays)
                     : null
             });
-            return entries;
+            return agenda;
         }, []);
 
-        return { day: state.day, calendarDay, weekNumber, weekStartDay, weekEndDay: weekStartDay + 6, crops };
+        const statusOrder = { ready: 0, growing: 1, paused: 2, empty: 3 };
+        const remainingTime = (entry) => Number.isFinite(entry.remainingDays)
+            ? entry.remainingDays * DAYLIGHT_GROWTH_HOURS
+            : Number.isFinite(entry.remainingHours) ? entry.remainingHours : Number.POSITIVE_INFINITY;
+        entries.sort((first, second) => statusOrder[first.status] - statusOrder[second.status] ||
+            remainingTime(first) - remainingTime(second) || first.plotIndex - second.plotIndex);
+        const crops = entries.filter((entry) => entry.cropId);
+
+        return { day: state.day, calendarDay, weekNumber, weekStartDay, weekEndDay: weekStartDay + 6, crops, entries };
     }
 
     function getDailyWeedSpawnRoll(day, plotIndex) {
@@ -16943,29 +16966,42 @@
     function renderCropCalendar() {
         const calendar = rules.getCropCalendar(state, cropsById);
         ui.cropCalendarSummary.textContent = calendar.weekNumber
-            ? `Semana ${calendar.weekNumber} del ciclo · días ${calendar.weekStartDay}–${calendar.weekEndDay} · día actual ${calendar.calendarDay}. Las horas restantes requieren crecimiento activo.`
+            ? `Semana ${calendar.weekNumber} · día ${calendar.calendarDay} · ${calendar.crops.length} cultivos, ${calendar.entries.filter((plot) => plot.status === 'empty').length} parcelas vacías y ${calendar.crops.filter((crop) => crop.needsWater).length} por regar. Ordenada por proximidad; las horas requieren crecimiento activo.`
             : 'No se pudo consultar la semana actual.';
         ui.cropCalendarList.replaceChildren();
 
-        if (calendar.crops.length === 0) {
+        if (calendar.entries.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'crop-calendar-empty';
-            empty.textContent = 'No hay cultivos plantados en las parcelas disponibles.';
+            empty.textContent = 'No hay parcelas disponibles para consultar.';
             ui.cropCalendarList.append(empty);
             return;
         }
 
-        for (const crop of calendar.crops) {
+        if (calendar.crops.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'crop-calendar-empty';
+            empty.textContent = 'No hay cultivos plantados; las parcelas vacías aparecen a continuación.';
+            ui.cropCalendarList.append(empty);
+        }
+
+        for (const crop of calendar.entries) {
             const card = document.createElement('article');
             card.className = `crop-card crop-calendar-card ${crop.status}`;
             const title = document.createElement('h3');
-            title.textContent = crop.cropName;
+            title.textContent = crop.status === 'empty' ? 'Parcela vacía' : crop.cropName;
             const location = document.createElement('p');
             const locationName = crop.location === 'farm' && state.farmName
                 ? state.farmName
                 : LOCATION_NAMES[crop.location] || crop.location;
             location.textContent = `${locationName} · ${crop.plotName}`;
             const progress = document.createElement('p');
+            if (crop.status === 'empty') {
+                progress.textContent = 'Disponible para sembrar.';
+                card.append(title, location, progress);
+                ui.cropCalendarList.append(card);
+                continue;
+            }
             if (crop.status === 'ready') {
                 progress.textContent = `${crop.productName} · listo para cosechar.`;
             } else if (crop.remainingDays !== null) {
@@ -16980,7 +17016,15 @@
                     ? `Pausado fuera de temporada · faltan ${hours} h de crecimiento.`
                     : `Faltan ${hours} h de crecimiento con riego.`;
             }
-            card.append(title, location, progress);
+            const watering = document.createElement('p');
+            watering.textContent = crop.needsWater
+                ? 'Necesita riego hoy.'
+                : crop.status === 'ready'
+                    ? 'No requiere riego: lista para cosechar.'
+                    : crop.status === 'paused'
+                        ? 'No requiere riego fuera de temporada.'
+                        : crop.fruitTree ? 'No necesita riego.' : 'Regada hoy.';
+            card.append(title, location, progress, watering);
             ui.cropCalendarList.append(card);
         }
     }
