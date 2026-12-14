@@ -1315,7 +1315,6 @@
             { x: 20, y: 352, destination: 'meadow', label: 'Prado' }
         ]
     };
-
     function findCompanionGuidedWalkRoute(state, destination) {
         if (!state || !Array.isArray(state.exploredLocations) || !Object.hasOwn(MAP_EXITS, state.location) ||
             !Object.hasOwn(MAP_EXITS, destination)) {
@@ -1434,6 +1433,16 @@
         return nextPosition;
     }
 
+    const HOMEWARD_LIGHT_DESTINATIONS = Object.freeze({
+        farm: Object.freeze({ x: HOUSE_ENTRANCE.x, y: HOUSE_ENTRANCE.y, range: 44 }),
+        village: Object.freeze({ ...MAP_EXITS.village.find((exit) => exit.destination === 'farm'), range: 40 }),
+        meadow: Object.freeze({ ...MAP_EXITS.meadow.find((exit) => exit.destination === 'farm'), range: 40 }),
+        'meadow-riverbank': Object.freeze({
+            ...MAP_EXITS['meadow-riverbank'].find((exit) => exit.destination === 'meadow'), range: 40
+        }),
+        forest: Object.freeze({ ...MAP_EXITS.forest.find((exit) => exit.destination === 'meadow'), range: 40 }),
+        lookout: Object.freeze({ ...MAP_EXITS.lookout.find((exit) => exit.destination === 'meadow'), range: 40 })
+    });
     function normalizeMapMarkers(rawMarkers) {
         if (!Array.isArray(rawMarkers)) {
             return [];
@@ -3366,6 +3375,116 @@
 
     function isNighttime(hour) {
         return Number.isFinite(hour) && (hour >= 19 || hour < 6);
+    }
+
+    function getHomewardLightTrail(state, isWalkable) {
+        const destination = state && HOMEWARD_LIGHT_DESTINATIONS[state.location];
+        const player = state && state.player;
+        const step = 16;
+        const maxX = WORLD.width - 32;
+        const maxY = WORLD.height - 32;
+        if (!destination || !isNighttime(state.hour) || !player ||
+            !Number.isFinite(player.x) || !Number.isFinite(player.y) ||
+            player.x < 0 || player.x > maxX || player.y < 0 || player.y > maxY ||
+            typeof isWalkable !== 'function') {
+            return [];
+        }
+
+        const isAvailable = (x, y) => x >= 0 && x <= maxX && y >= 0 && y <= maxY &&
+            isWalkable(x, y) === true;
+        const nearbyWalkablePoints = (origin, radius) => {
+            const centerX = Math.round(origin.x / step) * step;
+            const centerY = Math.round(origin.y / step) * step;
+            const points = [];
+            for (let offsetY = -radius; offsetY <= radius; offsetY += 1) {
+                for (let offsetX = -radius; offsetX <= radius; offsetX += 1) {
+                    const point = { x: centerX + offsetX * step, y: centerY + offsetY * step };
+                    if (isAvailable(point.x, point.y)) {
+                        points.push(point);
+                    }
+                }
+            }
+            return points.sort((left, right) =>
+                Math.hypot(left.x - origin.x, left.y - origin.y) -
+                Math.hypot(right.x - origin.x, right.y - origin.y) || left.y - right.y || left.x - right.x
+            );
+        };
+        const isSegmentWalkable = (from, to) => {
+            const sampleCount = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 4));
+            for (let sample = 0; sample <= sampleCount; sample += 1) {
+                const progress = sample / sampleCount;
+                if (!isAvailable(from.x + (to.x - from.x) * progress, from.y + (to.y - from.y) * progress)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        const starts = nearbyWalkablePoints(player, 1).filter((point) => isSegmentWalkable(player, point));
+        if (starts.length === 0) {
+            return [];
+        }
+        const destinations = nearbyWalkablePoints(destination, 2).filter((point) =>
+            Math.hypot(point.x + 16 - destination.x, point.y + 24 - destination.y) < destination.range
+        );
+        if (destinations.length === 0) {
+            return [];
+        }
+
+        const destinationKeys = new Set(destinations.map((point) => `${point.x},${point.y}`));
+        const start = starts[0];
+        const startKey = `${start.x},${start.y}`;
+        const estimateRemaining = (point) => Math.min(...destinations.map((destinationPoint) =>
+            (Math.abs(point.x - destinationPoint.x) + Math.abs(point.y - destinationPoint.y)) / step
+        ));
+        const open = [{ point: start, key: startKey, cost: 0, estimate: estimateRemaining(start) }];
+        const points = new Map([[startKey, start]]);
+        const previous = new Map([[startKey, null]]);
+        const costs = new Map([[startKey, 0]]);
+        const visited = new Set();
+        let destinationKey = null;
+        const directions = [
+            { x: -step, y: 0 },
+            { x: step, y: 0 },
+            { x: 0, y: -step },
+            { x: 0, y: step }
+        ];
+
+        while (open.length > 0) {
+            open.sort((left, right) => left.estimate - right.estimate || left.cost - right.cost);
+            const currentNode = open.shift();
+            if (visited.has(currentNode.key) || currentNode.cost !== costs.get(currentNode.key)) {
+                continue;
+            }
+            const current = currentNode.point;
+            const currentKey = currentNode.key;
+            if (destinationKeys.has(currentKey)) {
+                destinationKey = currentKey;
+                break;
+            }
+            visited.add(currentKey);
+            for (const direction of directions) {
+                const next = { x: current.x + direction.x, y: current.y + direction.y };
+                const nextKey = `${next.x},${next.y}`;
+                const nextCost = currentNode.cost + 1;
+                if (visited.has(nextKey) || nextCost >= (costs.get(nextKey) ?? Infinity) ||
+                    !isSegmentWalkable(current, next)) {
+                    continue;
+                }
+                points.set(nextKey, next);
+                previous.set(nextKey, currentKey);
+                costs.set(nextKey, nextCost);
+                open.push({ point: next, key: nextKey, cost: nextCost, estimate: nextCost + estimateRemaining(next) });
+            }
+        }
+        if (!destinationKey) {
+            return [];
+        }
+
+        const trail = [];
+        for (let key = destinationKey; key !== null; key = previous.get(key)) {
+            trail.push(points.get(key));
+        }
+        return trail.reverse();
     }
 
     function getAmbientAnimationFrame(elapsedSeconds) {
@@ -12347,6 +12466,7 @@
         collectFishPondOutput,
         isRainbowActive,
         isNighttime,
+        getHomewardLightTrail,
         getTimeLighting,
         getAmbientAnimationFrame,
         getAnimatedWaterHighlights,
@@ -13259,6 +13379,9 @@
     let toastTimer = 0;
     let toastPriority = 0;
     let animationTime = 0;
+    let homewardTrailCache = [];
+    let homewardTrailCacheKey = '';
+    let homewardTrailCacheTime = -1;
     let nearbyActionHint = '';
     let follower = { x: 130, y: 200 };
     let companionReactionDismissed = false;
@@ -23758,6 +23881,35 @@
         }
     }
 
+    function drawHomewardLightTrail() {
+        const player = state && state.player;
+        if (!player) {
+            return;
+        }
+        const cacheKey = `${state.location}:${Math.floor(state.hour)}:${state.day}:` +
+            `${Math.round(player.x / 16)}:${Math.round(player.y / 16)}`;
+        if (cacheKey !== homewardTrailCacheKey || animationTime - homewardTrailCacheTime >= 0.3) {
+            homewardTrailCache = rules.getHomewardLightTrail(state, (x, y) => !collidesAt(x, y));
+            homewardTrailCacheKey = cacheKey;
+            homewardTrailCacheTime = animationTime;
+        }
+        const trail = homewardTrailCache;
+        for (let index = 0; index < trail.length; index += 1) {
+            if (index % 2 !== 0 && index !== trail.length - 1) {
+                continue;
+            }
+            const x = trail[index].x + 16;
+            const y = trail[index].y + 27;
+            ctx.save();
+            ctx.globalAlpha = 0.16;
+            ctx.fillStyle = '#ffe4a0';
+            ctx.fillRect(x - 5, y - 5, 10, 10);
+            ctx.globalAlpha = 0.76;
+            ctx.fillRect(x - 1, y - 1, 3, 3);
+            ctx.restore();
+        }
+    }
+
     function drawFarmHouseLantern() {
         const x = 112;
         const y = 116;
@@ -24119,6 +24271,7 @@
         drawTimeOverlay();
         drawWeatherOverlay();
         drawNightLights();
+        drawHomewardLightTrail();
         drawFireflyLanternGlows();
         drawAmbientDetails();
         drawBirds();
