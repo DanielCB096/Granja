@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 433/433.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **149 propuestas cerradas, 19 en curso y 1 disponible.** Suite final: 433/433; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 484/484.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **167 propuestas cerradas, 1 en curso y 1 disponible.** Suite final: 484/484; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1521,148 +1521,166 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** quedan como máximo 40 literales hex en el código de dibujo; no cambian posiciones ni comportamiento; las capturas de granja, pueblo, prado y bosque mantienen la identidad; la suite sigue en verde.
 
 ### PF-152 — Macetas de interior
-- **Estado:** En curso
-- **Responsable:** agente-123
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-111
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** decorar la casa con macetas cultivables para plantar hierbas o flores y cosecharlas sin ocupar parcelas exteriores.
 - **Listo cuando:** se pueden fabricar y colocar macetas en posiciones válidas del interior, plantar semillas compatibles, atender su crecimiento y cosechar; macetas y progreso sobreviven a guardar y cargar.
+- **Informe:** [PF-152](docs/agentes/PF-152-macetas-interior.md)
 
 ### PF-153 — Cuaderno ilustrado de vecinos
-- **Estado:** En curso
-- **Responsable:** agente-124
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-112
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un cuaderno con retrato, nombre, cumpleaños y afinidades de cada vecino conocido.
 - **Listo cuando:** cada vecino se registra una sola vez al conocerlo; solo aparecen los descubiertos; los datos persisten y se normalizan en partidas antiguas; los retratos cargan sin 404.
+- **Informe:** [PF-153](docs/agentes/PF-153-cuaderno-ilustrado-vecinos.md)
 
 ### PF-154 — Guía ilustrada de edificios del valle
-- **Estado:** En curso
-- **Responsable:** agente-125
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-113
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un cuaderno con ilustraciones de las construcciones descubiertas, su ubicación y los servicios que ofrecen.
 - **Listo cuando:** cada edificio se registra una sola vez; los no descubiertos permanecen ocultos; ubicación y servicios son legibles; el progreso persiste y se normaliza al cargar.
+- **Informe:** [PF-154](docs/agentes/PF-154-guia-ilustrada-edificios.md)
 
 ### PF-155 — Flora local por bioma
-- **Estado:** En curso
-- **Responsable:** agente-126
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-115
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** distinguir prado, bosque y zonas habitadas mediante plantas y flores propias de cada entorno, sin bloquear el movimiento.
 - **Listo cuando:** cada bioma muestra flora propia y determinista, no se superpone a caminos ni interactuables, y la suite y la revisión en navegador siguen en verde.
+- **Informe:** [PF-155](docs/agentes/PF-155-flora-local-por-bioma.md)
 
 ### PF-156 — Paseos guiados de Brota
-- **Estado:** En curso
-- **Responsable:** agente-127
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-117
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** elegir desde el mapa un recorrido breve por lugares descubiertos y pedir a Brota que lo recorra sin dejar de acompañar a la granjera.
 - **Listo cuando:** solo se aceptan rutas alcanzables y exploradas; Brota no atraviesa obstáculos ni bloquea NPC; el paseo se cancela y no interrumpe sus tareas; la ruta persiste al guardar.
+- **Informe:** [PF-156](docs/agentes/PF-156-paseos-guiados-brota.md)
 
 ### PF-157 — Modo fotografía de la granja
-- **Estado:** En curso
-- **Responsable:** agente-128
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-118
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ocultar temporalmente la interfaz y descargar una captura PNG de la escena actual.
 - **Listo cuando:** el modo foto oculta HUD y avisos sin alterar estado ni tiempo; la captura se descarga sin dependencias; salir restaura la interfaz incluso tras cambiar de zona; suite en verde.
+- **Informe:** [PF-157](docs/agentes/PF-157-modo-fotografia-granja.md)
 
 ### PF-158 — Cuaderno de observaciones de aves
-- **Estado:** En curso
-- **Responsable:** agente-129
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-119
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar en la guía la fecha, hora, clima y origen de cada primer avistamiento, además del hábitat.
 - **Listo cuando:** cada especie guarda una sola entrada; los datos persisten y se sanea el historial antiguo; la guía muestra fecha, hora, clima y origen solo para aves descubiertas.
+- **Informe:** [PF-158](docs/agentes/PF-158-cuaderno-observaciones-aves.md)
 
 ### PF-159 — Control de intensidad de efectos ambientales
-- **Estado:** En curso
-- **Responsable:** agente-130
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-122
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** elegir intensidad alta, baja o desactivada para las partículas ambientales, independiente del audio.
 - **Listo cuando:** el ajuste se aplica a hojas, pétalos y ondas sin cambiar reglas ni colisiones; el modo desactivado no afecta a las mariposas; se conserva entre sesiones.
+- **Informe:** [PF-159](docs/agentes/PF-159-intensidad-efectos-ambientales.md)
 
 ### PF-160 — Galería de postales en casa
-- **Estado:** En curso
-- **Responsable:** agente-131
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-84
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** exhibir en marcos dentro de la casa las postales ya descubiertas y elegir cuál mostrar en cada marco.
 - **Listo cuando:** solo se colocan postales conocidas; cada marco muestra la imagen elegida; ubicación y selección persisten al guardar y cargar.
+- **Informe:** [PF-160](docs/agentes/PF-160-galeria-postales-casa.md)
 
 ### PF-161 — Luces de regreso al hogar
-- **Estado:** En curso
-- **Responsable:** agente-132
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-85
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** al caer la noche, mostrar un sendero luminoso discreto que ayude a encontrar la entrada de la casa.
 - **Listo cuando:** el sendero solo aparece en exteriores de noche, marca un recorrido transitable, desaparece al entrar o amanecer y no altera colisiones ni guardados.
+- **Informe:** [PF-161](docs/agentes/PF-161-luces-regreso-hogar.md)
 
 ### PF-162 — Rastros de criaturas del valle
-- **Estado:** En curso
-- **Responsable:** agente-133
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-86
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** seguir señales de criaturas en sus hábitats para descubrir dónde y cuándo aparecen.
 - **Listo cuando:** los rastros aparecen bajo condiciones reproducibles de zona y momento; examinarlos revela una pista sin capturar; las pistas se guardan por partida sin duplicar.
+- **Informe:** [PF-162](docs/agentes/PF-162-rastros-criaturas.md)
 
 ### PF-163 — Suelo embarrado tras la lluvia
-- **Estado:** En curso
-- **Responsable:** agente-134
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-87
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** hacer que algunos caminos de tierra queden embarrados tras llover, dando identidad al clima y motivo para los senderos de piedra.
 - **Listo cuando:** las zonas embarradas se determinan de forma reproducible, reducen ligeramente la velocidad, los senderos de piedra evitan el efecto y se conserva al guardar.
+- **Informe:** [PF-163](docs/agentes/PF-163-suelo-embarrado.md)
 
 ### PF-164 — Agenda de cosechas por proximidad
-- **Estado:** En curso
-- **Responsable:** agente-135
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** coordinador
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar una agenda derivada de las parcelas plantadas, ordenada por proximidad de cosecha, con ubicación, cultivo, tiempo restante y necesidad de riego.
 - **Listo cuando:** los tiempos coinciden con el crecimiento real; las parcelas listas o vacías se distinguen; abrirla no avanza el reloj ni modifica parcelas; no añade estado redundante.
+- **Informe:** [PF-164](docs/agentes/PF-164-agenda-cosechas-proximidad.md)
 
 ### PF-165 — Diario de la granja
-- **Estado:** En curso
-- **Responsable:** agente-136
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** coordinador
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar un resumen narrativo de cada jornada con el clima, las cosechas, los encargos, las monedas y los eventos importantes.
 - **Listo cuando:** cada día genera una entrada legible una sola vez; el diario se conserva al guardar y cargar; consultarlo no altera el estado; los guardados antiguos migran sin errores.
+- **Informe:** [PF-165](docs/agentes/PF-165-diario-granja.md)
 
 ### PF-166 — Búsqueda del tesoro del valle
-- **Estado:** En curso
-- **Responsable:** agente-137
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** coordinador
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** seguir una serie de pistas repartidas por las zonas para encontrar un cofre oculto y reclamar su recompensa una sola vez.
 - **Listo cuando:** las pistas aparecen en orden y bajo condiciones reproducibles; el cofre entrega la recompensa una sola vez; el progreso de la búsqueda persiste al guardar y cargar.
+- **Informe:** [PF-166](docs/agentes/PF-166-busqueda-tesoro-valle.md)
 
 ### PF-167 — Concurso de calabazas
-- **Estado:** En curso
-- **Responsable:** agente-138
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** coordinador
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** participar en un concurso de otoño presentando una calabaza y competir por un premio según su calidad y tamaño.
 - **Listo cuando:** el concurso se celebra en fechas fijas, consume la calabaza presentada, entrega el premio una sola vez y el historial de premios persiste al guardar y cargar.
+- **Informe:** [PF-167](docs/agentes/PF-167-concurso-calabazas.md)
 
 ### PF-168 — Pesca nocturna
-- **Estado:** En curso
-- **Responsable:** agente-139
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** coordinador
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** capturar peces que solo aparecen de noche en el río y el estanque, con horarios y climas propios.
 - **Listo cuando:** cada especie nocturna respeta su horario y clima; la guía registra las capturas una sola vez; el desafío de pesca sigue funcionando de noche; el progreso persiste.
+- **Informe:** [PF-168](docs/agentes/PF-168-pesca-nocturna.md)
 
 ### PF-169 — Rastros de fauna nocturna
-- **Estado:** En curso
-- **Responsable:** agente-140
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-90
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** descubrir huellas de criaturas nocturnas en distintos rincones del valle y consultar pistas para encontrar especies no observadas.
 - **Listo cuando:** las huellas aparecen bajo condiciones reproducibles de zona, hora y clima; examinarlas registra cada especie una sola vez; la guía distingue conocidos y pendientes.
+- **Informe:** [PF-169](docs/agentes/PF-169-rastros-fauna-nocturna.md)
 
 ## Plantilla para nuevas propuestas
 
