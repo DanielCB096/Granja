@@ -16516,12 +16516,18 @@
             ])
         );
 
+        const productIds = [...new Set(data.crops.map((crop) => crop.product && crop.product.id).filter(Boolean))];
+        const productEntries = await Promise.all(productIds.map(async (id) => [
+            id,
+            await optionalBitmap(`../iconos/producto/${id}.png`)
+        ]));
         return {
             crops: Object.fromEntries(cropEntries),
             npcs: Object.fromEntries(npcEntries),
             props: Object.fromEntries(propEntries),
             creatures: Object.fromEntries(creatureEntries),
             ambientFx: Object.fromEntries(ambientFxEntries),
+            productIcons: Object.fromEntries(productEntries),
             player: await optionalBitmap('../personajes/walk/nino.bmp'),
             insectSpriteSheet: await loadImage('assets/insectos-valle.svg')
         };
@@ -29594,24 +29600,17 @@
             ctx.fillRect(shelfX, 52, 120, 24);
             ctx.fillRect(shelfX, 84, 120, 22);
             ctx.fillStyle = CANVAS_PALETTE.aguaSombra;
-            // Frutas y verduras del huerto expuestas en cada balda.
-            const frutas = [
-                ['#d9483b', '#f08a7a'], ['#e08a2c', '#f6b35c'], ['#6a9c3a', '#9fd06a'],
-                ['#e8c53a', '#f7e27a'], ['#7b4fa0', '#a97fd0'], ['#e2d8c0', '#f6f1e2']
-            ];
+            // Frutas y verduras reales del huerto expuestas en cada balda.
+            const iconos = assets && assets.productIcons
+                ? Object.values(assets.productIcons).filter((img) => img)
+                : [];
             for (let slot = 0; slot < 5; slot += 1) {
-                const fruta = frutas[(index * 5 + slot) % frutas.length];
+                const icono = iconos.length ? iconos[(index * 5 + slot) % iconos.length] : null;
                 for (const baseY of [44, 76]) {
-                    const cx = shelfX + 16 + slot * 23;
-                    const cy = baseY - 7;
-                    ctx.fillStyle = fruta[0];
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.fillStyle = fruta[1];
-                    ctx.fillRect(cx - 2, cy - 3, 2, 2);
-                    ctx.fillStyle = CANVAS_PALETTE.bosque;
-                    ctx.fillRect(cx - 1, cy - 9, 3, 2);
+                    const x = shelfX + 2 + slot * 23;
+                    if (icono) {
+                        ctx.drawImage(icono, x, baseY - 17, 16, 16);
+                    }
                 }
             }
         }
