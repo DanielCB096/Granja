@@ -364,11 +364,20 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .creature-album-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .postcard-album-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .postcard-album-summary { margin: 4px 0 8px; color: #657766; font-size: 0.86rem; }
-.postcard-album-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; overflow-y: auto; margin: 2px 0; padding: 2px; }
+.postcard-album-list { display: grid; flex: 1 1 auto; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; min-height: 0; overflow-y: auto; margin: 2px 0; padding: 2px; }
 .postcard-card { min-height: 100px; border: 1px solid #e2e8db; border-radius: 10px; padding: 10px; background: #f5f8ee; }
 .postcard-card.discovered { border-color: #b7cba8; background: #edf5e6; }
 .postcard-card h3 { margin: 0 0 5px; color: #315640; font-size: 0.88rem; }
 .postcard-card p { margin: 0 0 4px; color: #657766; font-size: 0.78rem; line-height: 1.4; }
+.house-postcard-gallery { flex: 0 0 auto; margin: 0 0 8px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 8px; background: #f5f8ee; }
+.house-postcard-gallery[hidden] { display: none; }
+.house-postcard-gallery > h3 { margin: 0 0 3px; color: #315640; font-size: 0.86rem; }
+.house-postcard-gallery > p { margin: 0 0 7px; color: #657766; font-size: 0.72rem; }
+.house-postcard-frame-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 7px; }
+.house-postcard-frame-controls { display: grid; gap: 5px; border: 1px solid #dfe7d8; border-radius: 8px; padding: 7px; background: #fffdf6; }
+.house-postcard-frame-controls h4 { margin: 0; color: #315640; font-size: 0.76rem; }
+.house-postcard-frame-controls label { display: grid; gap: 3px; color: #536857; font-size: 0.68rem; font-weight: 800; }
+.house-postcard-frame-controls select { min-width: 0; border: 1px solid #d9e2d4; border-radius: 6px; padding: 5px; background: #fffdf6; color: #315640; font: inherit; }
 .bird-guide-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .fish-guide-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
 .cooking-panel { top: 16px; bottom: 16px; display: flex; flex-direction: column; }
