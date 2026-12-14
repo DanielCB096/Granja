@@ -645,6 +645,9 @@
         sell: 55,
         hours: '06:00–10:00',
         location: 'Prado del Río',
+        fishingSpot: 'river',
+        fromHour: 6,
+        untilHour: 10,
         minimumLengthCm: 35,
         maximumLengthCm: 90,
         condition: 'Durante el arcoíris del día siguiente a la lluvia'
@@ -696,15 +699,21 @@
         { id: 'luciernaga_verde', name: 'Luciérnaga verde', habitat: 'Ribera del Prado del Río', location: 'meadow', fromHour: 20, untilHour: 24, weather: 'rainy', condition: 'Ribera lluviosa · 20:00–medianoche', x: 548, y: 151, color: 'rgba(151, 246, 139, ' }
     ];
     const FISH_DEFINITIONS = [
-        { id: 'pescado_carpa', name: 'Carpa', sell: 8, hours: '06:00–12:00', location: 'Prado del Río', minimumLengthCm: 18, maximumLengthCm: 60 },
-        { id: 'pescado_trucha', name: 'Trucha', sell: 12, hours: '12:00–18:00', location: 'Prado del Río', minimumLengthCm: 20, maximumLengthCm: 70 },
-        { id: 'pescado_luna', name: 'Pez luna', sell: 18, hours: '18:00–06:00', location: 'Prado del Río', minimumLengthCm: 25, maximumLengthCm: 85 },
+        { id: 'pescado_carpa', name: 'Carpa', sell: 8, hours: '06:00–12:00', location: 'Prado del Río', fishingSpot: 'river', fromHour: 6, untilHour: 12, minimumLengthCm: 18, maximumLengthCm: 60 },
+        { id: 'pescado_trucha', name: 'Trucha', sell: 12, hours: '12:00–18:00', location: 'Prado del Río', fishingSpot: 'river', fromHour: 12, untilHour: 18, minimumLengthCm: 20, maximumLengthCm: 70 },
+        { id: 'pescado_luna', name: 'Pez luna', sell: 18, hours: '18:00–06:00', location: 'Prado del Río', fishingSpot: 'river', fromHour: 18, untilHour: 6, weather: 'sunny', condition: 'Cielo despejado · 18:00–06:00', minimumLengthCm: 25, maximumLengthCm: 85 },
+        { id: 'pescado_siluro', name: 'Siluro de ribera', sell: 24, hours: '21:00–05:00', location: 'Prado del Río', fishingSpot: 'river', fromHour: 21, untilHour: 5, weather: 'rainy', condition: 'Lluvia en el río · 21:00–05:00', minimumLengthCm: 28, maximumLengthCm: 80 },
+        { id: 'pescado_luciernaga', name: 'Pez luciérnaga', sell: 30, hours: '20:00–02:00', location: 'Estanque de Granja Brisa', fishingSpot: 'pond', fromHour: 20, untilHour: 2, weather: 'sunny', condition: 'Cielo despejado en el estanque · 20:00–02:00', minimumLengthCm: 16, maximumLengthCm: 42 },
+        { id: 'pescado_anguila', name: 'Anguila de charca', sell: 34, hours: '22:00–04:00', location: 'Estanque de Granja Brisa', fishingSpot: 'pond', fromHour: 22, untilHour: 4, weather: 'rainy', condition: 'Lluvia en el estanque · 22:00–04:00', minimumLengthCm: 30, maximumLengthCm: 96 },
         RAINBOW_FISH
     ];
     const FISHING_CHALLENGE_BASE_PATTERNS = Object.freeze({
         pescado_carpa: Object.freeze(['tensar', 'aflojar']),
         pescado_trucha: Object.freeze(['aflojar', 'tensar', 'tensar']),
         pescado_luna: Object.freeze(['tensar', 'tensar', 'aflojar']),
+        pescado_siluro: Object.freeze(['aflojar', 'tensar', 'aflojar']),
+        pescado_luciernaga: Object.freeze(['tensar', 'aflojar', 'tensar']),
+        pescado_anguila: Object.freeze(['aflojar', 'aflojar', 'tensar']),
         pescado_arcoiris: Object.freeze(['aflojar', 'tensar', 'aflojar', 'tensar'])
     });
     const FISHING_CHALLENGE_SESSIONS = new WeakMap();
@@ -6897,22 +6906,45 @@
         };
     }
 
-    function isAtFishingSpot(state) {
+    function getFishingSpotId(state) {
         const player = state && state.player;
-        const nearWater = player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
-            Math.hypot(player.x + 16 - FISHING_SPOT.x, player.y + 24 - FISHING_SPOT.y) < 52;
-        return Boolean(state && state.location === 'meadow' && nearWater);
+        if (!state || !player || !Number.isFinite(player.x) || !Number.isFinite(player.y)) {
+            return null;
+        }
+        const playerX = player.x + 16;
+        const playerY = player.y + 24;
+        if (state.location === 'meadow' && Math.hypot(playerX - FISHING_SPOT.x, playerY - FISHING_SPOT.y) < 52) {
+            return 'river';
+        }
+        if (state.location === 'farm' && state.fishPond && state.fishPond.built &&
+            Math.hypot(playerX - FISH_POND_SITE.x, playerY - FISH_POND_SITE.y) < FISH_POND_INTERACTION_RADIUS) {
+            return 'pond';
+        }
+        return null;
+    }
+
+    function isAtFishingSpot(state) {
+        return getFishingSpotId(state) !== null;
+    }
+
+    function isFishAvailableAtHour(state, fish) {
+        if (!Number.isFinite(state && state.hour)) {
+            return false;
+        }
+        const hour = ((state.hour % 24) + 24) % 24;
+        return fish.fromHour < fish.untilHour
+            ? hour >= fish.fromHour && hour < fish.untilHour
+            : hour >= fish.fromHour || hour < fish.untilHour;
     }
 
     function getFishForCatch(state, random) {
-        const rareFish = isRainbowActive(state) && random() < RAINBOW_FISH_CHANCE;
-        return rareFish
-            ? RAINBOW_FISH
-            : state.hour >= 6 && state.hour < 12
-                ? FISH_DEFINITIONS[0]
-                : state.hour >= 12 && state.hour < 18
-                    ? FISH_DEFINITIONS[1]
-                    : FISH_DEFINITIONS[2];
+        const fishingSpot = getFishingSpotId(state);
+        if (fishingSpot === 'river' && isRainbowActive(state) && random() < RAINBOW_FISH_CHANCE) {
+            return RAINBOW_FISH;
+        }
+        return FISH_DEFINITIONS.find((fish) => fish.id !== RAINBOW_FISH.id &&
+            fish.fishingSpot === fishingSpot && isFishAvailableAtHour(state, fish) &&
+            (!fish.weather || fish.weather === state.weather)) || null;
     }
 
     function recordFishCatch(state, fish, random = Math.random) {
@@ -6937,7 +6969,10 @@
             return { ok: false, code: 'not-at-water' };
         }
 
-        return recordFishCatch(state, getFishForCatch(state, random), random);
+        const fish = getFishForCatch(state, random);
+        return fish
+            ? recordFishCatch(state, fish, random)
+            : { ok: false, code: 'no-fish-available' };
     }
 
     function getFishingChallengePattern(state, fishId) {
@@ -6966,6 +7001,9 @@
         }
 
         const fish = getFishForCatch(state, random);
+        if (!fish) {
+            return { ok: false, code: 'no-fish-available' };
+        }
         const pattern = getFishingChallengePattern(state, fish.id);
         const challenge = { fish, pattern, progress: 0, status: 'active' };
         FISHING_CHALLENGE_SESSIONS.set(challenge, {
@@ -12003,6 +12041,7 @@
         storageChestCloseButton: document.getElementById('storage-chest-close'),
         fishPondPanel: document.getElementById('fish-pond-panel'),
         fishPondSummary: document.getElementById('fish-pond-summary'),
+        fishPondFishButton: document.getElementById('fish-pond-fish'),
         fishPondList: document.getElementById('fish-pond-list'),
         fishPondMessage: document.getElementById('fish-pond-message'),
         fishPondCloseButton: document.getElementById('fish-pond-close'),
@@ -14249,7 +14288,7 @@
                 : `E · Construir depósito de lluvia · ${progress.cost} monedas`;
         } else if (target.type === 'fish-pond') {
             ui.prompt.textContent = state.fishPond.built
-                ? 'E · Gestionar el estanque de cría de peces'
+                ? 'E · Gestionar el estanque · pesca nocturna desde el panel'
                 : `E · Construir el estanque de cría · ${FISH_POND_COST} monedas`;
         } else if (target.type === 'seed-press') {
             ui.prompt.textContent = state.seedPressBuilt
@@ -15784,7 +15823,7 @@
     function renderFishGuide() {
         const fish = rules.getFishGuide(state);
         const discoveredCount = fish.filter((item) => item.discovered).length;
-        ui.fishGuideSummary.textContent = `${discoveredCount} de ${fish.length} especies registradas. Pesca en el Prado del Río en distintos horarios para descubrirlas.`;
+        ui.fishGuideSummary.textContent = `${discoveredCount} de ${fish.length} especies registradas. Pesca en el río o el estanque según el horario y el clima.`;
         ui.fishGuideList.replaceChildren();
 
         for (const item of fish) {
@@ -16561,7 +16600,7 @@
     function renderFishPondPanel() {
         const pond = state.fishPond;
         const population = Object.values(pond.population).reduce((total, count) => total + count, 0);
-        ui.fishPondSummary.textContent = `Población: ${population}/${FISH_POND_CAPACITY}. Cada grupo produce un pez cada ${FISH_POND_PRODUCTION_DAYS} días.`;
+        ui.fishPondSummary.textContent = `Población: ${population}/${FISH_POND_CAPACITY}. Cada grupo produce un pez cada ${FISH_POND_PRODUCTION_DAYS} días. Pesca de noche según el clima.`;
         ui.fishPondList.replaceChildren();
         for (const fish of FISH_DEFINITIONS) {
             const count = pond.population[fish.id] || 0;
@@ -18593,8 +18632,17 @@
         const result = rules.startFishingChallenge(state);
         if (!result.ok) {
             playAudio('error');
-            showToast('Acércate a la orilla del Prado para pescar.');
+            const message = result.code === 'no-fish-available'
+                ? 'Ahora no hay peces disponibles con este horario y clima.'
+                : 'Acércate al río o al estanque construido para pescar.';
+            if (fishPondOpen) {
+                ui.fishPondMessage.textContent = message;
+            }
+            showToast(message);
             return;
+        }
+        if (fishPondOpen) {
+            closeFishPond();
         }
         fishingChallenge = result.challenge;
         keys.clear();
@@ -23486,6 +23534,7 @@
         ui.seasonalFairCloseButton.addEventListener('click', closeSeasonalFairPanel);
         ui.storageChestCloseButton.addEventListener('click', closeStorageChest);
         ui.fishPondCloseButton.addEventListener('click', closeFishPond);
+        ui.fishPondFishButton.addEventListener('click', beginFishingChallenge);
         ui.chickenCoopCloseButton.addEventListener('click', closeChickenCoopPanel);
         ui.goatStableCloseButton.addEventListener('click', closeGoatStablePanel);
         ui.snailRaceCloseButton.addEventListener('click', closeSnailRacePanel);

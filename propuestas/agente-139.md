@@ -1,0 +1,3 @@
+- **Título:** PF-170 — Torneo de pesca del valle
+- **Qué podrá hacer el jugador:** participar en una jornada de pesca y presentar una captura para competir por premios según especie y tamaño, aprovechando los distintos hábitats y récords.
+- **Listo cuando:** el torneo se celebra en fechas fijas; una captura solo puede presentarse una vez por jornada; la puntuación y el premio son reproducibles y el historial de participaciones persiste al guardar y cargar.
