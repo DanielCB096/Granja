@@ -1830,58 +1830,58 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** las etiquetas validan nombre y color, se muestran sin tapar cultivos ni interacciones; cambiar o quitar el color no modifica el cultivo; persiste al guardar y cargar.
 - **Informe:** [PF-187](docs/agentes/PF-187-color-etiquetas-bancales.md)
 
-### PF-188 — Pastizal: zona animal completa
+### PF-188 — Colinas del Rebaño
 - **Estado:** Disponible
 - **Responsable:** —
-- **Sugerida por:** coordinador
+- **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
-- **Propuesta:** mover la producción animal de Granja Brisa a una zona nueva al norte y añadir la conexión de ida y vuelta.
-- **Listo cuando:** el Pastizal es una zona transitable con mapa, minimapa, bloqueos y salida a la granja; establo de cabras, gallinero, colmenas, refugio, aprisco, conejera, charca y hotel de insectos viven allí; las partidas antiguas migran sin perder estructuras; suite en verde y revisión en navegador.
+- **Propuesta:** abrir una zona de ganadería al oeste/norte de Granja Brisa para el aprisco de ovejas, la conejera, pastos, flores silvestres, esquila y encargos ganaderos. No se mueven el establo de cabras ni el gallinero existentes.
+- **Listo cuando:** la zona conecta con la granja y se recorre sin bloqueos; el aprisco y la conejera funcionan allí; las partidas antiguas no cambian de sitio sus estructuras; hay prueba de ida y vuelta, migración y suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
-### PF-189 — Obrador: zona de producción
+### PF-189 — Humedal del Remanso
 - **Estado:** Disponible
 - **Responsable:** —
-- **Sugerida por:** coordinador
+- **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
-- **Propuesta:** mover prensa de semillas, conservas, tintes, estantería de semillas e historial de tandas a un interior accesible desde la granja.
-- **Listo cuando:** el Obrador es un interior transitable con salida a la granja; las estaciones funcionan allí; los estados construidos migran; la granja queda libre de esos puestos; suite en verde.
+- **Propuesta:** ampliar el Remanso tras el Puente Viejo con una pasarela de observación, charca de anfibios, hotel de insectos, vegetación acuática, recursos de humedal y avistamientos. No se mueven las carreras ni el refugio.
+- **Listo cuando:** el humedal se recorre y conecta con el Remanso; anfibios e insectos aparecen con condiciones reproducibles; cada especie se registra una vez; el progreso persiste y la suite sigue en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
-### PF-190 — Afueras de Villa Semilla
+### PF-190 — Barrio del Mercado de Villa Semilla
 - **Estado:** Disponible
 - **Responsable:** —
-- **Sugerida por:** coordinador
+- **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
-- **Propuesta:** mover teatro, mercader, feria de temporada y torneo de pesca a una zona nueva al este del pueblo.
-- **Listo cuando:** las Afueras son transitables y conectan con Villa Semilla; los eventos aparecen allí en sus fechas; la plaza queda para servicios; guardados antiguos migran; suite en verde.
+- **Propuesta:** abrir un barrio de mercado al este/sur de Villa Semilla con puestos rotativos, mercader, feria, exhibición, trueque, teatro y mesa comunitaria. La plaza conserva tienda, herrería, ayuntamiento, museo, posada, panadería y tablón.
+- **Listo cuando:** el barrio conecta con Villa Semilla; los eventos nuevos ocurren allí sin solaparse con los edificios fijos; no se fuerza ninguna mudanza; hay prueba de guardado antiguo y suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
 ### PF-191 — Bosque Profundo
 - **Estado:** Disponible
 - **Responsable:** —
-- **Sugerida por:** coordinador
+- **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
-- **Propuesta:** añadir una zona de bosque profundo al este del Bosque de los Susurros para rastros, fauna nocturna, setas raras y recursos escasos.
-- **Listo cuando:** la zona conecta con el bosque; los rastros y recursos aparecen bajo condiciones reproducibles; el progreso persiste; el mapa y los bloqueos la reconocen; suite en verde.
+- **Propuesta:** añadir una zona de bosque profundo al este del Bosque de los Susurros para rastros de fauna nocturna, setas raras, recursos escasos y refugio de criaturas.
+- **Listo cuando:** la zona conecta con el bosque; rastros y recursos aparecen bajo condiciones reproducibles; cada hallazgo se registra una vez; el mapa y los bloqueos la reconocen; suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
 ### PF-192 — Mirador ampliado
 - **Estado:** Disponible
 - **Responsable:** —
-- **Sugerida por:** coordinador
+- **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
-- **Propuesta:** ampliar el Mirador con observatorio meteorológico, carta celeste, cuaderno de luciérnagas y un punto de descanso.
-- **Listo cuando:** el observatorio y la carta celeste se consultan en el Mirador; las luciérnagas siguen su horario y clima; la zona conecta con el Prado; guardados antiguos migran; suite en verde.
+- **Propuesta:** ampliar el Mirador con observatorio meteorológico, carta celeste, cuaderno de luciérnagas y un punto de descanso. El puesto pequeño de la granja puede quedarse.
+- **Listo cuando:** el observatorio y la carta celeste se consultan en el Mirador; las luciérnagas siguen horario y clima; la zona conecta con el Prado; los guardados antiguos migran; suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
-### PF-193 — Remanso ampliado
+### PF-193 — Obrador y mudanzas opcionales
 - **Estado:** Disponible
 - **Responsable:** —
-- **Sugerida por:** coordinador
+- **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
-- **Propuesta:** ampliar el Remanso con estanque, pesca de orilla, anfibios y el torneo de pesca.
-- **Listo cuando:** el estanque y la pesca funcionan en el Remanso; los anfibios aparecen bajo condiciones reproducibles; el torneo se celebra allí; guardados antiguos migran; suite en verde.
+- **Propuesta:** habilitar un Obrador para prensa, conservas, tintes y estantería de semillas, y ofrecer mudanzas opcionales de estructuras ya construidas (animales al Pastizal, eventos al Barrio del Mercado) con aviso y conservación de estado.
+- **Listo cuando:** el Obrador funciona y es accesible; cada mudanza es una acción voluntaria con aviso; se conservan nivel, animales e inventario; no se ejecuta ninguna mudanza silenciosa al cargar; suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
 ## Plantilla para nuevas propuestas
