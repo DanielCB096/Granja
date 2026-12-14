@@ -503,6 +503,33 @@ test('el modo de alto contraste se normaliza y persiste fuera de las partidas', 
     assert.equal(rules.writeHighContrastSettings({ setItem() { throw new Error('almacenamiento no disponible'); } }, { enabled: true }), false);
 });
 
+test('el modo de movimiento reducido se normaliza y persiste fuera de las partidas', () => {
+    const values = new Map();
+    const storage = {
+        getItem: (key) => values.get(key) || null,
+        setItem: (key, value) => values.set(key, value)
+    };
+
+    assert.deepEqual(rules.normalizeReducedMotionSettings(), { enabled: false });
+    assert.deepEqual(rules.normalizeReducedMotionSettings({ enabled: true }), { enabled: true });
+    assert.deepEqual(rules.normalizeReducedMotionSettings({ enabled: 'true' }), { enabled: false });
+    assert.deepEqual(rules.normalizeReducedMotionSettings([]), { enabled: false });
+    assert.equal(rules.writeReducedMotionSettings(storage, { enabled: true }), true);
+    assert.deepEqual(rules.readReducedMotionSettings(storage), { enabled: true });
+    assert.deepEqual(rules.readReducedMotionSettings({ getItem: () => '{' }), { enabled: false });
+    assert.equal(rules.writeReducedMotionSettings({ setItem() { throw new Error('almacenamiento no disponible'); } }, { enabled: true }), false);
+});
+
+test('el modo de movimiento reduce transiciones y mantiene visibles los avisos informativos', () => {
+    const reducedMotionStyles = styleSource.match(/body\.movimiento-reducido \*,[\s\S]*?\n\}/)?.[0] || '';
+
+    assert.match(htmlSource, /id="reduced-motion-toggle" type="checkbox"/);
+    assert.match(gameSource, /document\.body\.classList\.toggle\('movimiento-reducido', reducedMotionSettings\.enabled\)/);
+    assert.match(reducedMotionStyles, /transition-duration: 0\.01ms !important/);
+    assert.doesNotMatch(reducedMotionStyles, /\b(?:display|visibility|opacity)\s*:/);
+    assert.match(styleSource, /\.toast\.visible \{ opacity: 1; \}/);
+});
+
 test('el cofre valida cantidades, conserva calidades y permite transferencias de ida y vuelta', () => {
     const state = rules.createInitialState(catalog.crops);
     const crop = catalog.crops[0];
