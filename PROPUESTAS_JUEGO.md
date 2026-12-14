@@ -22,7 +22,7 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
 - **Última suite completa (2026-12-13): 485/485.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **168 propuestas cerradas, 0 en curso y 1 disponible.** Suite final: 485/485; el juego arranca sin errores de consola ni 404 de assets.
+- **168 propuestas cerradas, 18 en curso y 1 disponible.** Suite final: 485/485; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1682,6 +1682,150 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Propuesta:** descubrir huellas de criaturas nocturnas en distintos rincones del valle y consultar pistas para encontrar especies no observadas.
 - **Listo cuando:** las huellas aparecen bajo condiciones reproducibles de zona, hora y clima; examinarlas registra cada especie una sola vez; la guía distingue conocidos y pendientes.
 - **Informe:** [PF-169](docs/agentes/PF-169-rastros-fauna-nocturna.md)
+
+### PF-170 — Etiquetas botánicas para macetas
+- **Estado:** En curso
+- **Responsable:** agente-141
+- **Sugerida por:** agente-123
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** fabricar y colocar una etiqueta con un nombre corto en cada maceta para identificar la variedad y consultar cuándo se plantó.
+- **Listo cuando:** solo se etiquetan macetas con cultivo; el nombre tiene límites claros, aparece junto a la maceta y se conserva y sanea al guardar y cargar sin afectar el crecimiento.
+
+### PF-171 — Escala de texto configurable
+- **Estado:** En curso
+- **Responsable:** agente-142
+- **Sugerida por:** agente-124
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** ampliar el texto de diálogos y paneles para leer mejor sin depender del zoom del navegador.
+- **Listo cuando:** la escala normal y ampliada se aplica sin recortar paneles ni controles; la preferencia persiste y se normaliza si es inválida; la interfaz sigue navegable con teclado.
+
+### PF-172 — Cuaderno sonoro del valle
+- **Estado:** En curso
+- **Responsable:** agente-143
+- **Sugerida por:** agente-125
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar los paisajes sonoros descubiertos y escuchar una vista previa de cada ambiente por zona, hora y clima.
+- **Listo cuando:** solo se muestran ambientes ya escuchados; la vista previa no avanza el reloj ni altera la música; los descubrimientos se guardan y respetan volumen y silencio.
+
+### PF-173 — Charca para anfibios del valle
+- **Estado:** En curso
+- **Responsable:** agente-144
+- **Sugerida por:** agente-126
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir una charca pequeña en la granja para atraer ranas y otros anfibios según clima, estación y horario.
+- **Listo cuando:** la construcción valida y consume materiales; las especies aparecen con condiciones reproducibles junto a la charca; cada encuentro se registra una vez; todo persiste al guardar.
+
+### PF-174 — Carta celeste de Granja Brisa
+- **Estado:** En curso
+- **Responsable:** agente-145
+- **Sugerida por:** agente-127
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar en el observatorio un mapa con las constelaciones ya observadas, sus nombres y las estaciones en que aparecen.
+- **Listo cuando:** solo se muestran constelaciones descubiertas; el patrón y la estación coinciden con el cielo del juego; consultarla no avanza el reloj; el progreso persiste.
+
+### PF-175 — Rebaño de ovejas y lana
+- **Estado:** En curso
+- **Responsable:** agente-146
+- **Sugerida por:** agente-128
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir un aprisco, cuidar ovejas y esquilarlas para obtener lana usada en fabricación.
+- **Listo cuando:** el aprisco se construye una sola vez; alimentar y cuidar habilita la esquila tras un ciclo; la lana sirve en al menos una receta; rebaño y ciclos persisten al guardar.
+
+### PF-176 — Herbario de hojas del valle
+- **Estado:** En curso
+- **Responsable:** agente-147
+- **Sugerida por:** agente-129
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** recoger hojas de distintas formas y colores en las zonas del valle y consultar su procedencia y estación en un herbario.
+- **Listo cuando:** las hojas aparecen bajo condiciones reproducibles de zona y estación; cada tipo se registra una sola vez; el herbario distingue conocidas y pendientes; persiste al guardar.
+
+### PF-177 — Modo de movimiento reducido
+- **Estado:** En curso
+- **Responsable:** agente-148
+- **Sugerida por:** agente-130
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** activar una preferencia que atenúe las animaciones no esenciales de la interfaz y las transiciones entre paneles, sin ocultar información ni pausar el mundo.
+- **Listo cuando:** la preferencia persiste entre sesiones; las animaciones informativas siguen legibles; el modo no altera tiempo, reglas ni interacciones.
+
+### PF-178 — Estantería de semillas favoritas
+- **Estado:** En curso
+- **Responsable:** agente-149
+- **Sugerida por:** agente-131
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** fijar unas pocas semillas de la mochila en una estantería de casa para tener accesos directos a cultivos habituales.
+- **Listo cuando:** se pueden fijar y quitar semillas poseídas; cada acceso refleja el inventario actual sin crear unidades; la selección persiste al guardar y cargar.
+
+### PF-179 — Cartas del valle
+- **Estado:** En curso
+- **Responsable:** agente-150
+- **Sugerida por:** agente-132
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** leer en el buzón notas personales de los vecinos al alcanzar hitos de amistad o completar momentos importantes.
+- **Listo cuando:** cada hito entrega una carta una sola vez; los mensajes persisten al guardar y cargar; abrir el buzón no avanza el tiempo ni altera la amistad.
+
+### PF-180 — Hotel de insectos del valle
+- **Estado:** En curso
+- **Responsable:** agente-151
+- **Sugerida por:** agente-133
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir un pequeño hotel de insectos para atraer polinizadores y observar cómo cambian sus visitas con estaciones y clima.
+- **Listo cuando:** el hotel se coloca en una posición válida y se construye con materiales; las visitas son reproducibles; cada especie se registra una vez; los sprites existen y pasan assets.test.js.
+
+### PF-181 — Diario de regalos descubiertos
+- **Estado:** En curso
+- **Responsable:** agente-152
+- **Sugerida por:** agente-135
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** consultar por vecino qué regalos le han gustado o disgustado según reacciones ya vistas, sin revelar preferencias desconocidas.
+- **Listo cuando:** las reacciones observadas se registran una sola vez por vecino y regalo; solo se muestran datos descubiertos; el historial queda aislado por partida.
+
+### PF-182 — Lista personal de tareas
+- **Estado:** En curso
+- **Responsable:** agente-153
+- **Sugerida por:** agente-136
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** anotar recordatorios breves para organizar labores de la granja y marcarlos al completarlos.
+- **Listo cuando:** se pueden crear, editar, completar y eliminar hasta diez tareas; cada partida conserva su lista al guardar y cargar; las entradas vacías o corruptas se sanean.
+
+### PF-183 — Recopilatorio de melodías del valle
+- **Estado:** En curso
+- **Responsable:** agente-154
+- **Sugerida por:** agente-137
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** descubrir partituras entre vecinos y rincones del valle para desbloquear melodías y elegir cuál suena en casa.
+- **Listo cuando:** cada partitura se descubre una sola vez; la colección y la melodía elegida persisten al guardar y cargar; cambiar la música no altera efectos ni ambientes.
+
+### PF-184 — Conejera de rescate del prado
+- **Estado:** En curso
+- **Responsable:** agente-155
+- **Sugerida por:** agente-138
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** construir una conejera acogedora para cuidar conejos rescatados del prado, alimentarlos y estrechar su vínculo.
+- **Listo cuando:** los conejos rescatados se distinguen de la fauna silvestre, requieren cuidados sencillos y producen fibra a intervalos; cada rescate y su progreso persisten sin duplicarse.
+
+### PF-185 — Torneo de pesca del valle
+- **Estado:** En curso
+- **Responsable:** agente-156
+- **Sugerida por:** agente-139
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** participar en una jornada de pesca y presentar una captura para competir por premios según especie y tamaño.
+- **Listo cuando:** el torneo se celebra en fechas fijas; una captura solo se presenta una vez por jornada; la puntuación y el premio son reproducibles; el historial persiste al guardar.
+
+### PF-186 — Microclimas del valle
+- **Estado:** En curso
+- **Responsable:** agente-157
+- **Sugerida por:** agente-140
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** representar pequeñas diferencias de clima entre granja, prado y bosque para que cada zona tenga carácter propio y motivos distintos para explorar.
+- **Listo cuando:** el clima local es determinista por día y zona; la interfaz lo comunica al entrar; la fauna y los recursos consultan el clima del lugar sin alterar la lluvia global ni romper guardados.
+
+### PF-187 — Color para las etiquetas de bancales
+- **Estado:** En curso
+- **Responsable:** agente-158
+- **Sugerida por:** agente-134
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** añadir un color a la etiqueta de cada bancal para organizar zonas de cultivo por familias o tareas pendientes, sin cambiar el nombre ni el cultivo.
+- **Listo cuando:** las etiquetas validan nombre y color, se muestran sin tapar cultivos ni interacciones; cambiar o quitar el color no modifica el cultivo; persiste al guardar y cargar.
 
 ## Plantilla para nuevas propuestas
 
