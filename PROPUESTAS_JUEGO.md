@@ -1846,7 +1846,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-187](docs/agentes/PF-187-color-etiquetas-bancales.md)
 
 ### PF-188 — Colinas del Rebaño
-- **Estado:** Disponible
+- **Estado:** En curso
 - **Responsable:** —
 - **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
@@ -1882,7 +1882,7 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
 ### PF-192 — Mirador ampliado
-- **Estado:** Disponible
+- **Estado:** En curso
 - **Responsable:** —
 - **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
