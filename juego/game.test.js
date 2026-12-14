@@ -7638,6 +7638,45 @@ test('la velocidad aumenta solo al caminar sobre un sendero de piedra en la gran
     assert.equal(rules.getStonePathSpeedMultiplier(state), 1);
 });
 
+test('el barro aparece el día después de llover solo en caminos de tierra', () => {
+    const state = newState();
+    const tile = rules.MUD_PATH_TILES[0];
+    state.location = 'farm';
+    state.player = { x: tile.x - 16, y: tile.y - 24 };
+
+    state.day = 3;
+    assert.equal(rules.getMudPathSpeedMultiplier(state), 1);
+    state.day = 4;
+    assert.equal(rules.getMudPathSpeedMultiplier(state), rules.MUD_PATH_SPEED_MULTIPLIER);
+    assert.equal(rules.getMovementSpeedMultiplier(state), rules.MUD_PATH_SPEED_MULTIPLIER);
+
+    state.player.x += 32;
+    assert.equal(rules.getMudPathSpeedMultiplier(state), 1);
+    state.player.x = tile.x - 16;
+    state.day = 5;
+    assert.equal(rules.getMudPathSpeedMultiplier(state), 1);
+    state.location = 'meadow';
+    state.day = 4;
+    assert.equal(rules.getMudPathSpeedMultiplier(state), 1);
+});
+
+test('los senderos de piedra evitan el barro y el efecto se conserva al cargar', () => {
+    const state = newState();
+    const tile = rules.MUD_PATH_TILES[0];
+    state.day = 4;
+    state.location = 'farm';
+    state.player = { x: tile.x - 16, y: tile.y - 24 };
+
+    const restoredMud = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getMudPathSpeedMultiplier(restoredMud), rules.MUD_PATH_SPEED_MULTIPLIER);
+    assert.equal(rules.getMovementSpeedMultiplier(restoredMud), rules.MUD_PATH_SPEED_MULTIPLIER);
+
+    state.stonePaths = [{ x: tile.x, y: tile.y }];
+    const restoredStone = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+    assert.equal(rules.getMudPathSpeedMultiplier(restoredStone), 1);
+    assert.equal(rules.getMovementSpeedMultiplier(restoredStone), rules.STONE_PATH_SPEED_MULTIPLIER);
+});
+
 test('el sonido de los pasos corresponde a tierra, piedra, madera y agua', () => {
     const state = newState();
     state.player = { x: 32, y: 136 };

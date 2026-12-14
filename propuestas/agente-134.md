@@ -1,0 +1,3 @@
+- **Título:** Etiquetas para los bancales
+- **Qué podrá hacer el jugador:** asignar a cada parcela desbloqueada una etiqueta breve y un color para organizar zonas de cultivo, como semillas pendientes o familias de plantas.
+- **Listo cuando:** las etiquetas se validan y se muestran sin tapar cultivos ni interacciones; cambiar o quitar una etiqueta no modifica el cultivo y los datos se conservan por partida al guardar y cargar.
