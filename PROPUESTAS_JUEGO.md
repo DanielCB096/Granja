@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 513/513.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **178 propuestas cerradas, 8 en curso y 7 disponibles.** Suite final: 513/513; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 532/532.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **183 propuestas cerradas, 3 en curso y 7 disponibles.** Suite final: 532/532; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1693,12 +1693,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-170](docs/agentes/PF-170-etiquetas-botanicas-macetas.md)
 
 ### PF-171 — Escala de texto configurable
-- **Estado:** En curso
-- **Responsable:** agente-142
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-124
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** ampliar el texto de diálogos y paneles para leer mejor sin depender del zoom del navegador.
 - **Listo cuando:** la escala normal y ampliada se aplica sin recortar paneles ni controles; la preferencia persiste y se normaliza si es inválida; la interfaz sigue navegable con teclado.
+- **Informe:** [PF-171](docs/agentes/PF-171-escala-texto-configurable.md)
 
 ### PF-172 — Cuaderno sonoro del valle
 - **Estado:** Hecha
@@ -1754,12 +1755,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-177](docs/agentes/PF-177-movimiento-reducido.md)
 
 ### PF-178 — Estantería de semillas favoritas
-- **Estado:** En curso
-- **Responsable:** agente-149
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-131
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** fijar unas pocas semillas de la mochila en una estantería de casa para tener accesos directos a cultivos habituales.
 - **Listo cuando:** se pueden fijar y quitar semillas poseídas; cada acceso refleja el inventario actual sin crear unidades; la selección persiste al guardar y cargar.
+- **Informe:** [PF-178](docs/agentes/PF-178-estanteria-semillas-favoritas.md)
 
 ### PF-179 — Cartas del valle
 - **Estado:** Hecha
@@ -1779,12 +1781,13 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el hotel se coloca en una posición válida y se construye con materiales; las visitas son reproducibles; cada especie se registra una vez; los sprites existen y pasan assets.test.js.
 
 ### PF-181 — Diario de regalos descubiertos
-- **Estado:** En curso
-- **Responsable:** agente-152
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-135
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** consultar por vecino qué regalos le han gustado o disgustado según reacciones ya vistas, sin revelar preferencias desconocidas.
 - **Listo cuando:** las reacciones observadas se registran una sola vez por vecino y regalo; solo se muestran datos descubiertos; el historial queda aislado por partida.
+- **Informe:** [PF-181](docs/agentes/PF-181-diario-regalos-descubiertos.md)
 
 ### PF-182 — Lista personal de tareas
 - **Estado:** Hecha
@@ -1796,20 +1799,22 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-182](docs/agentes/PF-182-lista-personal-de-tareas.md)
 
 ### PF-183 — Recopilatorio de melodías del valle
-- **Estado:** En curso
-- **Responsable:** agente-154
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-137
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** descubrir partituras entre vecinos y rincones del valle para desbloquear melodías y elegir cuál suena en casa.
 - **Listo cuando:** cada partitura se descubre una sola vez; la colección y la melodía elegida persisten al guardar y cargar; cambiar la música no altera efectos ni ambientes.
+- **Informe:** [PF-183](docs/agentes/PF-183-recopilatorio-melodias-valle.md)
 
 ### PF-184 — Conejera de rescate del prado
-- **Estado:** En curso
-- **Responsable:** agente-155
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** agente-138
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** construir una conejera acogedora para cuidar conejos rescatados del prado, alimentarlos y estrechar su vínculo.
 - **Listo cuando:** los conejos rescatados se distinguen de la fauna silvestre, requieren cuidados sencillos y producen fibra a intervalos; cada rescate y su progreso persisten sin duplicarse.
+- **Informe:** [PF-184](docs/agentes/PF-184-conejera-rescate-prado.md)
 
 ### PF-185 — Torneo de pesca del valle
 - **Estado:** Hecha
