@@ -211,6 +211,9 @@
     const FISH_POND_COST = 80;
     const FISH_POND_CAPACITY = 3;
     const FISH_POND_PRODUCTION_DAYS = 3;
+    const AMPHIBIAN_POND_SITE = Object.freeze({ x: 690, y: 376 });
+    const AMPHIBIAN_POND_INTERACTION_RADIUS = 58;
+    const AMPHIBIAN_POND_MATERIALS = Object.freeze({ barro: 3, flor_silvestre: 2 });
     const CREATURE_REFUGE_BUILD_COST = 90;
     const CREATURE_REFUGE_UPGRADE_COST = 160;
     const CREATURE_REFUGE_MAX_LEVEL = 2;
@@ -806,6 +809,12 @@
         { id: 'mariposa_calendula', name: 'Vanesa de otoño', season: 'otono', location: 'meadow', habitat: 'Flores del Prado del Río', fromHour: 8, untilHour: 14, flowerCropId: 'calendula_serrana', hint: 'La caléndula en flor atrae alas anaranjadas en las mañanas de otoño.', condition: 'Otoño · 08:00–14:00 · caléndula madura cercana', x: 291, y: 211, color: '#e9894c' },
         { id: 'mariposa_nival', name: 'Nacarada nival', season: 'invierno', location: 'meadow', habitat: 'Flores del Prado del Río', fromHour: 12, untilHour: 18, flowerCropId: 'manzanilla_valle', hint: 'En invierno, una manzanilla florecida protege una visita blanca después del mediodía.', condition: 'Invierno · 12:00–18:00 · manzanilla madura cercana', x: 333, y: 211, color: '#e9e9dc' }
     ].map((butterfly) => Object.freeze(butterfly)));
+    const AMPHIBIAN_SPECIES = Object.freeze([
+        { id: 'rana_arborea', name: 'Rana arbórea', season: 'primavera', weather: 'sunny', fromHour: 6, untilHour: 12, condition: 'Primavera · cielo despejado · 06:00–12:00', x: 675, y: 376, color: '#84b85f' },
+        { id: 'triton_jaspeado', name: 'Tritón jaspeado', season: 'primavera', weather: 'rainy', fromHour: 18, untilHour: 22, condition: 'Primavera · lluvia · 18:00–22:00', x: 699, y: 376, color: '#d1a947' },
+        { id: 'sapo_comun', name: 'Sapo común', season: 'otono', weather: 'rainy', fromHour: 18, untilHour: 22, condition: 'Otoño · lluvia · 18:00–22:00', x: 683, y: 365, color: '#9b7955' },
+        { id: 'salamandra_moteada', name: 'Salamandra moteada', season: 'invierno', weather: 'rainy', fromHour: 20, untilHour: 23, condition: 'Invierno · lluvia · 20:00–23:00', x: 702, y: 365, color: '#cf7954' }
+    ].map((amphibian) => Object.freeze(amphibian)));
     const CREATURE_TRACK_INTERACTION_RANGE = 42;
     const CREATURE_TRACKS = Object.freeze([
         { id: 'rastro_marea', creatureId: 'marea', name: 'Marea', location: 'meadow', habitat: 'Ribera del Prado del Río', fromHour: 6, untilHour: 10, hint: 'Las escamas húmedas apuntan a Marea: recorre la ribera del Prado del Río entre las 06:00 y las 10:00.', x: 556, y: 224, color: '#7fc7d6' },
@@ -3180,6 +3189,90 @@
         });
     }
 
+    function getVisibleAmphibians(state) {
+        if (!state || typeof state !== 'object' || state.location !== 'farm' || state.amphibianPondBuilt !== true ||
+            !Number.isInteger(state.day) || state.day < 1 || !Number.isFinite(state.hour) ||
+            state.hour < 0 || state.hour >= 24) {
+            return [];
+        }
+        const season = getSeasonForDay(state.day);
+        if (!season) {
+            return [];
+        }
+        return AMPHIBIAN_SPECIES.filter((amphibian) => amphibian.season === season.id &&
+            amphibian.weather === state.weather && state.hour >= amphibian.fromHour && state.hour < amphibian.untilHour)
+            .map((amphibian) => ({ ...amphibian, habitat: 'Charca de Granja Brisa' }));
+    }
+
+    function isNearAmphibianPond(state) {
+        const player = state && state.player;
+        return Boolean(state && state.location === 'farm' && player && Number.isFinite(player.x) &&
+            Number.isFinite(player.y) && Math.hypot(player.x + 16 - AMPHIBIAN_POND_SITE.x,
+                player.y + 24 - AMPHIBIAN_POND_SITE.y) < AMPHIBIAN_POND_INTERACTION_RADIUS);
+    }
+
+    function buildAmphibianPond(state) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object' ||
+            Array.isArray(state.inventory)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!isNearAmphibianPond(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        if (state.amphibianPondBuilt === true) {
+            return { ok: false, code: 'already-built' };
+        }
+        const missingMaterials = Object.entries(AMPHIBIAN_POND_MATERIALS)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(state.inventory[itemId]) ? Math.max(0, Math.floor(state.inventory[itemId])) : 0
+            }))
+            .filter((material) => material.available < material.quantity);
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials };
+        }
+        for (const [itemId, quantity] of Object.entries(AMPHIBIAN_POND_MATERIALS)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        state.amphibianPondBuilt = true;
+        return { ok: true, code: 'built', materials: { ...AMPHIBIAN_POND_MATERIALS } };
+    }
+
+    function observeAmphibian(state, amphibianId) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const amphibian = AMPHIBIAN_SPECIES.find((item) => item.id === amphibianId);
+        if (!amphibian) {
+            return { ok: false, code: 'invalid-amphibian' };
+        }
+        if (state.location !== 'farm') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (state.amphibianPondBuilt !== true) {
+            return { ok: false, code: 'pond-not-built' };
+        }
+        if (!isNearAmphibianPond(state)) {
+            return { ok: false, code: 'too-far' };
+        }
+        const visibleAmphibian = getVisibleAmphibians(state).find((item) => item.id === amphibianId);
+        if (!visibleAmphibian) {
+            return { ok: false, code: 'not-available' };
+        }
+        if (!Array.isArray(state.discoveredAmphibians)) {
+            state.discoveredAmphibians = [];
+        }
+        if (state.discoveredAmphibians.includes(amphibianId)) {
+            return { ok: false, code: 'already-observed', amphibian: visibleAmphibian };
+        }
+        state.discoveredAmphibians.push(amphibianId);
+        return { ok: true, code: 'observed', amphibian: visibleAmphibian };
+    }
+
     function observeButterfly(state, butterflyId) {
         if (!state || typeof state !== 'object') {
             return { ok: false, code: 'invalid-state' };
@@ -5428,6 +5521,7 @@
             discoveredBirdHabitats: {},
             birdObservations: {},
             discoveredButterflies: [],
+            discoveredAmphibians: [],
             discoveredNocturnalFauna: [],
             discoveredObservatoryFireflies: [],
             discoveredCreatureTracks: [],
@@ -5457,6 +5551,7 @@
             meadowRiverbankLandmarkObserved: false,
             rainwaterTank: { built: false, water: 0, lastCollectedDay: null },
             fishPond: emptyFishPond(),
+            amphibianPondBuilt: false,
             seedPressBuilt: false,
             fruitNurseryBuilt: false,
             seedPressBatch: null,
@@ -11705,6 +11800,7 @@
                 : []
         };
         state.fishPond = normalizeFishPond(raw.fishPond, state.day);
+        state.amphibianPondBuilt = raw.amphibianPondBuilt === true;
         state.chickenCoop = normalizeChickenCoop(raw.chickenCoop, state.day);
         state.goatStable = normalizeGoatStable(raw.goatStable, state.day);
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
@@ -12377,6 +12473,10 @@
         const butterflyIds = new Set(BUTTERFLY_SPECIES.map((butterfly) => butterfly.id));
         state.discoveredButterflies = Array.isArray(raw.discoveredButterflies)
             ? [...new Set(raw.discoveredButterflies.filter((butterflyId) => butterflyIds.has(butterflyId)))]
+            : [];
+        const amphibianIds = new Set(AMPHIBIAN_SPECIES.map((amphibian) => amphibian.id));
+        state.discoveredAmphibians = Array.isArray(raw.discoveredAmphibians)
+            ? [...new Set(raw.discoveredAmphibians.filter((amphibianId) => amphibianIds.has(amphibianId)))]
             : [];
         const nocturnalSpeciesIds = new Set(NOCTURNAL_TRACK_SPECIES.map((species) => species.id));
         state.discoveredNocturnalFauna = Array.isArray(raw.discoveredNocturnalFauna)
@@ -13270,6 +13370,9 @@
         FISH_POND_COST,
         FISH_POND_CAPACITY,
         FISH_POND_PRODUCTION_DAYS,
+        AMPHIBIAN_POND_SITE,
+        AMPHIBIAN_POND_INTERACTION_RADIUS,
+        AMPHIBIAN_POND_MATERIALS,
         CREATURE_REFUGE_BUILD_COST,
         CREATURE_REFUGE_UPGRADE_COST,
         CREATURE_REFUGE_MAX_LEVEL,
@@ -13431,6 +13534,7 @@
         craftFruitBasket,
         contributeToGreenhouse,
         buildFishPond,
+        buildAmphibianPond,
         buildChickenCoop,
         buildGoatStable,
         petFarmAnimal,
@@ -13518,6 +13622,8 @@
         BUTTERFLY_SPECIES,
         getVisibleButterflies,
         getButterflyGuide,
+        getVisibleAmphibians,
+        AMPHIBIAN_SPECIES,
         CREATURE_TRACKS,
         CREATURE_TRACK_INTERACTION_RANGE,
         getVisibleCreatureTracks,
@@ -13659,6 +13765,7 @@
         observeConstellation,
         observeBird,
         observeButterfly,
+        observeAmphibian,
         observeFirefly,
         refillBirdFeeder,
         placeHarvestShowcase,
@@ -16744,6 +16851,15 @@
             ui.prompt.textContent = progress.built
                 ? `Depósito de lluvia · ${progress.water}/${progress.capacity} unidades · E · consultar`
                 : `E · Construir depósito de lluvia · ${progress.cost} monedas`;
+        } else if (target.type === 'amphibian-pond') {
+            const available = rules.getVisibleAmphibians(state).find((amphibian) =>
+                !(state.discoveredAmphibians || []).includes(amphibian.id)
+            );
+            ui.prompt.textContent = !state.amphibianPondBuilt
+                ? 'E · Construir charca · 3 barro + 2 flores silvestres'
+                : available
+                    ? `E · Observar ${available.name.toLowerCase()}`
+                    : 'Charca de anfibios · visita según estación, clima y horario';
         } else if (target.type === 'fish-pond') {
             ui.prompt.textContent = state.fishPond.built
                 ? 'E · Gestionar el estanque · pesca nocturna desde el panel'
@@ -17259,6 +17375,9 @@
             distanceTo(VILLAGE_TRAVELING_THEATER.centerX, VILLAGE_TRAVELING_THEATER.centerY) <
             VILLAGE_TRAVELING_THEATER.interactionRadius) {
             return { type: 'traveling-theater' };
+        }
+        if (state.location === 'farm' && distanceTo(AMPHIBIAN_POND_SITE.x, AMPHIBIAN_POND_SITE.y) < AMPHIBIAN_POND_INTERACTION_RADIUS) {
+            return { type: 'amphibian-pond' };
         }
         if (state.location === 'farm' && distanceTo(FISH_POND_SITE.x, FISH_POND_SITE.y) < FISH_POND_INTERACTION_RADIUS) {
             return { type: 'fish-pond' };
@@ -21883,6 +22002,43 @@
             saveGame();
             return;
         }
+        if (target.type === 'amphibian-pond') {
+            if (!state.amphibianPondBuilt) {
+                const result = rules.buildAmphibianPond(state);
+                if (!result.ok) {
+                    playAudio('error');
+                    showToast(result.code === 'not-enough-materials'
+                        ? 'Necesitas 3 de barro y 2 flores silvestres para construir la charca.'
+                        : 'Acércate al sitio de la charca en la granja para construirla.');
+                    return;
+                }
+                playAudio('reward');
+                showToast('Construiste la charca. Visita en distintas estaciones, horas y climas para descubrir sus anfibios.');
+                updateHud();
+                setPrompt();
+                saveGame();
+                return;
+            }
+            const visible = rules.getVisibleAmphibians(state);
+            const available = visible.find((amphibian) =>
+                !(state.discoveredAmphibians || []).includes(amphibian.id)
+            );
+            if (!available) {
+                showToast(visible.length > 0
+                    ? 'Ya registraste este encuentro. Regresa cuando cambien la estación, el clima o la hora.'
+                    : 'La charca está tranquila; revisa las pistas de estación, clima y horario.');
+                return;
+            }
+            const result = rules.observeAmphibian(state, available.id);
+            if (result.ok) {
+                playAudio('reward');
+                showToast(`Registraste a ${result.amphibian.name} en ${result.amphibian.habitat.toLowerCase()}.`);
+                updateHud();
+                setPrompt();
+                saveGame();
+            }
+            return;
+        }
         if (target.type === 'fish-pond') {
             if (state.fishPond.built) {
                 openFishPond();
@@ -24288,6 +24444,62 @@
         }
     }
 
+    function drawFarmAmphibianPond() {
+        const { x, y } = AMPHIBIAN_POND_SITE;
+        const built = state.amphibianPondBuilt === true;
+        drawShadowEllipse(x + 3, y + 20, 34, 5);
+        ctx.fillStyle = '#624b34';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 2, 35, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = built ? '#628f86' : '#a9905c';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 29, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (built) {
+            ctx.fillStyle = '#a4c6a0';
+            ctx.fillRect(x - 20, y - 3, 10, 2);
+            ctx.fillRect(x + 9, y + 4, 12, 2);
+            const discovered = new Set(state.discoveredAmphibians || []);
+            for (const [index, amphibian] of rules.getVisibleAmphibians(state).entries()) {
+                const bob = Math.sin(animationTime * 2 + index) * 1.5;
+                ctx.fillStyle = amphibian.color;
+                ctx.beginPath();
+                ctx.ellipse(amphibian.x, amphibian.y + bob, 6, 4, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#f6edcf';
+                ctx.fillRect(amphibian.x - 3, amphibian.y - 5 + bob, 2, 2);
+                ctx.fillRect(amphibian.x + 1, amphibian.y - 5 + bob, 2, 2);
+                ctx.fillStyle = '#363a32';
+                ctx.fillRect(amphibian.x - 2, amphibian.y - 5 + bob, 1, 1);
+                ctx.fillRect(amphibian.x + 2, amphibian.y - 5 + bob, 1, 1);
+                ctx.fillStyle = '#f8f2d8';
+                ctx.font = 'bold 7px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(discovered.has(amphibian.id) ? amphibian.name : 'Anfibio', amphibian.x, amphibian.y + 10 + bob);
+            }
+        } else {
+            ctx.fillStyle = '#795b3b';
+            ctx.fillRect(x - 7, y - 3, 14, 5);
+            ctx.fillStyle = '#f6e8c1';
+            ctx.font = 'bold 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('3 BARRO + 2 FLORES', x, y + 11);
+        }
+        ctx.fillStyle = '#fff0c8';
+        ctx.font = 'bold 7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('CHARCA DE ANFIBIOS', x, y - 22);
+        const target = findInteractionTarget();
+        if (target && target.type === 'amphibian-pond') {
+            ctx.strokeStyle = '#ffed91';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(x, y + 1, 40, 23, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    }
+
     function drawFarmChickenCoop() {
         const { x, y } = CHICKEN_COOP_SITE;
         const coop = state.chickenCoop;
@@ -24464,6 +24676,7 @@
             drawRainwaterTank();
             drawWeatherStation();
             drawFarmFishPond();
+            drawFarmAmphibianPond();
             drawFarmSeedPress();
             drawFarmFruitNursery();
             drawFarmChickenCoop();
