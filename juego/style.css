@@ -191,6 +191,14 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .exploration-journal-entry.pending h3, .exploration-journal-entry.pending p { color: #899184; }
 .exploration-journal-entry h3 { margin: 0 0 3px; color: #315640; font-size: 0.88rem; }
 .exploration-journal-entry p { margin: 0; color: #657766; font-size: 0.82rem; line-height: 1.4; }
+.neighbor-notebook-panel { width: min(700px, calc(100vw - 32px)); }
+.neighbor-notebook-summary { margin: 0 0 8px; color: #657766; font-size: 0.86rem; }
+.neighbor-notebook-list { display: grid; gap: 8px; max-height: min(58vh, 460px); overflow-y: auto; margin: 0; padding: 2px; list-style: none; }
+.neighbor-notebook-entry { display: flex; align-items: center; gap: 12px; border: 1px solid #e2e8db; border-radius: 10px; padding: 9px; background: #f5f8ee; }
+.neighbor-notebook-entry img { flex: 0 0 64px; width: 64px; height: 64px; border: 2px solid #d5dfcc; border-radius: 8px; background: #e6eddd; image-rendering: pixelated; object-fit: cover; object-position: left center; }
+.neighbor-notebook-details { min-width: 0; }
+.neighbor-notebook-entry h3 { margin: 0 0 3px; color: #315640; font-size: 0.9rem; }
+.neighbor-notebook-entry p { margin: 0; color: #657766; font-size: 0.8rem; line-height: 1.4; }
 .mountain-expedition-panel { width: min(760px, calc(100vw - 32px)); max-height: min(88vh, 760px); }
 .mountain-expedition-summary, .mountain-expedition-message { margin: 0 0 8px; color: #657766; font-size: 0.86rem; line-height: 1.4; }
 .mountain-expedition-list { display: grid; gap: 8px; max-height: min(48vh, 420px); overflow-y: auto; margin: 0; padding: 2px; }

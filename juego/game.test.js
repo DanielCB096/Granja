@@ -9322,3 +9322,41 @@ test('la variación del suelo es estable y mantiene cuatro verdes, briznas y flo
         rules.getGroundTileVariation(8, 12, 'forest')
     );
 });
+
+test('el cuaderno registra vecinos una sola vez y muestra solo las fichas conocidas', () => {
+    const state = newState();
+
+    assert.deepEqual(rules.registerKnownNeighbor(null, 'alcalde'), { ok: false, code: 'invalid-state' });
+    assert.deepEqual(rules.getNeighborNotebook(state, dialogues, catalog.crops), []);
+    assert.deepEqual(rules.registerKnownNeighbor(state, 'alcalde'), { ok: true, code: 'discovered' });
+    assert.deepEqual(rules.registerKnownNeighbor(state, 'alcalde'), { ok: true, code: 'already-discovered' });
+    assert.deepEqual(rules.registerKnownNeighbor(state, 'fantasma'), { ok: false, code: 'invalid-npc' });
+    state.knownNeighbors.push('alcalde', 'fantasma', 'guia_bosque');
+
+    const notebook = rules.getNeighborNotebook(state, dialogues, catalog.crops);
+    assert.deepEqual(notebook.map((neighbor) => neighbor.id), ['alcalde', 'guia_bosque']);
+    assert.equal(notebook[0].name, 'Alcalde');
+    assert.equal(notebook[0].birthdayDay, 7);
+    assert.equal(notebook[0].portrait, 'personajes/retratos/alcalde.bmp');
+    assert.deepEqual(notebook[0].favoriteGifts.map((gift) => gift.id), ['cesta_frutal', 'infusion_bosque']);
+    assert.equal(notebook[1].name, 'Lira');
+    assert.equal(notebook[1].birthdayDay, null);
+    assert.equal(notebook[1].portrait, 'personajes/guia_bosque.bmp');
+});
+
+test('la normalización del cuaderno elimina ids inválidos y rescata vecinos de guardados antiguos', () => {
+    const state = newState();
+    delete state.knownNeighbors;
+    state.friendship.alcalde = 2;
+    state.friendshipTalkedDay.anciana = 1;
+    state.friendshipGiftedDay.medica = 1;
+
+    const normalized = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(normalized.knownNeighbors, ['alcalde', 'anciana', 'medica']);
+    const corrupted = rules.normalizeState({
+        ...state,
+        knownNeighbors: ['posadera', 'posadera', 'fantasma']
+    }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(corrupted.knownNeighbors, ['alcalde', 'anciana', 'medica', 'posadera']);
+});
