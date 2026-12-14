@@ -21,8 +21,8 @@ No quedan tareas `En curso`. Las propuestas nuevas **PF-055 a PF-062** están `D
 ## Estado actual (2026-12-12)
 
 - **Suite de referencia antes de Ola 4: 112/112.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`.
-- **Última suite completa (2026-12-13): 425/425.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
-- **144 propuestas cerradas, 6 en curso y 1 disponible.** Suite final: 425/425; el juego arranca sin errores de consola ni 404 de assets.
+- **Última suite completa (2026-12-13): 433/433.** Comando: `node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js`; `node --check .\juego\game.js` también pasa.
+- **149 propuestas cerradas, 1 en curso y 1 disponible.** Suite final: 433/433; el juego arranca sin errores de consola ni 404 de assets.
 - `assets.test.js` comprueba que exista el sprite de cada vecino del mapa, de cada criatura base y de cada evolución. Es la prueba que habría cazado el 404 de Lira.
 - **CI:** `.github/workflows/pruebas.yml` ejecuta la suite en cada push a `main` y en cada PR.
 - **Cerrado en la ola 3:** PF-011 invernadero, PF-017 cofre, PF-022 mapa, PF-037 precios dinámicos, PF-047 platos compartidos y PF-053 vínculo con Brota.
@@ -1415,44 +1415,49 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-139](docs/agentes/PF-139-paleta-unificada-32-colores.md)
 
 ### PF-140 — Casas y edificios rediseñados
-- **Estado:** En curso
-- **Responsable:** agente-113
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Mugiwara
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** redibujar casa, tienda, gallinero, establo, invernadero y herrería con una función común parametrizada por colores: techo del 35–45 % con tejas, alero, vigas, contraventanas, jardinera, puerta arqueada centrada y cimientos de piedra.
 - **Listo cuando:** todos los edificios usan la función común; cada uno se distingue por color sin depender de la etiqueta de texto; la suite sigue en verde y la consola está limpia.
+- **Informe:** [PF-140](docs/agentes/PF-140-casas-edificios-redisenados.md)
 
 ### PF-141 — Sombras proyectadas
-- **Estado:** En curso
-- **Responsable:** agente-114
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Mugiwara
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** dibujar una elipse de sombra bajo el jugador, vecinos, criaturas y props, y un desplazamiento de sombra (6,4) en los edificios.
 - **Listo cuando:** las sombras aparecen bajo las entidades y edificios, no parpadean entre frames ni recargas, no tapan la interfaz y la suite sigue en verde.
+- **Informe:** [PF-141](docs/agentes/PF-141-sombras-proyectadas.md)
 
 ### PF-142 — Suelo con variación
-- **Estado:** En curso
-- **Responsable:** agente-115
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Mugiwara
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** dar variación determinista al suelo con cuatro verdes, briznas en el 15 % de los tiles, flores en el 3 % y bordes de camino suaves.
 - **Listo cuando:** la variación es estable entre frames y recargas, no cambia colisiones ni posiciones, se ve en granja, pueblo, prado y bosque, y la suite sigue en verde.
+- **Informe:** [PF-142](docs/agentes/PF-142-suelo-con-variacion.md)
 
 ### PF-143 — Luz por hora
-- **Estado:** En curso
-- **Responsable:** agente-116
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Mugiwara
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** añadir una capa de luz por hora: amanecer 12 %, atardecer 15 %, noche 35 % y viñeta del 15 %, respetando el modo de alto contraste.
 - **Listo cuando:** la luz cambia con la hora del juego, no tapa el HUD ni los prompts, el alto contraste sigue legible y la suite sigue en verde.
+- **Informe:** [PF-143](docs/agentes/PF-143-luz-por-hora.md)
 
 ### PF-144 — Detalles vivos
-- **Estado:** En curso
-- **Responsable:** agente-117
+- **Estado:** Hecha
+- **Responsable:** -
 - **Sugerida por:** Mugiwara
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** animar detalles del mundo dibujados por código: ventanas encendidas de 19:00 a 06:00, humo ligero en chimeneas, agua animada cada 600 ms y partículas por estación. Sin assets externos; la versión con sprite sheets de pixelfx llega en PF-146.
 - **Listo cuando:** los detalles son deterministas o animados sin fugas, no afectan el rendimiento de forma perceptible, respetan la hora y el clima, no dependen de assets nuevos y la suite sigue en verde.
+- **Informe:** [PF-144](docs/agentes/PF-144-detalles-vivos.md)
 
 ### PF-145 — Personajes 32×32
 - **Estado:** Hecha
