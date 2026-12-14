@@ -1599,6 +1599,8 @@
         };
     }
     const SEASONAL_FAIR_DAYS = [7, 14, 21, 28];
+    const PUMPKIN_CONTEST_DAY = 18;
+    const PUMPKIN_CONTEST_SIZES = Object.freeze({ normal: 2, buena: 3, excepcional: 4, dorada: 5 });
     const VISITOR_PRICE_BONUS_PERCENT = 50;
     const WEEKLY_VISITOR_INTERVAL = 7;
     const WEEKLY_MARKET_INTERVAL = 7;
@@ -2152,6 +2154,11 @@
 
     function isSeasonalFairDay(day) {
         return SEASONAL_FAIR_DAYS.includes(getCalendarDay(day));
+    }
+
+    function isPumpkinContestDay(day) {
+        const season = getSeasonForDay(day);
+        return getCalendarDay(day) === PUMPKIN_CONTEST_DAY && season && season.id === 'otono';
     }
 
     function getNpcBirthdayDay(npcId) {
@@ -4553,6 +4560,7 @@
             streamBridges: [],
             riverRestorationRewarded: false,
             seasonalFairAwards: [],
+            pumpkinContestAwards: [],
             watchedTheaterShows: [],
             theaterJournal: [],
             discoveredBirds: [],
@@ -10594,6 +10602,7 @@
                 return true;
             }).map((award) => ({ day: award.day, activityId: award.activityId }))
             : [];
+        state.pumpkinContestAwards = normalizePumpkinContestAwards(raw.pumpkinContestAwards, state.day, crops);
         const rawSharedMeal = raw.sharedMeal && typeof raw.sharedMeal === 'object' && !Array.isArray(raw.sharedMeal)
             ? raw.sharedMeal
             : null;
@@ -11198,6 +11207,125 @@
         return { ok: true, code: 'participated', activity, item: product, reward, coins: state.coins };
     }
 
+    function getPumpkinCrop(crops) {
+        return getCropDefinitions(crops).find((crop) => crop.id === 'calabaza' && crop.product && crop.product.id) || null;
+    }
+
+    function getPumpkinContestReward(product, qualityId, sizeKg) {
+        const quality = HARVEST_QUALITIES.find((item) => item.id === qualityId);
+        const sellPrice = Number.isFinite(product && product.sell) ? Math.max(0, product.sell) : 0;
+        return quality ? Math.max(10, Math.ceil(sellPrice * quality.priceMultiplier * 0.5 + sizeKg * 5)) : 0;
+    }
+
+    function normalizePumpkinContestAwards(rawAwards, day, crops) {
+        const pumpkin = getPumpkinCrop(crops);
+        if (!pumpkin || !Array.isArray(rawAwards)) {
+            return [];
+        }
+        const seenDays = new Set();
+        return rawAwards.filter((award) => {
+            const sizeKg = PUMPKIN_CONTEST_SIZES[award && award.qualityId];
+            if (!award || typeof award !== 'object' || !Number.isInteger(award.day) || award.day < 1 ||
+                award.day > day || !isPumpkinContestDay(award.day) || !Number.isFinite(sizeKg) ||
+                award.sizeKg !== sizeKg || !Number.isInteger(award.reward) ||
+                award.reward !== getPumpkinContestReward(pumpkin.product, award.qualityId, sizeKg) ||
+                seenDays.has(award.day)) {
+                return false;
+            }
+            seenDays.add(award.day);
+            return true;
+        }).map((award) => ({
+            day: award.day,
+            qualityId: award.qualityId,
+            sizeKg: award.sizeKg,
+            reward: award.reward
+        }));
+    }
+
+    function getPumpkinContestProgress(state, crops) {
+        const pumpkin = getPumpkinCrop(crops);
+        const pumpkinId = pumpkin && pumpkin.product.id;
+        const inventoryCount = pumpkinId && state && state.inventory && Number.isFinite(state.inventory[pumpkinId])
+            ? Math.max(0, Math.floor(state.inventory[pumpkinId]))
+            : 0;
+        const rawQualityCounts = pumpkinId && state && state.cropQualityInventory
+            ? state.cropQualityInventory[pumpkinId]
+            : null;
+        const qualityCounts = normalizeCropQualityCounts(rawQualityCounts, inventoryCount);
+        const awards = state && Array.isArray(state.pumpkinContestAwards) ? state.pumpkinContestAwards : [];
+        const day = state && state.day;
+        return {
+            open: isPumpkinContestDay(day),
+            calendarDay: getCalendarDay(day),
+            claimed: isPumpkinContestDay(day) && awards.some((award) => award.day === day),
+            pumpkins: pumpkin ? HARVEST_QUALITIES.map((quality) => {
+                const sizeKg = PUMPKIN_CONTEST_SIZES[quality.id];
+                return {
+                    id: pumpkinId,
+                    name: pumpkin.product.name,
+                    qualityId: quality.id,
+                    qualityName: quality.name,
+                    inventoryCount: qualityCounts[quality.id],
+                    sizeKg,
+                    reward: getPumpkinContestReward(pumpkin.product, quality.id, sizeKg)
+                };
+            }) : [],
+            history: awards.map((award) => ({ ...award }))
+        };
+    }
+
+    function submitPumpkinContestEntry(state, qualityId, crops) {
+        if (!state || typeof state !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!isPumpkinContestDay(state.day)) {
+            return { ok: false, code: 'not-contest-day' };
+        }
+        if (state.location !== 'village') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const player = state.player;
+        const nearStall = player && Number.isFinite(player.x) && Number.isFinite(player.y) &&
+            Math.hypot(player.x + 16 - SEASONAL_FAIR_STALL.centerX,
+                player.y + 24 - SEASONAL_FAIR_STALL.centerY) < SEASONAL_FAIR_STALL.interactionRadius;
+        if (!nearStall) {
+            return { ok: false, code: 'too-far' };
+        }
+        const quality = HARVEST_QUALITIES.find((item) => item.id === qualityId);
+        if (!quality) {
+            return { ok: false, code: 'invalid-quality' };
+        }
+        if (!Array.isArray(state.pumpkinContestAwards)) {
+            state.pumpkinContestAwards = [];
+        }
+        if (state.pumpkinContestAwards.some((award) => award.day === state.day)) {
+            return { ok: false, code: 'already-participated' };
+        }
+        const pumpkin = getPumpkinCrop(crops);
+        if (!pumpkin) {
+            return { ok: false, code: 'invalid-item' };
+        }
+        const pumpkinId = pumpkin.product.id;
+        const count = state.inventory && state.inventory[pumpkinId];
+        if (!Number.isInteger(count) || count < 1) {
+            return { ok: false, code: 'not-enough-pumpkins' };
+        }
+        const qualityCounts = ensureCropQualityInventory(state, pumpkinId);
+        if (qualityCounts[qualityId] < 1) {
+            return { ok: false, code: 'not-enough-quality' };
+        }
+
+        const sizeKg = PUMPKIN_CONTEST_SIZES[qualityId];
+        const reward = getPumpkinContestReward(pumpkin.product, qualityId, sizeKg);
+        qualityCounts[qualityId] -= 1;
+        state.inventory[pumpkinId] = count - 1;
+        recordCoinChange(state, reward, 'Premio del concurso de calabazas');
+        recordDayActivity(state, 'coinsEarned', reward);
+        const award = { day: state.day, qualityId, sizeKg, reward };
+        state.pumpkinContestAwards.push(award);
+        return { ok: true, code: 'participated', pumpkin: pumpkin.product, quality, sizeKg, reward, coins: state.coins };
+    }
+
     function getMuseumProgress(state, crops) {
         const donations = Array.isArray(state.museumDonations) ? state.museumDonations : [];
         const products = getMuseumProducts(crops).map((item) => ({
@@ -11613,6 +11741,7 @@
         getMiningToolLimit,
         getHoeInteractionRange,
         getSeasonalFairProgress,
+        getPumpkinContestProgress,
         getWeatherStationProgress,
         getWeatherJournal,
         getCropRotationJournal,
@@ -11643,6 +11772,7 @@
         getPocketMap,
         isNpcBirthday,
         isSeasonalFairDay,
+        isPumpkinContestDay,
         isNearStorageChest,
         getGeodeCollection,
         getMiningToolUsesRemaining,
@@ -11719,6 +11849,7 @@
         setProductProtection,
         sellProduce,
         submitSeasonalFairEntry,
+        submitPumpkinContestEntry,
         sleep,
         resolveMountainExpeditionChoice,
         startMountainExpedition,
@@ -11981,6 +12112,8 @@
         museumMessage: document.getElementById('museum-message'),
         museumCloseButton: document.getElementById('museum-close'),
         seasonalFairPanel: document.getElementById('seasonal-fair-panel'),
+        seasonalFairKicker: document.getElementById('seasonal-fair-kicker'),
+        seasonalFairTitle: document.getElementById('seasonal-fair-title'),
         seasonalFairSummary: document.getElementById('seasonal-fair-summary'),
         seasonalFairActivities: document.getElementById('seasonal-fair-activities'),
         seasonalFairMessage: document.getElementById('seasonal-fair-message'),
@@ -14199,7 +14332,9 @@
             return;
         }
         if (seasonalFairOpen) {
-            ui.prompt.textContent = 'Feria abierta · elige una actividad o pulsa Escape para cerrar.';
+            ui.prompt.textContent = rules.isPumpkinContestDay(state.day)
+                ? 'Concurso abierto · presenta una calabaza o pulsa Escape para cerrar.'
+                : 'Feria abierta · elige una actividad o pulsa Escape para cerrar.';
             return;
         }
         if (compostMode) {
@@ -14307,7 +14442,9 @@
                 ? `E · Revisar la exhibición de ${progress.item.name.toLowerCase()}`
                 : 'E · Exhibir una cosecha o un plato';
         } else if (target.type === 'seasonal-fair-stall') {
-            ui.prompt.textContent = 'E · Feria de temporada · presenta una cosecha o un plato';
+            ui.prompt.textContent = rules.isPumpkinContestDay(state.day)
+                ? 'E · Concurso de calabazas · presenta una cosecha'
+                : 'E · Feria de temporada · presenta una cosecha o un plato';
         } else if (target.type === 'shared-meal-table') {
             const nearbyNpc = findNearbyNpc(
                 getCurrentNpcLayout(), state.location, state.player.x + 16, state.player.y + 24
@@ -14709,7 +14846,7 @@
             distanceTo(VILLAGE_BARTER_STALL.centerX, VILLAGE_BARTER_STALL.centerY) < VILLAGE_BARTER_STALL.interactionRadius) {
             return { type: 'barter-stall' };
         }
-        if (state.location === 'village' && rules.isSeasonalFairDay(state.day) &&
+        if (state.location === 'village' && (rules.isSeasonalFairDay(state.day) || rules.isPumpkinContestDay(state.day)) &&
             distanceTo(SEASONAL_FAIR_STALL.centerX, SEASONAL_FAIR_STALL.centerY) < SEASONAL_FAIR_STALL.interactionRadius) {
             return { type: 'seasonal-fair-stall' };
         }
@@ -17244,7 +17381,90 @@
         setPrompt();
     }
 
+    function renderPumpkinContestPanel() {
+        const progress = rules.getPumpkinContestProgress(state, data.crops);
+        ui.seasonalFairKicker.textContent = 'VILLA SEMILLA · DÍA 18 DE OTOÑO';
+        ui.seasonalFairTitle.textContent = 'Concurso de calabazas';
+        ui.seasonalFairSummary.textContent = `Día ${progress.calendarDay} de 28 · Presenta una calabaza una vez por otoño. La calidad y el tamaño estimado determinan el premio.`;
+        ui.seasonalFairActivities.setAttribute('aria-label', 'Concurso e historial de calabazas');
+        ui.seasonalFairActivities.replaceChildren();
+
+        const section = document.createElement('section');
+        section.className = 'seasonal-fair-activity';
+        const heading = document.createElement('h3');
+        heading.textContent = 'Presentación';
+        const description = document.createElement('p');
+        description.textContent = 'Cada nivel de calidad tiene un tamaño estimado distinto; ambos mejoran las monedas del premio.';
+        const items = document.createElement('div');
+        items.className = 'seasonal-fair-items';
+        section.append(heading, description, items);
+
+        if (progress.claimed) {
+            const completed = document.createElement('p');
+            completed.className = 'seasonal-fair-item-empty';
+            completed.textContent = 'Ya presentaste una calabaza. Vuelve el próximo otoño.';
+            items.append(completed);
+        } else {
+            const pumpkins = progress.pumpkins.filter((pumpkin) => pumpkin.inventoryCount > 0);
+            if (pumpkins.length === 0) {
+                const empty = document.createElement('p');
+                empty.className = 'seasonal-fair-item-empty';
+                empty.textContent = 'No tienes calabazas para presentar.';
+                items.append(empty);
+            }
+            for (const pumpkin of pumpkins) {
+                const row = document.createElement('article');
+                row.className = 'recipe-card';
+                const details = document.createElement('div');
+                details.className = 'recipe-details';
+                const name = document.createElement('h3');
+                name.textContent = pumpkin.name;
+                const quantity = document.createElement('p');
+                quantity.textContent = `Calidad ${pumpkin.qualityName} · ${pumpkin.sizeKg} kg · En mochila: ${pumpkin.inventoryCount} · Premio: ${pumpkin.reward} monedas`;
+                details.append(name, quantity);
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'recipe-cook-button';
+                button.textContent = 'Presentar calabaza';
+                button.setAttribute('aria-label', `${button.textContent} ${pumpkin.qualityName.toLowerCase()}`);
+                button.addEventListener('click', () => handlePumpkinContestEntry(pumpkin.qualityId));
+                row.append(details, button);
+                items.append(row);
+            }
+        }
+        ui.seasonalFairActivities.append(section);
+
+        const historySection = document.createElement('section');
+        historySection.className = 'seasonal-fair-activity';
+        const historyHeading = document.createElement('h3');
+        historyHeading.textContent = 'Historial de premios';
+        const historyItems = document.createElement('div');
+        historyItems.className = 'seasonal-fair-items';
+        if (progress.history.length === 0) {
+            const emptyHistory = document.createElement('p');
+            emptyHistory.className = 'seasonal-fair-item-empty';
+            emptyHistory.textContent = 'Todavía no has ganado premios en el concurso.';
+            historyItems.append(emptyHistory);
+        }
+        for (const award of progress.history) {
+            const quality = HARVEST_QUALITIES.find((item) => item.id === award.qualityId);
+            const entry = document.createElement('p');
+            entry.className = 'seasonal-fair-item-empty';
+            entry.textContent = `Día ${award.day} · ${quality ? quality.name : 'Calidad desconocida'} · ${award.sizeKg} kg · ${award.reward} monedas`;
+            historyItems.append(entry);
+        }
+        historySection.append(historyHeading, historyItems);
+        ui.seasonalFairActivities.append(historySection);
+    }
+
     function renderSeasonalFairPanel() {
+        if (rules.isPumpkinContestDay(state.day)) {
+            renderPumpkinContestPanel();
+            return;
+        }
+        ui.seasonalFairKicker.textContent = 'VILLA SEMILLA · DÍAS 7, 14, 21 Y 28';
+        ui.seasonalFairTitle.textContent = 'Feria de temporada';
+        ui.seasonalFairActivities.setAttribute('aria-label', 'Actividades de la feria');
         const progress = rules.getSeasonalFairProgress(state, data.crops);
         ui.seasonalFairSummary.textContent = `Día ${progress.calendarDay} de 28 · La feria vuelve los días 7, 14, 21 y 28. Puedes participar una vez en cada actividad.`;
         ui.seasonalFairActivities.replaceChildren();
@@ -17300,6 +17520,29 @@
         }
     }
 
+    function handlePumpkinContestEntry(qualityId) {
+        const result = rules.submitPumpkinContestEntry(state, qualityId, data.crops);
+        if (!result.ok) {
+            const messages = {
+                'not-contest-day': 'El concurso ya terminó; vuelve el próximo otoño.',
+                'wrong-location': 'El concurso solo se celebra en Villa Semilla.',
+                'too-far': 'Acércate al puesto del concurso para participar.',
+                'invalid-quality': 'Esa calidad de calabaza no está disponible.',
+                'already-participated': 'Ya participaste en el concurso de este otoño.',
+                'not-enough-pumpkins': 'Necesitas llevar una calabaza en la mochila.',
+                'not-enough-quality': 'No tienes una calabaza de esa calidad.'
+            };
+            ui.seasonalFairMessage.textContent = messages[result.code] || 'No se pudo completar el concurso.';
+            renderSeasonalFairPanel();
+            return;
+        }
+        ui.seasonalFairMessage.textContent = `Presentaste una calabaza ${result.quality.name.toLowerCase()} de ${result.sizeKg} kg y ganaste ${result.reward} monedas.`;
+        playAudio('reward');
+        updateHud();
+        saveGame();
+        renderSeasonalFairPanel();
+    }
+
     function handleSeasonalFairEntry(activityId, itemId) {
         const result = rules.submitSeasonalFairEntry(state, activityId, itemId, data.crops);
         if (!result.ok) {
@@ -17327,7 +17570,7 @@
         if (harvestShowcaseOpen) {
             return;
         }
-        if (state.location !== 'village' || !rules.isSeasonalFairDay(state.day) ||
+        if (state.location !== 'village' || (!rules.isSeasonalFairDay(state.day) && !rules.isPumpkinContestDay(state.day)) ||
             distanceTo(SEASONAL_FAIR_STALL.centerX, SEASONAL_FAIR_STALL.centerY) >= SEASONAL_FAIR_STALL.interactionRadius ||
             dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || decorationPlacementMode ||
             ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || cookingOpen || sharedMealOpen ||
@@ -19524,7 +19767,8 @@
             ? [GOAT_STABLE_BLOCKER].filter((blocker) =>
                 !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
-        const fairBlockers = state.location === 'village' && rules.isSeasonalFairDay(state.day)
+        const fairBlockers = state.location === 'village' &&
+            (rules.isSeasonalFairDay(state.day) || rules.isPumpkinContestDay(state.day))
             ? [SEASONAL_FAIR_STALL_BLOCKER].filter((blocker) =>
                 !state.player || !isPlayerBlockedBy(state.player.x, state.player.y, [blocker]))
             : [];
@@ -20801,7 +21045,8 @@
     }
 
     function drawSeasonalFairStall() {
-        if (!rules.isSeasonalFairDay(state.day)) {
+        const pumpkinContest = rules.isPumpkinContestDay(state.day);
+        if (!rules.isSeasonalFairDay(state.day) && !pumpkinContest) {
             return;
         }
         const { x, y, width, centerX } = SEASONAL_FAIR_STALL;
@@ -20821,7 +21066,7 @@
         ctx.fillStyle = '#f6e8c1';
         ctx.font = 'bold 7px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('FERIA', centerX, y - 7);
+        ctx.fillText(pumpkinContest ? 'CALABAZAS' : 'FERIA', centerX, y - 7);
         const target = findInteractionTarget();
         if (target && target.type === 'seasonal-fair-stall') {
             ctx.strokeStyle = '#ffed91';
