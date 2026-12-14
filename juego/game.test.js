@@ -10275,3 +10275,26 @@ test('la migración conserva pistas ordenadas y descarta progreso inconsistente'
         rewardClaimed: false
     });
 });
+
+test('el cuaderno sonoro registra solo paisajes válidos y conserva los descubrimientos al cargar', () => {
+    const state = newState();
+
+    assert.deepEqual(state.discoveredSoundscapes, []);
+    assert.equal(rules.recordSoundscapeDiscovery(state, { location: 'farm', hour: 7, weather: 'sunny' }), true);
+    assert.equal(rules.recordSoundscapeDiscovery(state, { location: 'farm', hour: 7, weather: 'sunny' }), false);
+    assert.equal(rules.recordSoundscapeDiscovery(state, { location: 'unknown', hour: 7, weather: 'sunny' }), false);
+    assert.equal(rules.getSoundscapeKey({ location: 'meadow-riverbank', hour: 7, weather: 'sunny' }), 'farm:dawn:sunny');
+    assert.deepEqual(rules.getDiscoveredSoundscapeKeys(state), ['farm:dawn:sunny']);
+
+    state.discoveredSoundscapes.push('forest:night:rainy', 'inventado:night:sunny', null);
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(rules.getDiscoveredSoundscapeKeys(restored), ['farm:dawn:sunny', 'forest:night:rainy']);
+    const legacy = rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues);
+    assert.deepEqual(rules.getDiscoveredSoundscapeKeys(legacy), []);
+    assert.match(htmlSource, /id="soundscape-notebook-open"/);
+    assert.match(htmlSource, /id="soundscape-notebook-list"/);
+    assert.match(gameSource, /catalog\.filter\(\(entry\) => discovered\.has\(entry\.key\)\)/);
+    assert.match(gameSource, /audio\.previewAmbience\(entry\.scene\)/);
+    assert.match(gameSource, /butterflyGuideOpen \|\|\s*soundscapeNotebookOpen/);
+});
