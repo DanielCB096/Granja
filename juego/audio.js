@@ -53,6 +53,23 @@
         dusk: { frequency: 0.94, level: 0.78 },
         night: { frequency: 0.82, level: 0.58 }
     };
+    const AMBIENCE_LOCATION_LABELS = {
+        farm: 'Granja',
+        house: 'Casa',
+        village: 'Villa Semilla',
+        meadow: 'Prado',
+        forest: 'Bosque de los Susurros',
+        lookout: 'Mirador de las constelaciones',
+        greenhouse: 'Invernadero',
+        'grandma-house': 'Casa de la abuela'
+    };
+    const AMBIENCE_PERIOD_DETAILS = {
+        dawn: { hour: 7, label: 'Amanecer' },
+        day: { hour: 12, label: 'Día' },
+        dusk: { hour: 18, label: 'Atardecer' },
+        night: { hour: 21, label: 'Noche' }
+    };
+    const AMBIENCE_WEATHER_LABELS = { sunny: 'Despejado', rainy: 'Lluvia' };
 
     const FOOTSTEP_EFFECTS = {
         dirt: 'stepDirt',
@@ -86,6 +103,24 @@
             airCutoff: zone.cutoff * (rain ? 0.72 : 1),
             rainLevel: rain ? (location === 'house' || location === 'grandma-house' ? 0.045 : 0.075) : 0
         };
+    }
+
+    function getAmbienceCatalog() {
+        return Object.keys(AMBIENCE_ZONES).flatMap((location) => Object.keys(AMBIENCE_PERIODS).flatMap((period) =>
+            Object.keys(AMBIENCE_WEATHER_LABELS).map((weather) => {
+                const periodDetails = AMBIENCE_PERIOD_DETAILS[period];
+                const scene = { location, hour: periodDetails.hour, weather };
+                const profile = resolveAmbienceProfile(scene);
+                return {
+                    key: profile.key,
+                    label: `${AMBIENCE_LOCATION_LABELS[location]} · ${periodDetails.label} · ${AMBIENCE_WEATHER_LABELS[weather]}`,
+                    location,
+                    period,
+                    weather,
+                    scene
+                };
+            })
+        ));
     }
 
     function createFootstepPlayer(audio, interval = 0.34) {
@@ -143,6 +178,9 @@
         let nextNoteTime = 0;
         let ambienceKey = null;
         let ambienceUnavailable = false;
+        let previewNodes = [];
+        let previewGainNode = null;
+        let previewTimer = null;
 
         function createAmbienceGraph() {
             ambienceGain = context.createGain();
@@ -225,6 +263,91 @@
         function rampGain(parameter, value, time, timeConstant = 0.045) {
             parameter.cancelScheduledValues(time);
             parameter.setTargetAtTime(value, time, timeConstant);
+        }
+
+        function stopAmbiencePreview() {
+            if (previewTimer !== null) {
+                global.clearTimeout(previewTimer);
+                previewTimer = null;
+            }
+            for (const node of previewNodes) {
+                if (typeof node.stop === 'function') {
+                    try {
+                        node.stop();
+                    } catch {}
+                }
+                if (typeof node.disconnect === 'function') {
+                    try {
+                        node.disconnect();
+                    } catch {}
+                }
+            }
+            previewNodes = [];
+            previewGainNode = null;
+        }
+
+        function previewAmbience(scene, durationSeconds = 2) {
+            if (!enabled || ambienceVolume <= 0 || !scene || !ensureContext()) {
+                return false;
+            }
+            stopAmbiencePreview();
+            const profile = resolveAmbienceProfile(scene);
+
+            try {
+                const time = context.currentTime;
+                if (context.state === 'suspended') {
+                    Promise.resolve(context.resume()).catch(() => {});
+                }
+                const previewGain = context.createGain();
+                previewGain.gain.value = 0;
+                previewGain.connect(context.destination);
+                rampGain(previewGain.gain, ambienceVolume / 100, time, 0.04);
+                previewGainNode = previewGain;
+                previewNodes.push(previewGain);
+
+                profile.toneFrequencies.forEach((frequency, index) => {
+                    const oscillator = context.createOscillator();
+                    const gain = context.createGain();
+                    previewNodes.push(oscillator, gain);
+                    oscillator.type = index === 0 ? 'sine' : 'triangle';
+                    oscillator.frequency.value = frequency;
+                    gain.gain.value = profile.toneLevel * (index === 0 ? 1 : 0.55);
+                    oscillator.connect(gain);
+                    gain.connect(previewGain);
+                    oscillator.start();
+                });
+
+                const airFilter = context.createBiquadFilter();
+                airFilter.type = 'lowpass';
+                airFilter.frequency.value = profile.airCutoff;
+                const airGainNode = context.createGain();
+                airGainNode.gain.value = profile.airLevel;
+                const rainFilterNode = context.createBiquadFilter();
+                rainFilterNode.type = 'highpass';
+                rainFilterNode.frequency.value = 800;
+                const rainGainNode = context.createGain();
+                rainGainNode.gain.value = profile.rainLevel;
+                const noise = context.createBufferSource();
+                previewNodes.push(noise, airFilter, airGainNode, rainFilterNode, rainGainNode);
+                noise.buffer = noiseSource.buffer;
+                noise.loop = true;
+                noise.connect(airFilter);
+                airFilter.connect(airGainNode);
+                airGainNode.connect(previewGain);
+                noise.connect(rainFilterNode);
+                rainFilterNode.connect(rainGainNode);
+                rainGainNode.connect(previewGain);
+                noise.start();
+
+                const duration = Number.isFinite(durationSeconds)
+                    ? Math.max(0.05, Math.min(5, durationSeconds))
+                    : 2;
+                previewTimer = global.setTimeout(stopAmbiencePreview, duration * 1000);
+                return true;
+            } catch (error) {
+                stopAmbiencePreview();
+                return false;
+            }
         }
 
         function setAmbience(scene) {
@@ -334,6 +457,7 @@
         function setEnabled(value) {
             enabled = Boolean(value);
             if (!enabled) {
+                stopAmbiencePreview();
                 if (timer !== null) {
                     global.clearTimeout(timer);
                     timer = null;
@@ -368,10 +492,14 @@
             if (context && ambienceGain) {
                 rampGain(ambienceGain.gain, ambienceVolume / 100, context.currentTime);
             }
+            if (context && previewGainNode) {
+                rampGain(previewGainNode.gain, ambienceVolume / 100, context.currentTime);
+            }
             return ambienceVolume;
         }
 
         function pause() {
+            stopAmbiencePreview();
             if (timer !== null) {
                 global.clearTimeout(timer);
                 timer = null;
@@ -396,8 +524,10 @@
             getEffectsVolume: () => effectsVolume,
             getMusicVolume: () => musicVolume,
             isEnabled: () => enabled,
+            isAmbienceAudible: () => Boolean(enabled && started && ambienceVolume > 0 && context && context.state === 'running'),
             pause,
             play,
+            previewAmbience,
             setAmbience,
             setAmbienceVolume,
             setEffectsVolume,
@@ -407,7 +537,7 @@
         };
     }
 
-    const api = { createAudioManager, resolveAmbienceProfile, createFootstepPlayer };
+    const api = { createAudioManager, getAmbienceCatalog, resolveAmbienceProfile, createFootstepPlayer };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;
     }

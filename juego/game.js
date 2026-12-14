@@ -5292,6 +5292,55 @@
         };
     }
 
+    const SOUNDSCAPE_LOCATIONS = Object.freeze([
+        'farm', 'house', 'village', 'meadow', 'forest', 'lookout', 'greenhouse', 'grandma-house'
+    ]);
+    const SOUNDSCAPE_LOCATION_ALIASES = Object.freeze({ 'meadow-riverbank': 'farm' });
+    const SOUNDSCAPE_PERIODS = Object.freeze(['dawn', 'day', 'dusk', 'night']);
+    const SOUNDSCAPE_WEATHER = Object.freeze(['sunny', 'rainy']);
+    const SOUNDSCAPE_KEYS = new Set(SOUNDSCAPE_LOCATIONS.flatMap((location) =>
+        SOUNDSCAPE_PERIODS.flatMap((period) => SOUNDSCAPE_WEATHER.map((weather) => `${location}:${period}:${weather}`))
+    ));
+
+    function getSoundscapeKey(scene) {
+        const location = scene && (SOUNDSCAPE_LOCATION_ALIASES[scene.location] || scene.location);
+        if (!scene || !SOUNDSCAPE_LOCATIONS.includes(location) || !Number.isFinite(scene.hour)) {
+            return null;
+        }
+        const hour = ((scene.hour % 24) + 24) % 24;
+        const period = hour >= 20 || hour < 6 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk';
+        const weather = scene.weather === 'rainy' ? 'rainy' : 'sunny';
+        return `${location}:${period}:${weather}`;
+    }
+
+    function normalizeSoundscapeDiscoveries(discoveries) {
+        return Array.isArray(discoveries)
+            ? [...new Set(discoveries.filter((key) => typeof key === 'string' && SOUNDSCAPE_KEYS.has(key)))]
+            : [];
+    }
+
+    function getDiscoveredSoundscapeKeys(state) {
+        return normalizeSoundscapeDiscoveries(state && state.discoveredSoundscapes);
+    }
+
+    function recordSoundscapeDiscovery(state, scene) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return false;
+        }
+        const key = getSoundscapeKey(scene);
+        if (!key) {
+            return false;
+        }
+        const discoveries = normalizeSoundscapeDiscoveries(state.discoveredSoundscapes);
+        if (discoveries.includes(key)) {
+            state.discoveredSoundscapes = discoveries;
+            return false;
+        }
+        discoveries.push(key);
+        state.discoveredSoundscapes = discoveries;
+        return true;
+    }
+
     function createInitialState(crops) {
         const cropDefinitions = getCropDefinitions(crops);
         return {
@@ -5382,6 +5431,7 @@
             discoveredNocturnalFauna: [],
             discoveredObservatoryFireflies: [],
             discoveredCreatureTracks: [],
+            discoveredSoundscapes: [],
             capturedFireflies: { day: 1, ids: [] },
             flags: {},
             quests: {},
@@ -11660,6 +11710,7 @@
         state.hour = Number.isFinite(raw.hour) && raw.hour >= 6 && raw.hour < 24 ? raw.hour : state.hour;
         state.dayAlarms = normalizeDayAlarms(raw.dayAlarms);
         state.weather = weatherForDay(state.day);
+        state.discoveredSoundscapes = normalizeSoundscapeDiscoveries(raw.discoveredSoundscapes);
         state.weatherJournal = normalizeWeatherJournal(raw.weatherJournal, state.day);
         state.farmDiary = normalizeFarmDiary(raw.farmDiary, state.day);
         state.weatherStationBuilt = raw.weatherStationBuilt === true;
@@ -13595,6 +13646,9 @@
         isReadyToHarvest,
         leaveHouse,
         normalizeState,
+        getSoundscapeKey,
+        getDiscoveredSoundscapeKeys,
+        recordSoundscapeDiscovery,
         normalizeValleyTreasureHunt,
         getValleyTreasureHuntProgress,
         getValleyTreasureInteractionTarget,
@@ -13761,6 +13815,11 @@
         weatherStationForecast: document.getElementById('weather-station-forecast'),
         weatherJournalList: document.getElementById('weather-journal-list'),
         weatherJournalCloseButton: document.getElementById('weather-journal-close'),
+        soundscapeNotebookOpenButton: document.getElementById('soundscape-notebook-open'),
+        soundscapeNotebookPanel: document.getElementById('soundscape-notebook-panel'),
+        soundscapeNotebookSummary: document.getElementById('soundscape-notebook-summary'),
+        soundscapeNotebookList: document.getElementById('soundscape-notebook-list'),
+        soundscapeNotebookCloseButton: document.getElementById('soundscape-notebook-close'),
         farmDiaryOpenButton: document.getElementById('farm-diary-open'),
         farmDiaryPanel: document.getElementById('farm-diary-panel'),
         farmDiarySummary: document.getElementById('farm-diary-summary'),
@@ -14124,7 +14183,13 @@
 
     function updateAudioAmbience() {
         if (audio && audio.isEnabled() && state) {
-            audio.setAmbience({ location: state.location, hour: state.hour, weather: state.weather });
+            const scene = { location: state.location, hour: state.hour, weather: state.weather };
+            if (audio.setAmbience(scene) && audio.isAmbienceAudible() && rules.recordSoundscapeDiscovery(state, scene)) {
+                saveGame();
+                if (soundscapeNotebookOpen) {
+                    renderSoundscapeNotebook();
+                }
+            }
         }
     }
 
@@ -14361,6 +14426,7 @@
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
+    let soundscapeNotebookOpen = false;
     let farmDiaryOpen = false;
     let cropRotationJournalOpen = false;
     let explorationJournalOpen = false;
@@ -14628,6 +14694,9 @@
         }
         if (neighborNotebookOpen) {
             closeNeighborNotebook();
+        }
+        if (soundscapeNotebookOpen) {
+            closeSoundscapeNotebook();
         }
         if (buildingGuideOpen) {
             closeBuildingGuide();
@@ -15231,6 +15300,80 @@
             note.textContent = entry.note || 'Aún no has visitado este lugar.';
             item.append(heading, day, note);
             ui.explorationJournalList.append(item);
+        }
+    }
+
+    function renderSoundscapeNotebook() {
+        const catalog = global.FarmAudio && typeof global.FarmAudio.getAmbienceCatalog === 'function'
+            ? global.FarmAudio.getAmbienceCatalog()
+            : [];
+        const discovered = new Set(rules.getDiscoveredSoundscapeKeys(state));
+        const entries = catalog.filter((entry) => discovered.has(entry.key));
+        ui.soundscapeNotebookSummary.textContent = entries.length === 0
+            ? 'Aún no has escuchado ningún paisaje sonoro en esta partida.'
+            : `Paisajes descubiertos: ${entries.length} de ${catalog.length}. La preescucha no avanza el reloj ni cambia la música.`;
+        ui.soundscapeNotebookList.replaceChildren();
+        if (entries.length === 0) {
+            const empty = document.createElement('li');
+            empty.textContent = 'Explora el valle con el sonido activado para descubrir sus ambientes.';
+            ui.soundscapeNotebookList.append(empty);
+            return;
+        }
+        for (const entry of entries) {
+            const item = document.createElement('li');
+            item.className = 'soundscape-notebook-entry';
+            const heading = document.createElement('h3');
+            heading.textContent = entry.label;
+            const preview = document.createElement('button');
+            preview.className = 'quiet-button';
+            preview.type = 'button';
+            preview.dataset.soundscapeKey = entry.key;
+            preview.textContent = 'Escuchar muestra';
+            preview.disabled = !audio || !audio.isEnabled() || audio.getAmbienceVolume() <= 0;
+            preview.setAttribute('aria-label', `Escuchar muestra: ${entry.label}`);
+            item.append(heading, preview);
+            ui.soundscapeNotebookList.append(item);
+        }
+    }
+
+    function openSoundscapeNotebook() {
+        if (soundscapeNotebookOpen || document.querySelector('dialog[open]') || dialogue || giftMenuOpen || shopOpen ||
+            forgeOpen || travelingMerchantOpen || seedMenuOpen || decorationMenuOpen || controlsPanelOpen || pocketMapOpen ||
+            !ui.savePanel.hidden) {
+            return;
+        }
+        soundscapeNotebookOpen = true;
+        keys.clear();
+        renderSoundscapeNotebook();
+        ui.soundscapeNotebookPanel.showModal();
+        ui.soundscapeNotebookOpenButton.setAttribute('aria-expanded', 'true');
+        ui.soundscapeNotebookCloseButton.focus();
+    }
+
+    function closeSoundscapeNotebook() {
+        if (!soundscapeNotebookOpen) {
+            return;
+        }
+        soundscapeNotebookOpen = false;
+        keys.clear();
+        if (ui.soundscapeNotebookPanel.open) {
+            ui.soundscapeNotebookPanel.close();
+        }
+        ui.soundscapeNotebookOpenButton.setAttribute('aria-expanded', 'false');
+        ui.soundscapeNotebookOpenButton.focus();
+    }
+
+    function previewSoundscape(event) {
+        const button = event.target && typeof event.target.closest === 'function'
+            ? event.target.closest('button[data-soundscape-key]')
+            : null;
+        const key = button && button.dataset.soundscapeKey;
+        if (!key || !audio || !rules.getDiscoveredSoundscapeKeys(state).includes(key)) {
+            return;
+        }
+        const entry = global.FarmAudio.getAmbienceCatalog().find((item) => item.key === key);
+        if (entry) {
+            audio.previewAmbience(entry.scene);
         }
     }
 
@@ -22571,7 +22714,8 @@
             setPrompt();
             return;
         }
-        if (daySummaryOpen || dayAlarmsOpen || dialogueHistoryOpen || farmLedgerOpen || cropRotationJournalOpen || fireflyGuideOpen || butterflyGuideOpen) {
+        if (daySummaryOpen || dayAlarmsOpen || dialogueHistoryOpen || farmLedgerOpen || cropRotationJournalOpen || fireflyGuideOpen ||
+            butterflyGuideOpen || soundscapeNotebookOpen) {
             setPrompt();
             return;
         }
@@ -26593,6 +26737,13 @@
         ui.companionGuidedWalkCancelButton.addEventListener('click', cancelCompanionGuidedWalkFromMap);
         ui.weatherJournalOpenButton.addEventListener('click', openWeatherJournal);
         ui.weatherJournalCloseButton.addEventListener('click', closeWeatherJournal);
+        ui.soundscapeNotebookOpenButton.addEventListener('click', openSoundscapeNotebook);
+        ui.soundscapeNotebookCloseButton.addEventListener('click', closeSoundscapeNotebook);
+        ui.soundscapeNotebookPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeSoundscapeNotebook();
+        });
+        ui.soundscapeNotebookList.addEventListener('click', previewSoundscape);
         ui.farmDiaryOpenButton.addEventListener('click', openFarmDiary);
         ui.farmDiaryCloseButton.addEventListener('click', closeFarmDiary);
         ui.farmDiaryPanel.addEventListener('cancel', (event) => {

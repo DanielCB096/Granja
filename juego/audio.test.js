@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createAudioManager, resolveAmbienceProfile, createFootstepPlayer } = require('./audio.js');
+const { createAudioManager, getAmbienceCatalog, resolveAmbienceProfile, createFootstepPlayer } = require('./audio.js');
 
 class FakeAudioParam {
     cancelScheduledValues() {
@@ -282,5 +282,51 @@ test('el volumen ambiental respeta su ajuste y el silencio global', () => {
     assert.equal(context.gains[0].gain.target, 0);
     assert.equal(manager.setEnabled(true), true);
     assert.equal(manager.getAmbienceVolume(), 42);
+    manager.destroy();
+});
+
+test('solo considera descubierto un ambiente cuando la reproducción normal está activa', () => {
+    const manager = createAudioManager(FakeAudioContext);
+
+    assert.equal(manager.setAmbience({ location: 'farm', hour: 8, weather: 'sunny' }), true);
+    assert.equal(manager.isAmbienceAudible(), false);
+    assert.equal(manager.start(), true);
+    assert.equal(manager.isAmbienceAudible(), true);
+    manager.setEnabled(false);
+    assert.equal(manager.isAmbienceAudible(), false);
+    manager.destroy();
+});
+
+test('el catálogo ambiental enumera las 64 combinaciones disponibles', () => {
+    const catalog = getAmbienceCatalog();
+
+    assert.equal(catalog.length, 64);
+    assert.equal(new Set(catalog.map((entry) => entry.key)).size, 64);
+    assert.ok(catalog.every((entry) => entry.label && entry.scene.location && Number.isFinite(entry.scene.hour)));
+});
+
+test('la preescucha ambiental no inicia música y respeta el silencio', () => {
+    let context;
+    class RecordingAudioContext extends FakeAudioContext {
+        constructor() {
+            super();
+            context = this;
+        }
+    }
+
+    const manager = createAudioManager(RecordingAudioContext);
+    manager.setMusicVolume(37);
+    manager.setAmbienceVolume(0);
+    assert.equal(manager.previewAmbience({ location: 'forest', hour: 21, weather: 'rainy' }, 0.02), false);
+    manager.setAmbienceVolume(42);
+
+    assert.equal(manager.previewAmbience({ location: 'forest', hour: 21, weather: 'rainy' }, 0.02), true);
+    assert.equal(context.oscillators.length, 4);
+    assert.equal(manager.getMusicVolume(), 37);
+    assert.equal(context.gains[0].gain.value, 0);
+    assert.ok(Math.abs(context.gains[1].gain.value - 0.18 * 0.37) < 1e-12);
+    assert.equal(manager.setEnabled(false), false);
+    assert.equal(manager.previewAmbience({ location: 'farm', hour: 12, weather: 'sunny' }, 0.02), false);
+
     manager.destroy();
 });

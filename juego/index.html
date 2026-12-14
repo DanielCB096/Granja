@@ -22,6 +22,7 @@
         <button id="photo-mode-open" class="quiet-button" type="button" aria-pressed="false">📷 Fotografía</button>
         <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
         <button id="weather-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="weather-journal-panel">Cuaderno del clima</button>
+        <button id="soundscape-notebook-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="soundscape-notebook-panel">Cuaderno sonoro</button>
         <button id="farm-diary-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-diary-panel">Diario de la granja</button>
         <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
         <button id="farm-ledger-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-ledger-panel">Libro de cuentas <kbd>L</kbd></button>
@@ -129,6 +130,18 @@
           </div>
           <p id="exploration-journal-summary" class="exploration-journal-summary" aria-live="polite"></p>
           <ul id="exploration-journal-list" class="exploration-journal-list" aria-label="Lugares visitados y pendientes del valle"></ul>
+        </dialog>
+
+        <dialog id="soundscape-notebook-panel" class="dialogue-history-panel soundscape-notebook-panel" aria-labelledby="soundscape-notebook-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">SONIDOS DEL VALLE</p>
+              <h2 id="soundscape-notebook-title">Cuaderno sonoro</h2>
+            </div>
+            <button id="soundscape-notebook-close" class="quiet-button" type="button" aria-label="Cerrar cuaderno sonoro">Cerrar</button>
+          </div>
+          <p id="soundscape-notebook-summary" class="soundscape-notebook-summary" aria-live="polite"></p>
+          <ul id="soundscape-notebook-list" class="soundscape-notebook-list" aria-label="Paisajes sonoros ya escuchados"></ul>
         </dialog>
 
         <dialog id="neighbor-notebook-panel" class="dialogue-history-panel neighbor-notebook-panel" aria-labelledby="neighbor-notebook-title">
