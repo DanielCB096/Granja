@@ -1718,6 +1718,21 @@ test('el acompañante solo admite rutas a Colinas cuando la carta está desbloqu
     assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
 });
 
+test('el acompañante no guía al Mercado hasta desbloquearlo y normaliza la ruta guardada', () => {
+    const state = newState();
+    state.exploredLocations.push('village', 'market-quarter');
+
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'market-quarter').code, 'unreachable');
+    state.zoneUnlocks.marketQuarter = true;
+    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'market-quarter').route,
+        ['farm', 'village', 'market-quarter']);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.companion.guidedRoute, ['farm', 'village', 'market-quarter']);
+    restored.zoneUnlocks.marketQuarter = false;
+    assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+});
+
 test('el mapa de bolsillo incluye Colinas y ambas salidas', () => {
     const pocketMap = rules.getPocketMap('sheep-hills');
     const hills = pocketMap.areas.find((area) => area.id === 'sheep-hills');
@@ -1731,6 +1746,126 @@ test('el mapa de bolsillo incluye Colinas y ambas salidas', () => {
     assert.equal(marker.ok, true);
     assert.deepEqual(rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues)
         .mapMarkers, [{ id: 'marker-1', name: 'Pastos', location: 'sheep-hills' }]);
+});
+
+test('el Barrio del Mercado se abre con una carta del alcalde y permite el viaje de ida y vuelta', () => {
+    const state = newState();
+
+    assert.equal(state.zoneUnlocks.marketQuarter, false);
+    assert.equal(rules.travelToLocation(state, 'market-quarter').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'market-quarter').code, 'locked');
+    assert.equal(rules.acceptMarketQuarterLetter(state, 'alcalde').code, 'wrong-location');
+
+    state.location = 'village';
+    assert.equal(rules.acceptMarketQuarterLetter(state, 'posadera').code, 'invalid-sender');
+    assert.equal(rules.acceptMarketQuarterLetter(state, 'alcalde').code, 'unlocked');
+    assert.equal(rules.acceptMarketQuarterLetter(state, 'alcalde').code, 'already-unlocked');
+    assert.equal(rules.travelToLocation(state, 'market-quarter').ok, true);
+    assert.equal(state.location, 'market-quarter');
+    assert.equal(rules.travelToLocation(state, 'village').ok, true);
+    assert.equal(state.location, 'village');
+});
+
+test('las conexiones del Mercado usan las llegadas previstas y sus pies no pisan bloqueadores ni vecinos', () => {
+    const villageArrival = rules.MAP_CONNECTIONS['market-quarter'].village;
+    const marketArrival = rules.MAP_CONNECTIONS.village['market-quarter'];
+    const overlaps = (left, right) => left.x < right.x + right.w && left.x + left.w > right.x &&
+        left.y < right.y + right.h && left.y + left.h > right.y;
+    const feet = (position) => ({ x: position.x + 8, y: position.y + 22, w: 16, h: 9 });
+
+    assert.deepEqual(marketArrival, { x: 48, y: 198 });
+    assert.deepEqual(villageArrival, { x: 700, y: 198 });
+    assert.deepEqual(rules.MAP_EXITS.village.find((exit) => exit.destination === 'market-quarter'), {
+        x: 748, y: 220, destination: 'market-quarter', label: 'Mercado'
+    });
+    assert.deepEqual(rules.MAP_EXITS['market-quarter'].find((exit) => exit.destination === 'village'), {
+        x: 20, y: 220, destination: 'village', label: 'Villa'
+    });
+    assert.equal(rules.HOMEWARD_LIGHT_DESTINATIONS['market-quarter'].x, 20);
+    assert.equal(rules.HOMEWARD_LIGHT_DESTINATIONS['market-quarter'].y, 220);
+    assert.deepEqual(rules.MARKET_QUARTER_BLOCKERS, [
+        { x: 80, y: 64, w: 96, h: 48 },
+        { x: 224, y: 64, w: 96, h: 48 },
+        { x: 368, y: 64, w: 96, h: 48 },
+        { x: 512, y: 64, w: 96, h: 48 },
+        { x: 112, y: 320, w: 96, h: 48 },
+        { x: 400, y: 320, w: 96, h: 48 },
+        { x: 592, y: 320, w: 96, h: 48 }
+    ]);
+    assert.deepEqual(rules.LOCATION_BLOCKERS['market-quarter'], rules.MARKET_QUARTER_BLOCKERS);
+    assert.equal(rules.MARKET_QUARTER_BLOCKERS.some((blocker) =>
+        overlaps({ x: 0, y: 196, w: 768, h: 48 }, blocker)), false);
+
+    for (const [location, position, blockers] of [
+        ['village', villageArrival, rules.LOCATION_BLOCKERS.village],
+        ['market-quarter', marketArrival, rules.MARKET_QUARTER_BLOCKERS]
+    ]) {
+        const playerFeet = feet(position);
+        assert.equal(blockers.some((blocker) => overlaps(playerFeet, blocker)), false, `${location}: bloqueadores`);
+        const npcFeet = rules.getNpcLayout(12).filter((npc) => npc.location === location)
+            .map((npc) => ({ x: npc.x + 8, y: npc.y + 18, w: 16, h: 10 }));
+        assert.equal(npcFeet.some((npc) => overlaps(playerFeet, npc)), false, `${location}: vecinos`);
+    }
+});
+
+test('un guardado de versión uno conserva el progreso y mantiene cerrado el Mercado', () => {
+    const oldState = newState();
+    oldState.location = 'village';
+    oldState.exploredLocations = ['farm', 'village'];
+    oldState.coins = 321;
+    oldState.day = 9;
+    delete oldState.saveVersion;
+    delete oldState.zoneUnlocks;
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.version, 1);
+    assert.equal(restored.saveVersion, 2);
+    assert.equal(restored.coins, 321);
+    assert.equal(restored.day, 9);
+    assert.equal(restored.location, 'village');
+    assert.deepEqual(restored.exploredLocations, ['farm', 'village']);
+    assert.equal(restored.zoneUnlocks.marketQuarter, false);
+});
+
+test('una ubicación guardada en el Mercado sin desbloquear vuelve a la granja', () => {
+    const raw = newState();
+    raw.location = 'market-quarter';
+    raw.exploredLocations = ['farm', 'market-quarter'];
+
+    const restored = rules.normalizeState(raw, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.location, 'farm');
+    assert.equal(restored.exploredLocations.includes('market-quarter'), false);
+});
+
+test('el mapa de bolsillo muestra el Mercado y sus dos salidas', () => {
+    const pocketMap = rules.getPocketMap('market-quarter');
+    const market = pocketMap.areas.find((area) => area.id === 'market-quarter');
+    const village = pocketMap.areas.find((area) => area.id === 'village');
+
+    assert.ok(market);
+    assert.deepEqual(market.exits.map((exit) => exit.destination), ['village']);
+    assert.deepEqual(village.exits.filter((exit) => exit.destination === 'market-quarter')
+        .map((exit) => exit.destination), ['market-quarter']);
+});
+
+test('las ofertas semanales y los siete puestos de actividad pertenecen solo al Barrio del Mercado', () => {
+    const state = newState();
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
+    const stalls = rules.MARKET_QUARTER_STALLS;
+
+    assert.deepEqual(stalls.map((stall) => stall.id), [
+        'weekly-offers', 'traveling-merchant', 'seasonal-fair', 'harvest-showcase', 'barter', 'theater', 'community-meal'
+    ]);
+    assert.ok(stalls.every((stall) => stall.location === 'market-quarter'));
+    assert.deepEqual(rules.getMarketQuarterWeeklyOffers(state, catalog.crops),
+        rules.getWeeklyMarket(state.day, catalog.crops));
+    assert.equal(htmlSource.includes('weekly-market-list'), false);
+
+    state.location = 'village';
+    assert.equal(rules.getMarketQuarterWeeklyOffers(state, catalog.crops), null);
 });
 
 test('el mapa de bolsillo refleja la ubicación actual y las salidas de cada zona', () => {
@@ -4874,8 +5009,11 @@ test('el mercader ambulante visita días fijos y rota su inventario de forma rep
 test('el mercader cobra una compra una vez y agota las existencias del producto', () => {
     const state = newState();
     state.day = 4;
-    state.location = 'village';
-    state.player = { x: 168, y: 160 };
+    state.location = 'market-quarter';
+    state.player = {
+        x: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerX - 16,
+        y: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerY - 24
+    };
     state.coins = 100;
     const offer = rules.getTravelingMerchantVisit(state.day, catalog.crops).products[0];
     const startingCoins = state.coins;
@@ -4905,11 +5043,14 @@ test('el mercader ambulante rechaza compras fuera de fecha, lejos o sin monedas'
 
     state.day = 4;
     assert.equal(rules.buyTravelingMerchantProduct(state, itemId, catalog.crops).code, 'wrong-location');
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = { x: 0, y: 0 };
     assert.equal(rules.buyTravelingMerchantProduct(state, itemId, catalog.crops).code, 'too-far');
 
-    state.player = { x: 168, y: 160 };
+    state.player = {
+        x: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerX - 16,
+        y: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerY - 24
+    };
     state.coins = 0;
     const purchase = rules.buyTravelingMerchantProduct(state, itemId, catalog.crops);
     assert.equal(purchase.code, 'not-enough-coins');
@@ -4920,8 +5061,12 @@ test('el mercader ambulante rechaza compras fuera de fecha, lejos o sin monedas'
 test('las compras del mercader persisten y se normalizan al cargar la partida', () => {
     const state = newState();
     state.day = 4;
-    state.location = 'village';
-    state.player = { x: 168, y: 160 };
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
+    state.player = {
+        x: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerX - 16,
+        y: rules.MARKET_QUARTER_TRAVELING_MERCHANT_STALL.centerY - 24
+    };
     const offer = rules.getTravelingMerchantVisit(state.day, catalog.crops).products[0];
     assert.equal(rules.buyTravelingMerchantProduct(state, offer.itemId, catalog.crops).ok, true);
 
@@ -5638,11 +5783,11 @@ test('la prensa consume tres cosechas y entrega dos semillas al día siguiente t
 
 test('compartir un plato reserva el más cercano, lo consume y provoca una reacción al llegar', () => {
     const state = newState();
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.inventory.ensalada_campesina = 1;
     const npcs = [
-        { id: 'posadera', location: 'village', x: 100, y: 300 },
-        { id: 'medica', location: 'village', x: 320, y: 260 }
+        { id: 'posadera', location: 'market-quarter', x: 600, y: 320 },
+        { id: 'medica', location: 'market-quarter', x: 620, y: 322 }
     ];
 
     const placed = rules.placeSharedMeal(state, 'ensalada_campesina', npcs);
@@ -5671,11 +5816,11 @@ test('compartir un plato reserva el más cercano, lo consume y provoca una reacc
 
 test('compartir platos rechaza recetas, lugares, vecinos o cantidades inválidas sin consumirlos', () => {
     const state = newState();
-    const npcs = [{ id: 'medica', location: 'village', x: 320, y: 260 }];
+    const npcs = [{ id: 'medica', location: 'market-quarter', x: 620, y: 322 }];
     state.inventory.ensalada_campesina = 1;
 
-    assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).code, 'not-in-village');
-    state.location = 'village';
+    assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', npcs).code, 'not-in-market-quarter');
+    state.location = 'market-quarter';
     assert.equal(rules.placeSharedMeal(state, 'compost_basico', npcs).code, 'invalid-recipe');
     assert.equal(rules.placeSharedMeal(state, 'sopa_del_huerto', npcs).code, 'not-enough-meals');
     assert.equal(rules.placeSharedMeal(state, 'ensalada_campesina', []).code, 'no-neighbor');
@@ -5719,8 +5864,9 @@ test('las infusiones se descubren conversando y se preparan en casa con ingredie
 test('compartir una infusión revela el gusto y da amistad una vez al día', () => {
     const state = newState();
     const teaId = 'te_montana';
-    const npc = { id: 'medica', location: 'village', x: 320, y: 260 };
-    state.location = 'village';
+    const npc = { id: 'medica', location: 'market-quarter', x: 620, y: 322 };
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
     state.inventory[teaId] = 2;
 
     assert.equal(rules.placeSharedMeal(state, teaId, []).code, 'no-neighbor');
@@ -5762,8 +5908,8 @@ test('compartir una infusión revela el gusto y da amistad una vez al día', () 
 
 test('compartir una infusión que no es la favorita también revela la preferencia sin alterar el efecto diario', () => {
     const state = newState();
-    const npc = { id: 'nino', location: 'village', x: 320, y: 260 };
-    state.location = 'village';
+    const npc = { id: 'nino', location: 'market-quarter', x: 620, y: 322 };
+    state.location = 'market-quarter';
     state.inventory.infusion_bosque = 1;
 
     assert.equal(rules.placeSharedMeal(state, 'infusion_bosque', [npc]).ok, true);
@@ -5811,7 +5957,8 @@ test('el rincón de trueque rota vecinos y pide el objeto exacto una sola vez al
     assert.ok(offers.every((offer, index) => offer.day === index + 1 && offer.requestedItemId && offer.rewardItemId));
 
     const offer = offers[0];
-    state.location = 'village';
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
     state.hour = 12;
     state.inventory[offer.requestedItemId] = 1;
     const wrongItemId = offer.requestedItemId === 'ensalada_campesina' ? 'pescado_carpa' : 'ensalada_campesina';
@@ -5831,7 +5978,7 @@ test('el rincón de trueque rota vecinos y pide el objeto exacto una sola vez al
     assert.equal(rules.completeVillageBarter(restored, rules.getDailyBarterOffer(restored.day).requestedItemId).code, 'not-enough-items');
 });
 
-test('el trueque solo abre en Villa Semilla durante la tarde', () => {
+test('el trueque solo abre en el Barrio del Mercado durante la tarde', () => {
     const state = newState();
     const offer = rules.getDailyBarterOffer(state.day);
     state.inventory[offer.requestedItemId] = 1;
@@ -5839,7 +5986,7 @@ test('el trueque solo abre en Villa Semilla durante la tarde', () => {
     state.location = 'farm';
     state.hour = 14;
     assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'wrong-location');
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.hour = 11;
     assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'closed');
     assert.equal(state.inventory[offer.requestedItemId], 1);
@@ -5865,7 +6012,7 @@ test('el trueque ofrece cosechas y semillas de la familia de cada vecino', () =>
 test('el trueque exige existencias y espacio, y registra las cantidades intercambiadas', () => {
     const state = rules.createInitialState(catalog.crops);
     const offer = rules.getDailyBarterOffer(state.day);
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.hour = 12;
     assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).code, 'not-enough-items');
 
@@ -5903,7 +6050,7 @@ test('el trueque exige existencias y espacio, y registra las cantidades intercam
 test('el historial de trueques se conserva y sanea al cargar partidas antiguas o inválidas', () => {
     const state = rules.createInitialState(catalog.crops);
     const offer = rules.getDailyBarterOffer(state.day);
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.hour = 12;
     state.inventory[offer.requestedItemId] = 1;
     assert.equal(rules.completeVillageBarter(state, offer.requestedItemId).ok, true);
@@ -8012,7 +8159,7 @@ test('la feria aparece cada siete días del calendario de 28 días', () => {
 test('el concurso de cosecha paga según el cultivo y solo admite una participación por feria', () => {
     const state = rules.createInitialState(catalog.crops);
     state.day = 7;
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = {
         x: rules.SEASONAL_FAIR_STALL.centerX - 16,
         y: rules.SEASONAL_FAIR_STALL.centerY - 24
@@ -8042,7 +8189,7 @@ test('el concurso de cosecha paga según el cultivo y solo admite una participac
 test('la merienda de la feria acepta platos, no cultivos, y limita su premio al día del evento', () => {
     const state = rules.createInitialState(catalog.crops);
     state.day = 7;
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = {
         x: rules.SEASONAL_FAIR_STALL.centerX - 16,
         y: rules.SEASONAL_FAIR_STALL.centerY - 24
@@ -8062,14 +8209,14 @@ test('la merienda de la feria acepta platos, no cultivos, y limita su premio al 
     assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'not-fair-day');
 });
 
-test('la feria exige estar junto al puesto y conserva solo participaciones válidas al cargar', () => {
+test('la feria del Mercado exige estar junto al puesto y conserva participaciones válidas al cargar', () => {
     const state = rules.createInitialState(catalog.crops);
     state.day = 7;
     state.inventory.lechuga = 1;
     state.location = 'farm';
     assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'wrong-location');
 
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = { x: 0, y: 0 };
     assert.equal(rules.submitSeasonalFairEntry(state, 'harvest', 'lechuga', catalog.crops).code, 'too-far');
     state.player = {
@@ -8109,7 +8256,7 @@ test('el concurso consume la calidad presentada y calcula premio por calidad y t
     const state = rules.createInitialState(catalog.crops);
     const pumpkin = cropsById.calabaza.product;
     state.day = 18;
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = {
         x: rules.SEASONAL_FAIR_STALL.centerX - 16,
         y: rules.SEASONAL_FAIR_STALL.centerY - 24
@@ -8133,7 +8280,7 @@ test('el concurso consume la calidad presentada y calcula premio por calidad y t
     assert.equal(state.inventory[pumpkin.id], 1);
 });
 
-test('el concurso rechaza fechas, lugar, distancia y calidades sin existencias', () => {
+test('el concurso del Mercado rechaza fechas, lugar, distancia y calidades sin existencias', () => {
     const state = rules.createInitialState(catalog.crops);
     const pumpkinId = cropsById.calabaza.product.id;
     state.day = 17;
@@ -8144,7 +8291,7 @@ test('el concurso rechaza fechas, lugar, distancia y calidades sin existencias',
     state.location = 'farm';
     assert.equal(rules.submitPumpkinContestEntry(state, 'normal', catalog.crops).code, 'wrong-location');
 
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = { x: 0, y: 0 };
     assert.equal(rules.submitPumpkinContestEntry(state, 'normal', catalog.crops).code, 'too-far');
 
@@ -8191,10 +8338,10 @@ test('el historial de premios del concurso persiste y sanea entradas duplicadas 
 
 test('la vitrina acepta cultivos y platos, consume uno y conserva la calidad de cosecha', () => {
     const state = newState();
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = {
-        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
-        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+        x: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerY - 24
     };
     state.inventory.lechuga = 2;
     state.cropQualityInventory.lechuga = { normal: 1, buena: 1, excepcional: 0 };
@@ -8215,21 +8362,21 @@ test('la vitrina acepta cultivos y platos, consume uno y conserva la calidad de 
     assert.equal(state.inventory.ensalada_campesina, 1);
 });
 
-test('la vitrina exige Villa Semilla, proximidad y un cultivo o plato disponible', () => {
+test('la vitrina exige el Mercado, proximidad y un cultivo o plato disponible', () => {
     const state = newState();
     state.inventory.lechuga = 1;
     state.player = {
-        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
-        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+        x: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerY - 24
     };
 
     assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).code, 'wrong-location');
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.player = { x: 0, y: 0 };
     assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).code, 'too-far');
     state.player = {
-        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
-        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+        x: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerY - 24
     };
     assert.equal(rules.placeHarvestShowcase(state, 'compost', catalog.crops).code, 'invalid-item');
     state.inventory.lechuga = 0;
@@ -8238,11 +8385,12 @@ test('la vitrina exige Villa Semilla, proximidad y un cultivo o plato disponible
 
 test('los visitantes reaccionan según su gusto y la propina se cobra una vez al día siguiente', () => {
     const state = rules.createInitialState(catalog.crops);
-    state.location = 'village';
+    state.location = 'market-quarter';
+    state.zoneUnlocks.marketQuarter = true;
     state.hour = 7;
     state.player = {
-        x: rules.VILLAGE_HARVEST_SHOWCASE.centerX - 16,
-        y: rules.VILLAGE_HARVEST_SHOWCASE.centerY - 24
+        x: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerX - 16,
+        y: rules.MARKET_QUARTER_HARVEST_SHOWCASE.centerY - 24
     };
     state.inventory.lechuga = 1;
     assert.equal(rules.placeHarvestShowcase(state, 'lechuga', catalog.crops).ok, true);
@@ -8264,7 +8412,7 @@ test('los visitantes reaccionan según su gusto y la propina se cobra una vez al
 
     restoredReady.location = 'farm';
     assert.equal(rules.collectHarvestShowcaseTip(restoredReady).code, 'wrong-location');
-    restoredReady.location = 'village';
+    restoredReady.location = 'market-quarter';
     const playerPosition = { ...restoredReady.player };
     restoredReady.player = { x: 0, y: 0 };
     assert.equal(rules.collectHarvestShowcaseTip(restoredReady).code, 'too-far');
@@ -10217,7 +10365,7 @@ test('el teatro ambulante vuelve en fechas fijas y adapta la escena a los hitos 
 
 test('ver la función del teatro paga una vez y permite volver a consultar el guion', () => {
     const state = rules.createInitialState(catalog.crops);
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.day = 5;
     const startingCoins = state.coins;
 
@@ -10237,12 +10385,12 @@ test('ver la función del teatro paga una vez y permite volver a consultar el gu
     assert.equal(state.coins, startingCoins + rules.THEATER_ATTENDANCE_REWARD);
 });
 
-test('el teatro no se puede ver fuera de Villa Semilla ni en un día sin función', () => {
+test('el teatro no se puede ver fuera del Mercado ni en un día sin función', () => {
     const state = rules.createInitialState(catalog.crops);
     state.day = 5;
     assert.equal(rules.attendTravelingTheater(state).code, 'wrong-location');
 
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.day = 6;
     assert.equal(rules.attendTravelingTheater(state).code, 'no-performance');
     assert.deepEqual(state.watchedTheaterShows, []);
@@ -10263,7 +10411,7 @@ test('las funciones vistas del teatro se guardan y descartan fechas duplicadas o
 
 test('el cuaderno conserva el guion visto aunque cambie el progreso y se restaure la partida', () => {
     const state = rules.createInitialState(catalog.crops);
-    state.location = 'village';
+    state.location = 'market-quarter';
     state.day = 5;
     const startingCoins = state.coins;
     const performance = rules.attendTravelingTheater(state);
