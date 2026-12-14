@@ -1528,6 +1528,21 @@
         inn: Object.freeze({ roof: CANVAS_PALETTE.aguaSombra, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.aguaClara }),
         shed: Object.freeze({ roof: CANVAS_PALETTE.tierraOscura, trim: CANVAS_PALETTE.maderaOscura, accent: CANVAS_PALETTE.pastoClaro })
     });
+    const AMBIENT_ANIMATION_INTERVAL_SECONDS = 0.6;
+    const SEASONAL_PARTICLE_STYLES = Object.freeze({
+        primavera: Object.freeze({ color: CANVAS_PALETTE.florPrimavera, count: 6, size: 2, driftX: 1, driftY: 1 }),
+        verano: Object.freeze({ color: CANVAS_PALETTE.florVerano, count: 4, size: 2, driftX: 0, driftY: -1 }),
+        otono: Object.freeze({ color: CANVAS_PALETTE.florOtono, count: 6, size: 3, driftX: -1, driftY: 1 }),
+        invierno: Object.freeze({ color: CANVAS_PALETTE.florInvierno, count: 5, size: 2, driftX: 0, driftY: 1 })
+    });
+    const SEASONAL_PARTICLE_ANCHORS = Object.freeze([
+        Object.freeze({ x: 74, y: 145 }),
+        Object.freeze({ x: 218, y: 286 }),
+        Object.freeze({ x: 342, y: 118 }),
+        Object.freeze({ x: 506, y: 339 }),
+        Object.freeze({ x: 624, y: 250 }),
+        Object.freeze({ x: 690, y: 368 })
+    ]);
     const SEASON_GROUND_PALETTES = Object.freeze({
         primavera: Object.freeze({
             tiles: Object.freeze([CANVAS_PALETTE.pasto, CANVAS_PALETTE.pastoClaro,
@@ -3132,7 +3147,57 @@
     }
 
     function isNighttime(hour) {
-        return Number.isFinite(hour) && (hour >= 20 || hour < 6);
+        return Number.isFinite(hour) && (hour >= 19 || hour < 6);
+    }
+
+    function getAmbientAnimationFrame(elapsedSeconds) {
+        return Number.isFinite(elapsedSeconds)
+            ? Math.floor(Math.max(0, elapsedSeconds) / AMBIENT_ANIMATION_INTERVAL_SECONDS)
+            : 0;
+    }
+
+    function getAnimatedWaterHighlights(location, elapsedSeconds, fishPondBuilt = false) {
+        const frame = getAmbientAnimationFrame(elapsedSeconds);
+        const phase = frame % 6;
+        if (location === 'farm' && fishPondBuilt) {
+            return [[FISH_POND_SITE.x - 22 + phase * 4, FISH_POND_SITE.y - 7, 9, 2]];
+        }
+        if (location === 'village') {
+            return [[364 + phase * 5, 195 + (frame % 4) * 7, 8, 2]];
+        }
+        if (location === 'meadow') {
+            return [
+                [596 + phase * 17, 255 + (phase % 3) * 10, 12, 2],
+                [714 - phase * 9, 306 + (phase % 2) * 8, 10, 2]
+            ];
+        }
+        if (location === 'meadow-riverbank') {
+            return [
+                [26 + phase * 28, 145 + (frame % 5) * 20, 9, 2],
+                [210 - phase * 24, 238 - (frame % 4) * 14, 8, 2]
+            ];
+        }
+        if (location === 'forest') {
+            return [[566 + phase * 5, 228 + (frame % 3) * 4, 8, 2]];
+        }
+        return [];
+    }
+
+    function getSeasonalParticles(seasonId, elapsedSeconds) {
+        const style = SEASONAL_PARTICLE_STYLES[seasonId];
+        if (!style) {
+            return [];
+        }
+        const frame = getAmbientAnimationFrame(elapsedSeconds);
+        return SEASONAL_PARTICLE_ANCHORS.slice(0, style.count).map(({ x, y }, index) => {
+            const offset = (frame + index * 3) % 12;
+            return {
+                x: x + offset * style.driftX,
+                y: y + offset * style.driftY,
+                color: style.color,
+                size: style.size
+            };
+        });
     }
 
     function getTimeLighting(hour, highContrastEnabled = false) {
@@ -11428,6 +11493,9 @@
         isRainbowActive,
         isNighttime,
         getTimeLighting,
+        getAmbientAnimationFrame,
+        getAnimatedWaterHighlights,
+        getSeasonalParticles,
         getRareSpeciesRumor,
         meetRainbowCreature,
         feedChickenCoop,
@@ -22167,20 +22235,28 @@
         }
 
         const windows = state.location === 'farm'
-            ? [[53, 69], [123, 69], [543, 82], [617, 82]]
+            ? [[53, 69, 18, 14], [123, 69, 18, 14], [543, 82, 18, 14], [617, 82, 18, 14]]
             : state.location === 'village'
-                ? [[51, 78], [139, 78], [200, 78], [248, 78], [302, 78], [390, 78], [562, 78], [665, 78], [51, 324], [139, 324], [642, 298], [682, 298]]
-                : [[54, 78], [120, 78]];
-        for (const [x, y] of windows) {
-            ctx.fillStyle = 'rgba(255, 195, 97, 0.18)';
-            ctx.fillRect(x - 4, y - 4, 26, 22);
-            ctx.fillStyle = '#e9b957';
-            ctx.fillRect(x, y, 18, 14);
-            ctx.fillStyle = '#ffe4a0';
-            ctx.fillRect(x + 2, y + 2, 6, 4);
-            ctx.fillStyle = '#a77743';
-            ctx.fillRect(x + 8, y, 2, 14);
-            ctx.fillRect(x, y + 6, 18, 2);
+                ? [[51, 78, 18, 14], [139, 78, 18, 14], [200, 78, 12, 14], [248, 78, 12, 14],
+                    [302, 78, 18, 14], [390, 78, 18, 14], [456, 78, 18, 14], [510, 78, 18, 14],
+                    [562, 78, 18, 14], [665, 78, 18, 14], [51, 324, 18, 14], [139, 324, 18, 14],
+                    [645, 301, 14, 11], [685, 301, 14, 11]]
+                : state.location === 'meadow'
+                    ? [[54, 78, 18, 14], [120, 78, 18, 14]]
+                    : [];
+        for (const [x, y, width, height] of windows) {
+            ctx.save();
+            ctx.globalAlpha = 0.18;
+            ctx.fillStyle = CANVAS_PALETTE.acentoUi;
+            ctx.fillRect(x - 4, y - 4, width + 8, height + 8);
+            ctx.restore();
+            ctx.fillStyle = CANVAS_PALETTE.florVerano;
+            ctx.fillRect(x, y, width, height);
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
+            ctx.fillRect(x + 2, y + 2, Math.max(3, Math.floor(width / 3)), 4);
+            ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
+            ctx.fillRect(x + Math.floor(width / 2), y, 2, height);
+            ctx.fillRect(x, y + Math.floor(height / 2), width, 2);
         }
 
         if (state.location === 'farm') {
@@ -22190,13 +22266,16 @@
             ? [[604, 123]]
             : state.location === 'village'
                 ? [[119, 133], [245, 129], [370, 133], [637, 133], [119, 369]]
-                : [[111, 131]];
+                : state.location === 'meadow' ? [[111, 131]] : [];
         for (const [x, y] of lanterns) {
-            ctx.fillStyle = 'rgba(255, 205, 112, 0.22)';
+            ctx.save();
+            ctx.globalAlpha = 0.22;
+            ctx.fillStyle = CANVAS_PALETTE.acentoUi;
             ctx.fillRect(x - 4, y - 5, 12, 20);
-            ctx.fillStyle = '#f3d37e';
+            ctx.restore();
+            ctx.fillStyle = CANVAS_PALETTE.florVerano;
             ctx.fillRect(x, y, 4, 8);
-            ctx.fillStyle = '#fff0bd';
+            ctx.fillStyle = CANVAS_PALETTE.paredLuz;
             ctx.fillRect(x + 1, y + 2, 2, 3);
         }
     }
@@ -22204,13 +22283,17 @@
     function drawFarmHouseLantern() {
         const x = 112;
         const y = 116;
-        ctx.fillStyle = 'rgba(255, 195, 97, 0.1)';
+        ctx.save();
+        ctx.globalAlpha = 0.1;
+        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
         ctx.fillRect(x - 11, y - 8, 26, 28);
-        ctx.fillStyle = 'rgba(255, 205, 112, 0.18)';
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = CANVAS_PALETTE.acentoUi;
         ctx.fillRect(x - 6, y - 4, 16, 20);
-        ctx.fillStyle = '#f3d37e';
+        ctx.restore();
+        ctx.fillStyle = CANVAS_PALETTE.florVerano;
         ctx.fillRect(x, y, 4, 8);
-        ctx.fillStyle = '#fff0bd';
+        ctx.fillStyle = CANVAS_PALETTE.paredLuz;
         ctx.fillRect(x + 1, y + 2, 2, 3);
     }
 
@@ -22224,9 +22307,34 @@
         }
     }
 
+    function drawAnimatedWater() {
+        ctx.fillStyle = CANVAS_PALETTE.aguaDestello;
+        const highlights = rules.getAnimatedWaterHighlights(state.location, animationTime, state.fishPond.built);
+        for (const [x, y, width, height] of highlights) {
+            ctx.fillRect(x, y, width, height);
+        }
+    }
+
+    function drawSeasonalParticles() {
+        if (state.weather === 'rainy' || state.location === 'house' ||
+            state.location === 'grandma-house' || state.location === 'greenhouse') {
+            return;
+        }
+        const season = rules.getSeasonForDay(state.day);
+        if (!season) {
+            return;
+        }
+        for (const particle of rules.getSeasonalParticles(season.id, animationTime)) {
+            ctx.fillStyle = particle.color;
+            ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+        }
+    }
+
     function drawAmbientDetails() {
+        drawAnimatedWater();
+        drawSeasonalParticles();
         if (state.location === 'meadow') {
-            const shimmer = Math.floor(animationTime * 3) % 4;
+            const shimmer = rules.getAmbientAnimationFrame(animationTime) % 4;
             ctx.fillStyle = 'rgba(218, 247, 232, 0.72)';
             ctx.fillRect(600 + shimmer, 268, 14, 1);
             ctx.fillRect(652 - shimmer, 306, 10, 1);
