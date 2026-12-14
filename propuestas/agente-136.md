@@ -1,0 +1,3 @@
+- **Título:** Lista personal de tareas
+- **Qué podrá hacer el jugador:** anotar recordatorios breves para organizar las labores de la granja y marcarlos al completarlos.
+- **Listo cuando:** se pueden crear, editar, completar y eliminar hasta diez tareas; cada partida conserva su lista al guardar y cargar; las entradas vacías o corruptas se sanean sin avanzar el reloj al abrir el panel.

@@ -4885,6 +4885,7 @@ test('la jornada registra productos cosechados, encargos y todas las monedas rec
     const harvestResult = plantAndHarvest(state, 0, 'lechuga');
 
     assert.equal(state.dayActivity && state.dayActivity.harvestedProducts, harvestResult.quantity);
+    assert.deepEqual(state.dayActivity.harvests, [{ name: cropsById.lechuga.product.name, quantity: harvestResult.quantity }]);
 
     state.commercialSales = 15;
     const sale = rules.sellProduce(state, catalog.crops);
@@ -4899,6 +4900,7 @@ test('la jornada registra productos cosechados, encargos y todas las monedas rec
 
     assert.equal(delivery.ok, true);
     assert.equal(state.dayActivity.ordersCompleted, 1);
+    assert.deepEqual(state.dayActivity.highlights, [`Completaste el encargo de ${cropsById.lechuga.product.name}.`]);
     assert.equal(state.dayActivity.coinsEarned, sale.total + reputation.bonus + 5 + delivery.reward);
     assert.equal(rules.deliverOrder(state, 'pedido-prueba', cropsById).code, 'already-completed');
     assert.equal(state.dayActivity.ordersCompleted, 1);
@@ -4924,7 +4926,13 @@ test('dormir devuelve una sola vez el resumen de la jornada y reinicia sus conta
         ordersCompleted: 2,
         coinsEarned: 53
     });
-    assert.deepEqual(state.dayActivity, { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 });
+    assert.deepEqual(state.dayActivity, {
+        harvestedProducts: 0,
+        harvests: [],
+        ordersCompleted: 0,
+        coinsEarned: 0,
+        highlights: []
+    });
     assert.equal(state.day, 2);
 
     state.hour = 20;
@@ -4945,7 +4953,13 @@ test('el contador diario también se reinicia al cruzar la medianoche sin dormir
     rules.advanceHours(state, 0.5, cropsById, evolutions);
 
     assert.equal(state.day, 2);
-    assert.deepEqual(state.dayActivity, { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 });
+    assert.deepEqual(state.dayActivity, {
+        harvestedProducts: 0,
+        harvests: [],
+        ordersCompleted: 0,
+        coinsEarned: 0,
+        highlights: []
+    });
 });
 
 test('el resumen no incluye la cosecha automática que ocurre al amanecer siguiente', () => {
@@ -4969,8 +4983,96 @@ test('el resumen diario sanea los contadores de guardados antiguos o inválidos'
         dayActivity: { harvestedProducts: 2.8, ordersCompleted: -3, coinsEarned: 'muchas' }
     }, catalog.crops, evolutions, dialogues);
 
-    assert.deepEqual(oldSave.dayActivity, { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 });
-    assert.deepEqual(corruptSave.dayActivity, { harvestedProducts: 2, ordersCompleted: 0, coinsEarned: 0 });
+    assert.deepEqual(oldSave.dayActivity, {
+        harvestedProducts: 0,
+        harvests: [],
+        ordersCompleted: 0,
+        coinsEarned: 0,
+        highlights: []
+    });
+    assert.deepEqual(corruptSave.dayActivity, {
+        harvestedProducts: 2,
+        harvests: [],
+        ordersCompleted: 0,
+        coinsEarned: 0,
+        highlights: []
+    });
+});
+
+test('el diario persiste la jornada al dormir y consultarlo no modifica el estado', () => {
+    const state = newState();
+    state.hour = 20;
+    state.weather = 'rainy';
+    state.dayActivity = {
+        harvestedProducts: 4,
+        harvests: [{ name: 'Lechuga', quantity: 3 }, { name: 'Fresa', quantity: 1 }],
+        ordersCompleted: 1,
+        coinsEarned: 53,
+        highlights: ['Completaste un encargo de prueba.']
+    };
+    const result = rules.sleep(state, cropsById, evolutions);
+    const expected = [{
+        day: 1,
+        weather: 'rainy',
+        harvestedProducts: 4,
+        harvests: [{ name: 'Lechuga', quantity: 3 }, { name: 'Fresa', quantity: 1 }],
+        ordersCompleted: 1,
+        coinsEarned: 53,
+        highlights: ['Completaste un encargo de prueba.']
+    }];
+
+    assert.deepEqual(result.summary, {
+        day: 1,
+        harvestedProducts: 4,
+        ordersCompleted: 1,
+        coinsEarned: 53
+    });
+    assert.deepEqual(rules.getFarmDiary(state), expected);
+    assert.deepEqual(rules.getFarmDiary(rules.normalizeState(
+        structuredClone(state), catalog.crops, evolutions, dialogues
+    )), expected);
+
+    const savedEntries = structuredClone(state.farmDiary);
+    const viewedEntry = rules.getFarmDiary(state)[0];
+    viewedEntry.harvests[0].quantity = 99;
+    viewedEntry.highlights.push('Texto añadido desde la consulta.');
+    assert.deepEqual(state.farmDiary, savedEntries);
+    assert.deepEqual(rules.getFarmDiary(state), expected);
+});
+
+test('el diario migra guardados antiguos y descarta entradas duplicadas o inválidas', () => {
+    const legacy = rules.normalizeState({ day: 3, coins: 12 }, catalog.crops, evolutions, dialogues);
+    const normalized = rules.normalizeState({
+        ...newState(),
+        day: 4,
+        farmDiary: [
+            {
+                day: 1,
+                weather: 'rainy',
+                harvestedProducts: 2.8,
+                harvests: [{ name: ' Lechuga ', quantity: 1.9 }, { name: '', quantity: 1 }],
+                ordersCompleted: -2,
+                coinsEarned: 'muchas',
+                highlights: [' Visita al valle. ', '', 42]
+            },
+            { day: 1, weather: 'sunny', harvestedProducts: 99 },
+            { day: 4, weather: 'sunny', harvestedProducts: 2 },
+            { day: 5, weather: 'sunny', harvestedProducts: 2 },
+            { day: 0, weather: 'sunny', harvestedProducts: 2 },
+            { day: 2, weather: 'nublado', harvestedProducts: 2 }
+        ]
+    }, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(legacy.farmDiary, []);
+    assert.deepEqual(normalized.farmDiary, [{
+        day: 1,
+        weather: 'rainy',
+        harvestedProducts: 2,
+        harvests: [{ name: 'Lechuga', quantity: 1 }],
+        ordersCompleted: 0,
+        coinsEarned: 0,
+        highlights: ['Visita al valle.']
+    }]);
 });
 
 test('el compañero evoluciona al cumplir los días definidos por el catálogo', () => {
