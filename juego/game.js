@@ -87,6 +87,23 @@
         'market-quarter': 'Barrio del Mercado',
         shop: 'Tienda de Villa Semilla'
     };
+    // Frase de ayuda cuando no hay nada interactuable cerca, una por ubicación.
+    const LOCATION_PROMPTS = Object.freeze({
+        farm: 'Explora la granja: parcelas, cofre, granjero y los carteles de salida.',
+        village: 'Explora Villa Semilla: tienda, herrería, posada, museo y vecinos.',
+        meadow: 'Explora el Prado: parcelas, orilla del río, bosque y mirador.',
+        house: 'Explora la casa y acércate a la puerta, la cama o el fogón.',
+        'grandma-house': 'Explora la casa de la anciana y acércate a la puerta o a ella.',
+        shop: 'Acércate a la caja para comprar y vender, o a la puerta para salir.',
+        greenhouse: 'Acércate a las parcelas del invernadero o a la salida.',
+        lookout: 'Acércate al telescopio para observar las constelaciones, o a la salida.',
+        forest: 'Sigue el sendero hasta el manantial y habla con Lira, la guía.',
+        'deep-forest': 'Explora el Bosque Profundo y vuelve por la salida.',
+        'meadow-riverbank': 'Acércate a la orilla o vuelve por el puente.',
+        'meadow-wetland': 'Recorre el humedal y vuelve por la pasarela.',
+        'sheep-hills': 'Acércate al rebaño o vuelve por la salida.',
+        'market-quarter': 'Acércate a los puestos del mercado o vuelve a Villa Semilla.'
+    });
     const LOCAL_CLIMATE_OFFSETS = Object.freeze({
         farm: 0,
         meadow: 1,
@@ -15120,6 +15137,7 @@
         MAIL_ITEMS,
         MAIL_ROUTE,
         LOCATION_NAMES,
+        LOCATION_PROMPTS,
         EXPLORATION_NOTES,
         MAP_CONNECTIONS,
         MAP_EXITS,
@@ -18920,11 +18938,8 @@
             } else if (nearbyPlotTarget) {
                 ui.prompt.textContent = 'C · Colorear etiqueta · N · Nombrar bancal';
             } else {
-                ui.prompt.textContent = state.location === 'house'
-                    ? 'Explora la casa y acércate a la puerta o la cama.'
-                    : state.location === 'grandma-house'
-                        ? 'Explora la casa de la anciana y acércate a la puerta o a ella.'
-                        : `Explora ${LOCATION_NAMES[state.location] || 'la zona'} y acércate a una parcela, salida, vecino u orilla.`;
+                ui.prompt.textContent = LOCATION_PROMPTS[state.location]
+                    || `Explora ${LOCATION_NAMES[state.location] || 'la zona'}.`;
             }
             return;
         }
@@ -29631,6 +29646,8 @@
                 }
             }
         }
+
+        drawCharacter(assets.npcs.tendero, 320, 132, 0, false);
 
         ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
         ctx.fillRect(192, 168, 384, 40);

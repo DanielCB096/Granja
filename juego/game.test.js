@@ -12327,3 +12327,12 @@ test('el tablon de avisos no tapa la tienda ni se queda la interaccion del tende
     const distancia = Math.hypot(tendero.x + 16 - tablon.centerX, tendero.y + 24 - tablon.centerY);
     assert.ok(distancia > tablon.interactionRadius, `el tablon queda a ${distancia.toFixed(1)} px del tendero`);
 });
+
+test('cada ubicacion tiene su propia frase de ayuda sin mencionar parcelas fuera de lugar', () => {
+    const ubicaciones = Object.keys(rules.LOCATION_NAMES);
+    const faltan = ubicaciones.filter((id) => !rules.LOCATION_PROMPTS[id]);
+    assert.deepEqual(faltan, []);
+    assert.match(rules.LOCATION_PROMPTS.shop, /caja/);
+    assert.doesNotMatch(rules.LOCATION_PROMPTS.shop, /parcela|orilla/);
+    assert.equal(new Set(ubicaciones.map((id) => rules.LOCATION_PROMPTS[id])).size, ubicaciones.length);
+});
