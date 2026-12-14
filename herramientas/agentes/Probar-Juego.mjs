@@ -23,6 +23,7 @@ const flag = (name, fallback) => {
 const url = positional[0] ?? 'http://127.0.0.1:8000/juego/';
 const out = positional[1] ?? 'captura-juego.png';
 const scriptFile = flag('--script', null);
+const preloadFile = flag('--preload', null);
 const extraWait = Number(flag('--wait', 2500));
 const timeout = Number(flag('--timeout', 25000));
 const browserOverride = flag('--browser', process.env.BROWSER_BIN);
@@ -158,6 +159,10 @@ try {
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Network.enable');
+  if (preloadFile) {
+    const source = await readFile(preloadFile, 'utf8');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source });
+  }
   await send('Page.navigate', { url });
 
   const deadline = Date.now() + timeout;

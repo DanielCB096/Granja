@@ -45,6 +45,30 @@ Los controles usan `event.code` (`KeyE`, `KeyM`, `KeyQ`, `ArrowUp`…), así que
 
 Opciones: `--wait <ms>` (espera extra tras cargar), `--timeout <ms>`, `--browser <ruta>` si Edge/Chrome no está en su ruta habitual.
 
+### Forzar un estado antes de cargar
+
+`--preload semilla.js` ejecuta el archivo antes que el juego, al crear el documento. Sirve para sembrar `localStorage` (partida en una zona concreta, hora, monedas) sin jugar hasta allí:
+
+```powershell
+node herramientas\agentes\Probar-Juego.mjs http://127.0.0.1:8000/juego/ captura.png --preload semilla.js
+```
+
+```js
+// semilla.js — empezar directamente en el Barrio del Mercado
+if (location.pathname.startsWith('/juego/')) {
+  localStorage.setItem('poke-farm-2d-save-v1', JSON.stringify({
+    version: 1, day: 3, hour: 10, location: 'market-quarter',
+    zoneUnlocks: { marketQuarter: true },
+    exploredLocations: ['farm', 'village', 'market-quarter'],
+    player: { x: 48, y: 198 }
+  }));
+  localStorage.removeItem('poke-farm-2d-slots-v1');
+  localStorage.removeItem('poke-farm-2d-active-slot-v1');
+}
+```
+
+`normalizeState` rellena y sanea el resto. Combínalo con `--script` si además hay que pulsar algo.
+
 ## Qué comprobar siempre
 
 1. **Consola limpia**: sin errores y sin `404` de sprites o JSON. Un 404 suele ser un asset mal declarado.
