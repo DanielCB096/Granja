@@ -33,6 +33,7 @@ button:focus-visible, select:focus-visible, canvas:focus-visible {
 .topbar { align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
 .topbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .eyebrow, .panel-kicker { margin: 0 0 5px; color: #65806d; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.14em; }
+.build-stamp { margin: 2px 0 0; color: #819184; font-size: 0.66rem; letter-spacing: 0.04em; }
 h1, h2, p { margin-top: 0; }
 h1 { margin-bottom: 0; color: #244d39; font-size: clamp(1.7rem, 3vw, 2.4rem); letter-spacing: -0.04em; }
 

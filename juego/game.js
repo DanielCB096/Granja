@@ -19959,9 +19959,10 @@
         if (!state || !data) {
             return;
         }
-        if (storageChestOpen || fishPondOpen || fishGuideOpen) {
-            return;
-        }
+        // Nunca bloquear la tienda por un panel que quedó marcado como abierto.
+        storageChestOpen = false;
+        fishPondOpen = false;
+        fishGuideOpen = false;
         registerBuildingDiscovery('village-shop');
         shopOpen = true;
         travelingMerchantOpen = false;
