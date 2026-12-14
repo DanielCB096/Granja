@@ -692,6 +692,8 @@
             name: 'La Semilla del Norte',
             fromHour: 19,
             untilHour: 20,
+            seasons: ['primavera', 'verano'],
+            pattern: [[188, 74], [212, 94], [236, 68]],
             story: 'Lira cuenta que sus tres luces señalan el primer camino que recorrieron los viajeros del valle.'
         },
         {
@@ -699,6 +701,8 @@
             name: 'El Río de Plata',
             fromHour: 20,
             untilHour: 21,
+            seasons: ['verano', 'otono'],
+            pattern: [[360, 77], [382, 98], [408, 76], [431, 102]],
             story: 'Sus estrellas parecen el río visto desde el cielo: cada destello guarda el recuerdo de una cosecha.'
         },
         {
@@ -706,6 +710,8 @@
             name: 'El Zorro Celeste',
             fromHour: 21,
             untilHour: 24,
+            seasons: ['otono', 'invierno'],
+            pattern: [[548, 70], [570, 91], [595, 72], [616, 96]],
             story: 'La figura del zorro recuerda a quien comparte su luz con los demás, incluso en la noche más oscura.'
         }
     ];
@@ -11057,7 +11063,8 @@
             player.y + 24 - CONSTELLATION_VIEWPOINT.y) >= 58) {
             return { ok: false, code: 'too-far' };
         }
-        if (state.hour < constellation.fromHour || state.hour >= constellation.untilHour) {
+        const visibleConstellation = getVisibleConstellation(state);
+        if (!visibleConstellation || visibleConstellation.id !== constellation.id) {
             return { ok: false, code: 'not-visible', constellation };
         }
         if (!Array.isArray(state.observedConstellations)) {
@@ -11068,6 +11075,36 @@
         }
         state.observedConstellations.push(constellation.id);
         return { ok: true, code: 'observed', constellation };
+    }
+
+    function getVisibleConstellation(state) {
+        if (!state || typeof state !== 'object' || state.location !== 'lookout' ||
+            !Number.isFinite(state.hour) || state.hour < 0 || state.hour >= 24) {
+            return null;
+        }
+        const season = getSeasonForDay(state.day);
+        if (!season) {
+            return null;
+        }
+        return CONSTELLATION_DEFINITIONS.find((item) => state.hour >= item.fromHour &&
+            state.hour < item.untilHour && item.seasons.includes(season.id)) || null;
+    }
+
+    function getCelestialChart(state) {
+        const observed = new Set(Array.isArray(state && state.observedConstellations)
+            ? state.observedConstellations
+            : []);
+        return CONSTELLATION_DEFINITIONS.filter((item) => observed.has(item.id)).map((item) => ({
+            id: item.id,
+            name: item.name,
+            seasonIds: [...item.seasons],
+            seasonNames: item.seasons.map((seasonId) => SEASONS.find((season) => season.id === seasonId))
+                .filter(Boolean)
+                .map((season) => season.name),
+            fromHour: item.fromHour,
+            untilHour: item.untilHour,
+            pattern: item.pattern.map((point) => [...point])
+        }));
     }
 
     function repairMeadowBridge(state) {
@@ -13763,6 +13800,8 @@
         normalizeControlSettings,
         normalizeEnvironmentalEffectsSettings,
         observeConstellation,
+        getVisibleConstellation,
+        getCelestialChart,
         observeBird,
         observeButterfly,
         observeAmphibian,
@@ -13915,6 +13954,11 @@
         pocketMapMarkerCancelButton: document.getElementById('pocket-map-marker-cancel'),
         pocketMapMarkerMessage: document.getElementById('pocket-map-marker-message'),
         pocketMapCloseButton: document.getElementById('pocket-map-close'),
+        celestialChartOpenButton: document.getElementById('celestial-chart-open'),
+        celestialChartPanel: document.getElementById('celestial-chart-panel'),
+        celestialChartSummary: document.getElementById('celestial-chart-summary'),
+        celestialChartList: document.getElementById('celestial-chart-list'),
+        celestialChartCloseButton: document.getElementById('celestial-chart-close'),
         weatherJournalOpenButton: document.getElementById('weather-journal-open'),
         weatherJournalPanel: document.getElementById('weather-journal-panel'),
         weatherJournalSummary: document.getElementById('weather-journal-summary'),
@@ -14541,6 +14585,7 @@
     let buildingGuideOpen = false;
     let mountainExpeditionOpen = false;
     let dialogueHistoryOpen = false;
+    let celestialChartOpen = false;
     let dayAlarmsOpen = false;
     let farmLedgerOpen = false;
     let farmStatisticsOpen = false;
@@ -16632,6 +16677,7 @@
 
     function setPrompt() {
         ui.giftOpenButton.hidden = true;
+        ui.celestialChartOpenButton.hidden = state.location !== 'lookout';
         nearbyActionHint = '';
         if (seedPressOpen) {
             ui.prompt.textContent = 'Prensa abierta · elige un cultivo o pulsa Escape para cerrar.';
@@ -16938,12 +16984,10 @@
             ui.giftOpenButton.hidden = !canGift;
             ui.prompt.textContent = `E · Hablar con ${npc ? npc.name.es.toLowerCase() : 'tu vecino'}${canGift ? ' · G · Regalar' : ''}`;
         } else if (target.type === 'constellation-view') {
-            const visible = CONSTELLATION_DEFINITIONS.find((item) =>
-                state.hour >= item.fromHour && state.hour < item.untilHour
-            );
+            const visible = rules.getVisibleConstellation(state);
             ui.prompt.textContent = visible
-                ? `E · Observar ${visible.name}`
-                : 'Mirador · vuelve entre las 19:00 y la medianoche para descubrir relatos.';
+                ? `E · Observar ${visible.name} · Carta celeste`
+                : 'Mirador · consulta la carta celeste o vuelve en otra estación y horario.';
         } else if (target.type === 'farm-monument') {
             const progress = rules.getFarmMonumentProgress(state);
             if (progress.nextStage) {
@@ -18511,6 +18555,70 @@
         keys.clear();
         ui.creatureAlbumPanel.hidden = true;
         ui.creatureAlbumOpenButton.focus();
+    }
+
+    function renderCelestialChart() {
+        const constellations = rules.getCelestialChart(state);
+        ui.celestialChartSummary.textContent = constellations.length > 0
+            ? `${constellations.length} constelaciones observadas. El cielo cambia con la estación y la hora.`
+            : 'Aún no has observado constelaciones. Usa el telescopio por la noche para añadirlas a esta carta.';
+        ui.celestialChartList.replaceChildren();
+        const svgNamespace = 'http://www.w3.org/2000/svg';
+        const formatHour = (hour) => `${String(hour).padStart(2, '0')}:00`;
+
+        for (const constellation of constellations) {
+            const entry = document.createElement('li');
+            entry.className = 'celestial-chart-entry';
+            const title = document.createElement('h3');
+            title.textContent = constellation.name;
+            const pattern = document.createElementNS(svgNamespace, 'svg');
+            pattern.classList.add('celestial-chart-pattern');
+            pattern.setAttribute('viewBox', '160 45 490 80');
+            pattern.setAttribute('role', 'img');
+            pattern.setAttribute('aria-label', `Patrón estelar de ${constellation.name}`);
+            const connections = document.createElementNS(svgNamespace, 'polyline');
+            connections.setAttribute('points', constellation.pattern.map((point) => point.join(',')).join(' '));
+            pattern.append(connections);
+            for (const [x, y] of constellation.pattern) {
+                const star = document.createElementNS(svgNamespace, 'circle');
+                star.setAttribute('cx', x);
+                star.setAttribute('cy', y);
+                star.setAttribute('r', 4);
+                pattern.append(star);
+            }
+            const seasons = document.createElement('p');
+            const until = constellation.untilHour === 24 ? 'medianoche' : formatHour(constellation.untilHour);
+            seasons.textContent = `Estaciones: ${constellation.seasonNames.join(', ')} · ${formatHour(constellation.fromHour)}–${until}`;
+            entry.append(title, pattern, seasons);
+            ui.celestialChartList.append(entry);
+        }
+    }
+
+    function openCelestialChart() {
+        if (state.location !== 'lookout' || celestialChartOpen || document.querySelector('dialog[open]') ||
+            dialogue || giftMenuOpen || shopOpen || forgeOpen || seedMenuOpen || decorationMenuOpen ||
+            ordersOpen || almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen ||
+            fishGuideOpen || birdGuideOpen || butterflyGuideOpen || cookingOpen || preservingOpen ||
+            pocketMapOpen || weatherJournalOpen || controlsPanelOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        celestialChartOpen = true;
+        keys.clear();
+        renderCelestialChart();
+        ui.celestialChartPanel.showModal();
+        ui.celestialChartOpenButton.setAttribute('aria-expanded', 'true');
+        ui.celestialChartCloseButton.focus();
+    }
+
+    function closeCelestialChart() {
+        if (!celestialChartOpen) {
+            return;
+        }
+        celestialChartOpen = false;
+        keys.clear();
+        ui.celestialChartPanel.close();
+        ui.celestialChartOpenButton.setAttribute('aria-expanded', 'false');
+        ui.celestialChartOpenButton.focus();
     }
 
     function renderFishGuide() {
@@ -22207,11 +22315,9 @@
             return;
         }
         if (target.type === 'constellation-view') {
-            const visible = CONSTELLATION_DEFINITIONS.find((item) =>
-                state.hour >= item.fromHour && state.hour < item.untilHour
-            );
+            const visible = rules.getVisibleConstellation(state);
             if (!visible) {
-                showToast('El cielo aún no muestra una constelación nueva. Vuelve entre las 19:00 y la medianoche.');
+                showToast('El cielo no muestra constelaciones en esta estación y horario. Consulta la carta celeste.');
                 return;
             }
             const result = rules.observeConstellation(state, visible.id);
@@ -22870,7 +22976,7 @@
             setPrompt();
             return;
         }
-        if (daySummaryOpen || dayAlarmsOpen || dialogueHistoryOpen || farmLedgerOpen || cropRotationJournalOpen || fireflyGuideOpen ||
+        if (celestialChartOpen || daySummaryOpen || dayAlarmsOpen || dialogueHistoryOpen || farmLedgerOpen || cropRotationJournalOpen || fireflyGuideOpen ||
             butterflyGuideOpen || soundscapeNotebookOpen) {
             setPrompt();
             return;
@@ -25917,16 +26023,9 @@
             }
         }
 
-        if (state.location === 'lookout' && state.hour >= 19 && state.hour < 24) {
-            const constellation = CONSTELLATION_DEFINITIONS.find((item) =>
-                state.hour >= item.fromHour && state.hour < item.untilHour
-            );
-            const starPatterns = {
-                'semilla-del-norte': [[188, 74], [212, 94], [236, 68]],
-                'rio-de-plata': [[360, 77], [382, 98], [408, 76], [431, 102]],
-                'zorro-celeste': [[548, 70], [570, 91], [595, 72], [616, 96]]
-            };
-            const stars = constellation && starPatterns[constellation.id];
+        if (state.location === 'lookout') {
+            const constellation = rules.getVisibleConstellation(state);
+            const stars = constellation && constellation.pattern;
             if (stars) {
                 ctx.strokeStyle = 'rgba(217, 226, 242, 0.62)';
                 ctx.lineWidth = 1;
@@ -26943,6 +27042,12 @@
         });
         ui.pocketMapOpenButton.addEventListener('click', openPocketMap);
         ui.pocketMapCloseButton.addEventListener('click', closePocketMap);
+        ui.celestialChartOpenButton.addEventListener('click', openCelestialChart);
+        ui.celestialChartCloseButton.addEventListener('click', closeCelestialChart);
+        ui.celestialChartPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeCelestialChart();
+        });
         ui.companionGuidedWalkForm.addEventListener('submit', startCompanionGuidedWalk);
         ui.companionGuidedWalkDestination.addEventListener('change', () => {
             ui.companionGuidedWalkStartButton.disabled = !ui.companionGuidedWalkDestination.value;
