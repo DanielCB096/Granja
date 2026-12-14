@@ -1,0 +1,3 @@
+- **Título:** Etiquetas botánicas para macetas
+- **Qué podrá hacer el jugador:** fabricar y colocar una etiqueta con un nombre corto en cada maceta para identificar la variedad y consultar cuándo se plantó.
+- **Listo cuando:** solo se puedan etiquetar macetas con cultivo; el nombre tenga límites claros, aparezca junto a la maceta y se conserve y sanee al guardar y cargar sin afectar el crecimiento.

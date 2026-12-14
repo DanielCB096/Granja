@@ -456,6 +456,25 @@
             flowerColor: '#e98746'
         }
     ];
+    const POTTED_HERB_DEFINITIONS = [
+        {
+            id: 'menta_aromatica',
+            name: 'Menta aromática',
+            category: 'hierba',
+            description: 'Hierba de hojas frescas que puede cultivarse en maceta.',
+            seed: { id: 'semilla_menta_aromatica', name: 'Semillas de menta aromática', buy: 7 },
+            product: { id: 'menta_fresca', name: 'Menta fresca', sell: 8 },
+            growth: {
+                hours: 16,
+                stage_hours: [0, 4, 8, 16],
+                stages: 4,
+                stage_names: ['brote', 'tallo', 'hojas', 'lista para cosechar'],
+                yield: 2,
+                regrow_hours: null
+            },
+            seasons: ['primavera', 'verano', 'otono', 'invierno']
+        }
+    ];
     const ALL_PLOT_POSITIONS = [
         ...PLOT_POSITIONS.map((position) => ({ ...position, location: 'farm' })),
         ...FIELD_PLOT_POSITIONS.map((position) => ({ ...position, location: 'meadow' })),
@@ -551,11 +570,12 @@
         { id: 'tinte_hierbas', inventoryId: 'tinte_hierbas', name: 'Tinte de hierbas', color: '#d3b64c', ingredients: { hierba_aromatica: 2, flor_silvestre: 1 } },
         { id: 'tinte_setas', inventoryId: 'tinte_setas', name: 'Tinte de setas', color: '#9a6b4b', ingredients: { seta_del_prado: 2, flor_silvestre: 1 } }
     ];
+    const HOUSE_POT_ID = 'maceta';
     const HOUSE_FURNITURE_DEFINITIONS = [
         { id: 'sillon', inventoryId: 'mueble_sillon', name: 'Sillón de lino', cost: 28, style: 'seat' },
         { id: 'estanteria', inventoryId: 'mueble_estanteria', name: 'Estantería', cost: 34, style: 'shelf' },
         { id: 'mesa_auxiliar', inventoryId: 'mueble_mesa_auxiliar', name: 'Mesa auxiliar', cost: 22, style: 'table' },
-        { id: 'maceta', inventoryId: 'mueble_maceta', name: 'Maceta de geranios', cost: 12, style: 'plant' }
+        { id: HOUSE_POT_ID, inventoryId: 'mueble_maceta', name: 'Maceta de interior', materials: { barro: 2 }, style: 'plant' }
     ];
     const FARM_STATIC_DECORATIONS = [
         { id: 'arbol', x: 189, y: 35 },
@@ -2261,7 +2281,7 @@
     function getCropDefinitions(crops) {
         const definitions = Array.isArray(crops) ? crops : [];
         const knownCropIds = new Set(definitions.map((crop) => crop.id));
-        const extraCrops = FRUIT_TREE_DEFINITIONS.concat(MELIFEROUS_FLOWER_DEFINITIONS)
+        const extraCrops = FRUIT_TREE_DEFINITIONS.concat(MELIFEROUS_FLOWER_DEFINITIONS, POTTED_HERB_DEFINITIONS)
             .filter((crop) => !knownCropIds.has(crop.id));
         return definitions.concat(extraCrops);
     }
@@ -6522,10 +6542,39 @@
         return { ok: true, code: 'dyed', recipe, decoration };
     }
 
+    function craftHouseFurniture(state, furnitureId) {
+        if (!state || typeof state !== 'object' || !state.inventory || typeof state.inventory !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const furniture = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furnitureId);
+        if (!furniture || !furniture.materials) {
+            return { ok: false, code: 'not-craftable' };
+        }
+        const missingMaterials = Object.entries(furniture.materials)
+            .map(([itemId, quantity]) => ({
+                itemId,
+                quantity,
+                available: Number.isFinite(state.inventory[itemId]) ? Math.max(0, Math.floor(state.inventory[itemId])) : 0
+            }))
+            .filter((material) => material.available < material.quantity);
+        if (missingMaterials.length > 0) {
+            return { ok: false, code: 'not-enough-materials', missingMaterials };
+        }
+
+        for (const [itemId, quantity] of Object.entries(furniture.materials)) {
+            state.inventory[itemId] = Math.max(0, Math.floor(state.inventory[itemId])) - quantity;
+        }
+        state.inventory[furniture.inventoryId] = (state.inventory[furniture.inventoryId] || 0) + 1;
+        return { ok: true, code: 'crafted', furniture };
+    }
+
     function buyHouseFurniture(state, furnitureId) {
         const furniture = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furnitureId);
         if (!furniture) {
             return { ok: false, code: 'invalid-furniture' };
+        }
+        if (!Number.isFinite(furniture.cost)) {
+            return { ok: false, code: 'not-buyable', furniture };
         }
         if (state.coins < furniture.cost) {
             return { ok: false, code: 'not-enough-coins', cost: furniture.cost, furniture };
@@ -6592,6 +6641,132 @@
         state.inventory[furniture.inventoryId] -= 1;
         state.houseFurniture.push(placed);
         return { ok: true, code: 'placed', furniture, position: placed };
+    }
+
+    function isHousePotCropCompatible(crop) {
+        return Boolean(crop && ['flor', 'hierba', 'flower', 'herb'].includes(crop.category) &&
+            crop.seed && crop.product && crop.growth &&
+            Number.isFinite(crop.growth.hours) && crop.growth.hours > 0 &&
+            Number.isInteger(crop.growth.stages) && crop.growth.stages > 0 &&
+            !crop.fruitTree && !crop.greenhouseOnly);
+    }
+
+    function isHousePotReadyToHarvest(pot, cropsById) {
+        const crop = pot && pot.cropId && cropsById && cropsById[pot.cropId];
+        return Boolean(isHousePotCropCompatible(crop) && isReadyToHarvest(pot, crop));
+    }
+
+    function plantHousePot(state, potIndex, cropId, cropsById) {
+        if (!state || typeof state !== 'object' || !state.inventory || !Array.isArray(state.houseFurniture)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'house') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const pot = state.houseFurniture[potIndex];
+        if (!pot || pot.id !== HOUSE_POT_ID) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if (pot.cropId) {
+            return { ok: false, code: 'occupied' };
+        }
+        const crop = cropsById && cropsById[cropId];
+        if (!isHousePotCropCompatible(crop)) {
+            return { ok: false, code: 'incompatible-crop' };
+        }
+        if ((state.inventory[crop.seed.id] || 0) < 1) {
+            return { ok: false, code: 'no-seeds', crop };
+        }
+
+        state.inventory[crop.seed.id] -= 1;
+        pot.cropId = crop.id;
+        pot.growthHours = 0;
+        pot.wateredDay = -1;
+        discoverCrop(state, crop.id);
+        return { ok: true, code: 'planted', crop };
+    }
+
+    function waterHousePot(state, potIndex, cropsById) {
+        if (!state || !Array.isArray(state.houseFurniture)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const pot = state.houseFurniture[potIndex];
+        const crop = pot && pot.id === HOUSE_POT_ID && cropsById && cropsById[pot.cropId];
+        if (!pot || pot.id !== HOUSE_POT_ID) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if (!isHousePotCropCompatible(crop)) {
+            return { ok: false, code: 'empty' };
+        }
+        if (isHousePotReadyToHarvest(pot, cropsById)) {
+            return { ok: false, code: 'ready', crop };
+        }
+        if (pot.wateredDay === state.day) {
+            return { ok: false, code: 'already-watered', crop };
+        }
+        if (!hasToolDurability(state, 'wateringCan')) {
+            return { ok: false, code: 'tool-broken', crop };
+        }
+
+        pot.wateredDay = state.day;
+        consumeToolDurability(state, 'wateringCan');
+        return { ok: true, code: 'watered', crop };
+    }
+
+    function harvestHousePot(state, potIndex, cropsById) {
+        if (!state || !Array.isArray(state.houseFurniture)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        const pot = state.houseFurniture[potIndex];
+        const crop = pot && pot.id === HOUSE_POT_ID && cropsById && cropsById[pot.cropId];
+        if (!pot || pot.id !== HOUSE_POT_ID) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if (!isHousePotCropCompatible(crop)) {
+            return { ok: false, code: 'empty' };
+        }
+        if (!isHousePotReadyToHarvest(pot, cropsById)) {
+            return { ok: false, code: 'not-ready', crop };
+        }
+
+        const quantity = Number.isFinite(crop.growth.yield) ? Math.max(1, Math.floor(crop.growth.yield)) : 1;
+        const qualityCounts = ensureCropQualityInventory(state, crop.product.id);
+        state.inventory[crop.product.id] = (state.inventory[crop.product.id] || 0) + quantity;
+        qualityCounts.normal += quantity;
+        state.dailyHarvestYield = (Number.isFinite(state.dailyHarvestYield) ? Math.max(0, Math.floor(state.dailyHarvestYield)) : 0) + quantity;
+        discoverCrop(state, crop.id);
+        incrementAchievementStat(state, 'harvests');
+        recordDayActivity(state, 'harvestedProducts', quantity);
+        recordFarmStatistic(state, 'harvests', quantity);
+        if (crop.growth.regrow_hours === null || crop.growth.regrow_hours === undefined) {
+            pot.cropId = null;
+            pot.growthHours = 0;
+            pot.wateredDay = -1;
+        } else {
+            pot.growthHours = Math.max(0, crop.growth.hours - crop.growth.regrow_hours);
+            pot.wateredDay = -1;
+        }
+        return { ok: true, code: 'harvested', crop, quantity, newlyUnlockedAchievements: updateAchievements(state) };
+    }
+
+    function interactHousePot(state, potIndex, cropsById) {
+        if (!state || !Array.isArray(state.houseFurniture)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (state.location !== 'house') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        const pot = state.houseFurniture[potIndex];
+        if (!pot || pot.id !== HOUSE_POT_ID) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if (!pot.cropId) {
+            return plantHousePot(state, potIndex, state.selectedSeed, cropsById);
+        }
+        if (isHousePotReadyToHarvest(pot, cropsById)) {
+            return harvestHousePot(state, potIndex, cropsById);
+        }
+        return waterHousePot(state, potIndex, cropsById);
     }
 
     function rectanglesOverlap(left, right) {
@@ -9453,6 +9628,13 @@
                     plot.growthHours = Math.min(maxGrowthHours, plot.growthHours + elapsed * growthMultiplier);
                 }
             }
+            for (const pot of state.houseFurniture || []) {
+                const crop = pot.id === HOUSE_POT_ID && pot.cropId && cropsById[pot.cropId];
+                if (isHousePotCropCompatible(crop) && pot.wateredDay === state.day) {
+                    const growthHours = Number.isFinite(pot.growthHours) ? Math.max(0, pot.growthHours) : 0;
+                    pot.growthHours = Math.min(crop.growth.hours, growthHours + elapsed);
+                }
+            }
 
             const previousHour = state.hour;
             state.hour += elapsed;
@@ -10684,7 +10866,22 @@
                     houseFurniturePositionError(state, furniture)) {
                     continue;
                 }
-                state.houseFurniture.push({ id: furniture.id, x: furniture.x, y: furniture.y });
+                if (furniture.id === HOUSE_POT_ID) {
+                    const crop = crops.find((item) => item.id === furniture.cropId);
+                    const plantedCrop = isHousePotCropCompatible(crop) ? crop : null;
+                    state.houseFurniture.push({
+                        id: furniture.id,
+                        x: furniture.x,
+                        y: furniture.y,
+                        cropId: plantedCrop ? plantedCrop.id : null,
+                        growthHours: plantedCrop && Number.isFinite(furniture.growthHours)
+                            ? Math.max(0, Math.min(plantedCrop.growth.hours, furniture.growthHours))
+                            : 0,
+                        wateredDay: plantedCrop && furniture.wateredDay === state.day ? state.day : -1
+                    });
+                } else {
+                    state.houseFurniture.push({ id: furniture.id, x: furniture.x, y: furniture.y });
+                }
             }
         }
         const selectedDecoration = PLACEABLE_DECORATION_DEFINITIONS.find((item) => item.id === raw.selectedDecorationId);
@@ -11286,6 +11483,7 @@
         BEEHIVE_DEFINITION,
         BEEHIVE_SITES,
         MELIFEROUS_FLOWER_DEFINITIONS,
+        POTTED_HERB_DEFINITIONS,
         CHICKEN_EGG_PRODUCT,
         ANIMAL_AFFINITY_MAX,
         ANIMAL_AFFINITY_REWARD_THRESHOLDS,
@@ -11705,6 +11903,10 @@
         getStonePathSpeedMultiplier,
         getFootstepSurface,
         placeHouseFurniture,
+        craftHouseFurniture,
+        harvestHousePot,
+        interactHousePot,
+        isHousePotReadyToHarvest,
         selectDecoration,
         applyNaturalDye,
         selectHouseFurniture,
@@ -14427,6 +14629,22 @@
             ui.prompt.textContent = 'E · Entrar en casa de la anciana';
         } else if (target.type === 'house-exit') {
             ui.prompt.textContent = 'E · Salir al jardín';
+        } else if (target.type === 'house-pot') {
+            const pot = state.houseFurniture[target.index];
+            const crop = pot.cropId && cropById(pot.cropId);
+            if (!crop) {
+                const selectedCrop = cropById(state.selectedSeed);
+                ui.prompt.textContent = selectedCrop && (state.inventory[selectedCrop.seed.id] || 0) > 0
+                    ? `E · Plantar ${selectedCrop.name.toLowerCase()}`
+                    : selectedCrop ? `Sin semillas de ${selectedCrop.name.toLowerCase()} · elige otras con Q`
+                        : 'Elige una semilla compatible con Q.';
+            } else if (rules.isHousePotReadyToHarvest(pot, cropsById)) {
+                ui.prompt.textContent = `E · Cosechar ${crop.name.toLowerCase()}`;
+            } else if (pot.wateredDay === state.day) {
+                ui.prompt.textContent = `${crop.name} · regada hoy`;
+            } else {
+                ui.prompt.textContent = `E · Regar ${crop.name.toLowerCase()}`;
+            }
         } else if (target.type === 'neighbor-house-exit') {
             ui.prompt.textContent = 'E · Salir a Villa Semilla';
         } else if (target.type === 'meadow-bridge') {
@@ -14561,6 +14779,25 @@
         return nearestIndex >= 0 ? { type: 'decoration-name', index: nearestIndex } : null;
     }
 
+    function findNearbyHousePotTarget() {
+        if (state.location !== 'house' || !Array.isArray(state.houseFurniture)) {
+            return null;
+        }
+        let nearestIndex = -1;
+        let nearestDistance = 52;
+        state.houseFurniture.forEach((furniture, index) => {
+            if (furniture.id !== HOUSE_POT_ID) {
+                return;
+            }
+            const distance = distanceTo(furniture.x + 16, furniture.y + 16);
+            if (distance < nearestDistance) {
+                nearestIndex = index;
+                nearestDistance = distance;
+            }
+        });
+        return nearestIndex >= 0 ? { type: 'house-pot', index: nearestIndex } : null;
+    }
+
     function findInteractionTarget() {
         if (sprinklerPlacementMode) {
             return findNearbyPlotTarget(true);
@@ -14595,6 +14832,10 @@
         if (state.location === 'house') {
             if (distanceTo(HOUSE_EXIT.x, HOUSE_EXIT.y) < 44) {
                 return { type: 'house-exit' };
+            }
+            const potTarget = findNearbyHousePotTarget();
+            if (potTarget) {
+                return potTarget;
             }
             if (distanceTo(HOUSE_STOVE.x, HOUSE_STOVE.y) < 52) {
                 return { type: 'cooking-station' };
@@ -18361,20 +18602,34 @@
             const details = document.createElement('span');
             details.textContent = furniture.name;
             const note = document.createElement('small');
-            note.textContent = `En mochila: ${state.inventory[furniture.inventoryId] || 0}`;
+            const materials = Object.entries(furniture.materials || {});
+            const materialSummary = materials.map(([itemId, quantity]) =>
+                `${decorationMaterialNames[itemId] || itemId} ${state.inventory[itemId] || 0}/${quantity}`
+            ).join(' · ');
+            note.textContent = materials.length > 0
+                ? `Materiales: ${materialSummary} · En mochila: ${state.inventory[furniture.inventoryId] || 0}`
+                : `En mochila: ${state.inventory[furniture.inventoryId] || 0}`;
             details.append(note);
             const button = document.createElement('button');
             button.type = 'button';
-            button.textContent = `Comprar · ${furniture.cost}`;
-            button.disabled = state.coins < furniture.cost;
+            button.textContent = materials.length > 0 ? 'Fabricar' : `Comprar · ${furniture.cost}`;
+            button.disabled = materials.length > 0
+                ? materials.some(([itemId, quantity]) => (state.inventory[itemId] || 0) < quantity)
+                : state.coins < furniture.cost;
             button.addEventListener('click', () => {
-                const result = rules.buyHouseFurniture(state, furniture.id);
+                const result = materials.length > 0
+                    ? rules.craftHouseFurniture(state, furniture.id)
+                    : rules.buyHouseFurniture(state, furniture.id);
                 if (result.ok) {
                     playAudio('buy');
                 }
                 ui.shopMessage.textContent = result.ok
-                    ? `Compraste ${furniture.name.toLowerCase()}.`
-                    : 'No tienes monedas suficientes.';
+                    ? materials.length > 0
+                        ? `Fabricaste ${furniture.name.toLowerCase()}.`
+                        : `Compraste ${furniture.name.toLowerCase()}.`
+                    : result.code === 'not-enough-materials'
+                        ? 'No tienes los materiales necesarios.'
+                        : 'No tienes monedas suficientes.';
                 if (result.ok) {
                     updateHud();
                     saveGame();
@@ -19283,6 +19538,35 @@
         }
         if (target.type === 'map-exit') {
             transitionLocation(target.destination);
+            return;
+        }
+        if (target.type === 'house-pot') {
+            const result = rules.interactHousePot(state, target.index, cropsById);
+            const audioEffect = result.code === 'planted' ? 'plant' :
+                result.code === 'watered' ? 'water' : result.code === 'harvested' ? 'harvest' : 'error';
+            playAudio(audioEffect);
+            if (result.code === 'planted') {
+                showToast(`Plantaste ${result.crop.name.toLowerCase()} en la maceta. Riégala cada día.`);
+            } else if (result.code === 'watered') {
+                showToast(`Regaste ${result.crop.name.toLowerCase()}.`);
+            } else if (result.code === 'harvested') {
+                showToast(`Cosechaste ${result.quantity} ${result.crop.product.name.toLowerCase()} de la maceta.`);
+                announceAchievementUnlocks(result.newlyUnlockedAchievements);
+            } else if (result.code === 'no-seeds') {
+                showToast('No tienes esa semilla. Cómprala en la tienda.');
+            } else if (result.code === 'incompatible-crop') {
+                showToast('Esa variedad no puede crecer en una maceta de interior.');
+            } else if (result.code === 'already-watered') {
+                showToast('Esta maceta ya recibió agua hoy.');
+            } else if (result.code === 'tool-broken') {
+                showToast('La regadera está rota; repárala en la herrería.');
+            } else if (result.code === 'not-ready') {
+                showToast('Todavía no está lista. Riégala cada día.');
+            } else {
+                showToast('No se pudo atender esta maceta.');
+            }
+            updateHud();
+            saveGame();
             return;
         }
         if (target.type === 'plot') {
@@ -21780,21 +22064,35 @@
             ctx.fillRect(x + 8, y + 18, 16, 11);
             ctx.fillStyle = '#d58a55';
             ctx.fillRect(x + 7, y + 16, 18, 4);
-            ctx.fillStyle = '#477d4c';
-            ctx.fillRect(x + 12, y + 8, 3, 9);
-            ctx.fillRect(x + 17, y + 5, 3, 12);
-            ctx.fillStyle = '#83b35b';
-            ctx.fillRect(x + 8, y + 8, 7, 5);
-            ctx.fillRect(x + 17, y + 4, 8, 6);
+            const crop = furniture.cropId && cropById(furniture.cropId);
+            if (crop) {
+                const stage = rules.getGrowthStage(furniture, crop);
+                const image = assets.crops[furniture.cropId];
+                if (!drawSprite(image, x + 1, y - 2, stage * 32, 0, 32, 32, 32, 32)) {
+                    const leafHeight = 5 + stage * 3;
+                    ctx.fillStyle = '#477d4c';
+                    ctx.fillRect(x + 12, y + 17 - leafHeight, 3, leafHeight);
+                    ctx.fillRect(x + 17, y + 14 - leafHeight, 3, leafHeight + 3);
+                    ctx.fillStyle = '#83b35b';
+                    ctx.fillRect(x + 8, y + 17 - leafHeight, 7, 5);
+                    ctx.fillRect(x + 17, y + 14 - leafHeight, 8, 6);
+                }
+            }
         }
     }
 
     function drawHouseFurniture() {
-        for (const furniture of state.houseFurniture || []) {
+        const target = findInteractionTarget();
+        for (const [index, furniture] of (state.houseFurniture || []).entries()) {
             const definition = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furniture.id);
             if (definition) {
                 drawEntityShadow(furniture.x, furniture.y, 13, 4);
                 drawHouseFurnitureItem(definition, furniture);
+                if (target && target.type === 'house-pot' && target.index === index) {
+                    ctx.strokeStyle = '#ffed91';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(furniture.x - 2, furniture.y - 2, WORLD.tile + 4, WORLD.tile + 4);
+                }
             }
         }
     }

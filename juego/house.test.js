@@ -120,3 +120,109 @@ test('los muebles de casa se conservan al cargar y se descartan ubicaciones inv�
     delete raw.houseFurniture;
     assert.deepEqual(rules.normalizeState(raw, []).houseFurniture, []);
 });
+
+const indoorFlower = {
+    id: 'flor_de_casa',
+    name: 'Flor de casa',
+    category: 'flor',
+    seed: { id: 'semilla_flor_de_casa' },
+    product: { id: 'flor_de_casa', name: 'Flor de casa', sell: 5 },
+    growth: { hours: 2, stage_hours: [0, 1, 2], stages: 3, yield: 2, regrow_hours: null }
+};
+
+function createHousePotState(crop = indoorFlower) {
+    const state = rules.createInitialState([crop]);
+    state.location = 'house';
+    state.houseFurniture = [{ id: 'maceta', x: 224, y: 224, cropId: null, growthHours: 0, wateredDay: -1 }];
+    state.selectedSeed = crop.id;
+    state.inventory[crop.seed.id] = 1;
+    return state;
+}
+
+test('la maceta de interior se fabrica con barro y conserva la compra de otros muebles', () => {
+    const state = rules.createInitialState();
+    const pot = rules.HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === 'maceta');
+
+    state.inventory.barro = pot.materials.barro - 1;
+    assert.equal(rules.craftHouseFurniture(state, 'maceta').code, 'not-enough-materials');
+    assert.equal(state.inventory[pot.inventoryId], 0);
+
+    state.inventory.barro += 1;
+    assert.equal(rules.craftHouseFurniture(state, 'maceta').ok, true);
+    assert.equal(state.inventory.barro, 0);
+    assert.equal(state.inventory[pot.inventoryId], 1);
+    state.coins = rules.HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === 'sillon').cost;
+    assert.equal(rules.buyHouseFurniture(state, 'sillon').ok, true);
+    state.location = 'house';
+    assert.equal(rules.placeHouseFurniture(state, 'maceta', { x: 224, y: 224 }).ok, true);
+});
+
+test('la maceta planta, riega y cosecha cultivos de interior sin usar parcelas exteriores', () => {
+    const state = createHousePotState();
+    const cropsById = { [indoorFlower.id]: indoorFlower };
+
+    const planted = rules.interactHousePot(state, 0, cropsById);
+    assert.equal(planted.code, 'planted');
+    assert.equal(state.houseFurniture[0].cropId, indoorFlower.id);
+    assert.equal(state.plots.every((plot) => plot.cropId === null), true);
+    assert.equal(state.inventory[indoorFlower.seed.id], 0);
+
+    rules.advanceHours(state, 1, cropsById, [], () => 0.99);
+    assert.equal(state.houseFurniture[0].growthHours, 0);
+    assert.equal(rules.interactHousePot(state, 0, cropsById).code, 'watered');
+    assert.equal(rules.interactHousePot(state, 0, cropsById).code, 'already-watered');
+    rules.advanceHours(state, indoorFlower.growth.hours, cropsById, [], () => 0.99);
+    assert.equal(rules.isHousePotReadyToHarvest(state.houseFurniture[0], cropsById), true);
+
+    const harvested = rules.interactHousePot(state, 0, cropsById);
+    assert.equal(harvested.code, 'harvested');
+    assert.equal(harvested.quantity, indoorFlower.growth.yield);
+    assert.equal(state.inventory[indoorFlower.product.id], indoorFlower.growth.yield);
+    assert.equal(state.houseFurniture[0].cropId, null);
+});
+
+test('la tienda ofrece una hierba aromática compatible con las macetas', () => {
+    const herb = rules.getSeedShopCrops(rules.createInitialState(), [])
+        .find((crop) => crop.id === 'menta_aromatica');
+    assert.ok(herb);
+    assert.equal(herb.category, 'hierba');
+
+    const state = createHousePotState(herb);
+    assert.equal(rules.interactHousePot(state, 0, { [herb.id]: herb }).code, 'planted');
+});
+
+test('la maceta rechaza semillas incompatibles o agotadas y solo se atiende dentro de casa', () => {
+    const state = createHousePotState();
+    const vegetable = { ...indoorFlower, id: 'hortaliza_incompatible', category: 'hortaliza' };
+    const tree = { ...indoorFlower, id: 'arbol_incompatible', fruitTree: { maturationDays: 2, regrowDays: 1 } };
+    const cropsById = { [indoorFlower.id]: indoorFlower, [vegetable.id]: vegetable, [tree.id]: tree };
+
+    state.inventory[indoorFlower.seed.id] = 0;
+    assert.equal(rules.interactHousePot(state, 0, cropsById).code, 'no-seeds');
+    state.selectedSeed = tree.id;
+    state.inventory[tree.seed.id] = 1;
+    assert.equal(rules.interactHousePot(state, 0, cropsById).code, 'incompatible-crop');
+    state.selectedSeed = vegetable.id;
+    state.inventory[vegetable.seed.id] = 1;
+    assert.equal(rules.interactHousePot(state, 0, cropsById).code, 'incompatible-crop');
+
+    state.location = 'farm';
+    assert.equal(rules.interactHousePot(state, 0, cropsById).code, 'wrong-location');
+});
+
+test('el cultivo y el riego de las macetas sobreviven al guardado y se sanea el progreso inválido', () => {
+    const state = createHousePotState();
+    state.houseFurniture[0] = {
+        id: 'maceta', x: 224, y: 224, cropId: indoorFlower.id,
+        growthHours: 1.5, wateredDay: state.day
+    };
+
+    const restored = rules.normalizeState(state, [indoorFlower]);
+    assert.deepEqual(restored.houseFurniture[0], state.houseFurniture[0]);
+
+    state.houseFurniture[0].growthHours = Infinity;
+    const repaired = rules.normalizeState(state, [indoorFlower]);
+    assert.equal(repaired.houseFurniture[0].cropId, indoorFlower.id);
+    assert.equal(repaired.houseFurniture[0].growthHours, 0);
+    assert.equal(repaired.houseFurniture[0].wateredDay, state.day);
+});
