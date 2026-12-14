@@ -1690,6 +1690,7 @@ test('la expansión y sus cultivos se conservan al cargar, y las parcelas cerrad
     state.plots[20] = {
         cropId: 'lechuga',
         name: '',
+        labelColor: '',
         weed: false,
         growthHours: 3,
         wateredDay: state.day,
@@ -1707,6 +1708,7 @@ test('la expansión y sus cultivos se conservan al cargar, y las parcelas cerrad
     assert.deepEqual(restored.plots[24], {
         cropId: null,
         name: '',
+        labelColor: '',
         weed: false,
         growthHours: 0,
         wateredDay: -1,
@@ -8268,6 +8270,55 @@ test('las parcelas aceptan nombres breves y rechazan texto no válido', () => {
     const greenhousePlotIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) => position.location === 'greenhouse');
     assert.equal(rules.setPlotName(state, greenhousePlotIndex, 'Huerto').code, 'locked');
     assert.equal(state.plots[0].name, 'Sol de otoño');
+});
+
+test('las etiquetas de bancal validan el color y permiten quitarlo sin tocar el cultivo', () => {
+    const state = newState();
+    state.plots[0].cropId = 'lechuga';
+    assert.equal(rules.setPlotName(state, 0, 'Huerto').ok, true);
+
+    const colored = rules.setPlotColor(state, 0, 'verde');
+    assert.deepEqual(colored, { ok: true, code: 'colored', color: 'verde' });
+    assert.equal(state.plots[0].labelColor, 'verde');
+    assert.equal(rules.setPlotColor(state, 0, 'neon').code, 'invalid-color');
+    assert.equal(state.plots[0].labelColor, 'verde');
+
+    const removed = rules.setPlotColor(state, 0, null);
+    assert.deepEqual(removed, { ok: true, code: 'color-removed', color: '' });
+    assert.equal(state.plots[0].labelColor, '');
+    assert.equal(state.plots[0].name, 'Huerto');
+    assert.equal(state.plots[0].cropId, 'lechuga');
+    assert.equal(rules.setPlotColor(state, -1, 'verde').code, 'invalid-target');
+    assert.equal(rules.setPlotColor(state, state.plots.length, 'verde').code, 'invalid-target');
+    const greenhousePlotIndex = rules.ALL_PLOT_POSITIONS.findIndex((position) => position.location === 'greenhouse');
+    assert.equal(rules.setPlotColor(state, greenhousePlotIndex, 'verde').code, 'locked');
+});
+
+test('el color de la etiqueta persiste al cosechar y al cargar, y se sanea en guardados viejos o corruptos', () => {
+    const state = newState();
+    assert.equal(rules.setPlotName(state, 0, 'Bancal norte').ok, true);
+    assert.equal(rules.setPlotColor(state, 0, 'azul').ok, true);
+
+    const growingState = newState();
+    growingState.plots[0].cropId = 'lechuga';
+    assert.equal(rules.setPlotColor(growingState, 0, 'coral').ok, true);
+    const growingRestored = rules.normalizeState(
+        JSON.parse(JSON.stringify(growingState)), catalog.crops, evolutions, dialogues
+    );
+    assert.equal(growingRestored.plots[0].cropId, 'lechuga');
+    assert.equal(growingRestored.plots[0].labelColor, 'coral');
+
+    plantAndHarvest(state, 0, 'lechuga');
+    assert.equal(state.plots[0].name, 'Bancal norte');
+    assert.equal(state.plots[0].labelColor, 'azul');
+
+    state.plots[1].labelColor = 'color-inexistente';
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.plots[0].labelColor, 'azul');
+    assert.equal(restored.plots[1].labelColor, '');
+
+    const oldSave = rules.normalizeState({ version: 1, day: 2 }, catalog.crops, evolutions, dialogues);
+    assert.equal(oldSave.plots[0].labelColor, '');
 });
 
 test('los nombres de parcela sobreviven a la cosecha y al guardado y se sanea texto corrupto', () => {

@@ -19,7 +19,7 @@
         movementSpeed: 112
     });
     const RESERVED_CONTROL_CODES = new Set([
-        'Escape', 'KeyG', 'KeyK', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'Digit1', 'Digit2', 'Digit3', 'Digit4'
+        'Escape', 'KeyC', 'KeyG', 'KeyK', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'Digit1', 'Digit2', 'Digit3', 'Digit4'
     ]);
     const ARROW_CONTROL_ACTIONS = Object.freeze({
         ArrowUp: 'up',
@@ -31,6 +31,17 @@
     const WORLD = { width: 768, height: 448, tile: 32 };
     const BUILDING_SHADOW_OFFSET = Object.freeze({ x: 6, y: 4 });
     const MAX_PLOT_NAME_LENGTH = 12;
+    const PLOT_LABEL_COLORS = Object.freeze([
+        { id: 'verde', name: 'Verde', background: '#356d4b' },
+        { id: 'azul', name: 'Azul', background: '#315b81' },
+        { id: 'dorado', name: 'Dorado', background: '#806324' },
+        { id: 'coral', name: 'Coral', background: '#874b42' },
+        { id: 'violeta', name: 'Violeta', background: '#634f7c' },
+        { id: 'turquesa', name: 'Turquesa', background: '#28676a' }
+    ].map((color) => Object.freeze(color)));
+    const PLOT_LABEL_COLOR_BY_ID = Object.freeze(Object.fromEntries(
+        PLOT_LABEL_COLORS.map((color) => [color.id, color])
+    ));
     const MAX_SNAIL_NICKNAME_LENGTH = 12;
     const MAX_DECORATION_NAME_LENGTH = 24;
     const DECORATION_NAME_INTERACTION_RANGE = 56;
@@ -2487,6 +2498,10 @@
             : '';
     }
 
+    function normalizePlotLabelColor(color) {
+        return typeof color === 'string' && Object.hasOwn(PLOT_LABEL_COLOR_BY_ID, color) ? color : '';
+    }
+
     function normalizeSnailNickname(name) {
         const normalized = typeof name === 'string' ? name.trim() : '';
         return normalized.length > 0 && normalized.length <= MAX_SNAIL_NICKNAME_LENGTH &&
@@ -2507,10 +2522,11 @@
         return promptText.slice(prefix.length).split(' · ')[0].trim();
     }
 
-    function emptyPlot(rotationHistory = [], rotationYieldRemainder = 0, name = '') {
+    function emptyPlot(rotationHistory = [], rotationYieldRemainder = 0, name = '', labelColor = '') {
         return {
             cropId: null,
             name: normalizePlotName(name),
+            labelColor: normalizePlotLabelColor(labelColor),
             weed: false,
             growthHours: 0,
             wateredDay: -1,
@@ -5430,6 +5446,32 @@
         return { ok: true, code: 'renamed', name: normalizedName };
     }
 
+    function setPlotColor(state, plotIndex, color) {
+        if (!state || typeof state !== 'object' || !Array.isArray(state.plots)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!Number.isInteger(plotIndex) || plotIndex < 0 || plotIndex >= ALL_PLOT_POSITIONS.length) {
+            return { ok: false, code: 'invalid-target' };
+        }
+        if (!isFarmPlotUnlocked(state, plotIndex)) {
+            return { ok: false, code: 'locked' };
+        }
+        const plot = state.plots[plotIndex];
+        if (!plot || typeof plot !== 'object') {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (color === null || color === '') {
+            plot.labelColor = '';
+            return { ok: true, code: 'color-removed', color: '' };
+        }
+        const normalizedColor = normalizePlotLabelColor(color);
+        if (!normalizedColor) {
+            return { ok: false, code: 'invalid-color' };
+        }
+        plot.labelColor = normalizedColor;
+        return { ok: true, code: 'colored', color: normalizedColor };
+    }
+
     function setDecorationName(state, decorationIndex, name) {
         if (!state || typeof state !== 'object' || !Array.isArray(state.decorations)) {
             return { ok: false, code: 'invalid-state' };
@@ -6416,7 +6458,7 @@
             plot.wateringStreak = 0;
             plot.lastWateredDay = -1;
         } else if (crop.growth.regrow_hours === null || crop.growth.regrow_hours === undefined) {
-            state.plots[plotIndex] = emptyPlot(rotationHistory, rotationYieldRemainder, plot.name);
+            state.plots[plotIndex] = emptyPlot(rotationHistory, rotationYieldRemainder, plot.name, plot.labelColor);
         } else {
             plot.growthHours = Math.max(0, crop.growth.hours - crop.growth.regrow_hours);
             plot.wateredDay = -1;
@@ -7861,7 +7903,7 @@
         const plotIndex = vulnerablePlotIndices[Math.max(0, Math.min(vulnerablePlotIndices.length - 1, randomIndex))];
         const plot = state.plots[plotIndex];
         const cropId = plot.cropId;
-        state.plots[plotIndex] = emptyPlot(plot.rotationHistory, plot.rotationYieldRemainder, plot.name);
+        state.plots[plotIndex] = emptyPlot(plot.rotationHistory, plot.rotationYieldRemainder, plot.name, plot.labelColor);
         return {
             ok: true,
             code: 'stolen',
@@ -11575,16 +11617,17 @@
                 const rotationHistory = normalizeRotationHistory(source.rotationHistory, cropIds);
                 const rotationYieldRemainder = normalizeRotationYieldRemainder(source.rotationYieldRemainder);
                 const name = normalizePlotName(source.name);
+                const labelColor = normalizePlotLabelColor(source.labelColor);
                 if (!crop) {
                     return {
-                        ...emptyPlot(rotationHistory, rotationYieldRemainder, name),
+                        ...emptyPlot(rotationHistory, rotationYieldRemainder, name, labelColor),
                         weed: source.weed === true && ['farm', 'meadow'].includes(position.location) &&
                             isFarmPlotUnlocked(state, index)
                     };
                 }
                 if (!isFarmPlotUnlocked(state, index) ||
                     (crop.greenhouseOnly && (position.location !== 'greenhouse' || !state.greenhouseBuilt))) {
-                    return emptyPlot([], 0, name);
+                    return emptyPlot([], 0, name, labelColor);
                 }
                 const hasAdjacentWeedPlot = getAdjacentPlotIndices(index).some((neighborIndex) => {
                     const neighborPosition = ALL_PLOT_POSITIONS[neighborIndex];
@@ -11598,6 +11641,7 @@
                 return {
                     cropId: source.cropId,
                     name,
+                    labelColor,
                     growthHours: Number.isFinite(source.growthHours)
                         ? Math.max(0, Math.min(crop.growth.hours + weedDelayHours, source.growthHours))
                         : 0,
@@ -12835,6 +12879,7 @@
         isPhotoModeInputAllowed,
         getPhotoFilename,
         MAX_PLOT_NAME_LENGTH,
+        PLOT_LABEL_COLORS,
         MAX_SNAIL_NICKNAME_LENGTH,
         MAX_DECORATION_NAME_LENGTH,
         DECORATION_NAME_INTERACTION_RANGE,
@@ -13256,6 +13301,7 @@
         isPlayerBlockedBy,
         isFarmPlotUnlocked,
         setPlotName,
+        setPlotColor,
         setDecorationName,
         isCropInSeason,
         isDecorationPositionAvailable,
@@ -16179,13 +16225,21 @@
         const target = findInteractionTarget();
         if (!target) {
             const decorationTarget = findNearbyDecorationTarget();
-            ui.prompt.textContent = decorationTarget
-                ? 'N · Poner o cambiar la placa de la decoración cercana'
-                : state.location === 'house'
+            const nearbyPlotTarget = findNearbyPlotTarget();
+            if (decorationTarget) {
+                ui.prompt.textContent = 'N · Poner o cambiar la placa de la decoración cercana';
+                if (nearbyPlotTarget) {
+                    ui.prompt.textContent += ' · C · Color de etiqueta';
+                }
+            } else if (nearbyPlotTarget) {
+                ui.prompt.textContent = 'C · Colorear etiqueta · N · Nombrar bancal';
+            } else {
+                ui.prompt.textContent = state.location === 'house'
                     ? 'Explora la casa y acércate a la puerta o la cama.'
                     : state.location === 'grandma-house'
                         ? 'Explora la casa de la anciana y acércate a la puerta o a ella.'
                         : `Explora ${LOCATION_NAMES[state.location] || 'la zona'} y acércate a una parcela, salida, vecino u orilla.`;
+            }
             return;
         }
         if (target.type === 'valley-treasure-clue') {
@@ -16478,10 +16532,14 @@
             ui.prompt.textContent = state.hour >= 20 ? 'E · Dormir y comenzar un nuevo día' : 'La casa · vuelve cuando anochezca para dormir.';
         }
         const decorationTarget = findNearbyDecorationTarget();
+        const nearbyPlotTarget = findNearbyPlotTarget();
         if (decorationTarget) {
             ui.prompt.textContent += ' · N · Nombrar decoración';
         } else if (target.type === 'plot' && rules.isFarmPlotUnlocked(state, target.index)) {
             ui.prompt.textContent += ' · N · Nombrar';
+        }
+        if (nearbyPlotTarget || (target.type === 'plot' && rules.isFarmPlotUnlocked(state, target.index))) {
+            ui.prompt.textContent += ' · C · Color etiqueta';
         }
         nearbyActionHint = rules.getNearbyActionHint(ui.prompt.textContent);
     }
@@ -24509,16 +24567,18 @@
                 }
             }
 
-            if (plot.name) {
+            if (plot.name || plot.labelColor) {
                 ctx.save();
                 ctx.font = 'bold 8px sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                const labelWidth = Math.min(40, ctx.measureText(plot.name).width + 4);
-                ctx.fillStyle = 'rgba(53, 42, 33, 0.9)';
+                const labelText = plot.name || `Parcela ${index + 1}`;
+                const labelWidth = Math.min(40, ctx.measureText(labelText).width + 4);
+                const labelColor = PLOT_LABEL_COLOR_BY_ID[plot.labelColor];
+                ctx.fillStyle = labelColor ? labelColor.background : 'rgba(53, 42, 33, 0.9)';
                 ctx.fillRect(position.x + 17 - labelWidth / 2, position.y - 13, labelWidth, 10);
                 ctx.fillStyle = '#f8f2d8';
-                ctx.fillText(plot.name, position.x + 17, position.y - 8, 36);
+                ctx.fillText(labelText, position.x + 17, position.y - 8, 36);
                 ctx.restore();
             }
 
@@ -25551,6 +25611,42 @@
         showToast(`El bancal ahora se llama «${result.name}».`);
     }
 
+    function colorNearbyPlot() {
+        const target = findNearbyPlotTarget();
+        if (!target) {
+            showToast('Acércate a un bancal para cambiar el color de su etiqueta.');
+            return;
+        }
+        const plot = state.plots[target.index];
+        const palette = rules.PLOT_LABEL_COLORS;
+        const choices = palette.map((color, index) => `${index + 1}: ${color.name}`).join(' · ');
+        const currentColorIndex = palette.findIndex((color) => color.id === plot.labelColor);
+        const selection = global.prompt(
+            `Color de la etiqueta · ${choices}\nDeja el campo vacío para quitar el color.`,
+            currentColorIndex >= 0 ? String(currentColorIndex + 1) : ''
+        );
+        if (selection === null) {
+            return;
+        }
+        const value = selection.trim();
+        const selectedColor = value
+            ? palette.find((color, index) => value === String(index + 1) ||
+                color.id === value.toLocaleLowerCase() || color.name.toLocaleLowerCase() === value.toLocaleLowerCase())
+            : null;
+        const result = rules.setPlotColor(state, target.index, selectedColor ? selectedColor.id : value || null);
+        if (!result.ok) {
+            playAudio('error');
+            showToast('Elige uno de los colores de la lista o deja el campo vacío para quitarlo.');
+            return;
+        }
+        saveGame();
+        setPrompt();
+        playAudio('reward');
+        showToast(result.code === 'color-removed'
+            ? 'Quitaste el color de la etiqueta del bancal.'
+            : `La etiqueta del bancal ahora es de color ${palette.find((color) => color.id === result.color).name.toLowerCase()}.`);
+    }
+
     function onKeyDown(event) {
         if (buildingGuideOpen) {
             if (event.code === 'Escape') {
@@ -25711,7 +25807,7 @@
         if (['INPUT', 'SELECT', 'TEXTAREA'].includes(targetTag) && event.code !== 'Escape') {
             return;
         }
-        if (targetTag === 'BUTTON' && event.code !== 'Escape' && event.code !== 'KeyK' && event.code !== 'KeyL' && event.code !== 'KeyM' &&
+        if (targetTag === 'BUTTON' && event.code !== 'Escape' && event.code !== 'KeyC' && event.code !== 'KeyK' && event.code !== 'KeyL' && event.code !== 'KeyM' &&
             event.code !== 'KeyN' && event.code !== 'KeyQ' && event.code !== 'KeyP' && event.code !== 'KeyO' && event.code !== 'KeyG' &&
             !/^Digit[1-4]$/.test(event.code) && !controlAction) {
             return;
@@ -25759,6 +25855,9 @@
         if (controlAction === 'interact') {
             event.preventDefault();
             performAction();
+        } else if (event.code === 'KeyC') {
+            event.preventDefault();
+            colorNearbyPlot();
         } else if (event.code === 'KeyN') {
             event.preventDefault();
             if (!renameNearbyDecoration()) {
