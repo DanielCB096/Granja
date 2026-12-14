@@ -27918,7 +27918,7 @@
             drawBuilding(31, 31, 132, 110, BUILDING_STYLES.house, 'CASA');
             drawBuilding(521, 44, 136, 104,
                 state.greenhouseBuilt ? BUILDING_STYLES.greenhouse : BUILDING_STYLES.shop,
-                state.greenhouseBuilt ? 'INVERNADERO' : 'TIENDA');
+                'INVERNADERO');
             drawFarmMonument();
             drawFarmStorageChest();
             drawFarmMailbox();

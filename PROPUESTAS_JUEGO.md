@@ -1914,6 +1914,17 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Listo cuando:** el Obrador funciona y es accesible; cada mudanza es una acción voluntaria con aviso; se conservan nivel, animales e inventario; no se ejecuta ninguna mudanza silenciosa al cargar; suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
 
+### PF-194 — Rótulo claro del invernadero de la granja
+- **Estado:** Hecha
+- **Responsable:** Junie
+- **Sugerida por:** usuario
+- **Destino:** prototipo web (`juego/`)
+- **Propuesta:** corregir el rótulo engañoso del edificio de la granja que se destina al invernadero comunitario; la tienda de verdad está en Villa Semilla.
+- **Listo cuando:** el edificio de la granja se identifica como «INVERNADERO» antes y después del proyecto comunitario; el desbloqueo y el cultivo siguen dependiendo del proyecto; la tienda de Villa Semilla conserva su rótulo; suite en verde.
+- **Resultado:** el edificio de la granja muestra «INVERNADERO» antes y después del proyecto, sin alterar el desbloqueo ni el rótulo de la tienda del pueblo.
+- **Verificación:** `node --check` correcto; suite completa 593/593 y `git diff --check` correcto. Comprobación visual no realizada por indicación del usuario.
+- **Informe:** [PF-194](docs/agentes/PF-194-rotulo-invernadero.md)
+
 ## Plantilla para nuevas propuestas
 
 Duplica esta plantilla, asígnale el siguiente ID libre y déjala en `Disponible`:
