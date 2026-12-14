@@ -19694,10 +19694,11 @@
                 return { type: 'bird-feeder', index: feederIndex };
             }
         }
-        // Zona amplia delante de la tienda: entrar no depende de un punto exacto.
+        // Zona amplia delante de la tienda: incluye donde suele estar el tendero,
+        // para que acercarse a la tienda abra la tienda y no su conversacion.
         const piesJugador = { x: state.player.x + 8, y: state.player.y + 22, w: 16, h: 9 };
         if (state.location === 'village' &&
-            piesJugador.x >= 520 && piesJugador.x <= 716 && piesJugador.y >= 118 && piesJugador.y <= 200 &&
+            piesJugador.x >= 500 && piesJugador.x <= 730 && piesJugador.y >= 96 && piesJugador.y <= 240 &&
             (!nearestNpc || nearestNpc.id === 'tendero')) {
             return { type: 'shop-door' };
         }
