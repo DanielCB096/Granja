@@ -80,7 +80,8 @@
         forest: 'Bosque de los Susurros',
         lookout: 'Mirador de las constelaciones',
         greenhouse: 'Invernadero comunitario',
-        'grandma-house': 'Casa de la anciana'
+        'grandma-house': 'Casa de la anciana',
+        'sheep-hills': 'Colinas del Rebaño'
     };
     const LOCAL_CLIMATE_OFFSETS = Object.freeze({ farm: 0, meadow: 1, 'meadow-riverbank': 1, forest: 2 });
     const LOCAL_CLIMATE_DESCRIPTIONS = Object.freeze({
@@ -116,7 +117,8 @@
         forest: 'En el Bosque de los Susurros, las hojas cuentan secretos al viento.',
         lookout: 'Desde el mirador, las constelaciones dibujan rutas sobre el valle.',
         greenhouse: 'El invernadero comunitario conserva cultivos incluso cuando cambia la estación.',
-        'grandma-house': 'La casa de la anciana huele a recuerdos y a té recién hecho.'
+        'grandma-house': 'La casa de la anciana huele a recuerdos y a té recién hecho.',
+        'sheep-hills': 'Las Colinas del Rebaño se cubren de pastos tranquilos y flores silvestres.'
     });
     const POSTCARD_DEFINITIONS = Object.freeze([
         { id: 'postal-granja', location: 'farm', name: 'La primera luz', scene: 'Los bancales de Granja Brisa al comenzar el día.', clue: 'Los cultivos que iniciaron tu aventura.' },
@@ -1439,7 +1441,8 @@
         farm: {
             village: { x: 20, y: 380 },
             meadow: { x: 680, y: 205 },
-            greenhouse: { x: 384, y: 350 }
+            greenhouse: { x: 384, y: 350 },
+            'sheep-hills': { x: 700, y: 158 }
         },
         village: {
             farm: { x: 432, y: 380 },
@@ -1467,12 +1470,16 @@
         },
         'grandma-house': {
             village: { x: 214, y: 136 }
+        },
+        'sheep-hills': {
+            farm: { x: 48, y: 158 }
         }
     };
     const MAP_EXITS = {
         farm: [
             { x: 448, y: 420, destination: 'village', label: 'Pueblo' },
-            { x: 16, y: 284, destination: 'meadow', label: 'Prado' }
+            { x: 16, y: 284, destination: 'meadow', label: 'Prado' },
+            { x: 16, y: 180, destination: 'sheep-hills', label: 'Colinas' }
         ],
         village: [
             { x: 32, y: 420, destination: 'farm', label: 'Granja' },
@@ -1493,6 +1500,9 @@
         ],
         lookout: [
             { x: 20, y: 352, destination: 'meadow', label: 'Prado' }
+        ],
+        'sheep-hills': [
+            { x: 748, y: 180, destination: 'farm', label: 'Granja' }
         ]
     };
     function findCompanionGuidedWalkRoute(state, destination) {
@@ -1506,7 +1516,8 @@
         }
         const canVisit = (location) =>
             (location !== 'greenhouse' || state.greenhouseBuilt === true) &&
-            (location !== 'meadow-riverbank' || state.meadowBridgeRepaired === true);
+            (location !== 'meadow-riverbank' || state.meadowBridgeRepaired === true) &&
+            (location !== 'sheep-hills' || state.zoneUnlocks && state.zoneUnlocks.sheepHills === true);
         const pending = [[state.location]];
         while (pending.length > 0) {
             const route = pending.shift();
@@ -1577,6 +1588,7 @@
             if (!Object.hasOwn(MAP_EXITS, location) || !state.exploredLocations.includes(location) ||
                 route.includes(location) ||
                 (location === 'meadow-riverbank' && state.meadowBridgeRepaired !== true) ||
+                (location === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true)) ||
                 (previous && !MAP_EXITS[previous].some((exit) => exit.destination === location))) {
                 return [];
             }
@@ -1621,7 +1633,10 @@
             ...MAP_EXITS['meadow-riverbank'].find((exit) => exit.destination === 'meadow'), range: 40
         }),
         forest: Object.freeze({ ...MAP_EXITS.forest.find((exit) => exit.destination === 'meadow'), range: 40 }),
-        lookout: Object.freeze({ ...MAP_EXITS.lookout.find((exit) => exit.destination === 'meadow'), range: 40 })
+        lookout: Object.freeze({ ...MAP_EXITS.lookout.find((exit) => exit.destination === 'meadow'), range: 40 }),
+        'sheep-hills': Object.freeze({
+            ...MAP_EXITS['sheep-hills'].find((exit) => exit.destination === 'farm'), range: 40
+        })
     });
     function normalizeMapMarkers(rawMarkers) {
         if (!Array.isArray(rawMarkers)) {
@@ -5885,6 +5900,7 @@
         const cropDefinitions = getCropDefinitions(crops);
         return {
             version: 1,
+            saveVersion: 2,
             farmName: DEFAULT_FARM_NAME,
             day: 1,
             hour: 7,
@@ -6025,6 +6041,7 @@
             plots: ALL_PLOT_POSITIONS.map(() => emptyPlot()),
             sprinklers: [],
             location: 'farm',
+            zoneUnlocks: { sheepHills: false, wetland: false, marketQuarter: false, deepForest: false },
             exploredLocations: ['farm'],
             exploredLocationDays: { farm: 1 },
             mountainExpedition: { completedRouteIds: [], discoveredFindings: [], active: null, history: [] },
@@ -12199,7 +12216,8 @@
 
     function travelToLocation(state, destination) {
         if ((destination === 'greenhouse' && !state.greenhouseBuilt) ||
-            (destination === 'meadow-riverbank' && state.meadowBridgeRepaired !== true)) {
+            (destination === 'meadow-riverbank' && state.meadowBridgeRepaired !== true) ||
+            (destination === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true))) {
             return { ok: false, code: 'locked' };
         }
         const entry = MAP_CONNECTIONS[state.location] && MAP_CONNECTIONS[state.location][destination];
@@ -12212,9 +12230,32 @@
         return { ok: true, code: 'travelled', destination, postcards: visit.postcards };
     }
 
+    function acceptSheepHillsLetter(state, npcId) {
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (npcId !== 'alcalde') {
+            return { ok: false, code: 'invalid-sender' };
+        }
+        if (state.location !== 'village') {
+            return { ok: false, code: 'wrong-location' };
+        }
+        if (!state.zoneUnlocks || typeof state.zoneUnlocks !== 'object' || Array.isArray(state.zoneUnlocks)) {
+            state.zoneUnlocks = { sheepHills: false, wetland: false, marketQuarter: false, deepForest: false };
+        }
+        if (state.zoneUnlocks.sheepHills === true) {
+            return { ok: false, code: 'already-unlocked' };
+        }
+        state.zoneUnlocks.sheepHills = true;
+        return { ok: true, code: 'unlocked' };
+    }
+
     function recordLocationVisit(state, location = state && state.location) {
         if (!state || typeof state !== 'object' || Array.isArray(state)) {
             return { ok: false, code: 'invalid-state' };
+        }
+        if (location === 'sheep-hills' && (!state.zoneUnlocks || state.zoneUnlocks.sheepHills !== true)) {
+            return { ok: false, code: 'locked' };
         }
         if (!Object.hasOwn(EXPLORATION_NOTES, location) ||
             (location === 'greenhouse' && state.greenhouseBuilt !== true) ||
@@ -12907,6 +12948,15 @@
         }
 
         const state = createInitialState(crops);
+        const rawZoneUnlocks = raw.zoneUnlocks && typeof raw.zoneUnlocks === 'object' && !Array.isArray(raw.zoneUnlocks)
+            ? raw.zoneUnlocks
+            : {};
+        state.zoneUnlocks = {
+            sheepHills: rawZoneUnlocks.sheepHills === true,
+            wetland: rawZoneUnlocks.wetland === true,
+            marketQuarter: rawZoneUnlocks.marketQuarter === true,
+            deepForest: rawZoneUnlocks.deepForest === true
+        };
         state.discoveredMelodies = normalizeDiscoveredMelodies(raw.discoveredMelodies);
         state.selectedMelodyId = state.discoveredMelodies.includes(raw.selectedMelodyId)
             ? raw.selectedMelodyId
@@ -13312,11 +13362,13 @@
         }
         state.location = Object.hasOwn(LOCATION_NAMES, raw.location) &&
             (raw.location !== 'greenhouse' || state.greenhouseBuilt) &&
-            (raw.location !== 'meadow-riverbank' || state.meadowBridgeRepaired) ? raw.location : 'farm';
+            (raw.location !== 'meadow-riverbank' || state.meadowBridgeRepaired) &&
+            (raw.location !== 'sheep-hills' || state.zoneUnlocks.sheepHills) ? raw.location : 'farm';
         const rawExploredLocations = Array.isArray(raw.exploredLocations) ? raw.exploredLocations : ['farm'];
         state.exploredLocations = [...new Set(rawExploredLocations.filter((location) =>
             Object.hasOwn(EXPLORATION_NOTES, location) && (location !== 'greenhouse' || state.greenhouseBuilt) &&
-            (location !== 'meadow-riverbank' || state.meadowBridgeRepaired)
+            (location !== 'meadow-riverbank' || state.meadowBridgeRepaired) &&
+            (location !== 'sheep-hills' || state.zoneUnlocks.sheepHills)
         ))];
         if (!state.exploredLocations.includes(state.location)) {
             state.exploredLocations.push(state.location);
@@ -14385,6 +14437,14 @@
             { id: 'arbusto', x: 208, y: 208 },
             { id: 'arbusto', x: 528, y: 208 },
             { id: 'roca', x: 568, y: 272 }
+        ],
+        'sheep-hills': [
+            { id: 'arbol', x: 48, y: 48 },
+            { id: 'arbol', x: 176, y: 48 },
+            { id: 'arbol', x: 400, y: 48 },
+            { id: 'arbol', x: 640, y: 320 },
+            { id: 'arbol', x: 448, y: 344 },
+            { id: 'arbol', x: 112, y: 344 }
         ]
     };
     const GREENHOUSE_BLOCKERS = [
@@ -14393,6 +14453,18 @@
         { x: 740, y: 0, w: 28, h: WORLD.height },
         { x: 0, y: 408, w: 344, h: 40 },
         { x: 424, y: 408, w: 344, h: 40 }
+    ];
+    const SHEEP_HILLS_BLOCKERS = [
+        { x: 576, y: 48, w: 120, h: 64 },
+        { x: 64, y: 296, w: 104, h: 56 },
+        { x: 240, y: 88, w: 160, h: 10 },
+        { x: 240, y: 240, w: 160, h: 10 },
+        { x: 48, y: 48, w: 32, h: 32 },
+        { x: 176, y: 48, w: 32, h: 32 },
+        { x: 400, y: 48, w: 32, h: 32 },
+        { x: 640, y: 320, w: 32, h: 32 },
+        { x: 448, y: 344, w: 32, h: 32 },
+        { x: 112, y: 344, w: 32, h: 32 }
     ];
     const LOCATION_BLOCKERS = {
         village: [
@@ -14421,13 +14493,15 @@
         'meadow-riverbank': [],
         forest: FOREST_BLOCKERS,
         lookout: LOOKOUT_BLOCKERS,
-        greenhouse: GREENHOUSE_BLOCKERS
+        greenhouse: GREENHOUSE_BLOCKERS,
+        'sheep-hills': SHEEP_HILLS_BLOCKERS
     };
 
     const BIOME_FLORA_DEFINITIONS = Object.freeze({
         farm: Object.freeze({ kind: 'huerto', density: 44, seed: 155 }),
         village: Object.freeze({ kind: 'ornamental', density: 42, seed: 316 }),
         meadow: Object.freeze({ kind: 'pradera', density: 44, seed: 847 }),
+        'sheep-hills': Object.freeze({ kind: 'pradera', density: 48, seed: 188 }),
         forest: Object.freeze({ kind: 'helecho', density: 42, seed: 1201 })
     });
     const BIOME_FLORA_PATHS = Object.freeze({
@@ -14435,7 +14509,8 @@
             { x: 90, y: 133, w: 28, h: 93 },
             { x: 105, y: 190, w: 342, h: 25 },
             { x: 432, y: 189, w: 27, h: 259 },
-            { x: 0, y: 272, w: 105, h: 28 }
+            { x: 0, y: 272, w: 105, h: 28 },
+            { x: 0, y: 164, w: 118, h: 32 }
         ],
         village: [
             { x: 0, y: 196, w: WORLD.width, h: 48 },
@@ -14456,7 +14531,8 @@
             { x: 352, y: 146, w: 32, h: 128 },
             { x: 224, y: 248, w: 368, h: 28 },
             { x: 544, y: 160, w: 32, h: 104 }
-        ]
+        ],
+        'sheep-hills': [{ x: 0, y: 164, w: WORLD.width, h: 32 }]
     });
     const BIOME_FLORA_LAYOUT_CACHE = new Map();
 
@@ -14719,10 +14795,12 @@
         GREENHOUSE_PLOT_POSITIONS,
         FOREST_BLOCKERS,
         LOOKOUT_BLOCKERS,
+        SHEEP_HILLS_BLOCKERS,
         FOREST_GUIDE,
         MAIL_ITEMS,
         MAIL_ROUTE,
         LOCATION_NAMES,
+        EXPLORATION_NOTES,
         MAP_CONNECTIONS,
         MAP_EXITS,
         MAX_FRIENDSHIP,
@@ -15033,6 +15111,7 @@
         getMountainExpeditionProgress,
         advanceMountainExpeditionDay,
         POSTCARD_DEFINITIONS,
+        acceptSheepHillsLetter,
         recordLocationVisit,
         getCropMarketQuote,
         getCropQualityInventory,
@@ -18779,7 +18858,9 @@
         } else if (target.type === 'map-exit') {
             ui.prompt.textContent = target.destination === 'meadow-riverbank' && !state.meadowBridgeRepaired
                 ? 'El puente está cerrado · repáralo desde la orilla'
-                : `E · Viajar a ${target.label}`;
+                : target.destination === 'sheep-hills' && !state.zoneUnlocks.sheepHills
+                    ? 'Colinas cerradas · habla con el alcalde para recibir la carta'
+                    : `E · Viajar a ${target.label}`;
         } else if (target.type === 'plot') {
             const plot = state.plots[target.index];
             const crop = plot.cropId && cropById(plot.cropId);
@@ -19359,6 +19440,10 @@
             notices.push(greenhouseContribution.code === 'built'
                 ? '¡La comunidad terminó el invernadero! Ya puedes entrar desde la granja.'
                 : `${npc.name.es} aportó a la obra (${greenhouseContribution.contributions}/${greenhouseContribution.total}).`);
+        }
+        const sheepHillsLetter = npcId === 'alcalde' ? rules.acceptSheepHillsLetter(state, npcId) : null;
+        if (sheepHillsLetter && sheepHillsLetter.ok) {
+            notices.push('El alcalde te entregó una carta: el camino a las Colinas del Rebaño ya está abierto.');
         }
         if (notices.length > 0) {
             showToast(notices.join(' '));
@@ -23875,6 +23960,8 @@
         if (!result.ok) {
             if (destination === 'meadow-riverbank' && result.code === 'locked') {
                 showToast('El puente viejo sigue cerrado; repáralo desde la orilla del Prado.');
+            } else if (destination === 'sheep-hills' && result.code === 'locked') {
+                showToast('El camino a las Colinas está cerrado; habla con el alcalde para recibir la carta.');
             }
             return false;
         }
@@ -25314,10 +25401,16 @@
             ctx.fillRect(105, 190, 342, 25);
             ctx.fillRect(432, 189, 27, 259);
             ctx.fillRect(0, 272, 105, 28);
+            ctx.fillRect(0, 164, 118, 32);
             drawPathDetails(90, 133, 28, 93, false);
             drawPathDetails(105, 190, 342, 25, true);
             drawPathDetails(432, 189, 27, 259, false);
             drawPathDetails(0, 272, 105, 28, true);
+            drawPathDetails(0, 164, 118, 32, true);
+        } else if (state.location === 'sheep-hills') {
+            ctx.fillStyle = CANVAS_PALETTE.sendero;
+            ctx.fillRect(0, 164, WORLD.width, 32);
+            drawPathDetails(0, 164, WORLD.width, 32, true);
         } else if (state.location === 'village') {
             ctx.fillStyle = CANVAS_PALETTE.sendero;
             ctx.fillRect(0, 196, WORLD.width, 48);
@@ -27109,6 +27202,38 @@
         ctx.fillRect(370, 408, 28, 12);
     }
 
+    function drawDecorativeSheep(x, y) {
+        drawShadowEllipse(x + 12, y + 17, 10, 3);
+        ctx.fillStyle = '#eee8d8';
+        ctx.fillRect(x + 3, y + 7, 17, 9);
+        ctx.fillRect(x + 6, y + 4, 10, 3);
+        ctx.fillRect(x + 1, y + 9, 4, 5);
+        ctx.fillStyle = '#655344';
+        ctx.fillRect(x + 18, y + 8, 6, 6);
+        ctx.fillRect(x + 20, y + 6, 3, 3);
+        ctx.fillRect(x + 6, y + 15, 2, 4);
+        ctx.fillRect(x + 16, y + 15, 2, 4);
+        ctx.fillStyle = '#fff4d8';
+        ctx.fillRect(x + 21, y + 9, 1, 1);
+    }
+
+    function drawSheepHillsBuildings() {
+        for (const fence of [{ x: 240, y: 88, w: 160 }, { x: 240, y: 240, w: 160 }]) {
+            ctx.fillStyle = CANVAS_PALETTE.maderaSombra;
+            ctx.fillRect(fence.x, fence.y + 3, fence.w, 2);
+            ctx.fillRect(fence.x, fence.y + 7, fence.w, 2);
+            ctx.fillStyle = CANVAS_PALETTE.madera;
+            for (let x = fence.x; x < fence.x + fence.w; x += 32) {
+                ctx.fillRect(x, fence.y, 3, 10);
+            }
+        }
+        drawBuilding(576, 48, 120, 64, BUILDING_STYLES.shed, 'APRISCO');
+        drawBuilding(64, 296, 104, 56, BUILDING_STYLES.shed, 'CONEJERA');
+        for (const sheep of [{ x: 258, y: 128 }, { x: 318, y: 180 }, { x: 354, y: 126 }, { x: 282, y: 211 }]) {
+            drawDecorativeSheep(sheep.x, sheep.y);
+        }
+    }
+
     function drawBuildings() {
         if (state.location === 'farm') {
             drawBuilding(31, 31, 132, 110, BUILDING_STYLES.house, 'CASA');
@@ -27132,6 +27257,8 @@
             drawGreenhouseBuildSite();
             ctx.fillStyle = CANVAS_PALETTE.pastoSombra;
             ctx.fillRect(92, 113, 28, 12);
+        } else if (state.location === 'sheep-hills') {
+            drawSheepHillsBuildings();
         } else if (state.location === 'village') {
             drawBuilding(29, 40, 150, 118, BUILDING_STYLES.smithy, 'HERRERÍA');
             drawBuilding(184, 40, 92, 114, BUILDING_STYLES.house, 'CASA');

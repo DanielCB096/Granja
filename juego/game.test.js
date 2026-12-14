@@ -1592,6 +1592,147 @@ test('la postal del invernadero requiere haber construido esa zona', () => {
     assert.equal(state.discoveredPostcards.includes('postal-invernadero'), true);
 });
 
+test('las Colinas del Rebaño nacen cerradas y conservan la versión principal del guardado', () => {
+    const state = newState();
+
+    assert.equal(state.version, 1);
+    assert.equal(state.saveVersion, 2);
+    assert.deepEqual(state.zoneUnlocks, {
+        sheepHills: false,
+        wetland: false,
+        marketQuarter: false,
+        deepForest: false
+    });
+});
+
+test('la carta del alcalde abre las Colinas del Rebaño y su permiso persiste', () => {
+    const state = newState();
+
+    assert.equal(rules.acceptSheepHillsLetter(state, 'alcalde').code, 'wrong-location');
+    state.location = 'village';
+    assert.equal(rules.acceptSheepHillsLetter(state, 'posadera').code, 'invalid-sender');
+    assert.equal(rules.acceptSheepHillsLetter(state, 'alcalde').code, 'unlocked');
+    assert.equal(state.zoneUnlocks.sheepHills, true);
+    assert.equal(rules.acceptSheepHillsLetter(state, 'alcalde').code, 'already-unlocked');
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.equal(restored.zoneUnlocks.sheepHills, true);
+});
+
+test('el viaje y el registro de visita a las Colinas quedan bloqueados hasta recibir la carta', () => {
+    const state = newState();
+    const player = { ...state.player };
+
+    assert.equal(rules.travelToLocation(state, 'sheep-hills').code, 'locked');
+    assert.equal(state.location, 'farm');
+    assert.deepEqual(state.player, player);
+    assert.equal(rules.recordLocationVisit(state, 'sheep-hills').code, 'locked');
+    assert.equal(state.exploredLocations.includes('sheep-hills'), false);
+
+    state.zoneUnlocks.sheepHills = true;
+    assert.equal(rules.travelToLocation(state, 'sheep-hills').ok, true);
+    assert.equal(state.location, 'sheep-hills');
+});
+
+test('las conexiones de las Colinas del Rebaño llevan a las dos llegadas previstas', () => {
+    const state = newState();
+    state.zoneUnlocks.sheepHills = true;
+
+    assert.deepEqual(rules.MAP_CONNECTIONS.farm['sheep-hills'], { x: 700, y: 158 });
+    assert.deepEqual(rules.MAP_CONNECTIONS['sheep-hills'].farm, { x: 48, y: 158 });
+    assert.equal(rules.travelToLocation(state, 'sheep-hills').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, rules.MAP_CONNECTIONS.farm['sheep-hills']);
+    assert.equal(rules.travelToLocation(state, 'farm').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, rules.MAP_CONNECTIONS['sheep-hills'].farm);
+    assert.deepEqual(rules.MAP_EXITS.farm.find((exit) => exit.destination === 'sheep-hills'), {
+        x: 16, y: 180, destination: 'sheep-hills', label: 'Colinas'
+    });
+    assert.deepEqual(rules.MAP_EXITS['sheep-hills'].find((exit) => exit.destination === 'farm'), {
+        x: 748, y: 180, destination: 'farm', label: 'Granja'
+    });
+});
+
+test('las llegadas a granja y Colinas quedan libres de sus bloqueadores', () => {
+    const farmArrival = rules.MAP_CONNECTIONS['sheep-hills'].farm;
+    const hillsArrival = rules.MAP_CONNECTIONS.farm['sheep-hills'];
+
+    assert.deepEqual(rules.SHEEP_HILLS_BLOCKERS, [
+        { x: 576, y: 48, w: 120, h: 64 },
+        { x: 64, y: 296, w: 104, h: 56 },
+        { x: 240, y: 88, w: 160, h: 10 },
+        { x: 240, y: 240, w: 160, h: 10 },
+        { x: 48, y: 48, w: 32, h: 32 },
+        { x: 176, y: 48, w: 32, h: 32 },
+        { x: 400, y: 48, w: 32, h: 32 },
+        { x: 640, y: 320, w: 32, h: 32 },
+        { x: 448, y: 344, w: 32, h: 32 },
+        { x: 112, y: 344, w: 32, h: 32 }
+    ]);
+    assert.equal(rules.isPlayerBlockedBy(farmArrival.x, farmArrival.y, rules.FARM_STATIC_BLOCKERS), false);
+    assert.equal(rules.isPlayerBlockedBy(hillsArrival.x, hillsArrival.y, rules.SHEEP_HILLS_BLOCKERS), false);
+});
+
+test('un guardado de versión uno migra los campos de zona sin abrirlas', () => {
+    const oldState = newState();
+    oldState.location = 'village';
+    oldState.exploredLocations = ['farm', 'village'];
+    delete oldState.saveVersion;
+    delete oldState.zoneUnlocks;
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.version, 1);
+    assert.equal(restored.saveVersion, 2);
+    assert.deepEqual(restored.zoneUnlocks, {
+        sheepHills: false,
+        wetland: false,
+        marketQuarter: false,
+        deepForest: false
+    });
+    assert.equal(restored.location, 'village');
+    assert.deepEqual(restored.exploredLocations, ['farm', 'village']);
+});
+
+test('una ubicación guardada en Colinas sin permiso vuelve a la granja y se filtra de lo explorado', () => {
+    const oldState = newState();
+    oldState.location = 'sheep-hills';
+    oldState.exploredLocations = ['farm', 'sheep-hills'];
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.location, 'farm');
+    assert.equal(restored.exploredLocations.includes('sheep-hills'), false);
+});
+
+test('el acompañante solo admite rutas a Colinas cuando la carta está desbloqueada', () => {
+    const state = newState();
+    state.exploredLocations.push('sheep-hills');
+
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'sheep-hills').code, 'unreachable');
+    state.zoneUnlocks.sheepHills = true;
+    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'sheep-hills').route, ['farm', 'sheep-hills']);
+
+    const restored = rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues);
+    assert.deepEqual(restored.companion.guidedRoute, ['farm', 'sheep-hills']);
+    restored.zoneUnlocks.sheepHills = false;
+    assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+});
+
+test('el mapa de bolsillo incluye Colinas y ambas salidas', () => {
+    const pocketMap = rules.getPocketMap('sheep-hills');
+    const hills = pocketMap.areas.find((area) => area.id === 'sheep-hills');
+    const state = newState();
+    const marker = rules.addMapMarker(state, { name: 'Pastos', location: 'sheep-hills' });
+
+    assert.ok(hills);
+    assert.deepEqual(hills.exits.map((exit) => exit.destination), ['farm']);
+    assert.deepEqual(pocketMap.areas.find((area) => area.id === 'farm').exits
+        .filter((exit) => exit.destination === 'sheep-hills').map((exit) => exit.destination), ['sheep-hills']);
+    assert.equal(marker.ok, true);
+    assert.deepEqual(rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues)
+        .mapMarkers, [{ id: 'marker-1', name: 'Pastos', location: 'sheep-hills' }]);
+});
+
 test('el mapa de bolsillo refleja la ubicación actual y las salidas de cada zona', () => {
     const pocketMap = rules.getPocketMap('meadow');
 

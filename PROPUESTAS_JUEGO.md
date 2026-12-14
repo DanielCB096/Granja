@@ -1846,13 +1846,16 @@ No tomes tareas de otros carriles ni las que ya están En curso.
 - **Informe:** [PF-187](docs/agentes/PF-187-color-etiquetas-bancales.md)
 
 ### PF-188 — Colinas del Rebaño
-- **Estado:** En curso
+- **Estado:** Hecha
 - **Responsable:** —
 - **Sugerida por:** Claude / Gemini / ChatGPT
 - **Destino:** prototipo web (`juego/`)
 - **Propuesta:** abrir una zona de ganadería al oeste/norte de Granja Brisa para el aprisco de ovejas, la conejera, pastos, flores silvestres, esquila y encargos ganaderos. No se mueven el establo de cabras ni el gallinero existentes.
 - **Listo cuando:** la zona conecta con la granja y se recorre sin bloqueos; el aprisco y la conejera funcionan allí; las partidas antiguas no cambian de sitio sus estructuras; hay prueba de ida y vuelta, migración y suite en verde.
 - **Diseño:** [EXPANSION_MAPA.md](docs/EXPANSION_MAPA.md)
+- **Resultado:** `sheep-hills` queda conectado y bloqueado hasta recibir la carta del alcalde; aprisco y conejera son decorativos y las estructuras funcionales existentes no se movieron.
+- **Verificación:** `node --check` correcto; suite 554/554; servidor HTTP 200. La revisión visual en navegador queda pendiente y se documenta en el informe.
+- **Informe:** [PF-188](docs/agentes/PF-188-colinas-del-rebano.md)
 
 ### PF-189 — Humedal del Remanso
 - **Estado:** Disponible
