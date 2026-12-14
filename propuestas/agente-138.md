@@ -1,0 +1,3 @@
+- **Título:** Conejera de rescate del prado
+- **Qué podrá hacer el jugador:** construir una conejera acogedora para cuidar conejos rescatados del prado, alimentarlos y estrechar su vínculo.
+- **Listo cuando:** los conejos rescatados se distinguen de la fauna silvestre, requieren cuidados sencillos y producen fibra a intervalos; cada rescate y su progreso persisten al guardar y cargar sin duplicarse.

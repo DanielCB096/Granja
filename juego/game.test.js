@@ -7040,6 +7040,99 @@ test('la feria exige estar junto al puesto y conserva solo participaciones váli
         .find((activity) => activity.id === 'harvest').claimed, false);
 });
 
+test('el concurso de calabazas vuelve el día fijo de otoño de cada ciclo', () => {
+    for (const day of [18, 46, 74, 102]) {
+        assert.equal(rules.isPumpkinContestDay(day), true);
+    }
+    for (const day of [0, 17, 19, 21, 28, 45]) {
+        assert.equal(rules.isPumpkinContestDay(day), false);
+    }
+});
+
+test('el concurso consume la calidad presentada y calcula premio por calidad y tamaño', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const pumpkin = cropsById.calabaza.product;
+    state.day = 18;
+    state.location = 'village';
+    state.player = {
+        x: rules.SEASONAL_FAIR_STALL.centerX - 16,
+        y: rules.SEASONAL_FAIR_STALL.centerY - 24
+    };
+    state.inventory[pumpkin.id] = 2;
+    state.cropQualityInventory[pumpkin.id] = { normal: 1, buena: 1, excepcional: 0, dorada: 0 };
+
+    const entry = rules.submitPumpkinContestEntry(state, 'buena', catalog.crops);
+
+    assert.equal(entry.ok, true);
+    assert.equal(entry.sizeKg, 3);
+    assert.equal(entry.reward, Math.ceil(pumpkin.sell * 1.5 * 0.5 + entry.sizeKg * 5));
+    assert.equal(state.inventory[pumpkin.id], 1);
+    assert.deepEqual(state.cropQualityInventory[pumpkin.id], { normal: 1, buena: 0, excepcional: 0, dorada: 0 });
+    assert.equal(state.coins, 24 + entry.reward);
+    assert.deepEqual(state.pumpkinContestAwards, [{ day: 18, qualityId: 'buena', sizeKg: 3, reward: entry.reward }]);
+    assert.equal(rules.getPumpkinContestProgress(state, catalog.crops).claimed, true);
+
+    const repeated = rules.submitPumpkinContestEntry(state, 'normal', catalog.crops);
+    assert.equal(repeated.code, 'already-participated');
+    assert.equal(state.inventory[pumpkin.id], 1);
+});
+
+test('el concurso rechaza fechas, lugar, distancia y calidades sin existencias', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const pumpkinId = cropsById.calabaza.product.id;
+    state.day = 17;
+    assert.equal(rules.submitPumpkinContestEntry(state, 'normal', catalog.crops).code, 'not-contest-day');
+
+    state.day = 18;
+    state.inventory[pumpkinId] = 1;
+    state.location = 'farm';
+    assert.equal(rules.submitPumpkinContestEntry(state, 'normal', catalog.crops).code, 'wrong-location');
+
+    state.location = 'village';
+    state.player = { x: 0, y: 0 };
+    assert.equal(rules.submitPumpkinContestEntry(state, 'normal', catalog.crops).code, 'too-far');
+
+    state.player = {
+        x: rules.SEASONAL_FAIR_STALL.centerX - 16,
+        y: rules.SEASONAL_FAIR_STALL.centerY - 24
+    };
+    assert.equal(rules.submitPumpkinContestEntry(state, 'desconocida', catalog.crops).code, 'invalid-quality');
+    assert.equal(rules.submitPumpkinContestEntry(state, 'buena', catalog.crops).code, 'not-enough-quality');
+
+    state.inventory[pumpkinId] = 0;
+    assert.equal(rules.submitPumpkinContestEntry(state, 'normal', catalog.crops).code, 'not-enough-pumpkins');
+});
+
+test('el historial de premios del concurso persiste y sanea entradas duplicadas o inválidas', () => {
+    const state = rules.createInitialState(catalog.crops);
+    const pumpkinId = cropsById.calabaza.product.id;
+    state.location = 'village';
+    state.player = {
+        x: rules.SEASONAL_FAIR_STALL.centerX - 16,
+        y: rules.SEASONAL_FAIR_STALL.centerY - 24
+    };
+    state.inventory[pumpkinId] = 2;
+    state.cropQualityInventory[pumpkinId] = { normal: 2, buena: 0, excepcional: 0, dorada: 0 };
+    state.day = 18;
+    rules.submitPumpkinContestEntry(state, 'normal', catalog.crops);
+    state.day = 46;
+    rules.submitPumpkinContestEntry(state, 'normal', catalog.crops);
+    const awards = structuredClone(state.pumpkinContestAwards);
+    const savedSlot = rules.createSaveSlot([], state);
+    const savedState = structuredClone(savedSlot.slot.state);
+    savedState.pumpkinContestAwards = awards.concat([
+        awards[0],
+        { day: 19, qualityId: 'normal', sizeKg: 2, reward: 10 },
+        { day: 74, qualityId: 'normal', sizeKg: 2, reward: 10 },
+        { day: 18, qualityId: 'desconocida', sizeKg: 2, reward: 10 }
+    ]);
+
+    const restored = rules.normalizeState(savedState, catalog.crops, evolutions, dialogues);
+
+    assert.deepEqual(restored.pumpkinContestAwards, awards);
+    assert.deepEqual(rules.getPumpkinContestProgress(restored, catalog.crops).history, awards);
+});
+
 test('la vitrina acepta cultivos y platos, consume uno y conserva la calidad de cosecha', () => {
     const state = newState();
     state.location = 'village';
