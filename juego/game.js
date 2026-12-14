@@ -33,6 +33,9 @@
     const MAX_DECORATION_NAME_LENGTH = 24;
     const DECORATION_NAME_INTERACTION_RANGE = 56;
     const MAX_MAP_MARKERS = 3;
+    const MAX_COMPANION_GUIDED_WALK_AREAS = 4;
+    const COMPANION_FOLLOWER_SPEED = 155;
+    const COMPANION_FOLLOWER_STEP = 4;
     const MAX_MAP_MARKER_NAME_LENGTH = 40;
     const MAX_DAY_ALARMS = 3;
     const MAX_DAY_ALARM_TEXT_LENGTH = 80;
@@ -1297,6 +1300,125 @@
             { x: 20, y: 352, destination: 'meadow', label: 'Prado' }
         ]
     };
+
+    function findCompanionGuidedWalkRoute(state, destination) {
+        if (!state || !Array.isArray(state.exploredLocations) || !Object.hasOwn(MAP_EXITS, state.location) ||
+            !Object.hasOwn(MAP_EXITS, destination)) {
+            return null;
+        }
+        const explored = new Set(state.exploredLocations);
+        if (!explored.has(state.location) || !explored.has(destination)) {
+            return null;
+        }
+        const canVisit = (location) =>
+            (location !== 'greenhouse' || state.greenhouseBuilt === true) &&
+            (location !== 'meadow-riverbank' || state.meadowBridgeRepaired === true);
+        const pending = [[state.location]];
+        while (pending.length > 0) {
+            const route = pending.shift();
+            const current = route[route.length - 1];
+            if (current === destination) {
+                return route.length > 1 ? route : null;
+            }
+            if (route.length >= MAX_COMPANION_GUIDED_WALK_AREAS) {
+                continue;
+            }
+            for (const exit of MAP_EXITS[current]) {
+                if (!explored.has(exit.destination) || !canVisit(exit.destination) || route.includes(exit.destination)) {
+                    continue;
+                }
+                pending.push([...route, exit.destination]);
+            }
+        }
+        return null;
+    }
+
+    function getCompanionGuidedWalkOptions(state) {
+        if (!state || !Array.isArray(state.exploredLocations)) {
+            return [];
+        }
+        return Object.keys(MAP_EXITS).flatMap((destination) => {
+            const route = findCompanionGuidedWalkRoute(state, destination);
+            return route ? [{ destination, name: LOCATION_NAMES[destination], route }] : [];
+        });
+    }
+
+    function setCompanionGuidedWalkRoute(state, destination) {
+        if (!state || !state.companion || !Array.isArray(state.exploredLocations)) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        if (!Object.hasOwn(LOCATION_NAMES, destination)) {
+            return { ok: false, code: 'invalid-location' };
+        }
+        if (destination === state.location) {
+            return { ok: false, code: 'already-here' };
+        }
+        if (!state.exploredLocations.includes(destination)) {
+            return { ok: false, code: 'not-explored' };
+        }
+        const route = findCompanionGuidedWalkRoute(state, destination);
+        if (!route) {
+            return { ok: false, code: 'unreachable' };
+        }
+        state.companion.guidedRoute = route;
+        return { ok: true, code: 'route-set', route: [...route] };
+    }
+
+    function cancelCompanionGuidedWalk(state) {
+        if (!state || !state.companion) {
+            return { ok: false, code: 'invalid-state' };
+        }
+        state.companion.guidedRoute = [];
+        return { ok: true, code: 'cancelled' };
+    }
+
+    function normalizeCompanionGuidedWalkRoute(rawRoute, state) {
+        if (!Array.isArray(rawRoute) || rawRoute.length < 2 || rawRoute.length > MAX_COMPANION_GUIDED_WALK_AREAS ||
+            !state || !Array.isArray(state.exploredLocations)) {
+            return [];
+        }
+        const route = [];
+        for (const location of rawRoute) {
+            const previous = route[route.length - 1];
+            if (!Object.hasOwn(MAP_EXITS, location) || !state.exploredLocations.includes(location) ||
+                route.includes(location) ||
+                (location === 'meadow-riverbank' && state.meadowBridgeRepaired !== true) ||
+                (previous && !MAP_EXITS[previous].some((exit) => exit.destination === location))) {
+                return [];
+            }
+            route.push(location);
+        }
+        return route;
+    }
+
+    function moveCompanionToward(position, target, delta, isBlockedAt = () => false) {
+        if (!position || !target || !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
+            !Number.isFinite(target.x) || !Number.isFinite(target.y) || !Number.isFinite(delta) || delta <= 0) {
+            return position && Number.isFinite(position.x) && Number.isFinite(position.y)
+                ? { x: position.x, y: position.y }
+                : { x: 0, y: 0 };
+        }
+        const distance = Math.hypot(target.x - position.x, target.y - position.y);
+        if (distance === 0) {
+            return { x: position.x, y: position.y };
+        }
+        const travelDistance = Math.min(distance, Math.min(delta, 0.1) * COMPANION_FOLLOWER_SPEED);
+        const steps = Math.ceil(travelDistance / COMPANION_FOLLOWER_STEP);
+        const stepX = (target.x - position.x) * travelDistance / distance / steps;
+        const stepY = (target.y - position.y) * travelDistance / distance / steps;
+        const nextPosition = { x: position.x, y: position.y };
+        const blocked = typeof isBlockedAt === 'function' ? isBlockedAt : () => false;
+        for (let step = 0; step < steps; step += 1) {
+            if (!blocked(nextPosition.x + stepX, nextPosition.y)) {
+                nextPosition.x += stepX;
+            }
+            if (!blocked(nextPosition.x, nextPosition.y + stepY)) {
+                nextPosition.y += stepY;
+            }
+        }
+        return nextPosition;
+    }
+
     function normalizeMapMarkers(rawMarkers) {
         if (!Array.isArray(rawMarkers)) {
             return [];
@@ -4719,6 +4841,7 @@
                 species: 'brota',
                 days: 0,
                 task: 'none',
+                guidedRoute: [],
                 weatherAffinityLastDay: null,
                 bond: 0,
                 careLastDay: null
@@ -11100,6 +11223,7 @@
                 species: raw.companion.species,
                 days: Number.isInteger(raw.companion.days) ? Math.max(0, raw.companion.days) : 0,
                 task: 'none',
+                guidedRoute: [],
                 weatherAffinityLastDay: Number.isInteger(raw.companion.weatherAffinityLastDay) &&
                     raw.companion.weatherAffinityLastDay > 0 && raw.companion.weatherAffinityLastDay <= state.day
                     ? raw.companion.weatherAffinityLastDay
@@ -11117,6 +11241,9 @@
         state.companion.task = isCompanionTaskUnlocked(state, savedCompanionTask, evolutionData)
             ? savedCompanionTask
             : 'none';
+        state.companion.guidedRoute = normalizeCompanionGuidedWalkRoute(
+            raw.companion && raw.companion.guidedRoute, state
+        );
         state.discoveredCreatures = Array.isArray(raw.discoveredCreatures)
             ? [...new Set(raw.discoveredCreatures.filter((speciesId) => discoveredSpeciesIds.has(speciesId)))]
             : [];
@@ -12195,6 +12322,7 @@
         mineMineral,
         openGeode,
         getCompanionReaction,
+        getCompanionGuidedWalkOptions,
         isCompanionTaskUnlocked,
         getGrowthStage,
         getCropCalendar,
@@ -12259,6 +12387,9 @@
         selectHouseFurniture,
         selectOutfit,
         selectDialogue,
+        cancelCompanionGuidedWalk,
+        moveCompanionToward,
+        setCompanionGuidedWalkRoute,
         setCompanionTask,
         setFarmName,
         shareMealWithCompanion,
@@ -12332,6 +12463,11 @@
         pocketMapPanel: document.getElementById('pocket-map-panel'),
         pocketMapCurrent: document.getElementById('pocket-map-current'),
         pocketMapAreas: document.getElementById('pocket-map-areas'),
+        companionGuidedWalkForm: document.getElementById('companion-guided-walk-form'),
+        companionGuidedWalkDestination: document.getElementById('companion-guided-walk-destination'),
+        companionGuidedWalkStartButton: document.getElementById('companion-guided-walk-start'),
+        companionGuidedWalkCancelButton: document.getElementById('companion-guided-walk-cancel'),
+        companionGuidedWalkStatus: document.getElementById('companion-guided-walk-status'),
         pocketMapMarkerForm: document.getElementById('pocket-map-marker-form'),
         pocketMapMarkerName: document.getElementById('pocket-map-marker-name'),
         pocketMapMarkerLocation: document.getElementById('pocket-map-marker-location'),
@@ -13365,10 +13501,73 @@
         ui.dayAlarmsOpenButton.focus();
     }
 
+    function renderCompanionGuidedWalk() {
+        const options = rules.getCompanionGuidedWalkOptions(state);
+        const route = Array.isArray(state.companion.guidedRoute) ? state.companion.guidedRoute : [];
+        const preferredDestination = ui.companionGuidedWalkDestination.value || route[route.length - 1] || '';
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = options.length > 0 ? 'Elige una zona alcanzable' : 'Explora más zonas primero';
+        ui.companionGuidedWalkDestination.replaceChildren(placeholder);
+        for (const option of options) {
+            const destination = document.createElement('option');
+            destination.value = option.destination;
+            destination.textContent = option.name;
+            ui.companionGuidedWalkDestination.append(destination);
+        }
+        ui.companionGuidedWalkDestination.value = options.some((option) =>
+            option.destination === preferredDestination) ? preferredDestination : '';
+        ui.companionGuidedWalkStartButton.disabled = options.length === 0 || !ui.companionGuidedWalkDestination.value;
+        ui.companionGuidedWalkCancelButton.hidden = route.length < 2;
+
+        if (route.length < 2) {
+            ui.companionGuidedWalkStatus.textContent = options.length > 0
+                ? 'Elige un destino para planificar un paseo corto con Brota.'
+                : 'Explora zonas conectadas para desbloquear destinos de paseo.';
+            return;
+        }
+        const routeName = route.map((location) => rules.LOCATION_NAMES[location] || location).join(' → ');
+        const currentIndex = route.indexOf(state.location);
+        if (currentIndex === route.length - 1) {
+            ui.companionGuidedWalkStatus.textContent = `Paseo completado: ${routeName}. La ruta queda guardada.`;
+        } else if (currentIndex >= 0) {
+            const nextStop = rules.LOCATION_NAMES[route[currentIndex + 1]] || route[currentIndex + 1];
+            ui.companionGuidedWalkStatus.textContent = `Ruta: ${routeName}. Siguiente parada: ${nextStop}; Brota te acompaña.`;
+        } else {
+            ui.companionGuidedWalkStatus.textContent = `Ruta: ${routeName}. Te has desviado; Brota sigue a tu lado.`;
+        }
+    }
+
+    function startCompanionGuidedWalk(event) {
+        event.preventDefault();
+        const result = rules.setCompanionGuidedWalkRoute(state, ui.companionGuidedWalkDestination.value);
+        if (!result.ok) {
+            ui.companionGuidedWalkStatus.textContent = result.code === 'not-explored'
+                ? 'Primero visita esa zona para incluirla en el paseo.'
+                : 'Elige una zona explorada que pueda alcanzarse por los senderos conocidos.';
+            return;
+        }
+        saveGame();
+        renderPocketMap();
+        const routeName = result.route.map((location) => rules.LOCATION_NAMES[location] || location).join(' → ');
+        showToast(`Paseo planificado: ${routeName}. Brota te acompañará.`);
+    }
+
+    function cancelCompanionGuidedWalkFromMap() {
+        const result = rules.cancelCompanionGuidedWalk(state);
+        if (!result.ok) {
+            return;
+        }
+        saveGame();
+        renderPocketMap();
+        showToast('Paseo cancelado. Brota seguirá acompañándote.');
+    }
+
     function renderPocketMap() {
         const pocketMap = rules.getPocketMap(state.location, state.mapMarkers);
         ui.pocketMapCurrent.textContent = `Ubicación actual: ${pocketMap.currentName}.`;
         ui.pocketMapAreas.replaceChildren();
+        renderCompanionGuidedWalk();
         renderPocketMapMarkerForm();
 
         for (const area of pocketMap.areas) {
@@ -20404,9 +20603,12 @@
         } else if (player.direction === 3) {
             targetX = player.x - 25;
         }
-        const blend = Math.min(1, delta * 4.5);
-        follower.x += (targetX - follower.x) * blend;
-        follower.y += (targetY - follower.y) * blend;
+        follower = rules.moveCompanionToward(
+            follower,
+            { x: targetX, y: targetY },
+            delta,
+            (x, y) => collidesAt(x, y)
+        );
     }
 
     function updateSharedMeal(delta) {
@@ -24032,6 +24234,11 @@
         });
         ui.pocketMapOpenButton.addEventListener('click', openPocketMap);
         ui.pocketMapCloseButton.addEventListener('click', closePocketMap);
+        ui.companionGuidedWalkForm.addEventListener('submit', startCompanionGuidedWalk);
+        ui.companionGuidedWalkDestination.addEventListener('change', () => {
+            ui.companionGuidedWalkStartButton.disabled = !ui.companionGuidedWalkDestination.value;
+        });
+        ui.companionGuidedWalkCancelButton.addEventListener('click', cancelCompanionGuidedWalkFromMap);
         ui.weatherJournalOpenButton.addEventListener('click', openWeatherJournal);
         ui.weatherJournalCloseButton.addEventListener('click', closeWeatherJournal);
         ui.cropRotationJournalOpenButton.addEventListener('click', openCropRotationJournal);

@@ -283,6 +283,13 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .controls-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; }
 .controls-message { min-height: 1.3em; margin: 0; color: #657766; font-size: 0.84rem; }
 .pocket-map-current { flex: 0 0 auto; margin: 0; color: #536857; font-size: 0.9rem; font-weight: 800; }
+.companion-guided-walk-form { flex: 0 0 auto; display: grid; gap: 7px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #f5f8ee; }
+.companion-guided-walk-form label { display: grid; gap: 4px; color: #315640; font-size: 0.8rem; font-weight: 800; }
+.companion-guided-walk-form select { min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
+.companion-guided-walk-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.companion-guided-walk-actions button { padding: 7px 10px; font-size: 0.78rem; }
+.companion-guided-walk-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
+.companion-guided-walk-status, .companion-guided-walk-help { min-height: 1.2em; margin: 0; color: #657766; font-size: 0.76rem; line-height: 1.4; }
 .pocket-map-marker-form { flex: 0 0 auto; display: grid; gap: 8px; border: 1px solid #dfe7d8; border-radius: 10px; padding: 10px; background: #fbfcf5; }
 .pocket-map-marker-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
 .pocket-map-marker-fields label { display: grid; gap: 4px; color: #536857; font-size: 0.78rem; font-weight: 800; }
@@ -696,7 +703,7 @@ body.alto-contraste {
   background: #fff;
   color: #000;
 }
-body.alto-contraste :is(.status-bar, .side-card, .overlay-panel, dialog, .canvas-frame, .toast, .accessibility-settings, .audio-settings, .control-binding, .pocket-map-area, .pocket-map-marker-form, .farm-name-form) {
+body.alto-contraste :is(.status-bar, .side-card, .overlay-panel, dialog, .canvas-frame, .toast, .accessibility-settings, .audio-settings, .control-binding, .pocket-map-area, .companion-guided-walk-form, .pocket-map-marker-form, .farm-name-form) {
   border: 2px solid #000 !important;
   background: #fff !important;
   color: #000 !important;

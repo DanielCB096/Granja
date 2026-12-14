@@ -809,6 +809,17 @@
             <button id="pocket-map-close" class="quiet-button" type="button" aria-label="Cerrar mapa">Cerrar</button>
           </div>
           <p id="pocket-map-current" class="pocket-map-current" aria-live="polite"></p>
+          <form id="companion-guided-walk-form" class="companion-guided-walk-form" aria-label="Planificar un paseo con Brota">
+            <label for="companion-guided-walk-destination">Paseo guiado con Brota
+              <select id="companion-guided-walk-destination"></select>
+            </label>
+            <div class="companion-guided-walk-actions">
+              <button id="companion-guided-walk-start" class="action-button" type="submit">Planificar paseo</button>
+              <button id="companion-guided-walk-cancel" class="quiet-button" type="button" hidden>Cancelar paseo</button>
+            </div>
+            <p id="companion-guided-walk-status" class="companion-guided-walk-status" aria-live="polite"></p>
+            <p class="companion-guided-walk-help">Solo aparecen destinos explorados y alcanzables en un recorrido corto. Guía a la granjera por la ruta y Brota la seguirá.</p>
+          </form>
           <form id="pocket-map-marker-form" class="pocket-map-marker-form" aria-label="Gestionar señales personales">
             <div class="pocket-map-marker-fields">
               <label for="pocket-map-marker-name">Nombre de la señal
