@@ -18788,7 +18788,8 @@
             return;
         }
         if (dialogue) {
-            ui.prompt.textContent = 'Pulsa E para continuar la conversación.';
+            const total = dialogue.selected.lines.length;
+            ui.prompt.textContent = `Mensaje ${Math.min(dialogue.index + 1, total)}/${total} · pulsa E para continuar la conversación.`;
             return;
         }
         if (shopOpen) {
@@ -19490,6 +19491,13 @@
         if (state.location === 'farm' && distanceTo(GREENHOUSE_BUILD_SITE.x, GREENHOUSE_BUILD_SITE.y) < 52) {
             return { type: 'greenhouse-project' };
         }
+        if (state.location === 'farm' && !(state.flags && state.flags.primera_charla)) {
+            const granjeroCerca = getCurrentNpcLayout().find((npc) => npc.id === 'granjero' && npc.location === 'farm' &&
+                distanceTo(npc.x + 16, npc.y + 24) < 72);
+            if (granjeroCerca) {
+                return { type: 'npc', id: 'granjero' };
+            }
+        }
         if (state.location === 'farm' &&
             distanceTo(FARM_MAILBOX_POSITION.centerX, FARM_MAILBOX_POSITION.centerY) < FARM_MAILBOX_POSITION.interactionRadius) {
             const nearbyNpc = findNearbyNpc(
@@ -19969,6 +19977,7 @@
         }
 
         const isTheater = dialogue.theater === true;
+        const acciones = dialogue.selected.actions;
         const shouldOpenShop = applyDialogueEffects(dialogue.selected.actions);
         const learnedRecipes = isTheater ? [] : rules.discoverCookingRecipesFromConversation(state, dialogue.npc.id);
         dialogue = null;
@@ -19977,6 +19986,14 @@
         saveGame();
         if (learnedRecipes.length > 0) {
             showToast(`Receta aprendida: ${learnedRecipes.map((recipe) => recipe.name).join(', ')}.`);
+        }
+        const entregados = isTheater ? [] : acciones.filter((action) => action.type === 'give_item');
+        if (entregados.length > 0) {
+            const nombres = entregados.map((action) => {
+                const cultivo = data.crops.find((crop) => crop.seed && crop.seed.id === action.key);
+                return `${action.value} × ${cultivo ? cultivo.seed.name.toLowerCase() : action.key}`;
+            });
+            showToast(`Recibiste ${nombres.join(', ')}.`);
         }
         if (shouldOpenShop) {
             openShop();
