@@ -27,6 +27,7 @@
     });
     const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'];
     const WORLD = { width: 768, height: 448, tile: 32 };
+    const BUILDING_SHADOW_OFFSET = Object.freeze({ x: 6, y: 4 });
     const MAX_PLOT_NAME_LENGTH = 12;
     const MAX_SNAIL_NICKNAME_LENGTH = 12;
     const MAX_DECORATION_NAME_LENGTH = 24;
@@ -11324,6 +11325,8 @@
         BUILDING_RENDER_METRICS,
         BUILDING_STYLES,
         SEASON_GROUND_PALETTES,
+        BUILDING_SHADOW_OFFSET,
+        getShadowEllipseRows,
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
         DEFAULT_CONTROL_SETTINGS,
@@ -19785,6 +19788,7 @@
 
     function drawMeadowBridge() {
         const { x, y, w, h } = MEADOW_BRIDGE_BLOCKER;
+        drawShadowEllipse(x + w / 2, y + h + 5, w / 2 + 4, 4);
         ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
         ctx.fillRect(x - 4, y - 5, w + 8, 5);
         ctx.fillRect(x - 4, y + h, w + 8, 5);
@@ -19810,6 +19814,7 @@
 
     function drawMeadowRiverbankLandmark() {
         const { x, y, name } = MEADOW_RIVERBANK_LANDMARK;
+        drawShadowEllipse(x, y + 17, 25, 4);
         ctx.fillStyle = CANVAS_PALETTE.tierraOscura;
         ctx.fillRect(x - 24, y + 13, 48, 5);
         ctx.fillStyle = CANVAS_PALETTE.piedra;
@@ -20175,6 +20180,36 @@
         ctx.fillText('CASA DE LA ABUELA', 384, 58);
     }
 
+    function getShadowEllipseRows(radiusX, radiusY) {
+        const horizontalRadius = Math.max(1, Math.floor(Math.abs(Number(radiusX)) || 1));
+        const verticalRadius = Math.max(1, Math.floor(Math.abs(Number(radiusY)) || 1));
+        return Array.from({ length: verticalRadius * 2 + 1 }, (_, index) => {
+            const y = index - verticalRadius;
+            const radiusAtY = horizontalRadius * Math.sqrt(Math.max(0, 1 - (y / verticalRadius) ** 2));
+            return { y, halfWidth: Math.floor(radiusAtY) };
+        });
+    }
+
+    function drawShadowEllipse(centerX, centerY, radiusX, radiusY, offsetX = 0, offsetY = 0) {
+        const x = Math.round(centerX + offsetX);
+        const y = Math.round(centerY + offsetY);
+        ctx.save();
+        ctx.globalAlpha = 0.34;
+        ctx.fillStyle = CANVAS_PALETTE.tierraOscura;
+        for (const row of getShadowEllipseRows(radiusX, radiusY)) {
+            ctx.fillRect(x - row.halfWidth, y + row.y, row.halfWidth * 2 + 1, 1);
+        }
+        ctx.restore();
+    }
+
+    function drawEntityShadow(x, y, radiusX = 11, radiusY = 3) {
+        drawShadowEllipse(x + 16, y + 29, radiusX, radiusY);
+    }
+
+    function drawBuildingShadow(centerX, centerY, radiusX, radiusY) {
+        drawShadowEllipse(centerX, centerY, radiusX, radiusY, BUILDING_SHADOW_OFFSET.x, BUILDING_SHADOW_OFFSET.y);
+    }
+
     function drawBuilding(x, y, width, height, colors, label) {
         const metrics = BUILDING_RENDER_METRICS;
         const roofHeight = Math.round(height * metrics.roofRatio);
@@ -20184,7 +20219,6 @@
         const wallHeight = foundationY - wallTop;
         const centerX = x + Math.floor(width / 2);
         const roofHalfWidth = Math.floor(width / 2) + metrics.eaveOverhang;
-
         ctx.save();
         ctx.globalAlpha = 0.24;
         ctx.fillStyle = CANVAS_PALETTE.pastoProfundo;
@@ -20328,6 +20362,7 @@
     function drawFarmMonument() {
         const stage = rules.getFarmMonumentProgress(state).stage;
         const { x, y } = FARM_MONUMENT_POSITION;
+        drawShadowEllipse(x + 24, y + 53, 23, 4);
         ctx.fillStyle = '#6e604a';
         ctx.fillRect(x + 2, y + 46, 44, 8);
         ctx.fillStyle = stage >= 1 ? '#c1ae81' : '#928573';
@@ -20361,6 +20396,7 @@
 
     function drawFarmStorageChest() {
         const { x, y, w, h } = FARM_STORAGE_CHEST;
+        drawShadowEllipse(x + w / 2, y + h + 1, w / 2 + 2, 3);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x - 2, y + h - 2, w + 4, 5);
         ctx.fillStyle = '#714a2e';
@@ -20381,6 +20417,7 @@
 
     function drawFarmMailbox() {
         const { x, y } = FARM_MAILBOX_POSITION;
+        drawShadowEllipse(x + 13, y + 31, 14, 3);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x + 5, y + 26, 18, 4);
         ctx.fillStyle = '#76523a';
@@ -20411,6 +20448,7 @@
     function drawRainwaterTank() {
         const { x, y } = RAINWATER_TANK_POSITION;
         const progress = rules.getRainwaterTankProgress(state);
+        drawBuildingShadow(x + 16, y + 33, 18, 4);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x - 2, y + 27, 36, 5);
         if (progress.built) {
@@ -20450,6 +20488,7 @@
 
     function drawWeatherStation() {
         const { x, y } = WEATHER_STATION_POSITION;
+        drawBuildingShadow(x + 16, y + 33, 18, 4);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x - 2, y + 27, 36, 5);
         if (state.weatherStationBuilt) {
@@ -20492,6 +20531,7 @@
 
     function drawVillageMealTable() {
         const { x, y, width, height } = VILLAGE_MEAL_TABLE;
+        drawShadowEllipse(x + width / 2, y + height + 4, width / 2 + 5, 4);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x - 4, y + height - 1, width + 8, 4);
         ctx.fillStyle = '#795235';
@@ -20518,6 +20558,7 @@
     function drawVillageHarvestShowcase() {
         const { x, y, width, height, centerX } = VILLAGE_HARVEST_SHOWCASE;
         const progress = rules.getHarvestShowcaseProgress(state, data.crops);
+        drawShadowEllipse(centerX, y + height + 4, width / 2 + 5, 4);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x - 4, y + height - 1, width + 8, 4);
         ctx.fillStyle = '#795235';
@@ -20560,6 +20601,7 @@
 
     function drawVillageRumorBoard() {
         const { x, y, width, height, centerX } = VILLAGE_RUMOR_BOARD;
+        drawShadowEllipse(centerX, y + height + 4, width / 2 + 4, 4);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x - 3, y + height - 2, width + 6, 4);
         ctx.fillStyle = '#704a2e';
@@ -20586,6 +20628,7 @@
 
     function drawVillageBarterStall() {
         const { x, y, width } = VILLAGE_BARTER_STALL;
+        drawBuildingShadow(x + width / 2, y + 39, width / 2 + 8, 5);
         ctx.fillStyle = '#704b35';
         ctx.fillRect(x - 7, y + 15, width + 14, 23);
         ctx.fillStyle = '#d4a450';
@@ -20605,6 +20648,7 @@
             return;
         }
         const { x, y, width, centerX } = SEASONAL_FAIR_STALL;
+        drawBuildingShadow(centerX, y + 38, width / 2 + 4, 5);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x - 4, y + 34, width + 8, 4);
         ctx.fillStyle = '#704b35';
@@ -20634,6 +20678,7 @@
             return;
         }
         const { x, y, width, centerX } = VILLAGE_TRAVELING_THEATER;
+        drawBuildingShadow(centerX, y + 42, width / 2 + 5, 5);
         ctx.fillStyle = '#4d6243';
         ctx.fillRect(x - 4, y + 37, width + 8, 4);
         ctx.fillStyle = '#704b35';
@@ -20663,6 +20708,7 @@
         const target = findInteractionTarget();
         for (const spot of REST_SPOTS.filter((item) => item.location === state.location)) {
             if (spot.type === 'bench') {
+                drawShadowEllipse(spot.x, spot.drawY + 16, 20, 4);
                 ctx.fillStyle = '#624630';
                 ctx.fillRect(spot.drawX - 2, spot.drawY + 13, 36, 3);
                 ctx.fillStyle = '#8b5d3d';
@@ -20725,6 +20771,7 @@
             return;
         }
         const { x, y, width, centerX } = VILLAGE_TRAVELING_MERCHANT_STALL;
+        drawBuildingShadow(centerX, y + 38, width / 2 + 4, 5);
         ctx.fillStyle = '#63794d';
         ctx.fillRect(x - 4, y + 34, width + 8, 4);
         ctx.fillStyle = '#704b35';
@@ -20751,6 +20798,7 @@
     function drawFarmSeedPress() {
         const { x, y } = FARM_SEED_PRESS_SITE;
         const progress = rules.getSeedPressProgress(state, cropsById);
+        drawBuildingShadow(x, y + 2, 22, 4);
         ctx.fillStyle = '#73533b';
         ctx.fillRect(x - 18, y - 16, 36, 5);
         ctx.fillStyle = progress.built ? '#9a7048' : '#826344';
@@ -20783,6 +20831,7 @@
     function drawFarmFruitNursery() {
         const { x, y } = FARM_FRUIT_NURSERY_SITE;
         const built = state.fruitNurseryBuilt === true;
+        drawBuildingShadow(x, y + 14, 28, 5);
         ctx.fillStyle = '#6e4c34';
         ctx.beginPath();
         ctx.ellipse(x, y + 3, 26, 10, 0, 0, Math.PI * 2);
@@ -20834,6 +20883,7 @@
         const { x, y } = FISH_POND_SITE;
         const pond = state.fishPond;
         const population = Object.values(pond.population).reduce((total, count) => total + count, 0);
+        drawShadowEllipse(x + 6, y + 25, 36, 5);
         ctx.fillStyle = '#624b34';
         ctx.beginPath();
         ctx.ellipse(x, y + 3, 38, 23, 0, 0, Math.PI * 2);
@@ -20955,6 +21005,7 @@
 
     function drawSnailRaceStall() {
         const { centerX: x, centerY: y } = SNAIL_RACE_STALL;
+        drawBuildingShadow(x + 6, y + 23, 46, 5);
         ctx.fillStyle = '#725238';
         ctx.beginPath();
         ctx.ellipse(x, y, 44, 18, 0, 0, Math.PI * 2);
@@ -20999,6 +21050,7 @@
     function drawGreenhouseBuildSite() {
         const progress = rules.getGreenhouseProgress(state);
         const { x, y } = GREENHOUSE_BUILD_SITE;
+        drawBuildingShadow(x + 6, y + 20, 15, 4);
         ctx.fillStyle = '#624b34';
         ctx.fillRect(x - 12, y - 16, 24, 21);
         ctx.fillStyle = progress.built ? '#cce4bd' : '#f1dda5';
@@ -21113,6 +21165,7 @@
         } else if (state.location === 'meadow-riverbank') {
             drawMeadowRiverbankLandmark();
         } else if (state.location === 'forest') {
+            drawShadowEllipse(588, 249, 42, 5);
             ctx.fillStyle = CANVAS_PALETTE.bosque;
             ctx.fillRect(530, 218, 112, 6);
             ctx.fillRect(542, 230, 88, 6);
@@ -21127,6 +21180,7 @@
             ctx.textAlign = 'center';
             ctx.fillText('MANANTIAL', 588, 210);
         } else if (state.location === 'lookout') {
+            drawShadowEllipse(384, 230, 25, 4);
             ctx.fillStyle = CANVAS_PALETTE.maderaOscura;
             ctx.fillRect(363, 218, 42, 8);
             ctx.fillRect(376, 205, 5, 16);
@@ -21348,6 +21402,7 @@
             : LOCATION_DECORATIONS[state.location] || [];
         const target = findInteractionTarget();
         for (const prop of decorations) {
+            drawEntityShadow(prop.x, prop.y, 13, 4);
             if (prop.id === 'caja_nido') {
                 drawNestBox(prop);
                 drawDecorationNamePlate(prop);
@@ -21436,6 +21491,7 @@
             const ready = state.wildResourceReadyDays[resource.id] <= state.day;
             const x = resource.x;
             const y = resource.y;
+            drawShadowEllipse(x, y + 8, 8, 3);
             ctx.fillStyle = ready ? '#72864f' : '#8b897a';
             ctx.fillRect(x - 8, y + 5, 16, 3);
             if (ready && resource.art === 'mud') {
@@ -21507,6 +21563,7 @@
             const x = vein.x;
             const y = vein.y;
             const copper = vein.mineralId === 'mineral_cobre';
+            drawShadowEllipse(x + 2, y + 10, 14, 4);
             ctx.fillStyle = '#514c49';
             ctx.fillRect(x - 13, y + 3, 26, 10);
             ctx.fillRect(x - 9, y - 3, 19, 10);
@@ -21579,6 +21636,7 @@
         for (const furniture of state.houseFurniture || []) {
             const definition = HOUSE_FURNITURE_DEFINITIONS.find((item) => item.id === furniture.id);
             if (definition) {
+                drawEntityShadow(furniture.x, furniture.y, 13, 4);
                 drawHouseFurnitureItem(definition, furniture);
             }
         }
@@ -21680,6 +21738,7 @@
                 const crop = cropById(plot.cropId);
                 const image = assets.crops[plot.cropId];
                 const stage = rules.getGrowthStage(plot, crop, getEffectiveGrowthHours(state, index, plot));
+                drawShadowEllipse(position.x + 16, position.y + 29, 11, 3);
                 if (crop.fruitTree) {
                     drawFruitTree(position.x, position.y, crop, stage,
                         isPlotReadyToHarvest(state, index, cropsById));
@@ -21827,6 +21886,7 @@
     function drawNpc(npc) {
         const dataForNpc = findNpcData(npc.id);
         const image = assets.npcs[npc.spriteId || npc.id];
+        drawEntityShadow(npc.x, npc.y);
         drawCharacter(image, npc.x, npc.y, npc.direction || 0, Boolean(npc.walking));
         if (rules.isNpcBirthday(npc.id, state.day)) {
             ctx.fillStyle = '#d95d54';
@@ -21895,6 +21955,7 @@
 
     function drawCompanion() {
         const image = assets.creatures[state.companion.species];
+        drawEntityShadow(follower.x, follower.y, 12, 4);
         if (image) {
             const frame = Math.floor(animationTime * 2) % 2;
             drawSprite(image, follower.x, follower.y, frame * 32, 0, 32, 32, 32, 32);
@@ -22233,6 +22294,7 @@
     function drawRainbowCreature() {
         const { x, y } = RAINBOW_CREATURE_POSITION;
         const image = assets.creatures[RAINBOW_CREATURE_ID];
+        drawEntityShadow(x, y, 13, 4);
         if (image) {
             drawSprite(image, x, y, 0, 0, 32, 32, 32, 32);
         } else {
@@ -22405,6 +22467,7 @@
             }
         }
         drawCompanion();
+        drawEntityShadow(state.player.x, state.player.y);
         drawCharacter(assets.player, state.player.x, state.player.y, state.player.direction || 0, state.player.walking);
         drawPlayerOutfit();
         if (fishingChallenge) {
