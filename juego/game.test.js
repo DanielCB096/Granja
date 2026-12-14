@@ -1511,6 +1511,37 @@ test('los marcadores del mapa se normalizan y sobreviven al guardar y cargar', (
     assert.deepEqual(rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).mapMarkers, []);
 });
 
+test('la carta celeste solo muestra hallazgos y consultar no cambia el reloj', () => {
+    const state = newState();
+    const constellation = rules.CONSTELLATION_DEFINITIONS[1];
+    state.day = 8;
+    state.hour = 19.5;
+    state.observedConstellations = [constellation.id, 'constelacion-inexistente', constellation.id];
+
+    const chart = rules.getCelestialChart(state);
+
+    assert.deepEqual(chart, [{
+        id: constellation.id,
+        name: constellation.name,
+        seasonIds: ['verano', 'otono'],
+        seasonNames: ['Verano', 'Otoño'],
+        fromHour: 20,
+        untilHour: 21,
+        pattern: [[360, 77], [382, 98], [408, 76], [431, 102]]
+    }]);
+    assert.equal(state.day, 8);
+    assert.equal(state.hour, 19.5);
+    assert.deepEqual(state.observedConstellations,
+        [constellation.id, 'constelacion-inexistente', constellation.id]);
+});
+
+test('la carta celeste solo está disponible junto al telescopio y pausa el reloj', () => {
+    assert.match(htmlSource, /id="celestial-chart-open"[^>]*hidden/);
+    assert.match(htmlSource, /id="celestial-chart-panel"/);
+    assert.match(gameSource, /function openCelestialChart\(\)/);
+    assert.match(gameSource, /celestialChartOpen \|\| daySummaryOpen/);
+});
+
 test('las constelaciones solo se observan en su horario y una vez cada una', () => {
     const state = newState();
     state.location = 'lookout';
@@ -1524,11 +1555,15 @@ test('las constelaciones solo se observan en su horario y una vez cada una', () 
     assert.equal(rules.observeConstellation(state, seed.id).code, 'observed');
     assert.equal(rules.observeConstellation(state, seed.id).code, 'already-observed');
 
+    state.day = 8;
     state.hour = river.fromHour;
     assert.equal(rules.observeConstellation(state, river.id).code, 'observed');
+    state.day = 15;
     state.hour = fox.fromHour;
     assert.equal(rules.observeConstellation(state, fox.id).code, 'observed');
     assert.deepEqual(state.observedConstellations, [seed.id, river.id, fox.id]);
+    assert.equal(rules.getVisibleConstellation({ ...state, day: 22, hour: seed.fromHour }), null);
+    assert.equal(rules.observeConstellation({ ...state, day: 22, hour: seed.fromHour }, seed.id).code, 'not-visible');
 });
 
 test('observar constelaciones requiere estar en el mirador y cerca del telescopio', () => {
@@ -1552,6 +1587,7 @@ test('el progreso de observación se normaliza, elimina duplicados y persiste', 
     const restored = rules.normalizeState(state, catalog.crops, evolutions, dialogues);
 
     assert.deepEqual(restored.observedConstellations, [first.id, second.id]);
+    assert.deepEqual(rules.getCelestialChart(restored).map((item) => item.id), [first.id, second.id]);
     assert.deepEqual(
         rules.normalizeState({ version: 1 }, catalog.crops, evolutions, dialogues).observedConstellations,
         []

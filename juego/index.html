@@ -21,6 +21,7 @@
         <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="true">♪ Audio activado</button>
         <button id="photo-mode-open" class="quiet-button" type="button" aria-pressed="false">📷 Fotografía</button>
         <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
+        <button id="celestial-chart-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="celestial-chart-panel" hidden>Carta celeste</button>
         <button id="weather-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="weather-journal-panel">Cuaderno del clima</button>
         <button id="farm-diary-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-diary-panel">Diario de la granja</button>
         <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
@@ -93,6 +94,18 @@
             <button id="dialogue-history-close" class="quiet-button" type="button" aria-label="Cerrar historial de diálogos">Cerrar</button>
           </div>
           <ol id="dialogue-history-list" class="dialogue-history-list" aria-label="Últimas líneas de diálogo, de la más antigua a la más reciente"></ol>
+        </dialog>
+
+        <dialog id="celestial-chart-panel" class="dialogue-history-panel celestial-chart-panel" aria-labelledby="celestial-chart-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">CIELO NOCTURNO DE GRANJA BRISA</p>
+              <h2 id="celestial-chart-title">Carta celeste</h2>
+            </div>
+            <button id="celestial-chart-close" class="quiet-button" type="button" aria-label="Cerrar carta celeste">Cerrar</button>
+          </div>
+          <p id="celestial-chart-summary" class="celestial-chart-summary" aria-live="polite"></p>
+          <ul id="celestial-chart-list" class="celestial-chart-list" aria-label="Constelaciones observadas"></ul>
         </dialog>
 
         <dialog id="farm-statistics-panel" class="dialogue-history-panel farm-statistics-panel" aria-labelledby="farm-statistics-title">
