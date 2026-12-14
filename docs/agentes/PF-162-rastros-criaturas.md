@@ -3,7 +3,7 @@
 - **Agente:** agente-133
 - **Fecha:** 2026-12-13
 - **Estado final:** Hecha
-- **Commit:** Incluido en el commit de cierre de PF-162 en la rama `agente/133`.
+- **Commit:** `70c6f7f`.
 - **Carril:** Asignación directa; PF-162 no figura en los seis carriles del tablero.
 
 ## Qué se hizo
