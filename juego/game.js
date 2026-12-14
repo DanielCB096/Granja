@@ -19952,6 +19952,9 @@
     }
 
     function openShop() {
+        if (!state || !data) {
+            return;
+        }
         if (storageChestOpen || fishPondOpen || fishGuideOpen) {
             return;
         }
@@ -19962,6 +19965,7 @@
         keys.clear();
         ui.travelingMerchantPanel.hidden = true;
         ui.shopPanel.hidden = false;
+        ui.shopPanel.scrollTop = 0;
         ui.shopMessage.textContent = 'Compra semillas o vende lo que has cosechado.';
         renderShop();
     }
@@ -23874,7 +23878,7 @@
         ui.commercialReputation.textContent = `Reputación ${reputation.level}/3 · +${reputation.bonusPercent}% por venta · ${reputation.sales} productos vendidos${nextTier}`;
         const monument = rules.getFarmMonumentProgress(state);
         ui.farmMonumentSummary.textContent = `Monumento ${monument.stage}/${monument.maxStage} · ${monument.bonusPercent}% de descuento en semillas`;
-        for (const crop of rules.getSeedShopCrops(state, data.crops)) {
+        for (const crop of rules.getSeedShopCrops(state, Array.isArray(data && data.crops) ? data.crops : [])) {
             if (crop.greenhouseOnly && !state.greenhouseBuilt) {
                 continue;
             }
@@ -23954,6 +23958,12 @@
             actions.append(favoriteButton, button);
             row.append(details, actions);
             ui.shopList.append(row);
+        }
+        if (ui.shopList.children.length === 0) {
+            const aviso = document.createElement('p');
+            aviso.className = 'shop-message';
+            aviso.textContent = 'No hay semillas disponibles ahora mismo. Cierra y vuelve a abrir la tienda.';
+            ui.shopList.append(aviso);
         }
         ui.decorationShopList.replaceChildren();
         const decorationMaterialNames = Object.fromEntries(
