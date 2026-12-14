@@ -790,4 +790,6 @@ body.alto-contraste .dialogue-history-panel::backdrop { background: #000b; }
 .accessibility-settings legend { padding: 0 5px; color: #315640; font-size: 0.86rem; font-weight: 800; }
 .high-contrast-setting { display: flex; align-items: center; gap: 8px; color: #315640; font-size: 0.86rem; font-weight: 800; }
 .high-contrast-setting input { width: 18px; height: 18px; accent-color: #315640; }
+.environmental-effects-setting { display: grid; gap: 4px; color: #315640; font-size: 0.86rem; font-weight: 800; }
+.environmental-effects-setting select { width: 100%; min-width: 0; border: 1px solid #d9e2d4; border-radius: 7px; padding: 8px; background: #fffdf6; color: #315640; font: inherit; }
 .accessibility-settings-help { margin: 0; color: #657766; font-size: 0.78rem; line-height: 1.4; }

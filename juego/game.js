@@ -6,11 +6,13 @@
     const ACTIVE_SAVE_SLOT_KEY = 'poke-farm-2d-active-slot-v1';
     const CONTROL_SETTINGS_KEY = 'poke-farm-2d-controls-v1';
     const AUDIO_SETTINGS_KEY = 'poke-farm-2d-audio-v1';
+    const ENVIRONMENTAL_EFFECTS_SETTINGS_KEY = 'poke-farm-2d-environmental-effects-v1';
     const HIGH_CONTRAST_SETTINGS_KEY = 'poke-farm-2d-high-contrast-v1';
     const CONTROL_SPEED_MIN = 70;
     const CONTROL_SPEED_MAX = 180;
     const CONTROL_ACTIONS = ['up', 'down', 'left', 'right', 'interact'];
     const DEFAULT_AUDIO_SETTINGS = Object.freeze({ music: 100, effects: 100, ambience: 55, enabled: true });
+    const DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS = Object.freeze({ intensity: 'alta' });
     const DEFAULT_HIGH_CONTRAST_SETTINGS = Object.freeze({ enabled: false });
     const DEFAULT_CONTROL_SETTINGS = Object.freeze({
         keys: Object.freeze({ up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', interact: 'KeyE' }),
@@ -11600,6 +11602,37 @@
         }
     }
 
+    function normalizeEnvironmentalEffectsSettings(raw) {
+        const intensity = raw && typeof raw === 'object' && !Array.isArray(raw) &&
+            ['alta', 'baja', 'desactivada'].includes(raw.intensity)
+            ? raw.intensity
+            : DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS.intensity;
+        return { intensity };
+    }
+
+    function readEnvironmentalEffectsSettings(storage) {
+        try {
+            const saved = storage.getItem(ENVIRONMENTAL_EFFECTS_SETTINGS_KEY);
+            return normalizeEnvironmentalEffectsSettings(saved ? JSON.parse(saved) : null);
+        } catch (error) {
+            return normalizeEnvironmentalEffectsSettings();
+        }
+    }
+
+    function writeEnvironmentalEffectsSettings(storage, rawSettings) {
+        try {
+            storage.setItem(ENVIRONMENTAL_EFFECTS_SETTINGS_KEY, JSON.stringify(normalizeEnvironmentalEffectsSettings(rawSettings)));
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function getEnvironmentalEffectsMultiplier(rawSettings) {
+        const { intensity } = normalizeEnvironmentalEffectsSettings(rawSettings);
+        return intensity === 'baja' ? 0.45 : intensity === 'desactivada' ? 0 : 1;
+    }
+
     function getMuseumProducts(crops) {
         const cropProducts = (Array.isArray(crops) ? crops : [])
             .filter((crop) => crop && crop.product && crop.product.id)
@@ -12177,6 +12210,7 @@
         CONTROL_ACTIONS,
         DEFAULT_AUDIO_SETTINGS,
         DEFAULT_CONTROL_SETTINGS,
+        DEFAULT_ENVIRONMENTAL_EFFECTS_SETTINGS,
         DEFAULT_HIGH_CONTRAST_SETTINGS,
         CONTROL_SPEED_MAX,
         CONTROL_SPEED_MIN,
@@ -12409,6 +12443,7 @@
         normalizeState,
         normalizeAudioSettings,
         normalizeControlSettings,
+        normalizeEnvironmentalEffectsSettings,
         observeConstellation,
         observeBird,
         observeButterfly,
@@ -12419,10 +12454,13 @@
         advanceSharedMeal,
         normalizeSaveSlots,
         getControlActionForCode,
+        getEnvironmentalEffectsMultiplier,
         readAudioSettings,
         readControlSettings,
+        readEnvironmentalEffectsSettings,
         readHighContrastSettings,
         writeAudioSettings,
+        writeEnvironmentalEffectsSettings,
         writeHighContrastSettings,
         rebindControlKey,
         normalizeHighContrastSettings,
@@ -12525,6 +12563,7 @@
         controlsOpenButton: document.getElementById('controls-open'),
         controlsPanel: document.getElementById('controls-panel'),
         controlsCloseButton: document.getElementById('controls-close'),
+        environmentalEffectsIntensity: document.getElementById('environmental-effects-intensity'),
         highContrastToggle: document.getElementById('high-contrast-toggle'),
         controlBindingButtons: [...document.querySelectorAll('[data-control-action]')],
         controlSpeed: document.getElementById('control-speed'),
@@ -12948,6 +12987,39 @@
         renderAudioSettings();
     }
 
+    function renderEnvironmentalEffectsSettings() {
+        ui.environmentalEffectsIntensity.value = environmentalEffectsSettings.intensity;
+    }
+
+    function loadEnvironmentalEffectsSettings() {
+        try {
+            environmentalEffectsSettings = rules.readEnvironmentalEffectsSettings(global.localStorage);
+        } catch (error) {
+            environmentalEffectsSettings = rules.normalizeEnvironmentalEffectsSettings();
+        }
+        renderEnvironmentalEffectsSettings();
+    }
+
+    function persistEnvironmentalEffectsSettings() {
+        let saved = false;
+        try {
+            saved = rules.writeEnvironmentalEffectsSettings(global.localStorage, environmentalEffectsSettings);
+        } catch (error) {
+            saved = false;
+        }
+        ui.controlsMessage.textContent = saved
+            ? 'Preferencias de efectos ambientales guardadas en este navegador.'
+            : 'No se pudieron guardar las preferencias de efectos ambientales en este navegador.';
+    }
+
+    function changeEnvironmentalEffectsIntensity() {
+        environmentalEffectsSettings = rules.normalizeEnvironmentalEffectsSettings({
+            intensity: ui.environmentalEffectsIntensity.value
+        });
+        renderEnvironmentalEffectsSettings();
+        persistEnvironmentalEffectsSettings();
+    }
+
     function applyHighContrastSetting() {
         document.body.classList.toggle('alto-contraste', highContrastSettings.enabled);
     }
@@ -13022,6 +13094,7 @@
     };
     let controlSettings = rules.normalizeControlSettings();
     let audioSettings = rules.normalizeAudioSettings();
+    let environmentalEffectsSettings = rules.normalizeEnvironmentalEffectsSettings();
     let highContrastSettings = rules.normalizeHighContrastSettings();
     let controlCaptureAction = null;
     let data;
@@ -14471,6 +14544,7 @@
         ui.controlSpeed.value = String(controlSettings.movementSpeed);
         ui.controlSpeedValue.textContent = `${controlSettings.movementSpeed} px/s`;
         ui.highContrastToggle.checked = highContrastSettings.enabled;
+        renderEnvironmentalEffectsSettings();
         renderAudioSettings();
         for (const keyHint of document.querySelectorAll('kbd')) {
             if (keyHint.textContent.trim() === 'E') {
@@ -22124,12 +22198,13 @@
         ctx.fill();
         if (pond.built) {
             const ripples = assets.ambientFx && assets.ambientFx.ripples;
-            if (ripples && state.weather !== 'rainy') {
+            const effectMultiplier = rules.getEnvironmentalEffectsMultiplier(environmentalEffectsSettings);
+            if (ripples && state.weather !== 'rainy' && effectMultiplier > 0) {
                 ctx.save();
                 ctx.beginPath();
                 ctx.ellipse(x, y, 32, 17, 0, 0, Math.PI * 2);
                 ctx.clip();
-                drawSpriteSheet(ripples, x, y, 0.5, 0.62);
+                drawSpriteSheet(ripples, x, y, 0.5, 0.62 * effectMultiplier);
                 ctx.restore();
             }
             ctx.fillStyle = '#8fc0b0';
@@ -22472,6 +22547,10 @@
         if (state.weather === 'rainy' || state.hour < 6 || state.hour >= 20) {
             return;
         }
+        const effectMultiplier = rules.getEnvironmentalEffectsMultiplier(environmentalEffectsSettings);
+        if (effectMultiplier === 0) {
+            return;
+        }
         const season = getSeasonForDay(state.day);
         const effectName = season && season.id === 'primavera'
             ? 'cherry-blossoms'
@@ -22485,7 +22564,7 @@
         const top = (WORLD.height - sheet.frameSize[1] * scale) / 2;
         const pivotX = left + sheet.pivot[0] * scale;
         const pivotY = top + sheet.pivot[1] * scale;
-        drawSpriteSheet(sheet, pivotX, pivotY, scale, 0.28);
+        drawSpriteSheet(sheet, pivotX, pivotY, scale, 0.28 * effectMultiplier);
     }
 
     function getTintedDecorationImage(image, decoration) {
@@ -24291,6 +24370,7 @@
             controlSettings = rules.normalizeControlSettings();
         }
         loadAudioSettings();
+        loadEnvironmentalEffectsSettings();
         renderControlSettings();
         window.addEventListener('keydown', onKeyDown);
         document.addEventListener('pointerdown', () => {
@@ -24338,6 +24418,7 @@
         ui.controlsOpenButton.addEventListener('click', openControlsPanel);
         ui.controlsCloseButton.addEventListener('click', closeControlsPanel);
         ui.highContrastToggle.addEventListener('change', changeHighContrastSetting);
+        ui.environmentalEffectsIntensity.addEventListener('change', changeEnvironmentalEffectsIntensity);
         for (const button of ui.controlBindingButtons) {
             button.addEventListener('click', () => {
                 controlCaptureAction = button.dataset.controlAction;
