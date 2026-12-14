@@ -187,6 +187,13 @@ kbd { display: inline-block; border: 1px solid #d8d2bb; border-radius: 5px; padd
 .farm-statistics-entry { border: 1px solid #e2e8db; border-radius: 9px; padding: 10px 12px; background: #f5f8ee; }
 .farm-statistics-entry h3 { margin: 0 0 4px; color: #315640; font-size: 0.9rem; }
 .farm-statistics-entry p { margin: 0; color: #657766; font-size: 0.82rem; line-height: 1.4; }
+.farm-diary-panel { width: min(700px, calc(100vw - 32px)); max-height: min(88vh, 760px); }
+.farm-diary-summary { margin: 0 0 10px; color: #657766; font-size: 0.86rem; }
+.farm-diary-list { display: grid; gap: 9px; max-height: min(62vh, 500px); overflow-y: auto; margin: 0; padding: 2px; list-style: none; }
+.farm-diary-entry { border: 1px solid #e2e8db; border-radius: 9px; padding: 10px 12px; background: #f5f8ee; }
+.farm-diary-entry h3 { margin: 0 0 5px; color: #315640; font-size: 0.9rem; }
+.farm-diary-entry p { margin: 0 0 5px; color: #536857; font-size: 0.8rem; line-height: 1.4; }
+.farm-diary-events { display: grid; gap: 3px; margin: 0; padding-left: 18px; color: #657766; font-size: 0.78rem; }
 .exploration-journal-summary { margin: 0 0 8px; color: #657766; font-size: 0.86rem; }
 .exploration-journal-list { display: grid; gap: 8px; max-height: min(56vh, 440px); overflow-y: auto; margin: 0; padding: 2px; list-style: none; }
 .exploration-journal-entry { border: 1px solid #e2e8db; border-radius: 9px; padding: 9px 11px; background: #f5f8ee; }

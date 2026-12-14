@@ -3325,6 +3325,59 @@
         return [...entriesByDay.values()].sort((first, second) => first.day - second.day);
     }
 
+    function normalizeFarmDiary(rawDiary, currentDay) {
+        const entriesByDay = new Map();
+        if (Array.isArray(rawDiary)) {
+            for (const entry of rawDiary) {
+                if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+                    !Number.isInteger(entry.day) || entry.day < 1 || entry.day >= currentDay ||
+                    !['rainy', 'sunny'].includes(entry.weather)) {
+                    continue;
+                }
+                if (!entriesByDay.has(entry.day)) {
+                    const activity = normalizeDayActivity(entry);
+                    entriesByDay.set(entry.day, {
+                        day: entry.day,
+                        weather: entry.weather,
+                        harvestedProducts: activity.harvestedProducts,
+                        harvests: activity.harvests,
+                        ordersCompleted: activity.ordersCompleted,
+                        coinsEarned: activity.coinsEarned,
+                        highlights: activity.highlights
+                    });
+                }
+            }
+        }
+        return [...entriesByDay.values()].sort((first, second) => first.day - second.day);
+    }
+
+    function recordFarmDiaryDay(state, day, weather) {
+        if (!state || !Number.isInteger(day) || day < 1 || !['rainy', 'sunny'].includes(weather)) {
+            return;
+        }
+        if (!Array.isArray(state.farmDiary)) {
+            state.farmDiary = [];
+        }
+        if (state.farmDiary.some((entry) => entry && entry.day === day)) {
+            return;
+        }
+        const activity = normalizeDayActivity(state.dayActivity);
+        state.farmDiary.push({
+            day,
+            weather,
+            harvestedProducts: activity.harvestedProducts,
+            harvests: activity.harvests,
+            ordersCompleted: activity.ordersCompleted,
+            coinsEarned: activity.coinsEarned,
+            highlights: activity.highlights
+        });
+    }
+
+    function getFarmDiary(state) {
+        const currentDay = Number.isInteger(state && state.day) && state.day > 0 ? state.day : 1;
+        return normalizeFarmDiary(state && state.farmDiary, currentDay);
+    }
+
     function recordWeatherJournalDay(state, day, weather) {
         if (!Array.isArray(state.weatherJournal)) {
             state.weatherJournal = [];
@@ -4253,7 +4306,7 @@
     }
 
     function emptyDayActivity() {
-        return { harvestedProducts: 0, ordersCompleted: 0, coinsEarned: 0 };
+        return { harvestedProducts: 0, harvests: [], ordersCompleted: 0, coinsEarned: 0, highlights: [] };
     }
 
     function normalizeDayActivity(rawActivity) {
@@ -4261,10 +4314,26 @@
             ? rawActivity
             : {};
         const normalizeCount = (value) => Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+        const harvestsByName = new Map();
+        for (const harvest of Array.isArray(activity.harvests) ? activity.harvests.slice(0, 100) : []) {
+            if (!harvest || typeof harvest.name !== 'string' || !Number.isFinite(harvest.quantity) || harvest.quantity < 1) {
+                continue;
+            }
+            const name = harvest.name.trim().slice(0, 80);
+            if (name) {
+                harvestsByName.set(name, (harvestsByName.get(name) || 0) + Math.floor(harvest.quantity));
+            }
+        }
+        const highlights = [...new Set((Array.isArray(activity.highlights) ? activity.highlights : [])
+            .filter((highlight) => typeof highlight === 'string')
+            .map((highlight) => highlight.trim().slice(0, 140))
+            .filter(Boolean))].slice(0, 12);
         return {
             harvestedProducts: normalizeCount(activity.harvestedProducts),
+            harvests: [...harvestsByName.entries()].map(([name, quantity]) => ({ name, quantity })),
             ordersCompleted: normalizeCount(activity.ordersCompleted),
-            coinsEarned: normalizeCount(activity.coinsEarned)
+            coinsEarned: normalizeCount(activity.coinsEarned),
+            highlights
         };
     }
 
@@ -4279,6 +4348,34 @@
         if (key === 'coinsEarned') {
             recordFarmStatistic(state, 'coinsEarned', amount);
         }
+    }
+
+    function recordDayHarvest(state, productName, quantity) {
+        if (typeof productName !== 'string' || !Number.isFinite(quantity) || quantity < 1) {
+            return;
+        }
+        recordDayActivity(state, 'harvestedProducts', quantity);
+        const activity = normalizeDayActivity(state.dayActivity);
+        const harvest = activity.harvests.find((entry) => entry.name === productName);
+        if (harvest) {
+            harvest.quantity += Math.floor(quantity);
+        } else {
+            activity.harvests.push({ name: productName, quantity: Math.floor(quantity) });
+        }
+        state.dayActivity = activity;
+    }
+
+    function recordDayHighlight(state, highlight) {
+        if (!state || typeof highlight !== 'string' || !highlight.trim()) {
+            return;
+        }
+        const activity = normalizeDayActivity(state.dayActivity);
+        const text = highlight.trim().slice(0, 140);
+        if (!activity.highlights.includes(text)) {
+            activity.highlights.push(text);
+            activity.highlights = activity.highlights.slice(-12);
+        }
+        state.dayActivity = activity;
     }
 
     function getCommercialReputation(sales) {
@@ -4924,6 +5021,7 @@
             hour: 7,
             weather: weatherForDay(1),
             weatherJournal: [],
+            farmDiary: [],
             weatherStationBuilt: false,
             dialogueHistory: [],
             dailyHarvestYield: 0,
@@ -6078,7 +6176,7 @@
         qualityCounts.dorada += goldenQuantity;
         discoverCrop(state, crop.id);
         incrementAchievementStat(state, 'harvests');
-        recordDayActivity(state, 'harvestedProducts', quantity);
+        recordDayHarvest(state, crop.product.name, quantity);
         recordFarmStatistic(state, 'harvests', quantity);
         plot.rotationHistory = rotationHistory;
         plot.rotationYieldRemainder = rotationYieldRemainder;
@@ -9960,6 +10058,7 @@
         recordDayActivity(state, 'ordersCompleted', 1);
         order.status = 'completed';
         incrementAchievementStat(state, 'ordersCompleted');
+        recordDayHighlight(state, `Completaste el encargo de ${crop.product.name}.`);
         return {
             ok: true,
             code: 'delivered',
@@ -10017,6 +10116,7 @@
         companion.days = 0;
         discoverCreature(state, evolution.to);
         events.push({ type: 'evolution', species: evolution.to, name: evolution.name_es });
+        recordDayHighlight(state, `Brota evolucionó a ${evolution.name_es}.`);
     }
 
     function applyCompanionTask(state, cropsById, evolutions, events) {
@@ -10120,6 +10220,7 @@
                 settleHarvestShowcase(state);
                 updateCropMarketPrices(state, cropsById, previousDay);
                 recordWeatherJournalDay(state, previousDay, previousWeather);
+                recordFarmDiaryDay(state, previousDay, previousWeather);
                 state.dailyHarvestYield = 0;
                 state.day += 1;
                 state.weeklyMarket = normalizeWeeklyMarket(
@@ -10132,6 +10233,9 @@
                 const expeditionDay = advanceMountainExpeditionDay(state);
                 state.capturedFireflies = { day: state.day, ids: [] };
                 state.dayActivity = emptyDayActivity();
+                if (expeditionDay.ok) {
+                    recordDayHighlight(state, 'La expedición a la montaña vivió un nuevo suceso.');
+                }
                 advanceSnailRaceLeague(state, state.day);
                 state.travelingMerchantPurchases = [];
                 state.weather = weatherForDay(state.day);
@@ -10145,6 +10249,9 @@
                     state.day,
                     previousWeather === 'rainy' ? random() : null
                 );
+                if (state.rainbowDay === state.day) {
+                    recordDayHighlight(state, 'Apareció un arcoíris sobre el valle.');
+                }
                 state.companion.days += 1;
                 for (const [index, plot] of state.plots.entries()) {
                     const wateredPreviousDay = plot.wateredDay === previousDay;
@@ -10215,8 +10322,13 @@
         if (!canSleep(state)) {
             return { ok: false, code: 'too-early', events: [] };
         }
-        const summary = { day: state.day, ...normalizeDayActivity(state.dayActivity) };
-        state.dayActivity = emptyDayActivity();
+        const activity = normalizeDayActivity(state.dayActivity);
+        const summary = {
+            day: state.day,
+            harvestedProducts: activity.harvestedProducts,
+            ordersCompleted: activity.ordersCompleted,
+            coinsEarned: activity.coinsEarned
+        };
         const events = advanceHours(state, 24 - state.hour, cropsById, evolutions, random);
         return { ok: true, code: 'slept', events, summary };
     }
@@ -11003,6 +11115,7 @@
         state.dayAlarms = normalizeDayAlarms(raw.dayAlarms);
         state.weather = weatherForDay(state.day);
         state.weatherJournal = normalizeWeatherJournal(raw.weatherJournal, state.day);
+        state.farmDiary = normalizeFarmDiary(raw.farmDiary, state.day);
         state.weatherStationBuilt = raw.weatherStationBuilt === true;
         state.dialogueHistory = normalizeDialogueHistory(raw.dialogueHistory);
         state.dailyHarvestYield = Number.isFinite(raw.dailyHarvestYield)
@@ -12700,6 +12813,7 @@
         getSeasonalFairProgress,
         getWeatherStationProgress,
         getWeatherJournal,
+        getFarmDiary,
         getCropRotationJournal,
         getExplorationJournal,
         getBuildingGuide,
@@ -12912,6 +13026,11 @@
         weatherStationForecast: document.getElementById('weather-station-forecast'),
         weatherJournalList: document.getElementById('weather-journal-list'),
         weatherJournalCloseButton: document.getElementById('weather-journal-close'),
+        farmDiaryOpenButton: document.getElementById('farm-diary-open'),
+        farmDiaryPanel: document.getElementById('farm-diary-panel'),
+        farmDiarySummary: document.getElementById('farm-diary-summary'),
+        farmDiaryList: document.getElementById('farm-diary-list'),
+        farmDiaryCloseButton: document.getElementById('farm-diary-close'),
         cropRotationJournalOpenButton: document.getElementById('crop-rotation-journal-open'),
         cropRotationJournalPanel: document.getElementById('crop-rotation-journal-panel'),
         cropRotationJournalSummary: document.getElementById('crop-rotation-journal-summary'),
@@ -13460,6 +13579,7 @@
     let controlsPanelOpen = false;
     let pocketMapOpen = false;
     let weatherJournalOpen = false;
+    let farmDiaryOpen = false;
     let cropRotationJournalOpen = false;
     let explorationJournalOpen = false;
     let neighborNotebookOpen = false;
@@ -14223,6 +14343,53 @@
         }
     }
 
+    function renderFarmDiary() {
+        const entries = rules.getFarmDiary(state);
+        ui.farmDiarySummary.textContent = entries.length > 0
+            ? `Jornadas completas registradas: ${entries.length}. Las entradas se ordenan de la más reciente a la más antigua.`
+            : 'El diario se irá llenando al terminar cada jornada.';
+        ui.farmDiaryList.replaceChildren();
+        if (entries.length === 0) {
+            const emptyMessage = document.createElement('li');
+            emptyMessage.textContent = 'Todavía no hay jornadas completas registradas.';
+            ui.farmDiaryList.append(emptyMessage);
+            return;
+        }
+
+        for (const entry of [...entries].reverse()) {
+            const item = document.createElement('li');
+            item.className = 'farm-diary-entry';
+            const heading = document.createElement('h3');
+            heading.textContent = `Día ${entry.day} · ${entry.weather === 'rainy' ? 'Lluvia' : 'Soleado'}`;
+            const harvests = entry.harvests.length > 0
+                ? `Cosechas: ${entry.harvests.map((harvest) => `${harvest.quantity} × ${harvest.name}`).join(', ')}.`
+                : 'No hubo cosechas.';
+            const orders = entry.ordersCompleted === 1
+                ? 'Completaste 1 encargo.'
+                : `Completaste ${entry.ordersCompleted} encargos.`;
+            const coins = `Ganaste ${entry.coinsEarned.toLocaleString('es-ES')} ${entry.coinsEarned === 1 ? 'moneda' : 'monedas'}.`;
+            const details = document.createElement('p');
+            details.textContent = `${harvests} ${orders} ${coins}`;
+            item.append(heading, details);
+
+            if (entry.highlights.length > 0) {
+                const events = document.createElement('ul');
+                events.className = 'farm-diary-events';
+                for (const highlight of entry.highlights) {
+                    const event = document.createElement('li');
+                    event.textContent = highlight;
+                    events.append(event);
+                }
+                item.append(events);
+            } else {
+                const quietDay = document.createElement('p');
+                quietDay.textContent = 'Una jornada tranquila, sin sucesos destacados.';
+                item.append(quietDay);
+            }
+            ui.farmDiaryList.append(item);
+        }
+    }
+
     function renderCropRotationJournal() {
         const journal = rules.getCropRotationJournal(state, cropsById);
         ui.cropRotationJournalSummary.textContent =
@@ -14845,6 +15012,35 @@
         ui.weatherJournalPanel.hidden = true;
         ui.weatherJournalOpenButton.setAttribute('aria-expanded', 'false');
         ui.weatherJournalOpenButton.focus();
+    }
+
+    function openFarmDiary() {
+        if (farmDiaryOpen || document.querySelector('dialog[open]') || pocketMapOpen || weatherJournalOpen || controlsPanelOpen ||
+            cropRotationJournalOpen || explorationJournalOpen || storageChestOpen || fishPondOpen || fishGuideOpen ||
+            harvestShowcaseOpen || dialogue || giftMenuOpen || shopOpen || seedMenuOpen || decorationMenuOpen || ordersOpen ||
+            almanacOpen || achievementOpen || creatureAlbumOpen || postcardAlbumOpen || cookingOpen || sharedMealOpen ||
+            seasonalFairOpen || outfitMenuOpen || farmLedgerOpen || !ui.savePanel.hidden) {
+            return;
+        }
+        farmDiaryOpen = true;
+        keys.clear();
+        renderFarmDiary();
+        ui.farmDiaryPanel.showModal();
+        ui.farmDiaryOpenButton.setAttribute('aria-expanded', 'true');
+        ui.farmDiaryCloseButton.focus();
+    }
+
+    function closeFarmDiary() {
+        if (!farmDiaryOpen) {
+            return;
+        }
+        farmDiaryOpen = false;
+        keys.clear();
+        if (ui.farmDiaryPanel.open) {
+            ui.farmDiaryPanel.close();
+        }
+        ui.farmDiaryOpenButton.setAttribute('aria-expanded', 'false');
+        ui.farmDiaryOpenButton.focus();
     }
 
     function controlKeyLabel(code) {
@@ -24662,6 +24858,13 @@
             }
             return;
         }
+        if (farmDiaryOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeFarmDiary();
+            }
+            return;
+        }
         if (dayAlarmsOpen) {
             return;
         }
@@ -25072,6 +25275,12 @@
         ui.companionGuidedWalkCancelButton.addEventListener('click', cancelCompanionGuidedWalkFromMap);
         ui.weatherJournalOpenButton.addEventListener('click', openWeatherJournal);
         ui.weatherJournalCloseButton.addEventListener('click', closeWeatherJournal);
+        ui.farmDiaryOpenButton.addEventListener('click', openFarmDiary);
+        ui.farmDiaryCloseButton.addEventListener('click', closeFarmDiary);
+        ui.farmDiaryPanel.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            closeFarmDiary();
+        });
         ui.cropRotationJournalOpenButton.addEventListener('click', openCropRotationJournal);
         ui.cropRotationJournalCloseButton.addEventListener('click', closeCropRotationJournal);
         ui.cropRotationJournalPanel.addEventListener('cancel', (event) => {

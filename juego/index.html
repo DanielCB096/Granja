@@ -22,6 +22,7 @@
         <button id="photo-mode-open" class="quiet-button" type="button" aria-pressed="false">📷 Fotografía</button>
         <button id="pocket-map-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="pocket-map-panel">Mapa <kbd>M</kbd></button>
         <button id="weather-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="weather-journal-panel">Cuaderno del clima</button>
+        <button id="farm-diary-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-diary-panel">Diario de la granja</button>
         <button id="crop-rotation-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="crop-rotation-journal-panel">Rotación de cultivos</button>
         <button id="farm-ledger-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="farm-ledger-panel">Libro de cuentas <kbd>L</kbd></button>
         <button id="exploration-journal-open" class="quiet-button" type="button" aria-expanded="false" aria-controls="exploration-journal-panel">Álbum de paseos</button>
@@ -104,6 +105,18 @@
           </div>
           <p class="farm-statistics-summary">Totales históricos de esta partida. El récord indica el mayor resultado en una acción.</p>
           <ul id="farm-statistics-list" class="farm-statistics-list" aria-label="Totales y récords históricos de la granja"></ul>
+        </dialog>
+
+        <dialog id="farm-diary-panel" class="dialogue-history-panel farm-diary-panel" aria-labelledby="farm-diary-title">
+          <div class="panel-heading">
+            <div>
+              <p class="panel-kicker">RECUERDOS DE LA GRANJA</p>
+              <h2 id="farm-diary-title">Diario de la granja</h2>
+            </div>
+            <button id="farm-diary-close" class="quiet-button" type="button" aria-label="Cerrar diario de la granja">Cerrar</button>
+          </div>
+          <p id="farm-diary-summary" class="farm-diary-summary" aria-live="polite"></p>
+          <ol id="farm-diary-list" class="farm-diary-list" aria-label="Jornadas anteriores, de la más reciente a la más antigua"></ol>
         </dialog>
 
         <dialog id="exploration-journal-panel" class="dialogue-history-panel exploration-journal-panel" aria-labelledby="exploration-journal-title">
