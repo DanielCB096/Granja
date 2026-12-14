@@ -34,7 +34,10 @@ Comandos ejecutados y resultado exacto. Si algo no pasa, decirlo aquí, no escon
 ```text
 node --check .\juego\game.js
 node --test .\juego\game.test.js .\juego\house.test.js .\juego\audio.test.js .\juego\assets.test.js
+node herramientas\agentes\Probar-Juego.mjs http://127.0.0.1:8000/juego/ captura.png
 ```
+
+Si usaste la prueba visual, adjunta la captura y pega el JSON (consola, HTTP y peticiones fallidas).
 
 ## Cómo verificarlo a mano
 

@@ -1718,6 +1718,211 @@ test('el acompañante solo admite rutas a Colinas cuando la carta está desbloqu
     assert.deepEqual(rules.normalizeState(restored, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
 });
 
+test('el Humedal exige el permiso y el puente reparado para viajar o registrar la visita', () => {
+    const state = newState();
+    state.location = 'meadow-riverbank';
+    state.meadowBridgeRepaired = true;
+
+    assert.equal(rules.travelToLocation(state, 'meadow-wetland').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').code, 'locked');
+    state.zoneUnlocks.wetland = true;
+    state.meadowBridgeRepaired = false;
+    assert.equal(rules.travelToLocation(state, 'meadow-wetland').code, 'locked');
+    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').code, 'locked');
+    state.meadowBridgeRepaired = true;
+
+    assert.equal(rules.travelToLocation(state, 'meadow-wetland').ok, true);
+    assert.equal(state.location, 'meadow-wetland');
+    assert.equal(rules.recordLocationVisit(state, 'meadow-wetland').ok, true);
+});
+
+test('el Humedal enlaza ida y vuelta con sus llegadas y letrero previstos', () => {
+    const state = newState();
+    state.location = 'meadow-riverbank';
+    state.meadowBridgeRepaired = true;
+    state.zoneUnlocks.wetland = true;
+
+    assert.deepEqual(rules.MAP_CONNECTIONS['meadow-riverbank']['meadow-wetland'], { x: 48, y: 302 });
+    assert.deepEqual(rules.MAP_CONNECTIONS['meadow-wetland']['meadow-riverbank'], { x: 700, y: 302 });
+    assert.deepEqual(rules.MAP_EXITS['meadow-riverbank'].find((exit) => exit.destination === 'meadow-wetland'), {
+        x: 748, y: 324, destination: 'meadow-wetland', label: 'Humedal'
+    });
+    assert.deepEqual(rules.MAP_EXITS['meadow-wetland'].find((exit) => exit.destination === 'meadow-riverbank'), {
+        x: 20, y: 324, destination: 'meadow-riverbank', label: 'Remanso'
+    });
+    assert.deepEqual(rules.HOMEWARD_LIGHT_DESTINATIONS['meadow-wetland'], {
+        x: 20, y: 324, destination: 'meadow-riverbank', label: 'Remanso', range: 40
+    });
+
+    assert.equal(rules.travelToLocation(state, 'meadow-wetland').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 48, y: 302 });
+    assert.equal(rules.travelToLocation(state, 'meadow-riverbank').ok, true);
+    assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 700, y: 302 });
+});
+
+test('las llegadas al Humedal quedan libres y el Remanso conserva su lista vacía de bloqueadores', () => {
+    const wetlandArrival = rules.MAP_CONNECTIONS['meadow-riverbank']['meadow-wetland'];
+    const riverbankArrival = rules.MAP_CONNECTIONS['meadow-wetland']['meadow-riverbank'];
+
+    assert.deepEqual(rules.MEADOW_WETLAND_BLOCKERS, [
+        { x: 96, y: 96, w: 256, h: 144 },
+        { x: 480, y: 80, w: 64, h: 48 },
+        { x: 352, y: 120, w: 16, h: 64 },
+        { x: 560, y: 160, w: 16, h: 64 }
+    ]);
+    assert.equal(rules.isPlayerBlockedBy(wetlandArrival.x, wetlandArrival.y, rules.MEADOW_WETLAND_BLOCKERS), false);
+    assert.equal(rules.isPlayerBlockedBy(riverbankArrival.x, riverbankArrival.y, rules.LOCATION_BLOCKERS['meadow-riverbank']), false);
+    assert.equal(rules.isPlayerBlockedBy(372, 220, rules.MEADOW_WETLAND_BLOCKERS), false);
+    assert.equal(rules.isPlayerBlockedBy(372, 260, rules.MEADOW_WETLAND_BLOCKERS), false);
+    assert.deepEqual(rules.LOCATION_BLOCKERS['meadow-riverbank'], []);
+});
+
+test('un guardado antiguo conserva los datos y deja el Humedal bloqueado', () => {
+    const oldState = newState();
+    oldState.location = 'village';
+    oldState.coins = 73;
+    oldState.exploredLocations = ['farm', 'village'];
+    delete oldState.saveVersion;
+    delete oldState.zoneUnlocks;
+
+    const restored = rules.normalizeState(oldState, catalog.crops, evolutions, dialogues);
+
+    assert.equal(restored.version, 1);
+    assert.equal(restored.saveVersion, 2);
+    assert.equal(restored.location, 'village');
+    assert.equal(restored.coins, 73);
+    assert.deepEqual(restored.exploredLocations, ['farm', 'village']);
+    assert.deepEqual(restored.zoneUnlocks, {
+        sheepHills: false,
+        wetland: false,
+        marketQuarter: false,
+        deepForest: false
+    });
+});
+
+test('la ubicación guardada en el Humedal requiere tanto permiso como puente reparado', () => {
+    for (const requirements of [
+        { wetland: false, bridge: true },
+        { wetland: true, bridge: false }
+    ]) {
+        const raw = newState();
+        raw.location = 'meadow-wetland';
+        raw.exploredLocations = ['farm', 'meadow-wetland'];
+        raw.zoneUnlocks.wetland = requirements.wetland;
+        raw.meadowBridgeRepaired = requirements.bridge;
+
+        const restored = rules.normalizeState(raw, catalog.crops, evolutions, dialogues);
+
+        assert.equal(restored.location, 'farm');
+        assert.equal(restored.exploredLocations.includes('meadow-wetland'), false);
+    }
+
+    const unlocked = newState();
+    unlocked.location = 'meadow-wetland';
+    unlocked.exploredLocations = ['farm', 'meadow-wetland'];
+    unlocked.zoneUnlocks.wetland = true;
+    unlocked.meadowBridgeRepaired = true;
+    const restored = rules.normalizeState(unlocked, catalog.crops, evolutions, dialogues);
+    assert.equal(restored.location, 'meadow-wetland');
+    assert.equal(restored.exploredLocations.includes('meadow-wetland'), true);
+});
+
+test('el mapa de bolsillo incluye el Humedal, las dos salidas y sus marcadores', () => {
+    const pocketMap = rules.getPocketMap('meadow-wetland');
+    const state = newState();
+    const marker = rules.addMapMarker(state, { name: 'Charca', location: 'meadow-wetland' });
+
+    assert.deepEqual(pocketMap.areas.find((area) => area.id === 'meadow-wetland').exits.map((exit) => exit.destination), [
+        'meadow-riverbank'
+    ]);
+    assert.ok(pocketMap.areas.find((area) => area.id === 'meadow-riverbank').exits
+        .some((exit) => exit.destination === 'meadow-wetland'));
+    assert.equal(marker.ok, true);
+    assert.deepEqual(rules.normalizeState(JSON.parse(JSON.stringify(state)), catalog.crops, evolutions, dialogues)
+        .mapMarkers, [{ id: 'marker-1', name: 'Charca', location: 'meadow-wetland' }]);
+});
+
+test('las rutas de Brota solo atraviesan el Humedal con ambos requisitos y se sanean al cargar', () => {
+    const state = newState();
+    state.exploredLocations.push('meadow', 'meadow-riverbank', 'meadow-wetland');
+    state.zoneUnlocks.wetland = true;
+
+    assert.equal(rules.setCompanionGuidedWalkRoute(state, 'meadow-wetland').code, 'unreachable');
+    state.meadowBridgeRepaired = true;
+    assert.deepEqual(rules.setCompanionGuidedWalkRoute(state, 'meadow-wetland').route, [
+        'farm', 'meadow', 'meadow-riverbank', 'meadow-wetland'
+    ]);
+
+    const saved = JSON.parse(JSON.stringify(state));
+    saved.zoneUnlocks.wetland = false;
+    assert.deepEqual(rules.normalizeState(saved, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+    saved.zoneUnlocks.wetland = true;
+    saved.meadowBridgeRepaired = false;
+    assert.deepEqual(rules.normalizeState(saved, catalog.crops, evolutions, dialogues).companion.guidedRoute, []);
+});
+
+test('observar el nuevo punto del Remanso abre el Humedal una sola vez', () => {
+    const state = newState();
+    state.location = 'meadow-riverbank';
+    state.player = { x: 488, y: 200 };
+
+    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'locked');
+    state.meadowBridgeRepaired = true;
+    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'unlocked');
+    assert.equal(state.zoneUnlocks.wetland, true);
+    assert.equal(rules.observeMeadowWetlandViewpoint(state).code, 'already-unlocked');
+});
+
+test('los anfibios del Humedal siguen sus condiciones y se registran una sola vez', () => {
+    const state = newState();
+    state.location = 'meadow-wetland';
+    state.day = 1;
+    state.hour = 8;
+    state.weather = 'sunny';
+    state.player = { x: 130, y: 130 };
+    const visible = rules.getVisibleAmphibians(state);
+
+    assert.ok(visible.length > 0);
+    assert.equal(visible[0].habitat, 'Charca del Humedal del Remanso');
+    assert.equal(rules.observeAmphibian(state, visible[0].id).code, 'observed');
+    assert.equal(rules.observeAmphibian(state, visible[0].id).code, 'already-observed');
+});
+
+test('el hotel existente ofrece avistamientos de insectos en el Humedal con registro único', () => {
+    const state = newState();
+    state.location = 'meadow-wetland';
+    state.day = 1;
+    state.hour = 8;
+    state.weather = 'sunny';
+    state.insectHotel = { x: 480, y: 192 };
+    state.player = { x: 448, y: 106 };
+    const [visit] = rules.getVisibleInsectVisits(state);
+
+    assert.equal(visit.id, 'abeja_alba');
+    assert.equal(visit.habitat, 'Hotel de insectos del Humedal del Remanso');
+    assert.equal(rules.observeInsectVisitor(state, visit.id).code, 'observed');
+    assert.equal(rules.observeInsectVisitor(state, visit.id).code, 'already-observed');
+    assert.deepEqual(state.discoveredInsectVisitors, [visit.id]);
+
+    state.hour = 16;
+    assert.deepEqual(rules.getVisibleInsectVisits(state), []);
+    state.insectHotel = null;
+    state.hour = 8;
+    assert.deepEqual(rules.getVisibleInsectVisits(state), []);
+});
+
+test('los recursos silvestres del Humedal se recogen con el sistema existente', () => {
+    const state = newState();
+    const resource = rules.WILD_RESOURCE_DEFINITIONS.find((item) => item.location === 'meadow-wetland');
+    assert.ok(resource);
+    state.location = 'meadow-wetland';
+    state.player = { x: resource.x - 16, y: resource.y - 24 };
+
+    assert.equal(rules.gatherWildResource(state, resource.id).code, 'gathered');
+    assert.equal(state.inventory[resource.id], 1);
+    assert.equal(state.discoveredWildResources.filter((resourceId) => resourceId === resource.id).length, 1);
+});
+
 test('el mapa de bolsillo incluye Colinas y ambas salidas', () => {
     const pocketMap = rules.getPocketMap('sheep-hills');
     const hills = pocketMap.areas.find((area) => area.id === 'sheep-hills');
@@ -4088,7 +4293,9 @@ test('el herbario oculta los datos hasta recoger cada planta y conserva los desc
         { id: 'hoja_de_aliso', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'hoja_de_ginkgo', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
         { id: 'hoja_de_arce', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
-        { id: 'hoja_de_abeto', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false }
+        { id: 'hoja_de_abeto', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'junco_humedo', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false },
+        { id: 'flor_de_loto', name: 'Desconocida', zone: 'Por descubrir', respawnDays: null, discovered: false }
     ]);
 
     const seasonDays = { primavera: 1, verano: 8, otono: 15, invierno: 22 };
@@ -4102,7 +4309,7 @@ test('el herbario oculta los datos hasta recoger cada planta y conserva los desc
         assert.deepEqual(rules.getWildPlantHerbarium(state).find((item) => item.id === resource.id), {
             id: resource.id,
             name: resource.name,
-            zone: resource.location === 'meadow' ? 'Prado del Río' : 'Bosque de los Susurros',
+            zone: rules.LOCATION_NAMES[resource.location],
             seasonNames: resource.seasons.map((season) => seasonNames[season]),
             respawnDays: resource.respawnDays,
             discovered: true
@@ -4167,7 +4374,7 @@ test('las hojas del valle revelan su forma, zona y estación al recogerlas y con
         assert.deepEqual(rules.getWildPlantHerbarium(state).find((entry) => entry.id === leaf.id), {
             id: leaf.id,
             name: leaf.name,
-            zone: leaf.location === 'meadow' ? 'Prado del Río' : 'Bosque de los Susurros',
+            zone: rules.LOCATION_NAMES[leaf.location],
             seasonNames: [seasonNames[leaf.seasons[0]]],
             respawnDays: leaf.respawnDays,
             discovered: true
@@ -4247,8 +4454,9 @@ test('cada recurso silvestre declara una pista y una estación válida en su zon
 
     assert.ok(resources.some((resource) => resource.location === 'meadow'));
     assert.ok(resources.some((resource) => resource.location === 'forest'));
+    assert.ok(resources.some((resource) => resource.location === 'meadow-wetland'));
     for (const resource of resources) {
-        assert.ok(['meadow', 'forest'].includes(resource.location));
+        assert.ok(['meadow', 'forest', 'meadow-wetland'].includes(resource.location));
         assert.ok(resource.seasons.length > 0);
         assert.ok(resource.seasons.every((seasonId) => seasonIds.includes(seasonId)));
         assert.ok(resource.hint.length > 0);
