@@ -1450,6 +1450,8 @@
         interactionRadius: 42
     });
     const MAX_INVENTORY_SLOTS = 40;
+    // Puerta de la tienda: permite entrar aunque el tendero esté en su rutina lejos.
+    const VILLAGE_SHOP_DOOR = Object.freeze({ x: 622, y: 132 });
     const VILLAGE_BARTER_HISTORY_LIMIT = 100;
     const DAILY_BARTER_OFFERS = [
         {
@@ -18992,6 +18994,8 @@
             ui.prompt.textContent = 'E · Salir a la granja';
         } else if (target.type === 'rumor-board') {
             ui.prompt.textContent = 'E · Leer noticias del pueblo';
+        } else if (target.type === 'shop-door') {
+            ui.prompt.textContent = 'E · Entrar en la tienda';
         } else if (target.type === 'weekly-market-stall') {
             const offers = rules.getMarketQuarterWeeklyOffers(state, data.crops);
             ui.prompt.textContent = offers
@@ -19691,6 +19695,9 @@
         }
         if (nearestNpc) {
             return { type: 'npc', id: nearestNpc.id };
+        }
+        if (state.location === 'village' && distanceTo(VILLAGE_SHOP_DOOR.x, VILLAGE_SHOP_DOOR.y) < 44) {
+            return { type: 'shop-door' };
         }
         const nearbyRestSpot = rules.findNearbyRestSpot(state);
         if (nearbyRestSpot) {
@@ -24878,6 +24885,10 @@
         }
         if (target.type === 'storage-chest') {
             openStorageChest();
+            return;
+        }
+        if (target.type === 'shop-door') {
+            openShop();
             return;
         }
         if (target.type === 'firefly-lantern') {
