@@ -1,32 +1,254 @@
-// Escena de prueba del controlador: plataformas, suelo y un muro.
+// Slime Game: niveles con scroll horizontal, cámara, enemigos, vidas, meta y sonido.
 (() => {
     'use strict';
     const { C, createPlayer, step } = window.Controlador;
+    const { createEnemy, updateEnemy, touchResult } = window.Enemigos;
+    const { crearTrampa, actualizarTrampa, tocaTrampa } = window.Trampas;
+    const {
+        crearPinchos, actualizarPinchos, tocaPinchos,
+        crearRodillo, actualizarRodillo, tocaRodillo,
+        crearCharco, actualizarCharco, tocaCharco
+    } = window.Peligros;
+    const { camaraX } = window.Camara;
+    const Sonido = window.Sonido;
     const canvas = document.getElementById('lienzo');
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     const W = canvas.width, H = canvas.height;
 
-    // Plataformas sólidas [x, y, ancho, alto]
-    const SOLIDOS = [
-        [0, 390, 800, 60],
-        [120, 345, 140, 16],
-        [320, 285, 120, 16],
-        [510, 215, 150, 16],
-        [640, 320, 20, 70]
+    // Cada nivel: tema de fondo, ancho, spawn, meta, plataformas [x, y, ancho, alto] y enemigos [tipo, x, y]
+    const NIVELES = [
+        {
+            // Nivel 1 rediseñado: 6 tramos tutoriales, 30 estrellas, 2 banderitas,
+            // río con puente, castillo que crece al fondo y puerta de meta.
+            nombre: 'Pradera', tema: 'pradera', ancho: 4900,
+            spawn: { x: 60, y: 390 }, meta: { x: 4660, y: 247 },
+            castillo: true, sinCueva: true, caidaY: 432,
+            solidos: [
+                // suelos (con huecos reales entre ellos)
+                [0, 390, 1220, 60],          // tramos 1 y 2 (suelo seguro)
+                [1290, 390, 170, 60],        // banco izquierdo del río (banderita 1)
+                [1510, 350, 180, 16, 'madera'], // puente sobre el río
+                [1740, 390, 480, 60],        // arena del primer Lancero
+                [2220, 390, 570, 60],        // suelo seguro del tramo 4 (hasta hoyo de pinchos)
+                [2860, 390, 560, 60],        // suelo seguro del tramo 5 (hasta 2.º hoyo de pinchos)
+                // tramo 1: plataforma baja recompensada
+                [340, 340, 120, 16],
+                // tramo 2: saltos sobre suelo seguro
+                [620, 335, 100, 16],
+                [775, 295, 110, 16],
+                [940, 335, 100, 16],
+                // tramo 4: subida al Casco de punta y plataforma alta opcional
+                [2260, 340, 110, 16],
+                [2425, 300, 160, 16],
+                [2640, 240, 130, 16],
+                // tramo 4: hueco ancho opcional de dash
+                [2920, 330, 90, 16],
+                [3115, 330, 100, 16],
+                // tramo 5: subida al castillo
+                [3475, 335, 140, 16],
+                [3665, 285, 260, 16],
+                [3975, 245, 130, 16],
+                [4155, 290, 120, 16],
+                [4325, 255, 120, 16],
+                // atrio del castillo (meta)
+                [4495, 260, 360, 190]
+            ],
+            enemigos: [
+                ['spear', 2000, 390, { dir: -1 }],
+                ['spikes', 2505, 300],
+                ['spear', 3795, 285, { dir: -1 }]
+            ],
+            trampas: [], pinchos: [], rodillos: [], charcos: [],
+            banderas: [{ x: 1330, y: 390 }, { x: 3330, y: 390 }],
+            huecos: [[1220, 70, false], [2790, 70, true], [3420, 55, true]],
+            agua: [[1460, 402, 280, 48]],
+            letreros: [
+                [120, 390, ['← → moverse', 'Espacio: saltar']],
+                [280, 390, ['la meta está', 'en el castillo →']],
+                [1150, 390, ['¡cuidado!']],
+                [1400, 390, ['CASTILLO →']],
+                [2345, 340, ['¡no le caigas', 'encima!']],
+                [2955, 330, ['dash →']]
+            ],
+            // 30 estrellas: dibujan la ruta buena
+            estrellas: [
+                // tramo 1 (5)
+                [180, 360], [220, 360], [260, 360],
+                [380, 310], [420, 310],
+                // tramo 2: arco sobre el hueco más ancho (5)
+                [724, 295], [740, 270], [758, 254], [776, 258], [790, 278],
+                // tramo 3: arco sobre el primer Lancero (4)
+                [1945, 328], [1965, 310], [1985, 302], [2005, 314],
+                // tramo 4: plataforma alta opcional (3)
+                [2665, 210], [2705, 210], [2745, 210],
+                // tramo 4: arco sobre el hoyo de pinchos (5)
+                [2775, 335], [2790, 315], [2806, 303], [2820, 308], [2832, 322],
+                // tramo 4: hueco ancho opcional de dash (3)
+                [3104, 238], [3112, 238], [3120, 238],
+                // tramo 5: últimas 5 en arco hacia la meta
+                [4440, 208], [4455, 183], [4475, 168], [4497, 178], [4512, 208]
+            ],
+            estrellasGrandes: [[3385, 360]] // secreto detrás de la cascada chiquita
+        },
+        {
+            nombre: 'Cueva luminosa', tema: 'cueva', ancho: 2200,
+            spawn: { x: 60, y: 390 }, meta: { x: 2030, y: 287 },
+            solidos: [
+                [0, 390, 2200, 60],
+                [100, 340, 140, 16],
+                [300, 285, 120, 16],
+                [480, 230, 130, 16],
+                [680, 290, 110, 16],
+                [850, 310, 26, 80],
+                [930, 250, 120, 16],
+                [1110, 300, 110, 16],
+                [1280, 245, 130, 16],
+                [1490, 285, 120, 16],
+                [1650, 300, 26, 90],
+                [1740, 250, 130, 16],
+                [1930, 300, 200, 16]
+            ],
+            enemigos: [
+                ['spear', 360, 285], ['spear', 735, 290], ['spikes', 990, 250], ['thrower', 1230, 390],
+                ['dart', 1350, 245, { dir: -1 }], ['spikes', 1550, 285], ['jumper', 1805, 250]
+            ],
+            trampas: [
+                ['estalactita', 555, 34], ['estalactita', 760, 34], ['estalactita', 1200, 34],
+                ['estalactita', 1570, 34], ['estalactita', 1960, 34],
+                ['piedra', 360, 34], ['piedra', 1810, 34]
+            ],
+            pinchos: [[620, 390, 0.4], [1040, 390, 1.1], [1800, 390, 0.7]],
+            rodillos: [[470, 390, 420, 560, 1], [1550, 390, 1480, 1620, -1]],
+            charcos: [[220, 390], [1400, 390], [2040, 390]]
+        },
+        {
+            nombre: 'Ruinas del atardecer', tema: 'atardecer', ancho: 2600,
+            spawn: { x: 60, y: 390 }, meta: { x: 2395, y: 287 },
+            solidos: [
+                [0, 390, 2600, 60],
+                [110, 340, 130, 16],
+                [300, 290, 120, 16],
+                [480, 235, 120, 16],
+                [660, 290, 130, 16],
+                [840, 300, 26, 90],
+                [920, 245, 130, 16],
+                [1110, 290, 120, 16],
+                [1280, 235, 110, 16],
+                [1450, 290, 140, 16],
+                [1660, 310, 26, 80],
+                [1740, 250, 130, 16],
+                [1930, 300, 120, 16],
+                [2110, 245, 120, 16],
+                [2290, 300, 210, 16]
+            ],
+            enemigos: [
+                ['spear', 360, 290], ['spikes', 725, 290], ['thrower', 1150, 390], ['dart', 1170, 290, { dir: -1 }],
+                ['spear', 1335, 235], ['spikes', 1520, 290], ['jumper', 1805, 250], ['thrower', 2065, 390],
+                ['dart', 2210, 390, { dir: -1 }]
+            ],
+            trampas: [
+                ['estalactita', 540, 34], ['estalactita', 990, 34], ['estalactita', 1350, 34],
+                ['estalactita', 1990, 34], ['estalactita', 2170, 34],
+                ['piedra', 350, 34], ['piedra', 1780, 34]
+            ],
+            pinchos: [[780, 390, 0.3], [1240, 390, 1.2], [1800, 390, 0.8]],
+            rodillos: [[530, 390, 440, 620, 1], [1570, 390, 1500, 1640, -1]],
+            charcos: [[980, 390], [1420, 390], [2360, 390]]
+        }
     ];
-    window.__nj = () => ({ x: p.x, y: p.y, onGround: p.onGround, coyote: p.coyote, vy: p.vy });
+    let nivelIdx = 0;
+    let nivel = NIVELES[0];
+    let SOLIDOS = nivel.solidos, MAP_W = nivel.ancho, SPAWN = nivel.spawn, META = nivel.meta;
+    window.__nj = () => ({ x: p.x, y: p.y, onGround: p.onGround, coyote: p.coyote, vy: p.vy, cam: cam.x, nivel: nivelIdx + 1, ganado });
     window.__njIr = (x, y) => { p = createPlayer(x, y); p.onGround = false; p.coyote = 0; };
+    // salta directo a un nivel (útil para probar mapas desde la consola): __njNivel(2)
+    window.__njNivel = (i) => cargarNivel(Math.max(0, Math.min(NIVELES.length - 1, i - 1)));
+    window.__njEstado = () => ({
+        nivel: nivelIdx + 1, estrellas: estrellasRecogidas, totalEstrellas: estrellas.length,
+        secreto: estrellaGrandeRecogida, banderas: banderasActivas.slice(),
+        checkpoint: { x: checkpoint.x, y: checkpoint.y }, lives, intentos, ganado, tiempo
+    });
 
+    // borde superior exclusivo: los pies en y = sy pisan la plataforma sin bloquear el movimiento horizontal
     const solidAt = (x, y) => SOLIDOS.some(([sx, sy, sw, sh]) =>
-        x >= sx && x <= sx + sw && y >= sy && y <= sy + sh);
+        x >= sx && x <= sx + sw && y > sy && y <= sy + sh);
+    const indicePlataforma = (x, y) => SOLIDOS.findIndex(([sx, sy, sw, sh]) =>
+        x >= sx && x <= sx + sw && y >= sy - 1 && y <= sy + sh);
 
     // Bloques estilo Minecraft: 0 cesped, 1 tierra, 2 piedra, 3 madera, 4 tronco, 5 hojas
     const bloquesImg = new Image();
     bloquesImg.src = 'bloques.png';
-    // Slime protagonista: hoja de 9 frames de 32x32 (idle 0-1, correr 2-5, salto 6, caída 7, dash 8)
+    // Slime protagonista: 10 paletas (filas) x 9 frames de 48x48 (columnas: idle 0-1, correr 2-5, salto 6, caída 7, dash 8)
     const slimeImg = new Image();
     slimeImg.src = 'slime.png';
+    // Mismo orden que las filas de slime.png (ver generar_slime.py)
+    const PALETAS = [
+        { nombre: 'Verde', principal: 'rgb(127,201,74)', trail: '126,220,138' },
+        { nombre: 'Azul', principal: 'rgb(74,166,224)', trail: '126,196,240' },
+        { nombre: 'Rosa', principal: 'rgb(235,120,170)', trail: '245,150,190' },
+        { nombre: 'Naranja', principal: 'rgb(245,145,52)', trail: '255,180,90' },
+        { nombre: 'Morado', principal: 'rgb(164,112,224)', trail: '190,140,240' },
+        { nombre: 'Rojo', principal: 'rgb(232,78,72)', trail: '240,110,100' },
+        { nombre: 'Amarillo', principal: 'rgb(240,208,64)', trail: '250,225,110' },
+        { nombre: 'Turquesa', principal: 'rgb(64,204,190)', trail: '100,230,215' },
+        { nombre: 'Blanco', principal: 'rgb(232,236,244)', trail: '240,242,250' },
+        { nombre: 'Negro', principal: 'rgb(62,66,82)', trail: '110,116,140' }
+    ];
+    let paletaIdx = 0;
+    try {
+        const guardada = localStorage.getItem('slime-color');
+        const i = PALETAS.findIndex((p) => p.nombre === guardada);
+        if (i >= 0) paletaIdx = i;
+    } catch (e) { /* sin localStorage */ }
+    const botonesColor = [];
+    function marcarBotonColor() {
+        botonesColor.forEach((b, j) => {
+            b.classList.toggle('activo', j === paletaIdx);
+            b.setAttribute('aria-pressed', j === paletaIdx ? 'true' : 'false');
+        });
+    }
+    function elegirPaleta(i) {
+        paletaIdx = (i + PALETAS.length) % PALETAS.length;
+        try { localStorage.setItem('slime-color', PALETAS[paletaIdx].nombre); } catch (e) { /* sin localStorage */ }
+        marcarBotonColor();
+        Sonido.checkpoint();
+    }
+    const contColores = document.getElementById('colores');
+    if (contColores) {
+        const etiqueta = document.createElement('span');
+        etiqueta.textContent = 'Color:';
+        contColores.appendChild(etiqueta);
+        PALETAS.forEach((pal, i) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.title = pal.nombre;
+            b.setAttribute('aria-label', `Color ${pal.nombre}`);
+            b.style.background = pal.principal;
+            b.addEventListener('click', () => elegirPaleta(i));
+            contColores.appendChild(b);
+            botonesColor.push(b);
+        });
+        marcarBotonColor();
+    }
+    // Enemigos: 14 frames de 48x48 (ver generar_enemigos.py)
+    const enemigosImg = new Image();
+    enemigosImg.src = 'enemigos.png';
+    const ENEMIGO_BASE = { spear: 0, spikes: 6, thrower: 8, jumper: 11, dart: 14 };
+    // Trampas: hojas de 48x48 (ver generar_trampas.py)
+    const trampasImg = new Image();
+    trampasImg.src = 'trampas.png';
+    const pinchosImg = new Image();
+    pinchosImg.src = 'pinchos.png';
+    const rodilloImg = new Image();
+    rodilloImg.src = 'rodillo.png';
+    const acidoImg = new Image();
+    acidoImg.src = 'acido.png';
+    // Estrellas coleccionables (32x32, 6 frames) y estrella grande secreta (48x48, 4 frames)
+    const estrellaImg = new Image();
+    estrellaImg.src = 'estrella.png';
+    const estrellaGrandeImg = new Image();
+    estrellaGrandeImg.src = 'estrella_grande.png';
     // Decoración con props originales de la granja: [ruta, x, y, tamaño]
     const PROPS = [
         ['../props/arbol.png', 24, 326, 64],
@@ -34,73 +256,215 @@
         ['../props/caja.png', 420, 253, 32],
         ['../props/pozo.png', 700, 326, 64]
     ].map(([src, x, y, size]) => { const img = new Image(); img.src = src; return { img, x, y, size }; });
+    // Cueva pintada una vez como fondo del tramo final (se integra con cueva.js)
+    const cuevaImg = document.createElement('canvas');
+    cuevaImg.width = W; cuevaImg.height = H;
+    if (window.dibujarCueva) window.dibujarCueva(cuevaImg.getContext('2d'), W, H);
+
     // El controlador usa (x, y) como pies del personaje.
-    const spawn = () => createPlayer(60, 390);
-    let p = spawn();
+    let p = createPlayer(SPAWN.x, SPAWN.y);
+    let checkpoint = { ...SPAWN };
+    const cam = { x: 0 };
     const keys = new Set();
-    const pressed = { jump: false, dash: false };
-    let coyoteFx = 0, dashFx = 0, dustFx = 0, shake = 0, wasGround = true;
+    let dashFx = 0, dustFx = 0, shake = 0;
     const particles = [];
-    // objetivo: llegar a la estrella de la plataforma más alta
-    const META = { x: 585, y: 202 };
-    let ganado = false, intentos = 1, tiempo = 0;
     const trail = [];
+    let ganado = false, intentos = 1, tiempo = 0, finTimer = 0;
     // Enemigos y vidas
-    const { createEnemy, updateEnemy, touchResult } = window.Enemigos;
-    const crearEnemigos = () => [
-        createEnemy('spear', 360, 285),
-        createEnemy('spikes', 480, 390),
-        createEnemy('thrower', 730, 390)
-    ];
+    function crearEnemigos() {
+        return nivel.enemigos.map(([type, x, y, opts]) => createEnemy(type, x, y, opts));
+    }
+    function crearTrampas() {
+        return nivel.trampas.map(([tipo, x, y]) => crearTrampa(x, y, tipo));
+    }
+    function crearPinchosSuelo() {
+        return nivel.pinchos.map(([x, y, retraso]) => crearPinchos(x, y, retraso));
+    }
+    function crearRodillos() {
+        return nivel.rodillos.map(([x, y, minX, maxX, dir]) => crearRodillo(x, y, { minX, maxX, dir }));
+    }
+    function crearCharcos() {
+        return nivel.charcos.map(([x, y]) => crearCharco(x, y));
+    }
+    function crearEstrellas() {
+        return (nivel.estrellas || []).map(([x, y], i) => ({ x, y, fase: i, recogida: false }));
+    }
+    function crearEstrellasGrandes() {
+        return (nivel.estrellasGrandes || []).map(([x, y], i) => ({ x, y, fase: i, recogida: false }));
+    }
     let enemies = crearEnemigos();
+    let trampas = crearTrampas();
+    let pinchosSuelo = crearPinchosSuelo();
+    let rodillos = crearRodillos();
+    let charcos = crearCharcos();
+    let estrellas = crearEstrellas();
+    let estrellasGrandes = crearEstrellasGrandes();
+    let estrellasRecogidas = 0, estrellaGrandeRecogida = false;
+    let banderasActivas = (nivel.banderas || []).map(() => false);
     let lives = 3, invuln = 0;
+    let ultimaPlataforma = 0, pasoDist = 0, pasoAlt = false;
+    // mejores tiempos guardados por nivel
+    let records = {};
+    try { records = JSON.parse(localStorage.getItem('slime-records') || '{}') || {}; } catch (e) { records = {}; }
+    const guardarRecords = () => { try { localStorage.setItem('slime-records', JSON.stringify(records)); } catch (e) { /* sin localStorage */ } };
+    // squash & stretch: resorte que siempre vuelve a (1, 1)
+    let sqX = 1, sqY = 1, sqVX = 0, sqVY = 0;
+    const estirar = (x, y) => { sqX = x; sqY = y; sqVX = 0; sqVY = 0; };
+
+    // Carga completa de un nivel (al avanzar o volver al inicio).
+    function cargarNivel(i) {
+        nivelIdx = i;
+        nivel = NIVELES[i];
+        SOLIDOS = nivel.solidos; MAP_W = nivel.ancho; SPAWN = nivel.spawn; META = nivel.meta;
+        checkpoint = { ...SPAWN };
+        p = createPlayer(SPAWN.x, SPAWN.y);
+        enemies = crearEnemigos();
+        trampas = crearTrampas();
+        pinchosSuelo = crearPinchosSuelo();
+        rodillos = crearRodillos();
+        charcos = crearCharcos();
+        estrellas = crearEstrellas();
+        estrellasGrandes = crearEstrellasGrandes();
+        estrellasRecogidas = 0; estrellaGrandeRecogida = false;
+        banderasActivas = (nivel.banderas || []).map(() => false);
+        particles.length = 0; trail.length = 0;
+        dashFx = 0; dustFx = 0; shake = 0; freeze = 0;
+        sqX = sqY = 1; sqVX = sqVY = 0;
+        pasoDist = 0; ultimaPlataforma = -1;
+        lives = 3; invuln = 0; ganado = false; tiempo = 0; intentos = 1; finTimer = 0;
+        cam.x = 0;
+        Sonido.nivelNuevo();
+    }
+
+    function siguienteNivel() {
+        if (nivelIdx + 1 < NIVELES.length) cargarNivel(nivelIdx + 1);
+        else cargarNivel(0);
+    }
+
+    // completo = reinicio del nivel actual con R; si no, reaparece en el último punto pisado.
+    function reaparecer(completo) {
+        if (completo) {
+            checkpoint = { ...SPAWN };
+            ganado = false; tiempo = 0; lives = 3; invuln = 0; finTimer = 0;
+            cam.x = 0;
+            // R reinicia el nivel: también estrellas y banderitas
+            estrellas = crearEstrellas();
+            estrellasGrandes = crearEstrellasGrandes();
+            estrellasRecogidas = 0; estrellaGrandeRecogida = false;
+            banderasActivas = (nivel.banderas || []).map(() => false);
+        } else {
+            invuln = 1;
+        }
+        p = createPlayer(checkpoint.x, checkpoint.y);
+        enemies = crearEnemigos();
+        trampas = crearTrampas();
+        pinchosSuelo = crearPinchosSuelo();
+        rodillos = crearRodillos();
+        charcos = crearCharcos();
+        particles.length = 0; trail.length = 0;
+        dashFx = 0; dustFx = 0; shake = 0; freeze = 0;
+        sqX = sqY = 1; sqVX = sqVY = 0;
+        pasoDist = 0; ultimaPlataforma = -1;
+        if (completo) Sonido.reiniciar(); else Sonido.slimeReaparece();
+        if (!completo) cam.x = camaraX(p.x, W, MAP_W);
+        intentos += 1;
+    }
 
     const jumpKeys = ['Space', 'KeyZ', 'ArrowUp'];
     addEventListener('keydown', (e) => {
+        if (e.code === 'KeyM') { if (!e.repeat) Sonido.alternarSilencio(); return; }
+        if (e.code === 'KeyC') { if (!e.repeat) elegirPaleta(paletaIdx + 1); return; }
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (!e.repeat && ganado) siguienteNivel(); return; }
         if (jumpKeys.includes(e.code) || ['KeyX', 'KeyR'].includes(e.code)) e.preventDefault();
         if (e.repeat) return;
-        if (jumpKeys.includes(e.code)) pressed.jump = true;
-        if (e.code === 'KeyX') pressed.dash = true;
-        if (e.code === 'KeyR') { p = spawn(); particles.length = 0; ganado = false; tiempo = 0; intentos += 1; enemies = crearEnemigos(); lives = 3; invuln = 0; }
+        if (e.code === 'KeyR') reaparecer(true);
         keys.add(e.code);
     });
     addEventListener('keyup', (e) => keys.delete(e.code));
 
-    function leerEntrada() {
-        const jump = jumpKeys.some((k) => keys.has(k));
-        const dash = keys.has('KeyX');
+    function update() {
         const input = {
             left: keys.has('ArrowLeft') || keys.has('KeyA'),
             right: keys.has('ArrowRight') || keys.has('KeyD'),
             up: keys.has('ArrowUp') || keys.has('KeyW'),
             down: keys.has('ArrowDown') || keys.has('KeyS'),
-            jump, dash
+            jump: keys.has('Space') || keys.has('KeyZ'),
+            dash: keys.has('KeyX')
         };
-        return input;
-    }
-    // El controlador detecta flancos con prevJump/prevDash; las teclas mantenidas bastan.
-    function update() {
-        const input = leerEntrada();
-        // flechas arriba/abajo solo como dirección de dash: no deben hacer saltar
-        input.jump = keys.has('Space') || keys.has('KeyZ');
         const antesGround = p.onGround;
         const antesDash = p.dashTime;
         const vyAntes = p.vy;
         step(p, input, solidAt);
+        const dt = C.DT;
+        const usaBanderas = Array.isArray(nivel.banderas);
+        // niveles con banderitas: el checkpoint solo cambia al tocar una bandera;
+        // el resto: último sitio seguro pisado (para reaparecer tras caer o perder las vidas)
+        if (!usaBanderas && p.onGround) checkpoint = { x: p.x, y: p.y };
+        if (usaBanderas) {
+            nivel.banderas.forEach((b, i) => {
+                if (!banderasActivas[i] && Math.abs(p.x - b.x) < 20 && Math.abs(p.y - b.y) < 12) {
+                    banderasActivas[i] = true;
+                    checkpoint = { x: b.x, y: b.y };
+                    Sonido.checkpoint();
+                    for (let k = 0; k < 10; k++) {
+                        particles.push({
+                            x: b.x + (Math.random() - 0.5) * 20, y: b.y - 42 - Math.random() * 16,
+                            vx: (Math.random() - 0.5) * 80, vy: -30 - Math.random() * 60,
+                            life: 0.5 + Math.random() * 0.2, color: '255,224,102'
+                        });
+                    }
+                }
+            });
+        }
+
+        // pasos del slime: cadencia y tono según camine o corra
+        if (p.onGround && Math.abs(p.vx) > 12) {
+            pasoDist += Math.abs(p.vx) * dt;
+            const corriendo = Math.abs(p.vx) > 55;
+            if (pasoDist >= (corriendo ? 34 : 24)) {
+                pasoDist = 0; pasoAlt = !pasoAlt;
+                Sonido.slimePaso(corriendo, pasoAlt);
+            }
+        } else if (p.onGround) pasoDist = 0;
+
+        sqVX += ((1 - sqX) * 260 - sqVX * 18) * dt;
+        sqVY += ((1 - sqY) * 260 - sqVY * 18) * dt;
+        sqX += sqVX * dt; sqY += sqVY * dt;
+
         if (p.onGround && !antesGround) {
             dustFx = 0.25;
             shake = Math.min(7, 1.5 + Math.abs(vyAntes) / 30);
+            const f = Math.min(1, Math.abs(vyAntes) / 170);
+            estirar(1 + 0.35 * f, 1 - 0.3 * f);
+            Sonido.slimeAterriza(f);
+            // campanita suave al pisar una plataforma distinta (checkpoint nuevo; solo sin banderas)
+            if (!usaBanderas) {
+                const idx = indicePlataforma(p.x, p.y);
+                if (idx !== -1 && idx !== ultimaPlataforma) {
+                    if (ultimaPlataforma !== -1) Sonido.checkpoint();
+                    ultimaPlataforma = idx;
+                }
+            }
             if (Math.abs(vyAntes) > 110) freeze = 2; // hit-stop en caída fuerte
         }
         if (p.dashTime > 0 && antesDash <= 0) {
             dashFx = 0.25;
             freeze = Math.max(freeze, 1); // micro pausa al arrancar el dash
+            if (Math.abs(p.dashX) >= Math.abs(p.dashY)) estirar(1.35, 0.72);
+            else estirar(0.75, 1.3);
+            Sonido.slimeDash();
             for (let i = 0; i < 8; i++) particles.push({ x: p.x, y: p.y - 8, vx: (Math.random() - 0.5) * 120, vy: (Math.random() - 0.5) * 120, life: 0.3 });
+        } else if (p.vy <= -200 && vyAntes > -200) {
+            estirar(0.8, 1.22); // salto
+            if (p.vy > -225) Sonido.slimeSaltoPared(); else Sonido.slimeSalto();
         }
         for (const q of particles) { q.x += q.vx / 30; q.y += q.vy / 30; q.life -= 1 / 30; }
         while (particles.length && particles[particles.length - 1].life <= 0) particles.pop();
         dustFx = Math.max(0, dustFx - 1 / 30);
-        if (p.dashTime > 0 || Math.abs(p.vx) > 70 || Math.abs(p.vy) > 120) trail.push({ x: p.x, y: p.y, life: 0.22 });
+        if (p.dashTime > 0 || Math.abs(p.vx) > 70 || Math.abs(p.vy) > 120) {
+            const color = p.dashTime > 0 ? '255,224,102' : p.onGround ? PALETAS[paletaIdx].trail : '143,199,232';
+            trail.push({ x: p.x, y: p.y, life: 0.22, color });
+        }
         for (const t of trail) t.life -= 1 / 30;
         while (trail.length && trail[0].life <= 0) trail.shift();
         dashFx = Math.max(0, dashFx - 1 / 30);
@@ -108,128 +472,687 @@
         if (invuln > 0) invuln -= 1 / 30;
         for (const en of enemies) {
             if (!en.alive) continue;
+            const estadoAntes = en.state;
+            const rocasAntes = en.rocks.slice();
+            const dardosAntes = en.darts.slice();
             updateEnemy(en, p, C.DT, solidAt);
+            // cada enemigo avisa con su propia voz lo que está a punto de hacer
+            if (en.type === 'spear') {
+                if (estadoAntes === 'patrol' && en.state === 'warn') Sonido.lanceroAviso();
+                else if (estadoAntes === 'warn' && en.state === 'charge') Sonido.lanceroCarga();
+                else if (estadoAntes === 'charge' && en.state === 'recover') {
+                    Sonido.lanceroChoque(solidAt(en.x + en.dir * 14, en.y - 10));
+                    Sonido.lanceroCansado();
+                }
+            } else if (en.type === 'thrower') {
+                if (estadoAntes === 'idle' && en.state === 'aim') Sonido.rocaApuntar();
+                else if (estadoAntes === 'aim' && en.state === 'reload') {
+                    Sonido.rocaLanzar();
+                    const ult = en.rocks[en.rocks.length - 1];
+                    if (ult) Sonido.rocaVuelo(ult.T);
+                }
+            } else if (en.type === 'jumper') {
+                if (estadoAntes === 'idle' && en.state === 'air') Sonido.saltarinSalto();
+                else if (estadoAntes === 'air' && en.state === 'recover') Sonido.saltarinAterriza();
+            } else if (en.type === 'dart') {
+                if (estadoAntes === 'idle' && en.state === 'aim') Sonido.dardoAviso();
+                else if (estadoAntes === 'aim' && en.state === 'shoot') Sonido.dardoDisparo();
+            }
+            // rocas que caen solas (las que golpean al jugador se marcan como golpeo)
+            for (const r of rocasAntes) {
+                if (!en.rocks.includes(r) && !r.golpeo) Sonido.rocaImpacto();
+            }
+            // dardos que chocan con paredes o plataformas dentro del mapa
+            for (const d of dardosAntes) {
+                if (!en.darts.includes(d) && !d.golpeo && d.x > 0 && d.x < MAP_W) Sonido.dardoImpacto();
+            }
+            // pasos de patrulla, solo si el enemigo está cerca del jugador
+            if (en.state === 'patrol' && en.prevX !== undefined && Math.abs(en.x - p.x) < 560) {
+                en._paso = (en._paso || 0) + Math.abs(en.x - en.prevX);
+                if (en._paso >= 24) {
+                    en._paso = 0; en._alt = !en._alt;
+                    if (en.type === 'spear') Sonido.lanceroPaso(en._alt);
+                    else if (en.type === 'spikes') Sonido.picosPaso(en._alt);
+                }
+            }
+            en.prevX = en.x;
             const res = touchResult(en, p, vyAntes);
-            if (res === 'dash') { en.alive = false; shake = Math.max(shake, 3); freeze = Math.max(freeze, 1); }
-            else if (res === 'stomp') { en.alive = false; p.vy = -180; shake = Math.max(shake, 3); }
-            else if (res === 'damage' && invuln <= 0) { lives -= 1; invuln = 1; shake = 6; freeze = 3; p.vx = (en.x > p.x ? -1 : 1) * 150; p.vy = -140; }
+            if (res === 'dash') { en.alive = false; en.rocks.length = 0; en.darts.length = 0; Sonido.impactoDash(); Sonido.derrotaEnemigo(en.type); shake = Math.max(shake, 3); freeze = Math.max(freeze, 1); estirar(1.25, 0.8); }
+            else if (res === 'stomp') { en.alive = false; en.rocks.length = 0; en.darts.length = 0; Sonido.impactoPisa(); Sonido.derrotaEnemigo(en.type); p.vy = -180; shake = Math.max(shake, 3); estirar(1.25, 0.78); }
+            else if (res === 'damage' && invuln <= 0) {
+                lives -= 1; invuln = 1; shake = 6; freeze = 3; p.vx = (en.x > p.x ? -1 : 1) * 150; p.vy = -140; estirar(1.3, 0.72);
+                Sonido.slimeDano();
+                if (en.type === 'spikes') Sonido.picosPincho();
+            }
             for (const roca of en.rocks) {
                 if (Math.abs(roca.x - p.x) < 14 && Math.abs(roca.y - (p.y - 12)) < 16 && invuln <= 0) {
-                    roca.alive = false; lives -= 1; invuln = 1; shake = 6; freeze = 3;
+                    roca.alive = false; roca.golpeo = true; lives -= 1; invuln = 1; shake = 6; freeze = 3; estirar(1.3, 0.72);
+                    Sonido.rocaGolpe();
+                    Sonido.slimeDano();
+                }
+            }
+            for (const dardo of en.darts) {
+                if (Math.abs(dardo.x - p.x) < 14 && Math.abs(dardo.y - (p.y - 14)) < 16 && invuln <= 0) {
+                    dardo.alive = false; dardo.golpeo = true; lives -= 1; invuln = 1; shake = 6; freeze = 3; estirar(1.3, 0.72);
+                    p.vx = (dardo.vx > 0 ? 1 : -1) * 120; p.vy = -120;
+                    Sonido.slimeDano();
+                    Sonido.dardoGolpe();
                 }
             }
         }
-        if (lives <= 0) { p = spawn(); enemies = crearEnemigos(); lives = 3; invuln = 1; intentos += 1; }
+        // trampas del techo: aviso temblando -> caída -> impacto -> rota -> reaparece
+        for (const tr of trampas) {
+            const estadoAntes = tr.state;
+            const esPiedra = tr.tipo === 'piedra';
+            actualizarTrampa(tr, p, dt, solidAt);
+            if (estadoAntes === 'idle' && tr.state === 'shake') (esPiedra ? Sonido.piedraAviso : Sonido.trampaAviso)();
+            else if (estadoAntes === 'shake' && tr.state === 'fall') (esPiedra ? Sonido.piedraCae : Sonido.trampaCae)();
+            else if (estadoAntes === 'fall' && tr.state === 'impact') {
+                (esPiedra ? Sonido.piedraImpacto : Sonido.trampaImpacto)();
+                shake = Math.max(shake, esPiedra ? 5 : 4);
+                for (let i = 0; i < 12; i++) {
+                    particles.push({
+                        x: tr.x + (Math.random() - 0.5) * 16, y: tr.y - 4,
+                        vx: (Math.random() - 0.5) * 180, vy: -Math.random() * 150,
+                        life: 0.4 + Math.random() * 0.2, color: esPiedra ? '196,202,212' : '176,186,204'
+                    });
+                }
+            }
+            if (tocaTrampa(tr, p) && invuln <= 0) {
+                lives -= 1; invuln = 1; shake = 6; freeze = 3; p.vx = (p.x < tr.x ? -1 : 1) * 140; p.vy = -140; estirar(1.3, 0.72);
+                Sonido.slimeDano();
+                (esPiedra ? Sonido.piedraGolpe : Sonido.trampaGolpe)();
+            }
+        }
+        // pinchos del suelo: ciclo oculto -> aviso -> activo -> recogiendo
+        for (const pi of pinchosSuelo) {
+            const estadoAntes = pi.state;
+            actualizarPinchos(pi, dt);
+            if (estadoAntes === 'oculto' && pi.state === 'aviso') Sonido.pinchosAviso();
+            else if (estadoAntes === 'aviso' && pi.state === 'activo') Sonido.pinchosSalen();
+            if (tocaPinchos(pi, p) && invuln <= 0) {
+                lives -= 1; invuln = 1; shake = 6; freeze = 3; p.vx = (p.x < pi.x ? -1 : 1) * 130; p.vy = -170; estirar(1.3, 0.72);
+                Sonido.slimeDano();
+                Sonido.pinchosGolpe();
+            }
+        }
+        // rodillos serrados: ruedan de un lado a otro de su plataforma
+        for (const ro of rodillos) {
+            const xAntes = ro.x;
+            actualizarRodillo(ro, dt, solidAt);
+            ro._paso = (ro._paso || 0) + Math.abs(ro.x - xAntes);
+            if (ro._paso >= 32 && Math.abs(ro.x - p.x) < 520) { ro._paso = 0; Sonido.rodilloRodar(); }
+            if (tocaRodillo(ro, p) && invuln <= 0) {
+                lives -= 1; invuln = 1; shake = 6; freeze = 3; p.vx = ro.dir * 150; p.vy = -140; estirar(1.3, 0.72);
+                Sonido.slimeDano();
+                Sonido.rodilloGolpe();
+            }
+        }
+        // charcos ácidos: dañan al tocarlos y burbujean
+        for (const ch of charcos) {
+            if (actualizarCharco(ch, dt) && Math.abs(ch.x - p.x) < 480) Sonido.acidoBurbuja();
+            if (tocaCharco(ch, p) && invuln <= 0) {
+                lives -= 1; invuln = 1; shake = 5; freeze = 2; p.vx = (p.x < ch.x ? -1 : 1) * 130; p.vy = -170; estirar(1.25, 0.78);
+                Sonido.slimeDano();
+                Sonido.acidoGolpe();
+            }
+        }
+        // estrellas: se recogen tocándolas con el centro del slime
+        const scx = p.x, scy = p.y - 22;
+        for (const s of estrellas) {
+            if (s.recogida) continue;
+            if (Math.hypot(s.x - scx, s.y - scy) < 24) {
+                s.recogida = true; estrellasRecogidas++;
+                Sonido.estrellaRecoger(estrellasRecogidas);
+                shake = Math.max(shake, 1.2);
+                for (let k = 0; k < 6; k++) particles.push({
+                    x: s.x, y: s.y, vx: (Math.random() - 0.5) * 120, vy: -Math.random() * 100,
+                    life: 0.35 + Math.random() * 0.15, color: '255,230,110'
+                });
+            }
+        }
+        for (const sg of estrellasGrandes) {
+            if (sg.recogida) continue;
+            if (Math.hypot(sg.x - scx, sg.y - scy) < 26) {
+                sg.recogida = true; estrellaGrandeRecogida = true;
+                Sonido.estrellaGrande();
+                shake = Math.max(shake, 3);
+                for (let k = 0; k < 14; k++) particles.push({
+                    x: sg.x, y: sg.y, vx: (Math.random() - 0.5) * 200, vy: -40 - Math.random() * 140,
+                    life: 0.5 + Math.random() * 0.25, color: '255,236,140'
+                });
+            }
+        }
+        if (lives <= 0) { Sonido.slimeMuerte(); reaparecer(false); lives = 3; }
         shake = Math.max(0, shake - 0.25);
         if (!ganado) {
-            tiempo += 1 / 30;
-            if (Math.hypot(p.x - META.x, p.y - META.y) < 28) { ganado = true; shake = 6; freeze = Math.max(freeze, 2); }
+            tiempo += dt;
+            if (Math.hypot(p.x - META.x, p.y - META.y) < 28) {
+                ganado = true; shake = 6; freeze = Math.max(freeze, 2); Sonido.metaGanada();
+                const rec = records[nivelIdx];
+                if (!rec || tiempo < rec) { records[nivelIdx] = +tiempo.toFixed(2); guardarRecords(); }
+                finTimer = usaBanderas ? 4.5 : 2.0;
+            }
+        } else if (nivelIdx + 1 < NIVELES.length) {
+            finTimer -= dt;
+            if (finTimer <= 0) { siguienteNivel(); return; }
         }
-        if (p.y > H + 80) { p = spawn(); intentos += 1; }
+        const limiteCaida = nivel.caidaY || H + 80;
+        if (p.y > limiteCaida) {
+            if (nivel.banderas) {
+                lives -= 1;
+                Sonido.caidaAgua();
+                if (lives <= 0) { Sonido.slimeMuerte(); reaparecer(false); lives = 3; }
+                else reaparecer(false);
+            } else {
+                reaparecer(false);
+            }
+        }
+        cam.x = camaraX(p.x, W, MAP_W);
+    }
+
+    // ---- Dibujo procedural del castillo, puerta, letreros, banderas y cascada ----
+    function dibujarCastilloFondo(c, cx, cy, s, ahora) {
+        c.save();
+        c.translate(cx, cy);
+        c.scale(s, s);
+        const piedra = '#8b96ae', piedraOsc = '#6e7991', piedraCl = '#a6b0c4', techo = '#51607a', hueco = '#354054';
+        // muralla
+        c.fillStyle = piedra; c.fillRect(-34, -30, 68, 30);
+        c.fillStyle = piedraCl; c.fillRect(-34, -30, 68, 3);
+        for (let x = -34; x < 34; x += 10) c.fillRect(x, -36, 6, 7);
+        // torres laterales
+        for (const tx of [-50, 34]) {
+            c.fillStyle = tx < 0 ? piedraOsc : piedra; c.fillRect(tx, -56, 18, 56);
+            c.fillStyle = piedraCl; c.fillRect(tx, -56, 18, 3);
+            for (let x = tx - 1; x < tx + 19; x += 8) c.fillRect(x, -62, 5, 6);
+            c.fillStyle = techo; c.beginPath(); c.moveTo(tx - 2, -62); c.lineTo(tx + 9, -76); c.lineTo(tx + 20, -62); c.closePath(); c.fill();
+            c.fillStyle = '#4a5568'; c.fillRect(tx + 8, -88, 2, 12);
+            c.fillStyle = '#d9534f'; c.beginPath(); c.moveTo(tx + 10, -88); c.lineTo(tx + 21 + Math.sin(ahora / 260 + tx) * 2, -84); c.lineTo(tx + 10, -80); c.closePath(); c.fill();
+            c.fillStyle = hueco; c.fillRect(tx + 6, -42, 5, 9);
+        }
+        // torre central
+        c.fillStyle = piedra; c.fillRect(-15, -64, 30, 34);
+        c.fillStyle = piedraCl; c.fillRect(-15, -64, 30, 3);
+        for (let x = -17; x < 17; x += 8) c.fillRect(x, -70, 5, 6);
+        c.fillStyle = techo; c.beginPath(); c.moveTo(-18, -70); c.lineTo(0, -90); c.lineTo(18, -70); c.closePath(); c.fill();
+        c.fillStyle = '#4a5568'; c.fillRect(-1, -104, 2, 16);
+        c.fillStyle = '#e8b93e'; c.beginPath(); c.moveTo(1, -104); c.lineTo(13 + Math.sin(ahora / 240) * 2, -99); c.lineTo(1, -94); c.closePath(); c.fill();
+        // puerta y ventanas
+        c.fillStyle = hueco; c.beginPath(); c.moveTo(-8, 0); c.lineTo(-8, -12); c.quadraticCurveTo(0, -23, 8, -12); c.lineTo(8, 0); c.closePath(); c.fill();
+        c.fillStyle = piedraOsc; c.fillRect(-15, -50, 4, 8); c.fillRect(11, -50, 4, 8);
+        c.fillStyle = 'rgba(255,255,255,0.42)'; c.fillRect(-50, -28, 2, 18);
+        c.restore();
+    }
+
+    function dibujarPuertaCastillo(c, x, y, ahora) {
+        const piedra = '#87859c', osc = '#3e3b55', clara = '#aaa7bd', puerta = '#221c2d';
+        // torres
+        for (const tx of [x - 72, x + 42]) {
+            c.fillStyle = piedra; c.fillRect(tx, y - 150, 30, 150);
+            c.strokeStyle = osc; c.lineWidth = 2; c.strokeRect(tx, y - 150, 30, 150);
+            c.fillStyle = clara; c.fillRect(tx + 3, y - 147, 5, 144);
+            for (let bx = tx - 2; bx < tx + 30; bx += 10) { c.fillStyle = piedra; c.fillRect(bx, y - 160, 7, 11); c.strokeStyle = osc; c.strokeRect(bx, y - 160, 7, 11); }
+            c.fillStyle = '#3c3a52'; c.fillRect(tx + 14, y - 190, 2, 31);
+            c.fillStyle = '#d94c4c'; c.beginPath(); c.moveTo(tx + 16, y - 190); c.quadraticCurveTo(tx + 30, y - 186 + Math.sin(ahora / 220) * 2, tx + 40, y - 182); c.quadraticCurveTo(tx + 29, y - 178, tx + 16, y - 174); c.closePath(); c.fill();
+            c.fillStyle = '#f6d27a'; c.fillRect(tx + 20, y - 184, 4, 4);
+            c.fillStyle = puerta; c.beginPath(); c.moveTo(tx + 10, y - 104); c.lineTo(tx + 10, y - 120); c.quadraticCurveTo(tx + 15, y - 130, tx + 20, y - 120); c.lineTo(tx + 20, y - 104); c.closePath(); c.fill();
+        }
+        // muro central con arco
+        c.fillStyle = piedra; c.fillRect(x - 42, y - 106, 84, 106);
+        c.strokeStyle = osc; c.lineWidth = 2; c.strokeRect(x - 42, y - 106, 84, 106);
+        c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(x - 42, y - 106, 84, 5);
+        c.fillStyle = osc; c.globalAlpha = 0.35;
+        for (let k = 0; k < 4; k++) {
+            c.fillRect(x - 40 + 4, y - 92 + k * 15, 22, 2);
+            c.fillRect(x + 14, y - 84 + k * 15, 22, 2);
+        }
+        c.globalAlpha = 1;
+        // arco de entrada
+        c.fillStyle = osc;
+        c.beginPath(); c.moveTo(x - 33, y); c.lineTo(x - 33, y - 58); c.quadraticCurveTo(x, y - 116, x + 33, y - 58); c.lineTo(x + 33, y); c.closePath(); c.fill();
+        c.fillStyle = puerta;
+        c.beginPath(); c.moveTo(x - 27, y); c.lineTo(x - 27, y - 54); c.quadraticCurveTo(x, y - 102, x + 27, y - 54); c.lineTo(x + 27, y); c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(150,140,120,0.45)'; c.lineWidth = 2;
+        for (let gx = x - 18; gx <= x + 18; gx += 9) { c.beginPath(); c.moveTo(gx, y - 76); c.lineTo(gx, y); c.stroke(); }
+        c.beginPath(); c.moveTo(x - 25, y - 40); c.lineTo(x + 25, y - 40); c.stroke();
+        // estandartes rojos
+        for (const lx of [x - 42, x + 26]) {
+            c.fillStyle = '#c64242';
+            c.beginPath(); c.moveTo(lx, y - 96); c.lineTo(lx + 16, y - 96); c.lineTo(lx + 16, y - 44); c.lineTo(lx + 8, y - 52); c.lineTo(lx, y - 44); c.closePath(); c.fill();
+            c.strokeStyle = '#f0c85e'; c.lineWidth = 2; c.stroke();
+            c.fillStyle = '#f0c85e'; c.beginPath(); c.arc(lx + 8, y - 74, 3, 0, Math.PI * 2); c.fill();
+        }
+        for (let bx = x - 42; bx < x + 42; bx += 12) { c.fillStyle = piedra; c.fillRect(bx, y - 114, 7, 9); c.strokeStyle = osc; c.strokeRect(bx, y - 114, 7, 9); }
+    }
+
+    function dibujarLetrero(c, x, y, lineas) {
+        c.font = 'bold 8px system-ui';
+        const wTexto = Math.max(...lineas.map((l) => c.measureText(l).width));
+        const bw = Math.max(34, wTexto + 14), bh = 11 * lineas.length + 9;
+        const bx = x - bw / 2, by = y - 26 - bh;
+        c.fillStyle = '#6b4526'; c.fillRect(x - 2, by + bh - 2, 4, y - (by + bh) + 2);
+        c.fillStyle = '#4a2f1a'; c.fillRect(x + 1, by + bh - 2, 1, y - (by + bh) + 2);
+        c.fillStyle = '#c98f4f'; c.fillRect(bx, by, bw, bh);
+        c.strokeStyle = '#5a3518'; c.lineWidth = 2; c.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+        c.fillStyle = 'rgba(255,235,190,0.35)'; c.fillRect(bx + 3, by + 3, bw - 6, 2);
+        c.fillStyle = '#3a2110';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        lineas.forEach((l, i) => c.fillText(l, x, by + 9 + i * 11));
+        c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    }
+
+    function dibujarBandera(c, x, y, activa, ahora) {
+        c.fillStyle = '#6b4526'; c.fillRect(x - 2, y - 64, 4, 64);
+        c.fillStyle = '#4a2f1a'; c.fillRect(x + 1, y - 64, 1, 64);
+        c.fillStyle = '#f0c85e'; c.beginPath(); c.arc(x, y - 66, 4, 0, Math.PI * 2); c.fill();
+        const bx = x + 2, by = y - 62;
+        const onda = activa ? Math.sin(ahora / 160 + x) * 3 : 0;
+        c.fillStyle = activa ? '#d94b4b' : '#8a8fa0';
+        c.beginPath();
+        c.moveTo(bx, by);
+        c.quadraticCurveTo(bx + 14, by + 1 + onda, bx + 28, by + 6 + onda);
+        c.quadraticCurveTo(bx + 14, by + 10 - onda, bx, by + 16);
+        c.closePath(); c.fill();
+        if (activa) {
+            c.fillStyle = 'rgba(255,255,255,0.9)';
+            c.fillRect(bx + 6, by + 4 + onda * 0.5, 4, 4);
+            c.fillRect(bx + 15, by + 6 + onda * 0.5, 4, 4);
+            c.fillRect(bx + 11, by + 11, 3, 3);
+            c.fillStyle = 'rgba(255,224,102,0.8)';
+            c.beginPath(); c.arc(x, y - 72 - Math.sin(ahora / 260) * 2, 2.5, 0, Math.PI * 2); c.fill();
+        } else {
+            c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1;
+            c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + 26, by + 8); c.lineTo(bx, by + 15); c.stroke();
+        }
+        c.fillStyle = '#4a2f1a'; c.fillRect(x - 7, y - 3, 14, 3);
+    }
+
+    function dibujarCascada(c, x, ahora, agua) {
+        if (!agua) {
+            c.fillStyle = '#4a4640';
+            c.beginPath(); c.moveTo(x - 34, 392); c.lineTo(x - 28, 300); c.lineTo(x - 10, 262); c.lineTo(x + 16, 270); c.lineTo(x + 34, 330); c.lineTo(x + 38, 392); c.closePath(); c.fill();
+            c.fillStyle = '#605b52';
+            c.beginPath(); c.moveTo(x - 28, 300); c.lineTo(x - 10, 262); c.lineTo(x + 10, 276); c.lineTo(x - 6, 330); c.lineTo(x - 16, 388); c.lineTo(x - 32, 388); c.closePath(); c.fill();
+            c.fillStyle = '#3f6b3c';
+            c.beginPath(); c.ellipse(x - 14, 270, 12, 6, -0.3, 0, Math.PI * 2); c.ellipse(x + 22, 336, 8, 5, 0.3, 0, Math.PI * 2); c.fill();
+            c.fillStyle = '#6c665c'; c.fillRect(x - 12, 300, 10, 4); c.fillRect(x + 14, 350, 10, 5);
+        } else {
+            c.fillStyle = 'rgba(142,210,248,0.45)';
+            c.fillRect(x - 8, 266, 16, 124);
+            c.fillStyle = 'rgba(230,248,255,0.6)';
+            for (let k = 0; k < 6; k++) {
+                const yy = 272 + ((k * 23 + ahora / 28) % 112);
+                c.fillRect(x - 7 + (k % 3) * 4, yy, 2, 12);
+            }
+            c.fillStyle = 'rgba(225,245,255,0.75)';
+            c.beginPath(); c.ellipse(x, 390, 14 + Math.sin(ahora / 160) * 2, 3, 0, 0, Math.PI * 2); c.fill();
+        }
     }
 
     function draw() {
         const ox = shake ? (Math.random() - 0.5) * shake * 2 : 0;
         const oy = shake ? (Math.random() - 0.5) * shake * 2 : 0;
-        ctx.save();
-        ctx.translate(ox, oy);
-        const g = ctx.createLinearGradient(0, 0, 0, H);
-        g.addColorStop(0, '#8fc7e8'); g.addColorStop(1, '#d9eef7');
-        ctx.fillStyle = g; ctx.fillRect(-10, -10, W + 20, H + 20);
-        // colinas del fondo, de atrás hacia delante
+
+        // fondo en coordenadas de pantalla, con parallax y tema del nivel
         const colina = (cx, cy, rx, ry, color) => {
             ctx.fillStyle = color;
             ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, Math.PI * 2); ctx.fill();
         };
-        colina(220, 420, 380, 190, '#a8d5c8');
-        colina(620, 430, 330, 150, '#9bcdb8');
-        colina(80, 440, 300, 130, '#8cc4a8');
-        colina(520, 450, 360, 120, '#8cc4a8');
-        colina(300, 460, 420, 100, '#79b58c');
-        ctx.fillStyle = '#9fd0e6';
-        ctx.beginPath(); ctx.arc(690, 90, 42, 0, Math.PI * 2); ctx.fill();
-        for (const [sx, sy, sw, sh] of SOLIDOS) {
+        const capa = (par, colinas) => {
+            const off = -((cam.x * par) % W);
+            for (const s of [off, off + W]) for (const [cx, cy, rx, ry, color] of colinas) colina(cx + s, cy, rx, ry, color);
+        };
+        const tema = nivel.tema;
+        if (tema === 'cueva') {
+            // la cueva procedural se repite como pared lejana con parallax suave
+            ctx.fillStyle = '#05090c'; ctx.fillRect(0, 0, W, H);
+            const off = -((cam.x * 0.35) % W);
+            for (const s of [off, off + W]) ctx.drawImage(cuevaImg, s, 0);
+            ctx.fillStyle = 'rgba(4, 10, 14, 0.18)'; ctx.fillRect(0, 0, W, H);
+            Sonido.ambiente(1);
+        } else if (tema === 'atardecer') {
+            const g = ctx.createLinearGradient(0, 0, 0, H);
+            g.addColorStop(0, '#3d2558'); g.addColorStop(0.45, '#b0475f'); g.addColorStop(0.78, '#ef8a4a'); g.addColorStop(1, '#f6c56b');
+            ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = 'rgba(255,225,160,0.25)';
+            ctx.beginPath(); ctx.arc(640, 250, 86, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffe1a0';
+            ctx.beginPath(); ctx.arc(640, 250, 58, 0, Math.PI * 2); ctx.fill();
+            capa(0.15, [[220, 420, 380, 190, '#8a4f6e'], [620, 430, 330, 150, '#7b4566']]);
+            capa(0.35, [[80, 440, 300, 130, '#5f3557'], [520, 450, 360, 120, '#5a3152'], [300, 460, 420, 100, '#472646']]);
+            Sonido.ambiente(0);
+        } else {
+            const g = ctx.createLinearGradient(0, 0, 0, H);
+            g.addColorStop(0, '#7cc4ef'); g.addColorStop(0.65, '#bfe3f4'); g.addColorStop(1, '#eaf6e9');
+            ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            const ahoraBg = performance.now();
+            // nubes con parallax suave
+            const nube = (x, y, s) => {
+                ctx.fillStyle = 'rgba(255,255,255,0.92)';
+                ctx.beginPath();
+                ctx.ellipse(x, y, 32 * s, 12 * s, 0, 0, Math.PI * 2);
+                ctx.ellipse(x - 20 * s, y + 3 * s, 20 * s, 10 * s, 0, 0, Math.PI * 2);
+                ctx.ellipse(x + 18 * s, y + 3 * s, 22 * s, 11 * s, 0, 0, Math.PI * 2);
+                ctx.ellipse(x - 2 * s, y - 8 * s, 18 * s, 13 * s, 0, 0, Math.PI * 2);
+                ctx.ellipse(x + 14 * s, y - 5 * s, 14 * s, 11 * s, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(185,218,238,0.55)';
+                ctx.beginPath(); ctx.ellipse(x, y + 7 * s, 30 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill();
+            };
+            for (const [nx, ny, ns, par] of [[120, 70, 1.1, 1], [430, 48, 0.8, 1.4], [660, 100, 0.9, 0.8], [300, 118, 0.55, 2.2], [560, 158, 0.5, 1.8]]) {
+                const px = ((nx - cam.x * 0.06 * par) % (W + 180) + (W + 180)) % (W + 180) - 80;
+                nube(px, ny + Math.sin(ahoraBg / 2200 + nx) * 3, ns);
+            }
+            // sol dorado con rayos suaves
+            ctx.save();
+            ctx.translate(700, 74);
+            ctx.fillStyle = 'rgba(255,236,150,0.35)';
+            ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffe27a';
+            ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#ffd257'; ctx.lineWidth = 3;
+            for (let k = 0; k < 8; k++) {
+                const a = k * Math.PI / 4 + Math.sin(ahoraBg / 1800) * 0.12;
+                ctx.beginPath(); ctx.moveTo(Math.cos(a) * 40, Math.sin(a) * 40); ctx.lineTo(Math.cos(a) * 48, Math.sin(a) * 48); ctx.stroke();
+            }
+            ctx.restore();
+            capa(0.15, [[220, 420, 380, 190, '#9fd2ba'], [620, 430, 330, 150, '#8ec9b2']]);
+            // castillo a lo lejos, crece con el avance del nivel
+            const progCastillo = nivel.castillo ? Math.max(0, Math.min(1, p.x / META.x)) : 0;
+            if (nivel.castillo && progCastillo > 0.22) {
+                const cs = 0.34 + 0.86 * Math.min(1, (progCastillo - 0.22) / 0.72);
+                dibujarCastilloFondo(ctx, 640, 326, cs, ahoraBg);
+            }
+            capa(0.35, [[80, 440, 300, 130, '#7cc79c'], [520, 450, 360, 120, '#74bf94'], [300, 460, 420, 100, '#62b184']]);
+            // arbolitos decorativos sobre las colinas cercanas
+            const arbol = (x, y, s) => {
+                ctx.fillStyle = '#6d4a2f'; ctx.fillRect(x - 2 * s, y - 10 * s, 4 * s, 12 * s);
+                ctx.fillStyle = '#357a45'; ctx.beginPath(); ctx.arc(x, y - 16 * s, 10 * s, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#469356'; ctx.beginPath(); ctx.arc(x - 7 * s, y - 11 * s, 7 * s, 0, Math.PI * 2); ctx.arc(x + 7 * s, y - 11 * s, 7 * s, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#5aa868'; ctx.beginPath(); ctx.arc(x - 2 * s, y - 19 * s, 5 * s, 0, Math.PI * 2); ctx.fill();
+            };
+            const offA = -((cam.x * 0.35) % W);
+            const arboles = [[40, 362, 1], [88, 356, 0.8], [152, 364, 0.9], [520, 354, 0.9], [562, 360, 0.75], [735, 356, 0.95], [784, 364, 0.8]];
+            for (const sft of [offA, offA + W]) for (const [ax, ay, as] of arboles) arbol(ax + sft, ay, as);
+            // la cueva aparece como fondo del tramo final (salvo en el nivel del castillo)
+            let alfaCueva = 0;
+            if (!nivel.sinCueva) alfaCueva = Math.max(0, Math.min(1, (cam.x - (MAP_W - W - 400)) / 400));
+            Sonido.ambiente(alfaCueva);
+            if (alfaCueva > 0) {
+                ctx.save(); ctx.globalAlpha = alfaCueva; ctx.drawImage(cuevaImg, 0, 0); ctx.restore();
+            }
+        }
+
+        // mundo: desplazado por la cámara y la sacudida
+        ctx.save();
+        ctx.translate(-Math.round(cam.x) + ox, oy);
+        for (const [sx, sy, sw, sh, tipoBloque] of SOLIDOS) {
             if (!sh) continue;
+            if (tipoBloque === 'madera') {
+                // postes del puente de madera
+                ctx.fillStyle = '#5a3a20';
+                ctx.fillRect(sx + 8, sy + sh, 6, 440 - (sy + sh));
+                ctx.fillRect(sx + sw - 14, sy + sh, 6, 440 - (sy + sh));
+                ctx.fillStyle = '#3f2916';
+                ctx.fillRect(sx + 12, sy + sh, 2, 440 - (sy + sh));
+                ctx.fillRect(sx + sw - 10, sy + sh, 2, 440 - (sy + sh));
+            }
             if (bloquesImg.complete && bloquesImg.naturalWidth) {
                 ctx.save();
                 ctx.beginPath(); ctx.rect(sx, sy, sw, sh); ctx.clip();
-                const esPilar = sx === 640;
+                const esPilar = sw <= 32 && sh > 40;
                 for (let ty = sy; ty < sy + sh; ty += 32) {
                     for (let tx = sx; tx < sx + sw; tx += 32) {
                         const esTapa = ty === sy;
-                        const idx = esPilar ? 2 : esTapa ? 0 : 1;
+                        const idx = tipoBloque === 'madera' ? 3 : tema === 'cueva' ? 2 : esPilar ? 2 : esTapa ? 0 : 1;
                         ctx.drawImage(bloquesImg, idx * 32, 0, 32, 32, tx, ty, 32, 32);
                     }
                 }
                 ctx.restore();
             } else {
-                ctx.fillStyle = '#5b4636'; ctx.fillRect(sx, sy, sw, sh);
+                ctx.fillStyle = tipoBloque === 'madera' ? '#8a5a34' : '#5b4636'; ctx.fillRect(sx, sy, sw, sh);
                 ctx.fillStyle = '#6fbf5a'; ctx.fillRect(sx, sy, sw, 5);
                 ctx.fillStyle = '#8ed673'; ctx.fillRect(sx, sy, sw, 2);
             }
         }
-        // enemigos
+        const ahora = performance.now();
+        // ---- huecos (vacío o pinchos en el fondo) y río animado ----
+        for (const [hx, hw, conPinchos] of (nivel.huecos || [])) {
+            const pg = ctx.createLinearGradient(0, 390, 0, H);
+            pg.addColorStop(0, 'rgba(24,20,34,0.88)'); pg.addColorStop(1, '#0d0a14');
+            ctx.fillStyle = pg; ctx.fillRect(hx, 390, hw, H - 390);
+            if (conPinchos) {
+                for (let sx2 = hx + 5; sx2 < hx + hw - 7; sx2 += 8) {
+                    const altoP = 10 + ((sx2 * 7) % 6);
+                    ctx.fillStyle = '#b9c2cf';
+                    ctx.beginPath(); ctx.moveTo(sx2, 445); ctx.lineTo(sx2 + 4, 445 - altoP); ctx.lineTo(sx2 + 7, 445); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = '#7f8b9c';
+                    ctx.beginPath(); ctx.moveTo(sx2 + 4, 445 - altoP); ctx.lineTo(sx2 + 7, 445); ctx.lineTo(sx2 + 4, 445); ctx.closePath(); ctx.fill();
+                }
+                ctx.fillStyle = '#4b4458'; ctx.fillRect(hx, 444, hw, 6);
+            }
+        }
+        for (const [ax, ay, aw, ah] of (nivel.agua || [])) {
+            ctx.fillStyle = '#1b3148'; ctx.fillRect(ax, 390, aw, ay - 390);
+            const wg = ctx.createLinearGradient(0, ay, 0, ay + ah);
+            wg.addColorStop(0, '#4b9be0'); wg.addColorStop(1, '#1f5fa8');
+            ctx.fillStyle = wg; ctx.fillRect(ax, ay, aw, ah);
+            ctx.fillStyle = '#7cc0f0';
+            ctx.beginPath(); ctx.moveTo(ax, H);
+            for (let x = ax; x <= ax + aw; x += 6) ctx.lineTo(x, ay + Math.sin(x / 16 + ahora / 180) * 2.2);
+            ctx.lineTo(ax + aw, H); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            for (let k = 0; k < 6; k++) {
+                const bx2 = ax + 24 + ((k * 47 + ahora / 24) % (aw - 40));
+                ctx.fillRect(bx2, ay + 8 + (k % 3) * 9, 12 + (k % 2) * 6, 2);
+            }
+            ctx.fillStyle = '#6fc3ff';
+            for (let x = ax; x < ax + aw; x += 18) {
+                ctx.beginPath(); ctx.ellipse(x + 8, H - 4, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+        // peñasco decorativo de la cascada secreta
+        const cascadaX = (nivel.estrellasGrandes && nivel.estrellasGrandes.length) ? nivel.estrellasGrandes[0][0] : null;
+        if (cascadaX !== null) dibujarCascada(ctx, cascadaX, ahora, false);
+        // puerta del castillo al final del nivel del castillo
+        if (nivel.castillo) dibujarPuertaCastillo(ctx, META.x, META.y + 13, ahora);
+        // letreros de madera y banderitas de punto de control
+        for (const l of (nivel.letreros || [])) dibujarLetrero(ctx, l[0], l[1], l[2]);
+        for (let i = 0; i < (nivel.banderas || []).length; i++) {
+            const b = nivel.banderas[i];
+            dibujarBandera(ctx, b.x, b.y, banderasActivas[i], ahora);
+        }
+        // estrellas coleccionables
+        for (const s of estrellas) {
+            if (s.recogida) continue;
+            const bob = Math.sin(ahora / 280 + s.fase * 1.3) * 2.5;
+            const f = Math.floor(ahora / 110 + s.fase) % 6;
+            if (estrellaImg.complete && estrellaImg.naturalWidth) {
+                ctx.drawImage(estrellaImg, f * 32, 0, 32, 32, Math.round(s.x) - 16, Math.round(s.y - 16 + bob), 32, 32);
+            } else {
+                ctx.fillStyle = '#ffd23e'; ctx.beginPath();
+                for (let k = 0; k < 10; k++) {
+                    const rad = k % 2 === 0 ? 12 : 5, a = -Math.PI / 2 + k * Math.PI / 5;
+                    ctx.lineTo(s.x + Math.cos(a) * rad, s.y + bob + Math.sin(a) * rad);
+                }
+                ctx.closePath(); ctx.fill();
+            }
+        }
+        // estrella grande secreta (detrás de la cascada)
+        for (const sg of estrellasGrandes) {
+            if (sg.recogida) continue;
+            const bob = Math.sin(ahora / 320 + 1) * 3;
+            const f = Math.floor(ahora / 160) % 4;
+            if (estrellaGrandeImg.complete && estrellaGrandeImg.naturalWidth) {
+                ctx.drawImage(estrellaGrandeImg, f * 48, 0, 48, 48, Math.round(sg.x) - 24, Math.round(sg.y - 24 + bob), 48, 48);
+            }
+        }
+        if (cascadaX !== null) dibujarCascada(ctx, cascadaX, ahora, true);
+        // sombra de las trampas que están por caer sobre su punto de impacto
+        for (const tr of trampas) {
+            if (tr.state !== 'shake' && tr.state !== 'fall') continue;
+            let sueloY = Math.ceil(tr.y);
+            while (sueloY < H && !solidAt(tr.x, sueloY)) sueloY++;
+            const prog = tr.state === 'fall' ? Math.max(0, Math.min(1, (tr.y - tr.homeY) / Math.max(1, sueloY - tr.homeY))) : 0;
+            ctx.fillStyle = `rgba(20,30,40,${0.12 + 0.2 * prog})`;
+            ctx.beginPath();
+            ctx.ellipse(tr.x, sueloY - 1, 6 + 6 * prog, 2.5 + 2.5 * prog, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        // trampas del techo: frame y temblor según su tipo y estado
+        for (const tr of trampas) {
+            if (tr.state === 'broken') continue;
+            let f, dxT = 0, dyT = 0;
+            const base = tr.tipo === 'piedra' ? 6 : 0;
+            if (tr.state === 'idle') f = base + (Math.floor(ahora / 420 + tr.x / 31) & 1);
+            else if (tr.state === 'shake') { f = base + 2 + (Math.floor(ahora / 55) & 1); dxT = Math.round(Math.sin(ahora / 24) * 2); }
+            else if (tr.state === 'fall') f = base + 4;
+            else { f = base + 5; dyT = -10; }
+            if (trampasImg.complete && trampasImg.naturalWidth) {
+                ctx.drawImage(trampasImg, f * 48, 0, 48, 48, Math.round(tr.x) - 24 + dxT, Math.round(tr.y) - 34 + dyT, 48, 48);
+            }
+        }
+        // pinchos del suelo, rodillos serrados y charcos ácidos
+        for (const pi of pinchosSuelo) {
+            let f, dxP = 0;
+            if (pi.state === 'oculto') f = 0;
+            else if (pi.state === 'aviso') { f = 1; dxP = Math.round(Math.sin(ahora / 24)); }
+            else if (pi.state === 'activo') f = 2 + (Math.floor(ahora / 110) & 1);
+            else f = 4;
+            if (pinchosImg.complete && pinchosImg.naturalWidth) {
+                ctx.drawImage(pinchosImg, f * 48, 0, 48, 48, Math.round(pi.x) - 24 + dxP, Math.round(pi.y) - 46, 48, 48);
+            }
+        }
+        for (const ro of rodillos) {
+            const f = Math.floor(ro.giro / 6) % 8;
+            if (rodilloImg.complete && rodilloImg.naturalWidth) {
+                ctx.drawImage(rodilloImg, f * 48, 0, 48, 48, Math.round(ro.x) - 24, Math.round(ro.y) - 42, 48, 48);
+            }
+        }
+        for (const ch of charcos) {
+            const f = Math.floor(ahora / 170 + ch.x / 37) % 4;
+            if (acidoImg.complete && acidoImg.naturalWidth) {
+                ctx.drawImage(acidoImg, f * 48, 0, 48, 48, Math.round(ch.x) - 24, Math.round(ch.y) - 44, 48, 48);
+            }
+            // burbujas que suben del charco
+            for (let k = 0; k < 3; k++) {
+                const ciclo = (ahora / 900 + k * 0.37 + ch.x * 0.01) % 1;
+                const bx = ch.x - 9 + k * 9 + Math.sin(ahora / 260 + k * 2) * 2;
+                const by = ch.y - 17 - ciclo * 15;
+                ctx.fillStyle = `rgba(206,170,240,${(1 - ciclo) * 0.75})`;
+                ctx.beginPath(); ctx.arc(bx, by, 1.5 + (k % 2) * 0.7, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+        // enemigos: frame según su estado
         for (const en of enemies) {
             if (!en.alive) continue;
-            const ex = Math.round(en.x) - 12, ey = Math.round(en.y) - 24;
+            const ex = Math.round(en.x), ey = Math.round(en.y);
+            let f, voltear = false;
             if (en.type === 'spear') {
-                ctx.fillStyle = '#b03a2e'; ctx.fillRect(ex, ey + 6, 24, 18);
-                ctx.fillStyle = '#e74c3c'; ctx.fillRect(ex + 3, ey + 9, 18, 5);
-                ctx.fillStyle = '#2a2f45'; ctx.fillRect(en.dir > 0 ? ex + 24 : ex - 14, ey + 11, 14, 3);
-                ctx.fillStyle = '#cfd6db'; ctx.fillRect(en.dir > 0 ? ex + 37 : ex - 18, ey + 9, 4, 7);
-                ctx.fillStyle = '#fff'; ctx.fillRect(ex + 5, ey + 13, 3, 3); ctx.fillRect(ex + 15, ey + 13, 3, 3);
+                if (en.state === 'warn') f = 2;
+                else if (en.state === 'charge') f = 3 + (Math.floor(ahora / 70) & 1);
+                else if (en.state === 'recover') f = 5;
+                else f = Math.floor(ahora / 260 + en.x / 17) & 1;
+                voltear = en.dir < 0;
+            } else if (en.type === 'spikes') {
+                f = ENEMIGO_BASE.spikes + (Math.floor(ahora / 300 + en.x / 17) & 1);
+                voltear = en.dir < 0;
             } else if (en.type === 'thrower') {
-                ctx.fillStyle = '#6c3483'; ctx.fillRect(ex, ey + 6, 24, 18);
-                ctx.fillStyle = '#9b59b6'; ctx.fillRect(ex + 3, ey + 9, 18, 5);
-                ctx.fillStyle = '#7f8c8d'; ctx.beginPath(); ctx.arc(ex + 12, ey + 4, 6, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#fff'; ctx.fillRect(ex + 6, ey + 13, 3, 3); ctx.fillRect(ex + 15, ey + 13, 3, 3);
-                for (const r of en.rocks) { ctx.fillStyle = '#95a5a6'; ctx.beginPath(); ctx.arc(r.x, r.y, 5, 0, Math.PI * 2); ctx.fill(); }
+                f = en.state === 'aim' ? 9 : en.state === 'reload' ? 10 : 8;
+            } else if (en.type === 'dart') {
+                if (en.state === 'aim') f = ENEMIGO_BASE.dart + 2;
+                else if (en.state === 'shoot') f = ENEMIGO_BASE.dart + 3;
+                else if (en.state === 'reload') f = ENEMIGO_BASE.dart + 4;
+                else f = ENEMIGO_BASE.dart + (Math.floor(ahora / 420 + en.x / 23) & 1);
+                voltear = en.dir < 0;
             } else {
-                ctx.fillStyle = '#1b1b22'; ctx.beginPath(); ctx.ellipse(ex + 12, ey + 18, 13, 10, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#8d99a6'; ctx.fillRect(ex + 3, ey + 4, 18, 8);
-                ctx.fillStyle = '#d5dbe0';
-                for (const sx of [3, 9, 15, 21]) { ctx.beginPath(); ctx.moveTo(ex + sx - 2, ey + 4); ctx.lineTo(ex + sx, ey - 4); ctx.lineTo(ex + sx + 2, ey + 4); ctx.fill(); }
-                ctx.fillStyle = '#ff5a5a'; ctx.fillRect(ex + 6, ey + 17, 4, 3); ctx.fillRect(ex + 15, ey + 17, 4, 3);
+                f = en.state === 'air' ? 13 : ENEMIGO_BASE.jumper + (Math.floor(ahora / 480) & 1);
+            }
+            if (enemigosImg.complete && enemigosImg.naturalWidth) {
+                ctx.save();
+                ctx.translate(ex, ey);
+                if (voltear) ctx.scale(-1, 1);
+                ctx.drawImage(enemigosImg, f * 48, 0, 48, 48, -24, -46, 48, 48);
+                ctx.restore();
+            }
+        }
+        // sombra de cada roca en el suelo donde va a caer
+        for (const en of enemies) {
+            for (const r of en.rocks) {
+                const prog = Math.max(0, Math.min(1, r.flight / r.T));
+                ctx.fillStyle = `rgba(20,30,40,${0.15 + 0.25 * prog})`;
+                ctx.beginPath();
+                ctx.ellipse(r.targetX, r.targetY, 6 + 6 * prog, 2.5 + 2.5 * prog, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        for (const en of enemies) {
+            for (const r of en.rocks) {
+                ctx.fillStyle = '#7f8c8d';
+                ctx.beginPath(); ctx.arc(r.x, r.y, 5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#aab7b8';
+                ctx.fillRect(Math.round(r.x) - 2, Math.round(r.y) - 3, 2, 2);
+            }
+        }
+        // dardos en vuelo (frame 19 de enemigos.png, se voltea según la dirección)
+        for (const en of enemies) {
+            for (const d of en.darts) {
+                ctx.save();
+                ctx.translate(Math.round(d.x), Math.round(d.y));
+                if (d.vx < 0) ctx.scale(-1, 1);
+                ctx.fillStyle = 'rgba(255,255,255,0.35)';
+                ctx.fillRect(-34, -1, 12, 2);
+                if (enemigosImg.complete && enemigosImg.naturalWidth) {
+                    ctx.drawImage(enemigosImg, 19 * 48, 0, 48, 48, -24, -24, 48, 48);
+                }
+                ctx.restore();
             }
         }
         for (const t of trail) {
-            ctx.fillStyle = `rgba(143,199,232,${Math.max(0, t.life * 2.2)})`;
+            ctx.fillStyle = `rgba(${t.color},${Math.max(0, t.life * 2.2)})`;
             ctx.fillRect(Math.round(t.x) - 5, Math.round(t.y) - 22, 10, 16);
         }
-        for (const prop of PROPS) {
-            if (prop.img.complete && prop.img.naturalWidth) ctx.drawImage(prop.img, prop.x, prop.y, prop.size, prop.size);
+        if (tema === 'pradera') {
+            for (const prop of PROPS) {
+                if (prop.img.complete && prop.img.naturalWidth) ctx.drawImage(prop.img, prop.x, prop.y, prop.size, prop.size);
+            }
         }
-        for (const q of particles) { ctx.fillStyle = `rgba(255,214,80,${Math.max(0, q.life * 3)})`; ctx.fillRect(q.x - 1, q.y - 1, 3, 3); }
+        for (const q of particles) { ctx.fillStyle = `rgba(${q.color || '255,214,80'},${Math.max(0, q.life * 3)})`; ctx.fillRect(q.x - 1, q.y - 1, 3, 3); }
         if (dustFx > 0) {
             ctx.fillStyle = `rgba(255,255,255,${dustFx * 2})`;
             ctx.fillRect(p.x - 10, p.y - 3, 20, 4);
         }
-        // personaje: 12x16 con los pies en (p.x, p.y)
-        const cx = Math.round(p.x), cy = Math.round(p.y);
-        const squash = dustFx > 0 ? 1 : 0;
+        // personaje con squash & stretch, parpadeo de invulnerabilidad y festejo al ganar
+        const faseFestejo = ganado ? Math.abs(Math.sin(performance.now() / 150)) : 0;
+        const cx = Math.round(p.x), cy = Math.round(p.y - faseFestejo * 18);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale((p.facing < 0 ? -1 : 1) * sqX * (1 + faseFestejo * 0.1), sqY * (1 - faseFestejo * 0.1));
+        if (invuln > 0 && Math.floor(invuln * 14) % 2 === 0) ctx.globalAlpha = 0.35;
         if (slimeImg.complete && slimeImg.naturalWidth) {
             let f = 0;
-            if (p.dashTime > 0) f = 8;
+            if (ganado) f = Math.sin(performance.now() / 150) > 0.15 ? 6 : (Math.floor(performance.now() / 480) % 2);
+            else if (p.dashTime > 0) f = 8;
             else if (!p.onGround) f = p.vy < 0 ? 6 : 7;
             else if (Math.abs(p.vx) > 12) f = 2 + (Math.floor(performance.now() / 90) % 4);
             else f = Math.floor(performance.now() / 480) % 2;
-            ctx.save();
-            if (p.facing < 0) { ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0); }
-            ctx.drawImage(slimeImg, f * 32, 0, 32, 32, cx - 16, cy - 32 + squash * 2, 32, 32);
-            ctx.restore();
+            ctx.drawImage(slimeImg, f * 48, paletaIdx * 48, 48, 48, -24, -46, 48, 48);
         } else {
-            ctx.fillStyle = '#2a2f45';
-            ctx.fillRect(cx - 6, cy - 16 + squash * 2, 12, 16 - squash * 2);
-            ctx.fillStyle = '#f2c9a0';
-            ctx.fillRect(cx - 4, cy - 15 + squash * 2, 8, 6);
-            ctx.fillStyle = '#e04f4f';
-            ctx.fillRect(cx - 6 + (p.facing > 0 ? 2 : -2), cy - 18 + squash * 2, 4, 14);
+            ctx.fillStyle = '#2a2f45'; ctx.fillRect(-6, -16, 12, 16);
+            ctx.fillStyle = '#f2c9a0'; ctx.fillRect(-4, -15, 8, 6);
+            ctx.fillStyle = '#e04f4f'; ctx.fillRect(-4, -18, 4, 14);
             ctx.fillStyle = dashFx > 0 ? '#ffe66b' : '#2a2f45';
-            ctx.fillRect(cx - 6, cy - 6, 12, 5);
+            ctx.fillRect(-6, -6, 12, 5);
         }
         ctx.restore();
-        // meta: estrella dorada sobre la plataforma más alta
+        // meta: estrella dorada al final del mapa (con resplandor en la puerta del castillo)
         const bob = Math.sin(performance.now() / 260) * 3;
+        if (nivel.castillo) {
+            const rg = ctx.createRadialGradient(META.x, META.y, 2, META.x, META.y, 48);
+            rg.addColorStop(0, 'rgba(255,224,102,0.55)'); rg.addColorStop(1, 'rgba(255,224,102,0)');
+            ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(META.x, META.y, 48, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.fillStyle = ganado ? '#ffe066' : '#f2a93b';
         ctx.beginPath();
         ctx.moveTo(META.x, META.y - 13 + bob);
@@ -240,16 +1163,57 @@
         ctx.fill();
         ctx.fillStyle = '#fff3b0';
         ctx.fillRect(META.x - 2, META.y - 5 + bob, 4, 5);
+        ctx.restore();
+
+        // HUD en coordenadas de pantalla (no se mueve con la cámara)
+        const bw = 220, bh = 6, bx = (W - bw) / 2, by = H - 18;
+        ctx.fillStyle = 'rgba(34,48,74,0.3)'; ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#22304a'; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, p.x / META.x)), bh);
+        ctx.fillStyle = '#4fae6b'; ctx.fillRect(bx + bw * Math.max(0, Math.min(1, checkpoint.x / META.x)) - 1, by - 2, 2, bh + 4);
         if (ganado) {
-            ctx.fillStyle = '#1d2b1f';
-            ctx.fillRect(W - 250, 60, 236, 34);
-            ctx.fillStyle = '#ffe066';
+            const esUltimo = nivelIdx === NIVELES.length - 1;
+            const rec = records[nivelIdx];
+            const conEstrellas = Array.isArray(nivel.estrellas);
+            const base = esUltimo ? '¡Juego completado!' : `¡Nivel ${nivelIdx + 1} superado!`;
+            const lineas = [`${base}  ·  ${tiempo.toFixed(1)} s  ·  ${intentos} intentos${rec !== undefined ? `  ·  récord ${rec.toFixed(1)} s` : ''}`];
+            if (conEstrellas) {
+                const total = nivel.estrellas.length;
+                const granEstrella = estrellasRecogidas >= 20;
+                lineas.push(`★ ${estrellasRecogidas}/${total} estrellitas  ·  vidas ${'♥'.repeat(Math.max(0, lives))}${estrellaGrandeRecogida ? '  ·  ✦ secreto encontrado' : ''}`);
+                lineas.push(granEstrella
+                    ? '★ ¡Estrella grande del nivel! Desbloquea protagonistas'
+                    : `Reúne 20 estrellitas para la estrella grande (${estrellasRecogidas}/20)`);
+            }
+            lineas.push(esUltimo ? 'Enter: volver al inicio · R: repetir nivel' : `Siguiente: ${NIVELES[nivelIdx + 1].nombre} · Enter para saltar`);
+            let maxW = 0;
             ctx.font = 'bold 18px system-ui';
-            ctx.fillText(`¡Meta! en ${tiempo.toFixed(1)} s · ${intentos} intentos`, W - 242, 83);
+            maxW = Math.max(maxW, ctx.measureText(lineas[0]).width);
+            ctx.font = 'bold 13px system-ui';
+            for (let i = 1; i < lineas.length; i++) maxW = Math.max(maxW, ctx.measureText(lineas[i]).width);
+            const ancho = Math.min(W - 20, maxW + 40), bxP = (W - ancho) / 2, byP = 50;
+            const alto = 16 + 22 + (lineas.length - 1) * 22;
+            ctx.fillStyle = 'rgba(20,32,28,0.9)'; ctx.fillRect(bxP, byP, ancho, alto);
+            ctx.strokeStyle = conEstrellas && estrellasRecogidas >= 20 ? '#ffe066' : 'rgba(255,255,255,0.18)';
+            ctx.lineWidth = 2; ctx.strokeRect(bxP + 1, byP + 1, ancho - 2, alto - 2);
+            ctx.textAlign = 'center';
+            let yy = byP + 27;
+            ctx.fillStyle = '#ffe066'; ctx.font = 'bold 18px system-ui';
+            ctx.fillText(lineas[0], W / 2, yy, ancho - 16); yy += 22;
+            ctx.font = 'bold 13px system-ui';
+            for (let i = 1; i < lineas.length; i++) {
+                ctx.fillStyle = i === lineas.length - 1 ? '#dfe9e2' : (conEstrellas && estrellasRecogidas >= 20 && i === 2 ? '#ffe98a' : '#d7e4dd');
+                ctx.fillText(lineas[i], W / 2, yy, ancho - 16); yy += 21;
+            }
+            ctx.textAlign = 'left';
         }
-        ctx.fillStyle = '#22304a';
+        const estrellasHud = Array.isArray(nivel.estrellas) ? `   ★ ${estrellasRecogidas}/${nivel.estrellas.length}${estrellaGrandeRecogida ? ' ✦' : ''}` : '';
+        const estado = `nivel ${nivelIdx + 1}/${NIVELES.length} ${nivel.nombre}${estrellasHud}   dashes: ${p.dashes}   vy: ${Math.round(p.vy)}   coyote: ${p.coyote.toFixed(2)}   ${p.onGround ? 'suelo' : 'aire'}   intentos: ${intentos}   t: ${tiempo.toFixed(1)} s   vidas: ${'♥'.repeat(Math.max(0, lives))}${'♡'.repeat(Math.max(0, 3 - lives))}${Sonido.silenciado() ? '   mudo (M)' : ''}`;
+        // barra de estado abajo para no tapar las trampas que cuelgan del techo
         ctx.font = 'bold 13px system-ui';
-        ctx.fillText(`dashes: ${p.dashes}   vy: ${Math.round(p.vy)}   coyote: ${p.coyote.toFixed(2)}   ${p.onGround ? 'suelo' : 'aire'}   intentos: ${intentos}   t: ${tiempo.toFixed(1)} s   vidas: ${'♥'.repeat(Math.max(0, lives))}${'♡'.repeat(Math.max(0, 3 - lives))}`, 12, 22);
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillRect(6, H - 52, ctx.measureText(estado).width + 14, 24);
+        ctx.fillStyle = '#22304a';
+        ctx.fillText(estado, 12, H - 34);
     }
 
     let acc = 0, last = performance.now(), freeze = 0;
