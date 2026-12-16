@@ -17,4 +17,6 @@ Full license text:
 https://creativecommons.org/licenses/by/4.0/legalcode
 
 This license applies only to the original artwork created for this project.
-It does not apply to third-party trademarks, names, or assets.
+It does not apply to third-party trademarks, names, or assets, nor to the
+artwork of the `nuevo-juego/` subproject (SlimeRun), which has its own
+licenses in `nuevo-juego/LICENSE`.

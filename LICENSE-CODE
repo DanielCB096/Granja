@@ -2,6 +2,10 @@ MIT License
 
 Copyright (c) 2026 Daniel Bernal
 
+Nota de alcance: esta licencia cubre el código de la granja y sus herramientas.
+El subproyecto `nuevo-juego/` (SlimeRun) tiene sus propias licencias en
+`nuevo-juego/LICENSE`.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
